@@ -86,12 +86,12 @@ test('decision queue shows only when decisions exist', () => {
   assert.doesNotMatch(renderPage('home', calmApi()), /data-sec="decisions"|Human Decision Required/);
   const q = sec(renderPage('home', busyApi()), 'decisions');
   assert.equal((q.match(/class="need"/g) || []).length, 3);
-  assert.equal((q.match(/Human Decision Required/g) || []).length, 3);
+  assert.equal((q.match(/Human Decision Required/g) || []).length, 2);
   assert.match(q, /Verification failed after 3 attempts: heading missing\./);
-  assert.match(q, /Which table should this use\?/);
-  assert.match(q, /data-act="home-proposal" data-id="task-a"/);
+  assert.match(q, /Blocked after 3 failed checks.{0,10}<span class="mono">task-a/);
+  assert.doesNotMatch(q, /data-id="task-a"/);
   assert.match(q, /data-act="home-ask" data-id="task-b"/);
-  assert.equal((q.match(/data-act="home-start"/g) || []).length, 2);
+  assert.equal((q.match(/data-act="home-start"/g) || []).length, 1);
 });
 
 test('now running row with timer, log and Watch live only when a run exists', () => {
@@ -181,7 +181,7 @@ test('decision items keep their task and reason hooks', () => {
   assert.match(q, /data-need="task-b"/);
   assert.match(q, /data-need="task-d"/);
   assert.match(q, /Paused after 3 attempts\./);
-  assert.equal((q.match(/See what failed/g) || []).length, 2);
+  assert.equal((q.match(/See what failed/g) || []).length, 1);
   assert.match(q, /Open task/);
   assert.doesNotMatch(q, /data-act="home-ask" data-id="task-a"/);
   assert.match(q, /<span class="mono">task-a<\/span>/);

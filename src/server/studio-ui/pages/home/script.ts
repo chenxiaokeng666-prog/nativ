@@ -42,15 +42,31 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
   // The copied command stops before the choice: the human types nativ or codebase.
   function copyCommand(command) { return String(command).replace(/nativ\|codebase$/, ''); }
 
+  // The page also renders without the pipeline state, as in the pure tests.
+  function hasKey() { return typeof pipe !== 'undefined' && !!pipe.session && pipe.session.human === true; }
+  function planList() { return typeof pipe !== 'undefined' ? pipe.planChanges || [] : []; }
+  function lessonList() { return typeof pipe !== 'undefined' ? pipe.lessons || [] : []; }
+
+  function styleCopy(item) {
+    return '<span class="copy-wrap"><span class="tooltip">Copied!</span>' +
+      '<button type="button" class="btn" data-act="home-copy-style" data-cmd="' +
+      esc(copyCommand(item.command)) + '">Copy</button></span>';
+  }
+
+  function styleKeyed(item) {
+    var id = esc(item.rule);
+    return '<button type="button" class="btn primary" data-act="home-style-nativ" data-id="' + id +
+      '">Follow nativ</button><button type="button" class="btn" data-act="home-style-codebase" data-id="' +
+      id + '">Follow codebase</button>';
+  }
+
   function styleItem(item) {
     var files = item.count === 1 ? 'file' : 'files';
     return '<div class="need" data-need="' + esc(item.key) + '"><div class="body">' +
       '<div class="l1"><b>Code style decision</b><span class="mono">' + esc(item.rule) + '</span></div>' +
       '<span class="why">Code style: ' + esc(item.title) + ', ' + item.count + ' ' + files + '</span>' +
       '<code class="mono cmd">' + esc(item.command) + '</code></div>' +
-      '<div class="acts"><span class="copy-wrap"><span class="tooltip">Copied!</span>' +
-      '<button type="button" class="btn" data-act="home-copy-style" data-cmd="' +
-      esc(copyCommand(item.command)) + '">Copy</button></span></div></div>';
+      '<div class="acts">' + (hasKey() ? styleKeyed(item) : styleCopy(item)) + '</div></div>';
   }
 
   // ─── Plan change rows (ui_specs.md#plan-change-rows) ───
@@ -94,10 +110,11 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
       (ui.more ? 'Show less' : 'Show more') + '</button>' : '');
   }
 
-  function planCommand(c) { return 'nativ plan approve ' + c.id; }
+  // Without a key the owner opens the Studio from a terminal, where deciding works.
+  var STUDIO_COMMAND = 'nativ studio';
 
-  function planNoKey(c) {
-    var cmd = planCommand(c);
+  function noKey() {
+    var cmd = STUDIO_COMMAND;
     return '<code class="mono cmd">' + esc(cmd) + '</code>' +
       '<span class="copy-wrap"><span class="tooltip">Copied!</span>' +
       '<button type="button" class="btn" data-act="home-copy-style" data-cmd="' + esc(cmd) + '">Copy</button></span>' +
@@ -109,22 +126,24 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
       esc(c.id) + '"' + (disabled ? ' disabled' : '') + '>' + esc(label) + '</button>';
   }
 
-  function planKeyed(c, ui) {
+  // Approve and Reject with inline confirm; shared by plan change and lesson rows.
+  function planKeyed(c, ui, acts) {
     var failed = !!(c.check && c.check.ok === false);
+    var act = acts || { ask: 'home-plan-ask-', confirm: 'home-plan-confirm', cancel: 'home-plan-cancel' };
     if (ui.busy) {
       var a = ui.busy === 'approve' ? DECISION_BUSY.approve : 'Approve';
       var r = ui.busy === 'reject' ? DECISION_BUSY.reject : 'Reject';
-      return planBtn('home-plan-ask-approve', c, a, 'primary', true) + planBtn('home-plan-ask-reject', c, r, '', true);
+      return planBtn(act.ask + 'approve', c, a, 'primary', true) + planBtn(act.ask + 'reject', c, r, '', true);
     }
     if (ui.confirm) {
       return '<span class="why">' + esc(DECISION_WORD[ui.confirm] + ' ' + c.id + '?') + '</span>' +
-        planBtn('home-plan-confirm', c, 'Confirm', 'primary') + planBtn('home-plan-cancel', c, 'Cancel', '');
+        planBtn(act.confirm, c, 'Confirm', 'primary') + planBtn(act.cancel, c, 'Cancel', '');
     }
-    return planBtn('home-plan-ask-approve', c, 'Approve', 'primary', failed) +
-      planBtn('home-plan-ask-reject', c, 'Reject', '');
+    return planBtn(act.ask + 'approve', c, 'Approve', 'primary', failed) +
+      planBtn(act.ask + 'reject', c, 'Reject', '');
   }
 
-  function planItem(item) {
+  function planItem(item, pending) {
     var c = item.change;
     var ui = planUi(c.id);
     var bad = c.check && c.check.ok === false;
@@ -133,9 +152,151 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     var by = c.proposedBy ? '<span class="why" style="color:var(--fg-3)">' +
       esc('Proposed by ' + c.proposedBy) + '</span>' : '';
     return '<div class="need" data-need="' + esc(item.key) + '"><div class="body">' +
-      '<div class="l1"><b>Plan change</b><span class="mono">' + esc(c.id) + '</span></div>' +
+      '<div class="l1"><b>Plan change</b><span class="mono">' + esc(c.id) + '</span>' + chip(pending) +
+      '</div>' +
       '<span class="why">' + esc(planWords(c)) + '</span>' + planReason(c, ui) + by + planEffects(c) + fail + '</div>' +
-      '<div class="acts">' + (pipe.session.human ? planKeyed(c, ui) : planNoKey(c)) + '</div></div>';
+      '<div class="acts">' + (hasKey() ? planKeyed(c, ui) : noKey()) + '</div></div>';
+  }
+
+  function chip(pending) {
+    return pending ? '<span class="chip pending-chip">Agent review pending</span>' : '';
+  }
+
+  // ─── Lesson rows ───
+  function lessonUi(id) {
+    var key = 'lesson:' + id;
+    if (!pipe.planUi[key]) pipe.planUi[key] = { confirm: null, busy: null, more: false };
+    return pipe.planUi[key];
+  }
+
+  function lessonScope(l) {
+    var parts = [];
+    if (l.role) parts.push('for role ' + l.role);
+    if ((l.files || []).length) parts.push('files ' + l.files.join(', '));
+    return parts.join('; ');
+  }
+
+  function lessonInsight(l, ui) {
+    var long = String(l.insight || '').length > REASON_LONG;
+    var clamp = ui.more ? '' : ' style="' + CLAMP + '"';
+    return '<span class="why"' + clamp + '>' + esc(l.insight) + '</span>' + (long ?
+      '<button type="button" class="btn link" data-act="home-lesson-more" data-id="' + esc(l.id) + '">' +
+      (ui.more ? 'Show less' : 'Show more') + '</button>' : '');
+  }
+
+  var LESSON_ACTS = { ask: 'home-lesson-ask-', confirm: 'home-lesson-confirm', cancel: 'home-lesson-cancel' };
+
+  function lessonItem(item, pending) {
+    var l = item.lesson;
+    var ui = lessonUi(l.id);
+    var scope = lessonScope(l);
+    var scopeHtml = scope ? '<span class="why">' + esc(scope) + '</span>' : '';
+    var by = l.proposedBy ? '<span class="why" style="color:var(--fg-3)">' +
+      esc('Proposed by ' + l.proposedBy) + '</span>' : '';
+    return '<div class="need" data-need="' + esc(item.key) + '"><div class="body">' +
+      '<div class="l1"><b>Lesson</b><span class="mono">' + esc(l.id) + '</span>' + chip(pending) + '</div>' +
+      lessonInsight(l, ui) + scopeHtml + by + '</div>' +
+      '<div class="acts">' + (hasKey() ? planKeyed(l, ui, LESSON_ACTS) : noKey()) + '</div></div>';
+  }
+
+  function lessonById(id) {
+    return (pipe.lessons || []).filter(function (l) { return l.id === id; })[0] || null;
+  }
+
+  function askLesson(decision) {
+    return function (el) { lessonUi(el.getAttribute('data-id')).confirm = decision; Studio.repaint('home'); };
+  }
+  function cancelLesson(el) { lessonUi(el.getAttribute('data-id')).confirm = null; Studio.repaint('home'); }
+  function moreLesson(el) {
+    var ui = lessonUi(el.getAttribute('data-id'));
+    ui.more = !ui.more;
+    Studio.repaint('home');
+  }
+
+  function confirmLesson(el) {
+    var id = el.getAttribute('data-id');
+    var l = lessonById(id);
+    var ui = lessonUi(id);
+    if (!l || ui.busy || !ui.confirm) return;
+    var decision = ui.confirm;
+    ui.busy = decision;
+    Studio.repaint('home');
+    postJson('/api/pipeline/learnings/decide', { id: id, decision: decision, seen: l.seen }).then(function () {
+      pipe.lessons = pipe.lessons.filter(function (x) { return x.id !== id; });
+      delete pipe.planUi['lesson:' + id];
+      toast(id + DECISION_DONE[decision], 'ok');
+    }, function (e) {
+      ui.busy = null;
+      ui.confirm = null;
+      toast(e.message || 'Could not decide ' + id);
+    }).then(function () {
+      return fetchPipeline(['lessons', 'digest']);
+    });
+  }
+
+  // ─── Release rows: tasks blocked after three failed checks ───
+  function releaseUi(id) {
+    var key = 'release:' + id;
+    if (!pipe.planUi[key]) pipe.planUi[key] = { confirm: null, busy: null };
+    return pipe.planUi[key];
+  }
+
+  function releaseActions(t) {
+    if (!hasKey()) return noKey();
+    var c = { id: t.id };
+    var ui = releaseUi(t.id);
+    if (ui.busy) return planBtn('home-release-ask', c, 'Releasing...', 'primary', true);
+    if (ui.confirm) {
+      return '<span class="why">' + esc('Release ' + t.id + '? It gets three new attempts.') + '</span>' +
+        planBtn('home-release-confirm', c, 'Release', 'primary') +
+        planBtn('home-release-cancel', c, 'Leave it', '');
+    }
+    return planBtn('home-release-ask', c, 'Release', 'primary') +
+      planBtn('home-release-cancel', c, 'Leave it', '');
+  }
+
+  function releaseItem(item) {
+    var t = item.task;
+    return '<div class="need" data-need="' + esc(t.id) + '"><div class="body">' +
+      '<div class="l1"><b>Blocked after 3 failed checks</b><span class="mono">' + esc(t.id) + '</span>' +
+      '<span>' + esc(t.title) + '</span></div>' +
+      '<span class="why">' + esc(needReason(item)) + '</span></div>' +
+      '<div class="acts">' + releaseActions(t) + '</div></div>';
+  }
+
+  function askRelease(el) {
+    releaseUi(el.getAttribute('data-id')).confirm = true;
+    Studio.repaint('home');
+  }
+  function cancelRelease(el) { releaseUi(el.getAttribute('data-id')).confirm = null; Studio.repaint('home'); }
+
+  function confirmRelease(el) {
+    var id = el.getAttribute('data-id');
+    var ui = releaseUi(id);
+    if (ui.busy || !ui.confirm) return;
+    ui.busy = true;
+    Studio.repaint('home');
+    postJson('/api/pipeline/tasks/release', { taskId: id }).then(function () {
+      delete pipe.planUi['release:' + id];
+      toast(id + ' released', 'ok');
+    }, function (e) {
+      ui.busy = null;
+      ui.confirm = null;
+      toast(e.message || 'Could not release ' + id);
+    }).then(function () {
+      return fetchPipeline(['planChanges', 'tasks', 'status', 'escalations']);
+    });
+  }
+
+  function decideStyle(follow) {
+    return function (el) {
+      var rule = el.getAttribute('data-id');
+      postJson('/api/pipeline/style/decide', { rule: rule, follow: follow }).then(function () {
+        toast(rule + ': follow ' + follow, 'ok');
+      }, function (e) {
+        toast(e.message || 'Could not decide ' + rule);
+      }).then(function () { return fetchPipeline(['status']); });
+    };
   }
 
   function planChangeById(id) {
@@ -173,9 +334,12 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     });
   }
 
+  // Exported on Studio so later pages render the same rows.
   function needItem(item) {
     if (item.kind === 'style') return styleItem(item);
     if (item.kind === 'plan') return planItem(item);
+    if (item.kind === 'lesson') return lessonItem(item);
+    if (item.kind === 'release' && item.task.attempt >= item.task.maxAttempts) return releaseItem(item);
     var t = item.task;
     return '<div class="need" data-need="' + esc(t.id) + '"><div class="body">' +
       '<div class="l1"><b>Human Decision Required</b><span class="mono">' + esc(t.id) + '</span></div>' +
@@ -185,10 +349,33 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
 
   function decisionQueue(model) {
     var n = model.needsYou;
-    if (!n.length) return '';
+    if (!n.length) return waitingReview();
     var count = n.length + (n.length === 1 ? ' item' : ' items');
     return '<section class="home-sec decisions" data-sec="decisions"><div class="sec-head"><h2>Decisions</h2>' +
-      rightText(count) + '</div>' + n.map(needItem).join('') + '</section>';
+      rightText(count) + '</div>' + n.map(needItem).join('') + '</section>' + waitingReview();
+  }
+
+  // Proposals no agent has reviewed yet; the owner may decide them first.
+  function waitingItems() {
+    var out = [];
+    planList().forEach(function (c) {
+      if (c.status === 'proposed' && !(c.review && c.review.held)) {
+        out.push(planItem({ key: 'plan:' + c.id, change: c }, true));
+      }
+    });
+    lessonList().forEach(function (l) {
+      if (l.status === 'proposed' && !(l.review && l.review.held)) {
+        out.push(lessonItem({ key: 'lesson:' + l.id, lesson: l }, true));
+      }
+    });
+    return out;
+  }
+
+  function waitingReview() {
+    var rows = waitingItems();
+    if (!rows.length) return '';
+    return '<details class="waiting" data-sec="waiting"><summary>Waiting for agent review (' + rows.length +
+      ')</summary>' + rows.join('') + '</details>';
   }
 
   function readyTasks(model) {
@@ -302,15 +489,22 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     return function (el) { Studio.taskAction(name, el.getAttribute('data-id')); };
   }
 
+  Studio.needItem = needItem;
+
   Studio.registerPage('home', {
-    deps: ['status', 'tasks', 'telemetry', 'runs', 'escalations', 'planChanges', 'session'],
+    deps: ['status', 'tasks', 'telemetry', 'runs', 'escalations', 'planChanges', 'session', 'lessons'],
     render: render,
     skeleton: skeleton,
     actions: {
       'home-start': forward('start'), 'home-proposal': forward('proposal'), 'home-ask': forward('ask'),
       'home-console': forward('logs'), 'home-copy-style': copyStyle, 'home-dispatch': forward('dispatch'),
       'home-plan-ask-approve': askPlan('approve'), 'home-plan-ask-reject': askPlan('reject'),
-      'home-plan-cancel': cancelPlan, 'home-plan-confirm': confirmPlan, 'home-plan-more': morePlan
+      'home-plan-cancel': cancelPlan, 'home-plan-confirm': confirmPlan, 'home-plan-more': morePlan,
+      'home-lesson-ask-approve': askLesson('approve'), 'home-lesson-ask-reject': askLesson('reject'),
+      'home-lesson-cancel': cancelLesson, 'home-lesson-confirm': confirmLesson, 'home-lesson-more': moreLesson,
+      'home-release-ask': askRelease, 'home-release-cancel': cancelRelease,
+      'home-release-confirm': confirmRelease,
+      'home-style-nativ': decideStyle('nativ'), 'home-style-codebase': decideStyle('codebase')
     }
   });
 `;
