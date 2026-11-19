@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { parseJsonLoose } from '../enforcement.js';
-import { deciderLabel, personFromBy, type Decider, type ReviewState } from '../decider.js';
+import { deciderLabel, deciderVia, personFromBy, type Decider } from '../decider.js';
 import { gitOutput } from './style-git.js';
 import {
   DECISION_STATUSES,
@@ -146,14 +146,20 @@ export function decideStyleRule(root: string, rule: string, follow: string, deci
     const file = loadCodeStyle(root).file;
     const found = file?.decisions.find((d) => d.rule === rule);
     if (!file || !found) throw new Error(`No decision recorded for rule "${rule}"; run nativ style scan.`);
+    const who = typeof decider === 'string' ? personFromBy(decider) : decider;
+    if (who && who.kind !== 'person' && found.review?.held) {
+      throw new Error(`Rule "${rule}" is held for the owner; only a person may decide it.`);
+    }
     found.status = follow;
     found.decidedAt = new Date().toISOString().slice(0, 10);
-    const who = typeof decider === 'string' ? personFromBy(decider) : decider;
-    const rec = found as StyleDecision & { decider?: Decider; review?: ReviewState };
-    delete rec.decider;
-    if (who) rec.decider = who;
-    if (who) found.decidedBy = deciderLabel(who);
-    else delete found.decidedBy;
+    delete found.decider;
+    delete found.decidedVia;
+    delete found.decidedBy;
+    if (who) {
+      found.decider = who;
+      found.decidedBy = deciderLabel(who);
+      found.decidedVia = deciderVia(who);
+    }
     writeJsonAtomicSync(target, file);
     return file;
   });

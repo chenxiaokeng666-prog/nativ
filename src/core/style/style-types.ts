@@ -1,3 +1,5 @@
+import type { DecidedVia, Decider, ReviewState } from '../decider.js';
+
 /** nativ · Types for `.ai/code_style.json`, the learned code style of a project. */
 
 export const STYLE_LANGUAGES = ['js', 'python'] as const;
@@ -38,6 +40,9 @@ export interface StyleDecision {
   decidedAt: string | null;
   /** The git user.name of the person who decided; absent when unknown. */
   decidedBy?: string;
+  decidedVia?: DecidedVia;
+  decider?: Decider;
+  review?: ReviewState;
 }
 
 export interface StylePattern {
