@@ -37,6 +37,7 @@ import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.
 import { runPlanPropose, runPlanDecide, runPlanList } from './commands/plan.js';
 import { runStyleScan, runStyleShow } from './commands/style.js';
 import { runStyleDecide } from './commands/style-decide.js';
+import { runReview, runDigestList, runDigestSeen, runDigestUndo } from './commands/review.js';
 import { runRunsList, runRunsShow } from './commands/runs.js';
 import { runProfileCommand } from './commands/profile.js';
 import { runDesignCheck } from './commands/design-check.js';
@@ -489,6 +490,44 @@ export function createProgram(): Command {
     .action(async (rule, targetDir, options) => {
       await runStyleDecide(rule, options.follow, targetDir, options);
     });
+
+  program
+    .command('review [ids...]')
+    .description('Run agent reviews of pending proposals (the reviewer decides, not the caller)')
+    .option('--kind <kind>', 'lesson, plan_change, style or escalation')
+    .option('--max <n>', 'Most proposals to review in one run')
+    .option('--dry-run', 'Show what would be reviewed')
+    .option('--json', 'Print outcomes as JSON')
+    .option('--dir <dir>', 'Project directory')
+    .action(async (ids, options) => {
+      await runReview(ids, options.dir, options);
+    });
+
+  const digest = program
+    .command('digest')
+    .description('What agent reviews decided, with undo');
+
+  digest
+    .command('list', { isDefault: true })
+    .description('List digest entries')
+    .option('--unread', 'Only unread entries')
+    .option('--kind <kind>', 'Only this kind')
+    .option('--json', 'Print as JSON')
+    .option('--dir <dir>', 'Project directory')
+    .action((options) => runDigestList(options.dir, options));
+
+  digest
+    .command('seen [ids...]')
+    .description('Mark entries as seen (human only)')
+    .option('--all', 'Mark every entry')
+    .option('--dir <dir>', 'Project directory')
+    .action((ids, options) => runDigestSeen(ids, options.dir, options));
+
+  digest
+    .command('undo <id>')
+    .description('Undo an agent decision (human only)')
+    .option('--dir <dir>', 'Project directory')
+    .action((id, options) => runDigestUndo(id, options.dir));
 
   const runs = program
     .command('runs')

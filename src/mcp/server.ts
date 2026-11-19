@@ -37,6 +37,7 @@ import { runTestGen } from '../commands/test-gen.js';
 import { runBench } from '../commands/bench.js';
 import { TEST_FRAMEWORKS } from '../core/test-generator-types.js';
 import { packageVersion } from '../core/version.js';
+import { runReview, runDigestList } from '../commands/review.js';
 import { captureOutput } from './capture.js';
 import { registerMcpResources, MCP_RESOURCES } from './resources.js';
 
@@ -311,6 +312,7 @@ export function createMcpServer(targetDirArg?: string): McpServer {
         taskId: z.string().min(1).describe('The task the change is for'),
         addDependencies: z.array(z.string()).optional().describe('Task ids to add as dependencies'),
         removeDependencies: z.array(z.string()).optional().describe('Task ids to remove from dependencies'),
+        addTargetFiles: z.array(z.string()).optional().describe('Files to add to the task targetFiles'),
         notes: z.string().optional().describe('Replaces the task notes'),
         release: z.boolean().optional().describe('Move a blocked task back to pending'),
         drop: z.boolean().optional().describe('Drop the task; excludes every other change'),
@@ -330,6 +332,38 @@ export function createMcpServer(targetDirArg?: string): McpServer {
       const text = isRefusal(result) ? result.message : JSON.stringify(result, null, 2);
       return { content: [{ type: 'text' as const, text }], isError: failed || undefined };
     },
+  );
+
+  registerNativTool(
+    'review',
+    {
+      description:
+        'Run agent reviews of pending proposals. The reviewer decides; the caller cannot pick a verdict.',
+      inputSchema: {
+        ids: z.array(z.string()).optional().describe('Proposal ids to review'),
+        kind: z.enum(['lesson', 'plan_change', 'style', 'escalation']).optional(),
+        max: z.number().int().min(1).optional().describe('Most proposals in one run'),
+        dryRun: z.boolean().optional().describe('Show what would be reviewed'),
+      },
+    },
+    (args) => captureOutput(() => runReview(args.ids ?? [], targetDir, {
+      kind: args.kind,
+      max: args.max === undefined ? undefined : String(args.max),
+      dryRun: args.dryRun,
+      json: true,
+    })),
+  );
+
+  registerNativTool(
+    'digest',
+    {
+      description: 'Read the review digest: what agent reviews decided. Read-only; undo is for a person.',
+      inputSchema: {
+        unread: z.boolean().optional().describe('Only unread entries'),
+        kind: z.string().optional().describe('Only this kind'),
+      },
+    },
+    (args) => captureOutput(async () => runDigestList(targetDir, { ...args, json: true })),
   );
 
   registerNativTool(

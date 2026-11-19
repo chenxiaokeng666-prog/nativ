@@ -76,6 +76,8 @@ export function buildDesiredConfig(invocation: CliInvocation): DesiredClaudeConf
         `Bash(${p} plan approve *)`,
         `Bash(${p} plan reject *)`,
         `Bash(${p} style decide *)`,
+        `Bash(${p} digest undo *)`,
+        `Bash(${p} digest seen *)`,
         `Bash(${p} db sync *)`,
         `Bash(${p} task complete * --no-verify)`,
         `Bash(${p} task complete * --no-verify *)`,
