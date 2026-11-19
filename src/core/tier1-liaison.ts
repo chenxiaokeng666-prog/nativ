@@ -18,6 +18,8 @@ import { applySelfHealingProposal } from '../governor/index.js';
 import { notifyHuman } from './notify.js';
 import { redactSecrets } from './redact.js';
 import { mutateJsonFileSync } from './lock-manager.js';
+import { appendDigest } from './review-digest.js';
+import type { Decider } from './decider.js';
 import type { CandidatePatch, SelfHealingEscalationRecord, SelfHealingProposal } from '../governor/circuit-breaker.js';
 import {
   CLAUDE_CLI_DEFAULT_MODEL,
@@ -142,6 +144,49 @@ export function hasGeminiApiKey(root: string = process.cwd()): boolean {
 }
 
 export { redactSecrets };
+
+/** Finds the child of a contract node by key, or by name/path/id inside an array. */
+function childOf(node: unknown, key: string): unknown {
+  if (Array.isArray(node)) {
+    const match = (item: any) => [item?.name, item?.path, item?.id].includes(key);
+    return node.find(match);
+  }
+  if (node && typeof node === 'object') return (node as Record<string, unknown>)[key];
+  return undefined;
+}
+
+/** Reads the live contract value at a patch path; undefined when absent or unreadable. */
+function readContractValue(root: string, candidate: CandidatePatch): unknown {
+  const file = candidate.target === 'db_schema' ? 'db_schema.json' : 'api_contracts.json';
+  try {
+    let node: unknown = JSON.parse(fs.readFileSync(path.join(root, '.ai', file), 'utf8'));
+    for (const key of candidate.path.split('.')) node = childOf(node, key);
+    return node;
+  } catch {
+    return undefined;
+  }
+}
+
+function digestAutoPatch(
+  root: string,
+  taskId: string,
+  candidate: CandidatePatch,
+  before: unknown,
+  decider: Decider,
+): void {
+  const entry: Record<string, unknown> = { target: candidate.target, path: candidate.path };
+  entry.op = candidate.operation;
+  if (before !== undefined) entry.value = before;
+  appendDigest(root, {
+    kind: 'escalation',
+    ref: candidate.path,
+    taskId,
+    summary: `Auto-applied ${candidate.operation} ${candidate.path}: ${candidate.reason}`,
+    decision: 'applied',
+    decider,
+    undo: { before: entry },
+  });
+}
 
 interface ContractSet {
   context?: string;
@@ -437,10 +482,15 @@ Respond with strictly valid JSON:
 
       // Auto-apply if autoTriageEnabled and classification is AUTO_RESOLVE
       if (this.config.autoTriageEnabled && classification === 'AUTO_RESOLVE') {
+        const before = readContractValue(this.root, patch);
         const app = applySelfHealingProposal(this.root, taskId, record.proposedPatch);
         if (app.applied) {
           autoPatchApplied = true;
           unblockedTaskId = taskId;
+          const decider: Decider = source === 'deterministic'
+            ? { kind: 'rule', rule: 'TIER1_AUTO_RESOLVED' }
+            : { kind: 'agent', role: 'triage', provider, model };
+          digestAutoPatch(this.root, taskId, patch, before, decider);
         }
       }
     }
