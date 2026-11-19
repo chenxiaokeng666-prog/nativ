@@ -18,6 +18,7 @@ import { applySelfHealingProposal } from '../governor/index.js';
 import { notifyHuman } from './notify.js';
 import { redactSecrets } from './redact.js';
 import { mutateJsonFileSync } from './lock-manager.js';
+import { childOf } from './review/undo.js';
 import { appendDigest } from './review-digest.js';
 import type { Decider } from './decider.js';
 import type { CandidatePatch, SelfHealingEscalationRecord, SelfHealingProposal } from '../governor/circuit-breaker.js';
@@ -145,16 +146,6 @@ export function hasGeminiApiKey(root: string = process.cwd()): boolean {
 
 export { redactSecrets };
 
-/** Finds the child of a contract node by key, or by name/path/id inside an array. */
-function childOf(node: unknown, key: string): unknown {
-  if (Array.isArray(node)) {
-    const match = (item: any) => [item?.name, item?.path, item?.id].includes(key);
-    return node.find(match);
-  }
-  if (node && typeof node === 'object') return (node as Record<string, unknown>)[key];
-  return undefined;
-}
-
 /** Reads the live contract value at a patch path; undefined when absent or unreadable. */
 function readContractValue(root: string, candidate: CandidatePatch): unknown {
   const file = candidate.target === 'db_schema' ? 'db_schema.json' : 'api_contracts.json';
@@ -169,17 +160,20 @@ function readContractValue(root: string, candidate: CandidatePatch): unknown {
 
 function digestAutoPatch(
   root: string,
+  escalationId: string,
   taskId: string,
   candidate: CandidatePatch,
   before: unknown,
+  applied: unknown,
   decider: Decider,
 ): void {
   const entry: Record<string, unknown> = { target: candidate.target, path: candidate.path };
   entry.op = candidate.operation;
   if (before !== undefined) entry.value = before;
+  if (applied !== undefined) entry.applied = applied;
   appendDigest(root, {
     kind: 'escalation',
-    ref: candidate.path,
+    ref: escalationId,
     taskId,
     summary: `Auto-applied ${candidate.operation} ${candidate.path}: ${candidate.reason}`,
     decision: 'applied',
@@ -490,7 +484,8 @@ Respond with strictly valid JSON:
           const decider: Decider = source === 'deterministic'
             ? { kind: 'rule', rule: 'TIER1_AUTO_RESOLVED' }
             : { kind: 'agent', role: 'triage', provider, model };
-          digestAutoPatch(this.root, taskId, patch, before, decider);
+          const applied = readContractValue(this.root, patch);
+          digestAutoPatch(this.root, escalationId, taskId, patch, before, applied, decider);
         }
       }
     }

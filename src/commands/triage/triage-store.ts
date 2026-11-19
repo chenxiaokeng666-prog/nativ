@@ -40,6 +40,8 @@ export interface HumanDecision {
 
 export type TriagedEscalationRecord = SelfHealingEscalationRecord & {
   triage?: TriageSnapshot;
+  classification?: TriageClassification;
+  riskLevel?: TriageEvaluation['riskLevel'];
   humanDecision?: HumanDecision;
 };
 
@@ -132,6 +134,8 @@ export async function finalizeTriage(root: string, evaluation: TriageEvaluation)
     };
     persisted = mutateEscalation(root, evaluation.escalationId, (record) => {
       record.triage = snapshot;
+      record.classification = evaluation.classification;
+      record.riskLevel = evaluation.riskLevel;
       if (evaluation.autoPatchApplied && record.status === 'pending_review') {
         const closed = record as TriagedEscalationRecord & { resolvedAt?: string; resolution?: unknown };
         closed.status = 'resolved';
