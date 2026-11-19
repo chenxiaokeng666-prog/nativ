@@ -1,0 +1,102 @@
+import type { MasterPlan, EscalationRecord } from '../../scanner/types.js';
+import type { ReviewReason, ReviewState } from '../decider.js';
+import type { Learning } from '../learnings.js';
+import type { PlanChange } from '../plan-changes.js';
+import type { StyleDecision } from '../style/style-types.js';
+import { checkPlanChange } from '../plan-change-checks.js';
+import { humanOnlyRelease } from '../attempts.js';
+import { isSecretPath } from '../enforcement.js';
+import { redactSecrets } from '../redact.js';
+
+/** Deterministic rules run before any model call (design/agent-approvals.md#hard-rules). */
+
+export type EscalationReview = EscalationRecord & {
+  review?: ReviewState;
+  /** Tier 1 triage has a proposed patch for it. */
+  hasPatch?: boolean;
+  /** Triage classification, when one was made. */
+  classification?: 'AUTO_RESOLVE' | 'REQUIRE_HUMAN_DECISION';
+};
+
+export type ReviewRecord =
+  | { kind: 'lesson'; record: Learning }
+  | { kind: 'plan_change'; record: PlanChange }
+  | { kind: 'style'; record: StyleDecision & { review?: ReviewState } }
+  | { kind: 'escalation'; record: EscalationReview };
+
+export type HardRuleResult =
+  | { result: 'review' }
+  | { result: 'skip'; rule: 'H1' | 'H7' }
+  | { result: 'human'; rule: string; reason: ReviewReason }
+  | { result: 'reject'; rule: string; reason: ReviewReason };
+
+const DESTRUCTIVE = /drop\s+table|drop\s+column|delete|truncate|destructive/i;
+const REVIEW_OK: HardRuleResult = { result: 'review' };
+
+function alreadySettled(r: ReviewRecord): boolean {
+  if (r.record.review) return true;
+  if (r.kind === 'style') return r.record.status !== 'pending';
+  if (r.kind === 'escalation') return r.record.status !== 'pending_review';
+  return r.record.status !== 'proposed';
+}
+
+/** Every free-text field a person or agent wrote, as one list. */
+export function textFields(r: ReviewRecord): string[] {
+  const out: (string | undefined)[] = [];
+  if (r.kind === 'lesson') out.push(r.record.insight, r.record.details);
+  if (r.kind === 'plan_change') {
+    const c = r.record.change;
+    out.push(r.record.reason, c.notes, c.drop?.reason);
+  }
+  if (r.kind === 'style') out.push(...r.record.evidence.files);
+  if (r.kind === 'escalation') out.push(r.record.summary, r.record.details, r.record.recommendedAction);
+  return out.filter((t): t is string => typeof t === 'string');
+}
+
+function onlyNotes(c: PlanChange['change']): boolean {
+  return Object.keys(c).every((k) => k === 'notes');
+}
+
+function attemptsRule(root: string, r: ReviewRecord): HardRuleResult | null {
+  if (r.kind !== 'plan_change') return null;
+  if (onlyNotes(r.record.change) || !humanOnlyRelease(root, r.record.taskId)) return null;
+  return { result: 'human', rule: 'H2', reason: 'attempts' };
+}
+
+function staleRule(plan: MasterPlan, r: ReviewRecord): HardRuleResult | null {
+  if (r.kind !== 'plan_change') return null;
+  const checked = checkPlanChange(plan, r.record.taskId, r.record.change);
+  if (typeof checked !== 'string') return null;
+  return { result: 'reject', rule: 'H3', reason: 'stale' };
+}
+
+function secretTextRule(r: ReviewRecord): HardRuleResult | null {
+  const changed = textFields(r).some((t) => redactSecrets(t) !== t);
+  return changed ? { result: 'human', rule: 'H4', reason: 'secret-text' } : null;
+}
+
+function unsafePattern(p: string): boolean {
+  const norm = p.replace(/\\/g, '/').replace(/^\.\//, '');
+  return /^\.(ai|nativ)(\/|$)/.test(norm) || isSecretPath(norm);
+}
+
+function scopeRule(r: ReviewRecord): HardRuleResult | null {
+  if (r.kind !== 'lesson' || !r.record.files?.some(unsafePattern)) return null;
+  return { result: 'reject', rule: 'H5', reason: 'unsafe-scope' };
+}
+
+function ownerRule(r: ReviewRecord): HardRuleResult | null {
+  if (r.kind !== 'escalation') return null;
+  const e = r.record;
+  const owned = e.classification === 'REQUIRE_HUMAN_DECISION' || e.type === 'missing_credential';
+  const destructive = DESTRUCTIVE.test(e.details ?? '');
+  return owned || destructive ? { result: 'human', rule: 'H6', reason: 'needs-owner' } : null;
+}
+
+/** Runs H1 to H7 in order; the first that applies wins. */
+export function runHardRules(root: string, plan: MasterPlan, r: ReviewRecord): HardRuleResult {
+  if (alreadySettled(r)) return { result: 'skip', rule: 'H1' };
+  if (r.kind === 'escalation' && r.record.hasPatch) return { result: 'skip', rule: 'H7' };
+  const hit = attemptsRule(root, r) ?? staleRule(plan, r) ?? secretTextRule(r) ?? scopeRule(r) ?? ownerRule(r);
+  return hit ?? REVIEW_OK;
+}
