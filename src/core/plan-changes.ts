@@ -27,6 +27,7 @@ export type PlanChangeDecision = Exclude<PlanChangeStatus, 'proposed'>;
 export interface PlanChangeBody {
   addDependencies?: string[];
   removeDependencies?: string[];
+  addTargetFiles?: string[];
   notes?: string;
   release?: true;
   drop?: { reason: string; replacedBy?: string };
@@ -69,6 +70,7 @@ export interface ProposePlanChangeInput {
   taskId: string;
   addDependencies?: string[];
   removeDependencies?: string[];
+  addTargetFiles?: string[];
   notes?: string;
   release?: boolean;
   drop?: { reason?: string; replacedBy?: string };
@@ -80,6 +82,7 @@ export interface ProposePlanChangeInput {
 const MAX_REASON = 500;
 const MAX_NOTES = 2000;
 const MAX_ID = 64;
+const MAX_PATH = 260;
 const MAX_PENDING = 50;
 export function planChangesPath(root: string): string {
   return path.join(root, '.ai', 'plan_changes.json');
@@ -107,7 +110,8 @@ function isPlanChange(r: unknown): r is PlanChange {
   if (typeof c.id !== 'string' || typeof c.taskId !== 'string' || typeof c.reason !== 'string') return false;
   if (!(PLAN_CHANGE_STATUSES as readonly string[]).includes(c.status)) return false;
   const b = c.change;
-  if (!b || typeof b !== 'object' || !isIds(b.addDependencies) || !isIds(b.removeDependencies)) return false;
+  if (!b || typeof b !== 'object' || !isIds(b.addDependencies) || !isIds(b.removeDependencies)
+    || !isIds(b.addTargetFiles)) return false;
   return !b.drop || typeof b.drop.reason === 'string';
 }
 
@@ -182,13 +186,20 @@ function cleanIds(ids: string[] | undefined): string[] | undefined {
   return out.length ? out : undefined;
 }
 
+function cleanPaths(paths: string[] | undefined): string[] | undefined {
+  const fixed = (paths ?? []).map((p) => clean(p, MAX_PATH)?.replaceAll('\\', '/'));
+  const out = [...new Set(fixed.filter((p): p is string => !!p))];
+  return out.length ? out : undefined;
+}
+
 function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRefusal {
   const no = (m: string) => refuse('CHANGE_REFUSED', m);
   const add = cleanIds(input.addDependencies);
   const remove = cleanIds(input.removeDependencies);
+  const files = cleanPaths(input.addTargetFiles);
   const notes = clean(input.notes, MAX_NOTES, true);
   if (input.drop) {
-    if (add || remove || notes !== undefined || input.release) return no('--drop excludes every other change option.');
+    if (add || remove || files || notes !== undefined || input.release) return no('--drop excludes every other change option.');
     const reason = clean(input.drop.reason, MAX_REASON);
     if (!reason) return no('A drop needs a reason.');
     const replacedBy = clean(input.drop.replacedBy, MAX_ID);
@@ -197,6 +208,7 @@ function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRe
   const body: PlanChangeBody = {
     ...(add ? { addDependencies: add } : {}),
     ...(remove ? { removeDependencies: remove } : {}),
+    ...(files ? { addTargetFiles: files } : {}),
     ...(notes !== undefined ? { notes } : {}),
     ...(input.release ? { release: true as const } : {}),
   };
@@ -253,6 +265,7 @@ function inEffect(task: MasterPlanTask | undefined, r: PlanChange): boolean {
   if (c.drop) return task.status === 'dropped' && task.drop?.changeId === r.id;
   if (c.release && task.status !== 'pending') return false;
   if (c.notes !== undefined && task.notes !== c.notes) return false;
+  if (!(c.addTargetFiles ?? []).every((f) => task.targetFiles.includes(f))) return false;
   if (!(c.addDependencies ?? []).every((d) => task.dependencies.includes(d))) return false;
   return !(c.removeDependencies ?? []).some((d) => task.dependencies.includes(d));
 }
@@ -268,6 +281,7 @@ function applyChange(plan: MasterPlan, r: PlanChange, rewired: Rewire[]): void {
   const task = milestone.tasks.find((t) => t.id === r.taskId)!;
   const remove = new Set(c.removeDependencies ?? []);
   task.dependencies = [...new Set([...task.dependencies.filter((d) => !remove.has(d)), ...(c.addDependencies ?? [])])];
+  task.targetFiles = [...new Set([...task.targetFiles, ...(c.addTargetFiles ?? [])])];
   if (c.notes !== undefined) task.notes = c.notes;
   if (c.release) {
     task.status = 'pending';

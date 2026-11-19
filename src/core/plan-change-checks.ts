@@ -49,6 +49,16 @@ function checkDeps(idx: PlanIndex, task: MasterPlanTask, c: PlanChangeBody): str
   return missing ? `${task.id} does not depend on ${missing}.` : null;
 }
 
+const BAD_FILE = /^(\/|[A-Za-z]:)|(^|\/)\.\.(\/|$)|^\.ai(\/|$)|(^|\/)\.env/;
+
+function checkFiles(task: MasterPlanTask, c: PlanChangeBody): string | null {
+  for (const f of c.addTargetFiles ?? []) {
+    if (BAD_FILE.test(f)) return `${f} cannot be a target file: use a relative path outside .ai/ and .env files.`;
+    if (task.targetFiles.includes(f)) return `${task.id} already lists ${f}.`;
+  }
+  return null;
+}
+
 function checkDrop(idx: PlanIndex, task: MasterPlanTask, c: PlanChangeBody): string | null {
   const to = c.drop?.replacedBy;
   if (!c.drop) return null;
@@ -93,10 +103,10 @@ export function checkPlanChange(
     return m ? `${taskId} is archived in ${m}; restore it first.` : `No task ${taskId} in the plan.`;
   }
   if (isSettled(task)) return `${taskId} is ${task.status}, so its plan can no longer change.`;
-  const onlyNotes = Object.keys(c).every((k) => k === 'notes');
-  if (task.status === 'in_progress' && !onlyNotes) return `${taskId} is in progress; only its notes can change.`;
+  const live = Object.keys(c).every((k) => k === 'notes' || k === 'addTargetFiles');
+  if (task.status === 'in_progress' && !live) return `${taskId} is in progress; only its notes and files can change.`;
   if (c.release && task.status !== 'blocked') return `${taskId} is ${task.status}, not blocked; it cannot be released.`;
-  const refusal = checkDeps(idx, task, c) ?? checkDrop(idx, task, c);
+  const refusal = checkDeps(idx, task, c) ?? checkFiles(task, c) ?? checkDrop(idx, task, c);
   if (refusal) return refusal;
   const { deps, rewired } = project(idx, task, c);
   if (hasCycle(deps)) return `The change to ${taskId} would create a dependency cycle.`;
