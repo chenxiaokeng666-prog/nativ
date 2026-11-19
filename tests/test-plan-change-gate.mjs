@@ -88,7 +88,7 @@ const planFinding = (root) =>
   assert.equal(findings[0].category, 'plans');
   assert.equal(
     findings[0].message,
-    '2 plan changes wait for approval: nativ plan list --status proposed',
+    '2 plan changes wait for review: nativ review',
   );
   cleanup(root);
   console.log('✔ Test 4: two proposed changes give an info finding with the count');

@@ -25,12 +25,16 @@ const NODE_SUITES = [
   'plan-status', 'plan-changes', 'plan-command', 'dropped-lifecycle', 'dropped-readers', 'mcp-plan-propose',
   'plan-change-gate', 'studio-session', 'studio-plan-changes-api', 'studio-plan-changes-ui', 'studio-dropped-ui',
   'studio-launch',
+  'gate-attempts', 'decider-records', 'activity-decision-event', 'plan-change-files', 'review-digest',
+  'review-packet', 'review-packet-gate', 'review-run', 'review-undo', 'review-command', 'triage-digest',
+  'studio-digest-api', 'studio-decide-api', 'review-wording', 'style-decider', 'plan-change-proposer',
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
   'studio-team', 'studio-redesign-e2e',
   'studio-brand', 'studio-topbar', 'studio-pulse', 'studio-inspector', 'studio-worktrees',
   'studio-activity-api', 'studio-activity-shell', 'studio-activity', 'studio-activity-inspector',
+  'studio-review-shell', 'studio-review-ui', 'studio-home-review', 'studio-review-sidebar',
 ];
 
 const filter = process.argv[2];

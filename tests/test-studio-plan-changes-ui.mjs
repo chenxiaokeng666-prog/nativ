@@ -23,10 +23,10 @@ console.log('--- Studio plan change rows ---');
 let passed = 0;
 const test = async (name, fn) => { await fn(); passed++; console.log('  ok - ' + name); };
 
-const task = (id, status) => ({ id, title: 'T ' + id, status, assignedSubagent: 'backend', dependencies: [] });
+const task = (id, status) => ({ id, title: 'T ' + id, status, notes: 'Failed after 3 attempts', assignedSubagent: 'backend', dependencies: [] });
 const change = (id, body, extra = {}) => ({
   id, status: 'proposed', taskId: 'task-52', change: body, reason: 'Because', proposedBy: 'architect',
-  seen: 'h-' + id, check: { ok: true, reason: null }, effects: { rewired: [] }, ...extra,
+  seen: 'h-' + id, review: { held: true }, check: { ok: true, reason: null }, effects: { rewired: [] }, ...extra,
 });
 const CHANGES = [
   change('pc-01', { drop: { reason: 'x', replacedBy: 'task-139' } }, {
@@ -93,7 +93,7 @@ await test('counts feed items, pulse and Home badge', () => {
 await test('without a key: command and Copy, no buttons', () => {
   const h = home({ human: false });
   const html = h.html();
-  assert.match(html, /nativ plan approve pc-03/);
+  assert.ok(html.includes('>nativ studio</code>'));
   assert.match(html, /Open Studio from your terminal to decide here\./);
   assert.doesNotMatch(html, /home-plan-ask-approve/);
   h.act('home-copy-style', 'pc-03');

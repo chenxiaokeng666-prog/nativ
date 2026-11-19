@@ -507,6 +507,7 @@ try {
   const fullDir = createFixture('nativ-studio-pipeline-', { full: true });
   const human = createStudioSession();
   const humanKey = new URL(human.launchUrl('http://127.0.0.1:1/')).searchParams.get('key');
+  const sessionForKey = human;
   const studio = await startStudioServer({
     port: 0,
     cwd: fullDir,
@@ -1504,7 +1505,7 @@ try {
     const configRes = await requestJson(studio.url, 'POST', '/api/pipeline/triage/config', {
       autoTriageEnabled: true,
       riskThreshold: 'all_non_destructive',
-    });
+    }, { Cookie: `nativ_studio_key=${humanKey}` });
     assert.equal(configRes.status, 200);
     assert.equal(configRes.body.ok, true);
     assert.equal(configRes.body.config.riskThreshold, 'all_non_destructive');
@@ -1606,10 +1607,10 @@ try {
       ],
     });
 
-    const triageStudio = await startStudioServer({ port: 0, cwd: triageDir, connections: { dev: null, prod: null } });
+    const triageStudio = await startStudioServer({ port: 0, cwd: triageDir, human: sessionForKey, connections: { dev: null, prod: null } });
     servers.push(triageStudio);
     const evaluate = (payload) => requestJson(triageStudio.url, 'POST', '/api/pipeline/triage/evaluate', payload);
-    const configure = (payload) => requestJson(triageStudio.url, 'POST', '/api/pipeline/triage/config', payload);
+    const configure = (payload) => requestJson(triageStudio.url, 'POST', '/api/pipeline/triage/config', payload, { Cookie: `nativ_studio_key=${humanKey}` });
     const escalationRecord = async (id) =>
       (await getOk(triageStudio.url, '/api/pipeline/escalations?status=all')).escalations.find((e) => e.id === id);
 

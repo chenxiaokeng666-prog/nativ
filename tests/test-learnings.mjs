@@ -234,7 +234,7 @@ try {
     const bogus = await nativFails('learn', 'list', dir, '--status', 'aproved');
     assert.match(String(bogus.stderr), /Unknown status/);
     await nativFails('learn', 'propose', 'x', dir, '--role', 'frontnd');
-    assert.match((await nativ('learn', 'list', dir)).stdout, /1 waiting for approval/);
+    assert.match((await nativ('learn', 'list', dir)).stdout, /1 waiting for review/);
     run = await asHuman(() => runLearnList(dir, { status: 'rejected' }));
     assert.match(run.text, /No learnings match/);
     run = await asHuman(() => runLearnDecide('learn-02', 'rejected', dir, { yes: true }));

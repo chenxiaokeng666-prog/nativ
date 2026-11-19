@@ -53,7 +53,11 @@ function fake(byKind) {
   const calls = [];
   const complete = async (role, _root, req) => {
     const proposal = req.prompt.split('```')[1] ?? '';
-    const kind = Object.keys(byKind).find((k) => proposal.includes(k)) ?? 'default';
+    const keys = Object.keys(byKind);
+    // A key 'role|text' only matches that role; plan change packets now quote the escalation text.
+    const mine = keys.find((k) => k.startsWith(role + '|') && proposal.includes(k.split('|')[1]));
+    const plain = keys.find((k) => !k.includes('|') && proposal.includes(k));
+    const kind = mine ?? plain ?? 'default';
     calls.push({ role, kind, prompt: req.prompt });
     const v = byKind[kind] ?? byKind.default;
     if (v instanceof Error) throw v;
@@ -70,6 +74,7 @@ try {
     'Fact two': 'not json',
     '"notes":"new"': answer({ verdict: 'reject', reason: 'unrelated' }),
     'raw-sql': answer({ verdict: 'approve', follow: 'codebase' }),
+    'verifier|needs file': answer({ verdict: 'approve' }),
     'needs file': answer({ verdict: 'plan_change', change: { addTargetFiles: ['b.ts'] } }),
     default: answer({ verdict: 'approve' }),
   });

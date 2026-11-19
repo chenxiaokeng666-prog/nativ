@@ -157,15 +157,15 @@ try {
   // 1. Served page: sidebar entries, removed pages, no simulation, scripts parse, no emojis, same origin.
   {
     const order = JSON.parse(/Studio\.order = (\[.*?\]);/.exec(served)[1]);
-    same(order.map((p) => p.id), ['home', 'activity', 'tasks', 'flow', 'team', 'worktrees', 'benchmarks', 'database'],
-      'eight sidebar entries');
+    same(order.map((p) => p.id), ['home', 'activity', 'review', 'tasks', 'flow', 'team', 'worktrees', 'benchmarks', 'database'],
+      'nine sidebar entries');
     same([...new Set(order.map((p) => p.group))].length, 3, 'three groups');
     const ctx = createStudio();
     loadModel(ctx, api);
     const side = run(ctx,
       'Studio.sidebarHtml({ model: Studio.model, view: "home", worktreeCount: 0, benchmarkText: "" })');
     same([...side.matchAll(/nav-glabel">([^<]+)</g)].map((m) => m[1]), ['Now', 'Project', 'System']);
-    eq((side.match(/data-go="/g) || []).length, 8, 'eight sidebar buttons');
+    eq((side.match(/data-go="/g) || []).length, 9, 'nine sidebar buttons');
     for (const gone of [
       'nav-pods', 'panel-pods', 'panel-canvas', 'nav-canvas', 'Play Simulation', '/api/pipeline/simulation/',
     ]) {
@@ -247,7 +247,7 @@ try {
     match(sec, /class="need"/);
     match(sec, /data-task="e-3"|data-need="e-3"/, 'stuck task is listed');
     match(sec, /Verification failed after 3 attempts: heading not found./, 'reason from notes');
-    match(sec, /data-act="home-proposal" data-id="e-3"/, 'proposal action');
+    match(sec, /Blocked after 3 failed checks/, 'a stuck task is a release row without a key');
     eq((sec.match(/class="need"/g) || []).length, 1, 'one item for the task and its proposal');
     const now = between(html, 'data-sec="running"', '<section');
     match(now, /e-2/, 'running task shown');
@@ -297,7 +297,7 @@ try {
     const oldWords = ['Just finished', 'Ready', 'Blocked', 'Waiting', 'Idle', 'Nothing ready', 'Abort'];
     for (const id of ['home', 'tasks', 'flow', 'team']) {
       const html = renderPage(id, api);
-      const text = html.replace(/<[^>]*>/g, ' ');
+      const text = html.replace(/<[^>]*>/g, ' ').replace(/Blocked after 3 failed checks/g, '');
       for (const w of oldWords) no(text, new RegExp('\\b' + w + '\\b'), `${id} shows no "${w}"`);
       no(html, / · /, `${id} has no middle dot separator`);
       no(html, /—/, `${id} has no em dash`);

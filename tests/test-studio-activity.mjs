@@ -164,7 +164,7 @@ assert.ok(html.includes('data-lane-id="a"'), 'offline keeps last lanes');
 
 // Narrow layout, sidebar order, text rules
 assert.ok(/max-width: 1023px[\s\S]*flex-direction: column/.test(activityCss), 'lanes stack below 1024px');
-assert.deepEqual(pages.slice(0, 4).map((p) => p.label), ['Home', 'Activity', 'Tasks', 'Flow']);
+assert.deepEqual(pages.slice(0, 5).map((p) => p.label), ['Home', 'Activity', 'Review', 'Tasks', 'Flow']);
 assert.ok(pages[1].id === 'activity' && pages[1].group === 'now', 'page module');
 for (const src of [activityScript, activityCss]) {
   assert.ok(!src.includes('`') && !src.includes('${'), 'no backtick or dollar-brace');
