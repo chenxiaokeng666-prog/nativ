@@ -38,6 +38,9 @@ export interface StyleDecision {
   decidedAt: string | null;
   /** The git user.name of the person who decided; absent when unknown. */
   decidedBy?: string;
+  decidedVia?: DecidedVia;
+  decider?: Decider;
+  review?: ReviewState;
 }
 
 export interface StylePattern {
