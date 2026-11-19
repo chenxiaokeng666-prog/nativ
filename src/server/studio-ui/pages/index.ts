@@ -1,6 +1,7 @@
 import type { PageModule } from './types.js';
 import { homePage } from './home/index.js';
 import { activityPage } from './activity/index.js';
+import { reviewPage } from './review/index.js';
 import { tasksPage } from './tasks/index.js';
 import { flowPage } from './flow/index.js';
 import { teamPage } from './team/index.js';
@@ -12,6 +13,7 @@ import { databasePage } from './database/index.js';
 export const pages: PageModule[] = [
   homePage,
   activityPage,
+  reviewPage,
   tasksPage,
   flowPage,
   teamPage,
