@@ -19,6 +19,9 @@ export const WATCHED_FILES = new Map<string, PipelineEventName>([
   ['db_schema.json', 'plan_change'],
   ['api_contracts.json', 'plan_change'],
   ['ui_specs.md', 'plan_change'],
+  ['review_digest.json', 'plan_change'],
+  ['learnings.json', 'plan_change'],
+  ['code_style.json', 'plan_change'],
   ['telemetry.json', 'telemetry_change'],
   ['benchmark_report.json', 'telemetry_change'],
 ]);

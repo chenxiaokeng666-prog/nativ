@@ -68,6 +68,9 @@ import {
   triageView,
 } from './routes/triage-routes.js';
 import {
+  createAutoReview, handleDigest, handleDigestSeen, handleDigestUndo, handleReviewRun,
+} from './routes/digest-routes.js';
+import {
   acceptLaunchKey,
   createStudioSession,
   requireHuman,
@@ -177,11 +180,15 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
     autoTriageTimer.unref();
   };
 
+  const scheduleAutoReview = createAutoReview(root);
+  const REVIEW_TRIGGERS = ['plan_changes.json', 'learnings.json', 'escalation.json', 'code_style.json'];
+
   const heartbeatMs = options.heartbeatMs && options.heartbeatMs > 0 ? options.heartbeatMs : DEFAULT_HEARTBEAT_MS;
   const events = new PipelineEventHub(path.join(root, AI_DIR), heartbeatMs, (file) => {
     if (file === 'escalation.json') {
       scheduleAutoTriage();
     }
+    if (REVIEW_TRIGGERS.includes(file)) scheduleAutoReview();
   });
 
   const feed = new ActivityFeed(root, (count) => {
@@ -295,6 +302,16 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'POST /api/pipeline/plan-changes/decide':
           requireHuman(req, human);
           return sendJson(res, 200, handlePlanChangeDecide(root, await readJsonBody(req)));
+        case 'GET /api/pipeline/digest':
+          return sendJson(res, 200, handleDigest(root, url.searchParams));
+        case 'POST /api/pipeline/digest/undo':
+          requireHuman(req, human);
+          return sendJson(res, 200, handleDigestUndo(root, await readJsonBody(req)));
+        case 'POST /api/pipeline/digest/seen':
+          requireHuman(req, human);
+          return sendJson(res, 200, handleDigestSeen(root, await readJsonBody(req)));
+        case 'POST /api/pipeline/review/run':
+          return sendJson(res, 202, handleReviewRun(root, await readJsonBody(req)));
         case 'POST /api/pipeline/escalations/resolve':
           requireHuman(req, human);
           return sendJson(res, 200, await handleEscalationResolve(root, await readJsonBody(req)));
@@ -319,6 +336,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/triage/evaluate', '/api/pipeline/triage/status', '/api/pipeline/triage/config',
           '/api/pipeline/activity', '/api/pipeline/tasks/changes', '/api/pipeline/runs/transcript',
           '/api/pipeline/session', '/api/pipeline/plan-changes', '/api/pipeline/plan-changes/decide',
+          '/api/pipeline/digest', '/api/pipeline/digest/undo', '/api/pipeline/digest/seen',
+          '/api/pipeline/review/run',
         ];
         if (known.includes(url.pathname.replace(/\/+$/, ''))) throw new HttpError(405, 'METHOD_NOT_ALLOWED', `${req.method} not allowed on ${url.pathname}`);
         throw new HttpError(404, 'NOT_FOUND', `No route for ${url.pathname}`);
