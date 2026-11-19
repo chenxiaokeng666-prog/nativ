@@ -81,7 +81,8 @@ function lessonSections(root: string, ctx: PacketContext, r: Extract<ReviewRecor
   const files = l.files ?? [];
   const excerpts = files.slice(0, 3).map((f) => excerpt(root, f)).filter((e): e is string => !!e);
   out.push(...excerpts);
-  const tasks = ctx.plan.milestones.flatMap((m) => m.tasks).filter((t) => t.targetFiles.some((f) => files.includes(f)));
+  const allTasks = ctx.plan.milestones.flatMap((m) => m.tasks);
+  const tasks = allTasks.filter((t) => t.targetFiles.some((f) => files.includes(f)));
   const refs = tasks.flatMap((t) => t.specRefs ?? []);
   const slices = resolveSpecSlices(root, refs, { maxChars: 4000 }).slices.slice(0, 2);
   out.push(...slices.map((s) => `Spec ${s.ref}:\n${s.text}`));

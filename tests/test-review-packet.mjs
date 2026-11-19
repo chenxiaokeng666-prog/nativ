@@ -35,7 +35,9 @@ const change = (c, extra = {}) => ({
 });
 const style = (extra = {}) => ({
   kind: 'style',
-  record: { rule: 'raw-sql', status: 'pending', evidence: { count: 2, files: ['src/a.ts'] }, decidedAt: null, ...extra },
+  record: {
+    rule: 'raw-sql', status: 'pending', evidence: { count: 2, files: ['src/a.ts'] }, decidedAt: null, ...extra,
+  },
 });
 const esc = (extra = {}) => ({
   kind: 'escalation',
