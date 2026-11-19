@@ -9,6 +9,7 @@ export const sidebarViewScript = String.raw`  // ─── Sidebar markup (pure)
     var active = model ? model.running.length + ready : 0;
     if (active) badges.tasks = [model.running.length ? 'run' : '', active];
     if (env.worktreeCount != null) badges.worktrees = ['', env.worktreeCount];
+    if (model && model.reviewUnread) badges.review = ['', model.reviewUnread];
     return badges;
   }
 

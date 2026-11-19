@@ -40,7 +40,7 @@ export const shellCss = String.raw`/* Layout */
 #pulse .pulse-ms { color: var(--fg); padding-right: 20px; border-right: 1px solid var(--line); }
 #pulse .pulse-item { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 #pulse .pulse-note.loading { color: var(--fg-3); }
-#pulse .pulse-item.run { color: var(--run); } #pulse .pulse-item.bad { color: var(--bad); } #pulse .pulse-item.warn, #pulse .pulse-note.offline { color: var(--warn); }
+#pulse .pulse-item.dim { color: var(--fg-3); } #pulse .pulse-item.run { color: var(--run); } #pulse .pulse-item.bad { color: var(--bad); } #pulse .pulse-item.warn, #pulse .pulse-note.offline { color: var(--warn); }
 @media (max-width: 1023px) { .pulse-strip { padding-top: 4px; padding-bottom: 4px; gap: 0 16px; } #pulse .pulse-ms { flex-basis: 100%; border-right: 0; padding-right: 0; } }
 .wordmark.is-rail { display: none; }
 @media (max-width: 1023px) { .wordmark { display: none; } .wordmark.is-rail { display: block; } }
