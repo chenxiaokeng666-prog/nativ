@@ -4,6 +4,11 @@ import { withFileLockSync, withPlanLockSync, writeJsonAtomicSync } from './lock-
 import { parseJsonLoose } from './enforcement.js';
 import { HIDDEN_AND_NEWLINE } from './learnings.js';
 import { resolvePerson } from './identity.js';
+import { humanOnlyRelease } from './attempts.js';
+import {
+  deciderLabel, deciderVia, personFromBy, proposerFromEnv,
+  type DecidedVia, type Decider, type Proposer, type ReviewState,
+} from './decider.js';
 import { isSettled, settleMilestone } from './plan-status.js';
 import { checkPlanChange, indexPlan } from './plan-change-checks.js';
 import { CircuitBreaker } from '../governor/circuit-breaker.js';
@@ -52,7 +57,10 @@ export interface PlanChange {
   createdAt: string;
   decidedAt?: string;
   decidedBy?: string;
-  decidedVia?: 'cli' | 'studio';
+  decidedVia?: DecidedVia;
+  proposer?: Proposer;
+  decider?: Decider;
+  review?: ReviewState;
   decisionNote?: string;
   effects?: { rewired: Rewire[] };
 }
@@ -209,6 +217,7 @@ export function proposePlanChange(root: string, input: ProposePlanChangeInput): 
   if (typeof verdict === 'string') return no(verdict);
   const fromTask = clean(input.fromTask, MAX_ID);
   const proposedBy = clean(input.by ?? process.env.NATIV_AGENT_ID ?? process.env.NATIV_ROLE, MAX_ID);
+  const proposer = proposerFromEnv();
   return mutateChanges<PlanChange | PlanChangeRefusal>(root, (records) => {
     const open = records.filter((r): r is PlanChange => isPlanChange(r) && r.status === 'proposed');
     if (open.length >= MAX_PENDING) return [no(`${open.length} plan changes already wait for a decision.`), false];
@@ -218,6 +227,7 @@ export function proposePlanChange(root: string, input: ProposePlanChangeInput): 
     const item: PlanChange = {
       id: nextId(records), status: 'proposed', taskId, change, reason,
       ...(fromTask ? { fromTask } : {}), ...(proposedBy ? { proposedBy } : {}),
+      ...(proposer ? { proposer } : {}),
       createdAt: new Date().toISOString(),
     };
     records.push(item);
@@ -278,7 +288,7 @@ function applyChange(plan: MasterPlan, r: PlanChange, rewired: Rewire[]): void {
   if (milestone.status !== 'completed' && milestone.tasks.every(isSettled)) settleMilestone(plan, milestone);
 }
 
-export interface DecideOptions { note?: string; seen?: string; by?: string; via?: 'cli' | 'studio' }
+export interface DecideOptions { note?: string; seen?: string; by?: string; via?: 'cli' | 'studio'; decider?: Decider }
 
 /** Approves or rejects a change; returns a refusal or the updated record. */
 export function decidePlanChange(
@@ -292,6 +302,8 @@ export function decidePlanChange(
       const edited = `${id} was edited while you were reviewing it. Nothing was decided; look again.`;
       return [refuse('CHANGE_EDITED', edited), false];
     }
+    const blocked = agentRefusal(root, r, opts.decider);
+    if (blocked) return [blocked, false];
     if (decision === 'approved') {
       const refusal = approveInPlan(root, r);
       if (refusal) return [refusal, false];
@@ -301,6 +313,15 @@ export function decidePlanChange(
   });
   if (!isRefusal(result) && result.status === 'approved') afterApprove(root, result);
   return result;
+}
+
+/** A non-person decider may not touch held records or tasks only a person may release. */
+function agentRefusal(root: string, r: PlanChange, decider?: Decider): PlanChangeRefusal | null {
+  if (!decider || decider.kind === 'person') return null;
+  if (r.review?.held) return refuse('CHANGE_REFUSED', `${r.id} is held for the owner.`);
+  const onlyNotes = Object.keys(r.change).every((k) => k === 'notes');
+  if (onlyNotes || !humanOnlyRelease(root, r.taskId)) return null;
+  return refuse('CHANGE_REFUSED', `${r.taskId} used its attempts; only a person may change it.`);
 }
 
 function approveInPlan(root: string, r: PlanChange): PlanChangeRefusal | null {
@@ -325,9 +346,12 @@ function approveInPlan(root: string, r: PlanChange): PlanChangeRefusal | null {
 function stamp(root: string, r: PlanChange, decision: PlanChangeDecision, opts: DecideOptions): void {
   r.status = decision;
   r.decidedAt = new Date().toISOString();
-  const by = clean(opts.by ?? resolvePerson(root), MAX_ID);
+  const given = opts.decider ?? personFromBy(opts.by, opts.via);
+  const who: Decider = given ?? { kind: 'person', name: resolvePerson(root) ?? undefined, via: opts.via ?? 'cli' };
+  const by = who.kind === 'person' && !who.name ? undefined : clean(deciderLabel(who), MAX_ID);
+  r.decider = who;
   if (by) r.decidedBy = by;
-  if (opts.via) r.decidedVia = opts.via;
+  if (opts.via || opts.decider) r.decidedVia = deciderVia(who);
   const note = clean(opts.note, MAX_REASON);
   if (note) r.decisionNote = note;
 }

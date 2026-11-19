@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { parseJsonLoose } from '../enforcement.js';
+import { deciderLabel, personFromBy, type Decider, type ReviewState } from '../decider.js';
 import { gitOutput } from './style-git.js';
 import {
   DECISION_STATUSES,
@@ -136,8 +137,8 @@ export function assertFollowChoice(follow: string): asserts follow is 'nativ' | 
   throw new Error(`Choice must be "nativ" or "codebase", found "${follow}".`);
 }
 
-/** Settles one conflict rule under the store lock; `by` is the decider's name, dropped when absent. */
-export function decideStyleRule(root: string, rule: string, follow: string, by?: string): CodeStyleFile {
+/** Settles one conflict rule under the store lock; a string is a person's name from an older caller. */
+export function decideStyleRule(root: string, rule: string, follow: string, decider?: Decider | string): CodeStyleFile {
   if (!STYLE_RULES.some((r) => r.id === rule)) throw new Error(`Unknown rule "${rule}".`);
   assertFollowChoice(follow);
   const target = codeStylePath(root);
@@ -147,7 +148,11 @@ export function decideStyleRule(root: string, rule: string, follow: string, by?:
     if (!file || !found) throw new Error(`No decision recorded for rule "${rule}"; run nativ style scan.`);
     found.status = follow;
     found.decidedAt = new Date().toISOString().slice(0, 10);
-    if (by) found.decidedBy = by;
+    const who = typeof decider === 'string' ? personFromBy(decider) : decider;
+    const rec = found as StyleDecision & { decider?: Decider; review?: ReviewState };
+    delete rec.decider;
+    if (who) rec.decider = who;
+    if (who) found.decidedBy = deciderLabel(who);
     else delete found.decidedBy;
     writeJsonAtomicSync(target, file);
     return file;
