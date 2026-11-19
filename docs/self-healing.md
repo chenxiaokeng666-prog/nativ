@@ -19,16 +19,20 @@ nativ climbs this ladder and stops at the first rung that fixes the problem. Onl
 
 | Problem | What happens | Who acts |
 | :--- | :--- | :--- |
-| Verification fails | The worker fixes the cause and retries, up to three times | Agent |
+| Verification fails | The worker fixes the cause and retries. After the third failed check the gate blocks the task itself; the worker undoes its edits to the target files and reports | Agent, then **you** to release |
 | A contract lacks a small additive detail (a nullable column, an optional field, a new route) | `nativ task propose-patch`; the Contract Governor applies safe additions | Agent |
-| Anything else about a contract | `nativ task escalate`, then triage (`nativ_triage` over MCP, or `nativ triage --all --apply --json`) proves safe fixes in a sandbox and unblocks the task | Agent |
+| A plan change or lesson is proposed | `nativ review` has another agent decide it (the proposer's role never decides its own); every decision is in the review digest for 30 days | Agent |
+| Anything else about a contract | `nativ task escalate`, then triage (`nativ_triage` over MCP, or `nativ triage --all --apply --json`) proves safe fixes in a sandbox and unblocks the task. An escalation without a patch goes to review as a plan change | Agent |
 | An agent crashed or its session closed, leaving a task `in_progress` | `nativ task reclaim` returns claims older than 4 hours to pending; new sessions are told which tasks are stale | Agent |
 | An AI provider has a network blip or a 5xx error | The call is retried twice with a short, jittered wait, then the next provider is tried | Automatic |
-| A destructive change, a credential, or the same failure three times in a row | Triage returns `REQUIRE_HUMAN_DECISION`, or the circuit breaker blocks the task | **You** |
+| A destructive change, a credential, a release after three failed checks, or a review the decider cannot settle | Triage returns `REQUIRE_HUMAN_DECISION`, the gate or circuit breaker blocks the task, or the review is held | **You** |
+| You want to undo an agent's decision | `nativ digest undo <id>` within 30 days; it returns the record to waiting for you | **You** |
 
 ## When nativ needs you
 
-You get a four-part decision card: what the user would see, why it happened, what is affected, and your options. Answer it with `nativ triage <escalationId>` or in Studio's Self-Healing tab.
+You get a four-part decision card: what the user would see, why it happened, what is affected, and your options. Answer it with `nativ triage <escalationId>` or in Studio's Self-Healing tab. Routine proposals are decided by another agent first; their outcomes appear in `nativ digest`.
+
+The agent reviews are a convention backed by code, not a sandbox. Read the limits in [Agent review and the digest](../README.md#agent-review-and-the-digest).
 
 To be told without watching the terminal, add a webhook or a command to `.nativ/config.json`. Git ignores that file, so a webhook token stays on your machine:
 

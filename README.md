@@ -171,6 +171,8 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`plan propose`](#nativ-plan) | Ask for a change to a task: dependencies, notes, release or drop | Agent |
 | [`plan list`](#nativ-plan) | List plan changes by status or task | You, Agent |
 | [`plan approve` / `reject`](#nativ-plan) | Decide on a plan change | *You only* |
+| [`review`](#agent-review-and-the-digest) | Let another agent decide the waiting proposals | You, Agent |
+| [`digest list` / `undo`](#agent-review-and-the-digest) | See every applied decision; undo one within 30 days | You (`undo`: *You only*) |
 | [`triage`](#nativ-triage) | Evaluate pending escalations; decision cards for you | You |
 | [`notify test`](#nativ-notify-test) | Check the webhook or command that tells you a decision is waiting | You |
 | [`db status` / `inspect` / `diff`](#nativ-db-status--inspect--diff) | Masked, structure-only database checks | You, Agent |
@@ -440,7 +442,7 @@ Human-only actions (`task complete --no-verify`, `task start --force`, `task rec
 
 #### `nativ task complete`
 
-Runs the [verification gatekeeper](#verification) and completes the task only if it passes. A change that deletes or weakens tests is refused.
+Runs the [verification gatekeeper](#verification) and completes the task only if it passes. A change that deletes or weakens tests is refused. The gate counts failures: after the third failed check in a row it blocks the task itself, with the reason "Verification failed after 3 attempts (gate)". Only you release it, with `nativ plan propose --release` and `plan approve`, or from the Studio. An agent that sees the block undoes its edits to the target files and reports.
 
 ```bash
 nativ task complete <taskId> [targetDir] [options]
@@ -520,6 +522,14 @@ nativ plan list [--status proposed|approved|rejected] [--task <taskId>] [--json]
 At least one change is required, and `--reason` is required (at most 500 characters). `--drop` takes no other change option. Agents also have the MCP tool `nativ_plan_propose`; there is no approve or reject tool.
 
 Every change is checked when filed and again when you approve it, against the live plan: unknown or archived tasks, cycles, dependencies on dropped tasks, releasing a task that is not blocked, and dropping a completed task are refused. Approval re-checks under the plan lock, then applies and records who decided. Dropping a task that others depend on rewires them to the replacement, and the approval shows that before you confirm. A plan change never blocks a task, and triage never applies one.
+
+Another agent reviews a plan change (see [Agent review and the digest](#agent-review-and-the-digest)). A release of a task blocked after three failed checks is never decided by an agent: you decide it.
+
+To add files a task may change, use `--add-files` (at most three, project-relative, not under `.ai/` or `.nativ/`, no secret paths). It works only while the task is `pending` or `blocked`:
+
+```bash
+nativ plan propose <taskId> --add-files src/lib/a.ts,src/lib/b.ts --reason "<why>"
+```
 
 You decide in the Studio too, but only when it was started from your own terminal, which holds a session key. A Studio started by an agent shows the command to copy instead. The same key guards escalation approvals. Records live in `.ai/plan_changes.json`; `nativ doctor` reports how many wait for approval.
 
@@ -605,7 +615,7 @@ nativ style decide <rule> [targetDir] --follow nativ|codebase [-y, --yes]
 
 ### Learnings
 
-Lessons from earlier tasks that the contracts do not capture: a setup quirk, a library gotcha, a convention. Agents propose; only you approve. Stored in `.ai/learnings.json`.
+Lessons from earlier tasks that the contracts do not capture: a setup quirk, a library gotcha, a convention. Agents propose; another agent reviews, and every decision lands in the review digest that you can undo (see [Agent review and the digest](#agent-review-and-the-digest)). `learn approve` and `reject` stay yours. Stored in `.ai/learnings.json`.
 
 `learn approve` and `learn reject` record who decided in `decidedBy`, taken from `git config user.name`. The field is left out when that name is unset. `learn list` shows it.
 
@@ -645,6 +655,32 @@ nativ learn reject learn-02 [-n "one-off, not a rule"] [-y]
 ```
 
 If the lesson changed while you were reviewing it, nothing is decided and you are asked to run the command again. `.ai/learnings.json` is protected like the contracts: the hook flags agent edits and Claude Code asks you before any write under `.ai/`. An approved lesson travels with `nativ task next` to the tasks it fits: lessons scoped to the task's files first, then to its role, then project-wide ones, at most five.
+
+[Back to contents](#contents)
+
+---
+
+### Agent review and the digest
+
+Agents decide proposals too, so you are not the bottleneck for routine ones. A proposal is a lesson, a plan change (including `--add-files`), a style decision or an escalation without a patch. Run:
+
+```bash
+nativ review [--id <id>] [--kind lesson|plan_change|style|escalation] [--max <n>] [--dry-run] [--json]
+nativ digest [--unread] [--kind <kind>] [--json]
+nativ digest undo <id>         # you only, interactive terminal
+nativ digest seen <id|all>     # you only, interactive terminal
+```
+
+- **Who decides.** `nativ review` (MCP `nativ_review`) starts a fresh, tool-less model call for each proposal. The decider is never the agent that proposed it: an architect's lesson goes to the verifier, a verifier's plan change goes to the architect. Style decisions and escalations go to the architect. The decider cannot write, run commands or propose.
+- **What the decider sees.** The proposal as stored, marked as data, plus the evidence nativ chooses: the task, its checks, contract excerpts and the files it names. Any text that looks like a secret is masked first.
+- **Unsure means you.** A malformed, unsure or failed answer leaves the proposal waiting for you. A rejected or approved proposal is recorded with the decider's role, provider, model and reason.
+- **The digest.** Every applied decision lands in `.ai/review_digest.json`: what changed, who decided, the reason and a short note. Read it with `nativ digest`, or on the Studio Review page, where unread entries are marked. Entries older than 90 days are removed.
+- **Undo.** You can undo any entry for 30 days with `nativ digest undo <id>`. It restores the record to waiting, held for you, so no agent decides it again. An undo is refused with one sentence when the work has moved on, for example when a task is already in progress or done. Agents cannot undo or mark entries seen.
+- **Still yours.** Releasing a task blocked after three failed checks, dropping a task, a destructive database change, a credential, and anything an agent cannot classify. Also `learn approve` and `reject`, `plan approve` and `reject`, and `style decide` as owner overrides.
+- **Studio.** The Review page shows the queue and the digest. Reviews start on their own a few seconds after a proposal is filed, unless `review.auto` is `false` in `.nativ/config.json`. With it off, run `nativ review` yourself.
+- **Models.** `review.models` in `.nativ/config.json` sets the model per kind (default `sonnet` for each).
+
+The limits, plainly: the separation is enforced in nativ's code: the decider is started by nativ, nothing accepts a verdict from a caller, and the rules run before any model. It is convention where a process on your own account can bypass nativ: it can import nativ or edit `.ai/` directly (the hook flags this for Claude Code agents), and a fake `claude` on your `PATH` could answer reviews. A proposal's text can also try to sway a decider; the rules and the digest with undo are the protection, not the model's judgement alone.
 
 [Back to contents](#contents)
 
@@ -942,7 +978,7 @@ Credentials exist only in `.env*` files and inside the local nativ process. Agen
 
 ### Human gate
 
-Human-only commands (`task complete --no-verify`, `task start --force`, `task unlock`, `task reclaim --force`, `learn approve` and `reject`, `plan approve` and `reject`, `style decide`, `db sync`) run only in an interactive terminal. `CI`, `GITHUB_ACTIONS` and `GITLAB_CI` do not open the gate. The one documented override is `NATIV_HEADLESS_OVERRIDE` set to `1` or `true`; `NATIV_CI_OVERRIDE` stays as an alias and accepts only `1` or `true`. The limit is honest: an agent with a shell could still set the override on purpose. The gate, the deny rules and the directive are layers, not a sandbox.
+Human-only commands (`task complete --no-verify`, `task start --force`, `task unlock`, `task reclaim --force`, `learn approve` and `reject`, `plan approve` and `reject`, `style decide`, `digest undo` and `digest seen`, `db sync`) run only in an interactive terminal. `CI`, `GITHUB_ACTIONS` and `GITLAB_CI` do not open the gate. The one documented override is `NATIV_HEADLESS_OVERRIDE` set to `1` or `true`; `NATIV_CI_OVERRIDE` stays as an alias and accepts only `1` or `true`. The limit is honest: an agent with a shell could still set the override on purpose. The gate, the deny rules and the directive are layers, not a sandbox.
 
 These actions record who did them from `git config user.name`: a lesson's `decidedBy` (shown in `learn list`), a style decision's `decidedBy` (shown in the previous-choice line of `style decide`), and an unlock entry's `by` in `.nativ/unlocks.json`. The field is optional and the email is never stored.
 
