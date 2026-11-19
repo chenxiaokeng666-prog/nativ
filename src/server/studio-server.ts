@@ -71,6 +71,9 @@ import {
   createAutoReview, handleDigest, handleDigestSeen, handleDigestUndo, handleReviewRun,
 } from './routes/digest-routes.js';
 import {
+  handleLearningDecide, handleLearnings, handleStyleDecide, handleTaskRelease,
+} from './routes/decide-routes.js';
+import {
   acceptLaunchKey,
   createStudioSession,
   requireHuman,
@@ -319,7 +322,19 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, await handleTriageEvaluate(root, liaison, triageInFlight, await readJsonBody(req)));
         case 'GET /api/pipeline/triage/status':
           return sendJson(res, 200, liaison.getStatus());
+        case 'GET /api/pipeline/learnings':
+          return sendJson(res, 200, handleLearnings(root, url.searchParams));
+        case 'POST /api/pipeline/learnings/decide':
+          requireHuman(req, human);
+          return sendJson(res, 200, handleLearningDecide(root, await readJsonBody(req)));
+        case 'POST /api/pipeline/style/decide':
+          requireHuman(req, human);
+          return sendJson(res, 200, handleStyleDecide(root, await readJsonBody(req)));
+        case 'POST /api/pipeline/tasks/release':
+          requireHuman(req, human);
+          return sendJson(res, 200, handleTaskRelease(root, await readJsonBody(req)));
         case 'POST /api/pipeline/triage/config':
+          requireHuman(req, human);
           return sendJson(res, 200, handleTriageConfig(liaison, await readJsonBody(req), scheduleAutoTriage));
         case 'GET /favicon.ico':
           res.writeHead(204).end();
@@ -337,7 +352,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/activity', '/api/pipeline/tasks/changes', '/api/pipeline/runs/transcript',
           '/api/pipeline/session', '/api/pipeline/plan-changes', '/api/pipeline/plan-changes/decide',
           '/api/pipeline/digest', '/api/pipeline/digest/undo', '/api/pipeline/digest/seen',
-          '/api/pipeline/review/run',
+          '/api/pipeline/review/run', '/api/pipeline/learnings', '/api/pipeline/learnings/decide',
+          '/api/pipeline/style/decide', '/api/pipeline/tasks/release',
         ];
         if (known.includes(url.pathname.replace(/\/+$/, ''))) throw new HttpError(405, 'METHOD_NOT_ALLOWED', `${req.method} not allowed on ${url.pathname}`);
         throw new HttpError(404, 'NOT_FOUND', `No route for ${url.pathname}`);
