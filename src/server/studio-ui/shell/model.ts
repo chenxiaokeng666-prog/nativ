@@ -125,14 +125,19 @@ export const modelScript = String.raw`  // ─── Studio client model: buildM
     });
   }
 
-  function needsYouItems(tasks, byId, escalations, styleDecisions, planChanges) {
+  function needsYouItems(tasks, byId, api, styleDecisions) {
+    var escalations = api.escalations, planChanges = api.planChanges;
     var seen = {}, items = [];
     var add = function (t) {
       seen[t.id] = true;
       items.push({ taskId: t.id, task: t, escalation: t.escalation, hasProposal: t.hasProposal,
         kind: t.status === 'blocked' ? 'stuck' : 'question' });
     };
-    tasks.forEach(function (t) { if (t.status === 'blocked') add(t); });
+    tasks.forEach(function (t) {
+      if (t.status !== 'blocked' || t.attempt < t.maxAttempts) return;
+      add(t);
+      items[items.length - 1].kind = 'release';
+    });
     (escalations || []).forEach(function (e) {
       var pending = e && (!e.status || e.status === 'pending_review');
       var t = pending && byId[e.taskId];
@@ -140,7 +145,13 @@ export const modelScript = String.raw`  // ─── Studio client model: buildM
       if (t && t.status !== 'completed' && t.status !== 'dropped' && !seen[e.taskId]) add(t);
     });
     (planChanges || []).forEach(function (c) {
-      if (c && c.status === 'proposed') items.push({ kind: 'plan', key: 'plan:' + c.id, change: c });
+      // Only held proposals are the owner's; the rest wait for the agent review.
+      if (c && c.status === 'proposed' && c.review && c.review.held) items.push({ kind: 'plan', key: 'plan:' + c.id, change: c });
+    });
+    (api.lessons || []).forEach(function (l) {
+      if (l && l.status === 'proposed' && l.review && l.review.held) {
+        items.push({ kind: 'lesson', key: 'lesson:' + l.id, lesson: l });
+      }
     });
     styleDecisions.forEach(function (d) {
       items.push({ kind: 'style', key: 'style:' + d.rule, rule: d.rule, title: d.title,
@@ -207,8 +218,9 @@ export const modelScript = String.raw`  // ─── Studio client model: buildM
       activeMilestoneId: active,
       running: tasks.filter(function (t) { return t.status === 'in_progress' && !t.stale; }),
       stuck: tasks.filter(function (t) { return t.status === 'blocked'; }),
-      needsYou: needsYouItems(tasks, byId, api.escalations, styleDecisions, api.planChanges),
-      summary: summaryOf(api, milestones, tasks)
+      needsYou: needsYouItems(tasks, byId, api, styleDecisions),
+      summary: summaryOf(api, milestones, tasks),
+      reviewUnread: api.digest && api.digest.unread ? api.digest.unread : 0
     };
   }
 
