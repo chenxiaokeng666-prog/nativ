@@ -109,6 +109,23 @@ function escalationSections(ctx: PacketContext, r: Extract<ReviewRecord, { kind:
   return [head, taskSection(ctx.plan, e.taskId)];
 }
 
+function latestEscalation(ctx: PacketContext, taskId: string): EscalationRecord | undefined {
+  const mine = (ctx.escalations ?? []).filter((e) => e.taskId === taskId);
+  return mine.sort((a, b) => a.timestamp.localeCompare(b.timestamp)).pop();
+}
+
+/** The task's own check, notes and latest escalation, shown inside the data fence. */
+function taskEvidence(ctx: PacketContext, taskId: string): string {
+  const t = findTask(ctx.plan, taskId);
+  const lines = [`Task check: ${t?.verificationCommand ?? ''}`, `Task notes: ${t?.notes ?? ''}`];
+  const e = latestEscalation(ctx, taskId);
+  if (e) {
+    lines.push(`Latest escalation ${e.id}: ${e.summary}`, `Details: ${e.details ?? ''}`);
+    lines.push(`Affected: ${e.affectedContracts.join(', ')}`);
+  }
+  return redactSecrets(lines.join('\n')).slice(0, EXCERPT_BYTES);
+}
+
 function proposalBody(r: ReviewRecord): string {
   if (r.kind === 'lesson') return lessonContent(r.record);
   if (r.kind === 'plan_change') return changeContent(r.record);
@@ -127,7 +144,8 @@ function evidence(root: string, ctx: PacketContext, r: ReviewRecord): string[] {
 /** Builds the packet; every string is redacted and the whole text is cut at 24 KB. */
 export function buildPacket(root: string, ctx: PacketContext, r: ReviewRecord): Packet {
   const seen = proposalBody(r);
-  const parts = [fence(seen), ...evidence(root, ctx, r)].filter((p) => p);
+  const shown = r.kind === 'plan_change' ? `${seen}\n\n${taskEvidence(ctx, r.record.taskId)}` : seen;
+  const parts = [fence(shown), ...evidence(root, ctx, r)].filter((p) => p);
   const text = redactSecrets(parts.join('\n\n'));
   const buf = Buffer.from(text, 'utf8');
   if (buf.length <= MAX_PACKET_BYTES) return { text, seen };
