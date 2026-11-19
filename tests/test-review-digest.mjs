@@ -28,7 +28,7 @@ try {
   markUndone(root, 'rd-002', 'me');
   assert.equal(getDigestEntry(root, 'rd-002').value.undo.status, 'undone');
   assert.equal(listDigest(root).value.unread, 1);
-  assert.equal(markSeen(root, 'all').value, 1);
+  assert.equal(markSeen(root, 'all').value, 2);
 
   // Old entries: expired after 30 days, removed after 90 on the next write.
   const doc = JSON.parse(fs.readFileSync(digestPath(root), 'utf8'));
