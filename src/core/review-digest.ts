@@ -53,7 +53,8 @@ export function digestPath(root: string): string {
 
 function unreadable(root: string): DigestResult<never> {
   const rel = path.relative(root, digestPath(root));
-  return { ok: false, code: 'DIGEST_UNREADABLE', error: `${rel} cannot be read, so nothing was changed. Fix or move it.` };
+  const error = `${rel} cannot be read, so nothing was changed. Fix or move it.`;
+  return { ok: false, code: 'DIGEST_UNREADABLE', error };
 }
 
 interface RawDigest { doc: Record<string, unknown>; entries: DigestEntry[]; corrupt: boolean }
