@@ -339,7 +339,7 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     if (item.kind === 'style') return styleItem(item);
     if (item.kind === 'plan') return planItem(item);
     if (item.kind === 'lesson') return lessonItem(item);
-    if (item.kind === 'release') return releaseItem(item);
+    if (item.kind === 'release' && item.task.attempt >= item.task.maxAttempts) return releaseItem(item);
     var t = item.task;
     return '<div class="need" data-need="' + esc(t.id) + '"><div class="body">' +
       '<div class="l1"><b>Human Decision Required</b><span class="mono">' + esc(t.id) + '</span></div>' +
