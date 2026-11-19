@@ -107,7 +107,9 @@ export function saveCodeStyle(root: string, file: CodeStyleFile): void {
 export function mergeScan(prev: CodeStyleFile | null, scan: CodeStyleFile): CodeStyleFile {
   const decisions: StyleDecision[] = scan.decisions.map((d) => {
     const old = prev?.decisions.find((p) => p.rule === d.rule);
-    return old ? { ...d, status: old.status, decidedAt: old.decidedAt } : d;
+    if (!old) return d;
+    const { status, decidedAt, decider, decidedVia, decidedBy, review } = old;
+    return { ...d, status, decidedAt, decider, decidedVia, decidedBy, review };
   });
   for (const old of prev?.decisions ?? []) {
     const decided = old.status !== 'pending';
