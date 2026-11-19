@@ -84,6 +84,16 @@ export interface ViolationData {
   path: string;
 }
 
+export interface DecisionData {
+  action: 'decide' | 'hold' | 'undo';
+  kind: string;
+  ref: string;
+  verdict?: string;
+  deciderKind: string;
+  deciderRole?: string;
+  model?: string;
+}
+
 export interface UsageData {
   runId?: string;
   model: string;
@@ -110,6 +120,7 @@ export type ActivityEvent =
   | (EventBase & { kind: 'task'; data: TaskData })
   | (EventBase & { kind: 'verify'; data: VerifyData })
   | (EventBase & { kind: 'violation'; data: ViolationData })
-  | (EventBase & { kind: 'usage'; data: UsageData });
+  | (EventBase & { kind: 'usage'; data: UsageData })
+  | (EventBase & { kind: 'decision'; data: DecisionData });
 
 export type EventKind = ActivityEvent['kind'];

@@ -9,6 +9,11 @@ function shortPath(p: string): string {
   return p.length > PATH_MAX ? `...${p.slice(-PATH_MAX)}` : p;
 }
 
+function decisionText(d: Extract<ActivityEvent, { kind: 'decision' }>['data']): string {
+  const who = d.deciderRole ?? d.deciderKind;
+  return `decision ${d.ref} ${d.verdict ?? d.action} (${who})`;
+}
+
 function toolText(d: Extract<ActivityEvent, { kind: 'tool' }>['data']): string {
   let text: string;
   if (d.spawn) text = `Agent ${d.spawn.agentType}`;
@@ -32,6 +37,7 @@ export function eventText(e: ActivityEvent): string | null {
     case 'run': return `run ${e.data.status}`;
     case 'agent': return `agent ${e.data.phase}`;
     case 'violation': return `violation ${e.data.rule}`;
+    case 'decision': return decisionText(e.data);
     default: return null;
   }
 }

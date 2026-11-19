@@ -20,6 +20,7 @@ const REQUIRED_DATA: Record<EventKind, string[]> = {
   verify: ['pass', 'durationMs'],
   violation: ['rule', 'mode', 'tool', 'path'],
   usage: ['model', 'turns', 'input', 'output', 'cacheRead', 'cacheCreation'],
+  decision: ['action', 'kind', 'ref', 'deciderKind'],
 };
 
 export function eventsDir(root: string): string {
