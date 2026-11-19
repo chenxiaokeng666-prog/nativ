@@ -275,26 +275,16 @@ async function callReviewer(ctx: Ctx, r: ReviewRecord, role: ReviewerRole, promp
   }
 }
 
-function withRole<T>(role: string, fn: () => T): T {
-  const prev = process.env.NATIV_ROLE;
-  process.env.NATIV_ROLE = role;
-  try {
-    return fn();
-  } finally {
-    if (prev === undefined) delete process.env.NATIV_ROLE;
-    else process.env.NATIV_ROLE = prev;
-  }
-}
-
 /** The architect files the change; the verifier reviews it in this run, never the filer. */
 type EscalationItem = Extract<ReviewRecord, { kind: 'escalation' }>;
 
 async function fileFromEscalation(ctx: Ctx, r: EscalationItem, v: Verdict, review: Json): Promise<void> {
   const e = r.record;
   const reason = v.note || `Resolves escalation ${e.id}`;
-  const filed = withRole('architect', () => proposePlanChange(ctx.root, {
+  const filed = proposePlanChange(ctx.root, {
     taskId: e.taskId, ...v.change, reason, fromTask: e.taskId, by: 'architect',
-  }));
+    proposer: { role: 'architect' },
+  });
   if (isRefusal(filed)) {
     await hold(ctx, r, 'stale', review);
     return;

@@ -77,6 +77,8 @@ export interface ProposePlanChangeInput {
   reason: string;
   fromTask?: string;
   by?: string;
+  /** Stored as the proposer instead of the environment's; only its four id fields are kept. */
+  proposer?: Proposer;
 }
 
 const MAX_REASON = 500;
@@ -215,6 +217,12 @@ function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRe
   return Object.keys(body).length ? body : no('A plan change needs at least one change.');
 }
 
+function explicitProposer(p: Proposer): Proposer | undefined {
+  return proposerFromEnv({
+    NATIV_ROLE: p.role, NATIV_AGENT_ID: p.agentId, NATIV_RUN_ID: p.runId, NATIV_TASK_ID: p.taskId,
+  });
+}
+
 export function proposePlanChange(root: string, input: ProposePlanChangeInput): PlanChange | PlanChangeRefusal {
   const no = (m: string) => refuse('CHANGE_REFUSED', m);
   const taskId = clean(input.taskId, MAX_ID);
@@ -229,7 +237,7 @@ export function proposePlanChange(root: string, input: ProposePlanChangeInput): 
   if (typeof verdict === 'string') return no(verdict);
   const fromTask = clean(input.fromTask, MAX_ID);
   const proposedBy = clean(input.by ?? process.env.NATIV_AGENT_ID ?? process.env.NATIV_ROLE, MAX_ID);
-  const proposer = proposerFromEnv();
+  const proposer = input.proposer ? explicitProposer(input.proposer) : proposerFromEnv();
   return mutateChanges<PlanChange | PlanChangeRefusal>(root, (records) => {
     const open = records.filter((r): r is PlanChange => isPlanChange(r) && r.status === 'proposed');
     if (open.length >= MAX_PENDING) return [no(`${open.length} plan changes already wait for a decision.`), false];
