@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
 import { resolveMainRoot } from '../core/root-resolver.js';
-import { confirm, refuseHeadless } from '../core/human-gate.js';
+import { confirm, refuseHeadless, PROPOSE_NOTE, REVIEW_HINT } from '../core/human-gate.js';
 import { parseJsonLoose } from '../core/enforcement.js';
 import {
   PLAN_CHANGE_STATUSES,
@@ -123,7 +123,7 @@ export async function runPlanPropose(taskId: string, targetDirArg?: string, opti
   }
   console.log(pc.green('\n✔ Proposed'));
   for (const line of fullText(root, result)) console.log(`  ${line}`);
-  console.log(pc.dim(`  A human decides it in a terminal: nativ plan approve ${result.id}\n`));
+  console.log(pc.dim(`  ${PROPOSE_NOTE}\n`));
 }
 
 export async function runPlanDecide(
@@ -132,7 +132,8 @@ export async function runPlanDecide(
   targetDirArg?: string,
   options: { note?: string; yes?: boolean } = {},
 ) {
-  if (refuseHeadless(`nativ plan ${decision === 'approved' ? 'approve' : 'reject'}`)) return;
+  const command = `nativ plan ${decision === 'approved' ? 'approve' : 'reject'}`;
+  if (refuseHeadless(command, REVIEW_HINT)) return;
   const root = rootOf(targetDirArg);
   const current = loadPlanChanges(root).changes.find((c) => c.id === id);
   if (!current) {
@@ -180,6 +181,6 @@ export async function runPlanList(
   console.log('');
   for (const item of items) for (const line of fullText(root, item)) console.log(`  ${line}`);
   const waiting = items.filter((i) => i.status === 'proposed').length;
-  if (waiting) console.log(pc.yellow(`\n  ${waiting} waiting: nativ plan approve <id> or reject <id>`));
+  if (waiting) console.log(pc.yellow(`\n  ${waiting} waiting for review: nativ review`));
   console.log('');
 }

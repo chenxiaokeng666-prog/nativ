@@ -1,7 +1,7 @@
 import path from 'node:path';
 import pc from 'picocolors';
 import { resolveMainRoot } from '../core/root-resolver.js';
-import { confirm, refuseHeadless } from '../core/human-gate.js';
+import { confirm, refuseHeadless, PROPOSE_NOTE, REVIEW_HINT } from '../core/human-gate.js';
 import { resolvePerson } from '../core/identity.js';
 import {
   LEARNING_STATUSES,
@@ -71,7 +71,7 @@ export async function runLearnPropose(insight: string, targetDirArg?: string, op
   }
   console.log(pc.green('\n✔ Proposed'));
   for (const line of fullText(item)) console.log(`  ${line}`);
-  console.log(pc.dim(`  A human approves it in a terminal: nativ learn approve ${item.id}\n`));
+  console.log(pc.dim(`  ${PROPOSE_NOTE}\n`));
 }
 
 export async function runLearnDecide(
@@ -80,7 +80,8 @@ export async function runLearnDecide(
   targetDirArg?: string,
   options: { note?: string; yes?: boolean } = {},
 ) {
-  if (refuseHeadless(`nativ learn ${decision === 'approved' ? 'approve' : 'reject'}`)) return;
+  const command = `nativ learn ${decision === 'approved' ? 'approve' : 'reject'}`;
+  if (refuseHeadless(command, REVIEW_HINT)) return;
   const root = rootOf(targetDirArg);
   const current = loadLearnings(root).learnings.find((l) => l.id === id);
   if (!current) {
@@ -133,6 +134,6 @@ export async function runLearnList(
   console.log('');
   for (const item of items) for (const line of fullText(item)) console.log(`  ${line}`);
   const waiting = items.filter((i) => i.status === 'proposed').length;
-  if (waiting) console.log(pc.yellow(`\n  ${waiting} waiting for approval: nativ learn approve <id> or reject <id>`));
+  if (waiting) console.log(pc.yellow(`\n  ${waiting} waiting for review: nativ review`));
   console.log('');
 }

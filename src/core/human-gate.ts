@@ -19,10 +19,18 @@ export function hasHeadlessOverride(): boolean {
   return isOn(process.env.NATIV_HEADLESS_OVERRIDE) || isOn(process.env.NATIV_CI_OVERRIDE);
 }
 
+/** Shown to agents that run a decide command headless. */
+export const REVIEW_HINT = 'Agents ask for a review instead: nativ review';
+
+/** Printed after a proposal; agents never see an approve command. */
+export const PROPOSE_NOTE = 'Another agent reviews it: nativ review. '
+  + 'The owner sees the result in the Studio and can undo it.';
+
 /** Prints why and sets a failing exit code when there is no terminal, unless overridden. */
-export function refuseHeadless(command: string): boolean {
+export function refuseHeadless(command: string, hint?: string): boolean {
   if (isInteractive() || hasHeadlessOverride()) return false;
   console.error(pc.red(`✖ ${command} needs an interactive terminal; agents cannot run it.`));
+  if (hint) console.error(pc.dim(`  ${hint}`));
   process.exitCode = 1;
   return true;
 }

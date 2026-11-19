@@ -192,7 +192,7 @@ function checkPlanChanges(root: string): IntegrityFinding[] {
   const { changes, unreadable } = loadPlanChanges(root);
   const waiting = changes.filter((c) => c.status === 'proposed').length;
   if (waiting) {
-    const message = `${waiting} plan changes wait for approval: nativ plan list --status proposed`;
+    const message = `${waiting} plan changes wait for review: nativ review`;
     findings.push({ id: 'plan-changes', status: 'info', category: 'plans', message });
   }
   if (unreadable) {
