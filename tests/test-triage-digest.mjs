@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Tier1Liaison } from '../dist/core/tier1-liaison.js';
+import { undoDigestEntry } from '../dist/core/review/undo.js';
+import { finalizeTriage } from '../dist/commands/triage/triage-store.js';
 
 // Keep triage offline so the deterministic rule decider is used.
 delete process.env.GEMINI_API_KEY;
@@ -49,6 +51,32 @@ assert.equal(entry.undo.status, 'available');
 assert.equal(entry.undo.before.op, 'ADD');
 assert.equal(entry.undo.before.path, 'tables.users.columns.bio');
 assert.equal('value' in entry.undo.before, false, 'an added path had no value before');
+assert.deepEqual(entry.undo.before.applied, candidate.value, 'the written value is recorded');
+
+// Classification and risk are stored on the escalation record.
+await finalizeTriage(dir, result);
+const stored = JSON.parse(fs.readFileSync(path.join(ai, 'escalation.json'), 'utf8')).escalations[0];
+assert.equal(stored.classification, 'AUTO_RESOLVE');
+assert.equal(stored.riskLevel, result.riskLevel);
+
+// Undo is refused after a later change to the same path, and works once it is unchanged.
+fs.writeFileSync(path.join(ai, 'master_plan.json'), JSON.stringify({
+  version: '1.0.0', projectName: 'd', lastUpdated: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1',
+  milestones: [{ id: 'm1', name: 'M', status: 'in_progress', tasks: [
+    { id: 'task-profile', title: 't', status: 'pending', dependencies: [], targetFiles: [] },
+  ] }],
+}));
+const schemaFile = path.join(ai, 'db_schema.json');
+const schema = JSON.parse(fs.readFileSync(schemaFile, 'utf8'));
+const written = JSON.stringify(schema);
+schema.tables[0].columns[1].type = 'VARCHAR';
+fs.writeFileSync(schemaFile, JSON.stringify(schema));
+const refused = undoDigestEntry(dir, entry.id);
+assert.equal(refused.ok, false);
+assert.equal(refused.code, 'UNDO_REFUSED');
+fs.writeFileSync(schemaFile, written);
+const undone = undoDigestEntry(dir, entry.id);
+assert.equal(undone.ok, true, JSON.stringify(undone));
 
 // Without auto-triage nothing is applied and nothing is logged.
 fs.rmSync(path.join(ai, 'review_digest.json'));

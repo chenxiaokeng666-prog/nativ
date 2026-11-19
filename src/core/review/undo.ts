@@ -191,15 +191,33 @@ function planChange(root: string, entry: DigestEntry, before: Json): string | nu
   });
 }
 
+/** Child of a contract node by key, or by name/path/id inside an array. */
+export function childOf(node: any, key: string): any {
+  if (Array.isArray(node)) return node.find((i) => [i?.name, i?.path, i?.id].includes(key));
+  if (node && typeof node === 'object') return node[key];
+  return undefined;
+}
+
 function getPath(obj: Json, keys: string[]): unknown {
-  return keys.reduce<any>((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
+  return keys.reduce<any>((o, k) => childOf(o, k), obj);
 }
 
 function setPath(obj: Json, keys: string[], value: unknown, remove: boolean): void {
-  const parent = keys.slice(0, -1).reduce<Json>((o, k) => (o[k] ??= {}), obj);
+  const parent = keys.slice(0, -1).reduce<any>((o, k) => {
+    if (!Array.isArray(o)) return (o[k] ??= {});
+    return childOf(o, k);
+  }, obj);
   const last = keys[keys.length - 1];
-  if (remove) delete parent[last];
-  else parent[last] = value;
+  if (!Array.isArray(parent)) {
+    if (remove) delete parent[last];
+    else parent[last] = value;
+    return;
+  }
+  const at = parent.findIndex((i) => [i?.name, i?.path, i?.id].includes(last));
+  if (remove) {
+    if (at >= 0) parent.splice(at, 1);
+  } else if (at >= 0) parent[at] = value;
+  else parent.push(value);
 }
 
 function restoreContract(root: string, before: Json): string | null {
