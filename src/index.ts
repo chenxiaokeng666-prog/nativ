@@ -421,6 +421,7 @@ export function createProgram(): Command {
     .option('--by <who>', 'Who proposes it (defaults to NATIV_AGENT_ID or NATIV_ROLE)')
     .option('--add-deps <ids>', 'Comma-separated dependencies to add')
     .option('--remove-deps <ids>', 'Comma-separated dependencies to remove')
+    .option('--add-files <paths>', 'Comma-separated target files to add')
     .option('--notes <text>', 'Replace the task notes')
     .option('--release', 'Move a blocked task back to pending')
     .option('--drop', 'Drop the task (excludes every other change option)')

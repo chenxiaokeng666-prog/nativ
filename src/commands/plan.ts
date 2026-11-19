@@ -25,6 +25,7 @@ export interface PlanProposeOptions {
   by?: string;
   addDeps?: string;
   removeDeps?: string;
+  addFiles?: string;
   notes?: string;
   release?: boolean;
   drop?: boolean;
@@ -53,6 +54,7 @@ function changeLines(c: PlanChange): string[] {
   const lines: string[] = [];
   if (b.addDependencies) lines.push(`add dependencies ${b.addDependencies.join(', ')}`);
   if (b.removeDependencies) lines.push(`remove dependencies ${b.removeDependencies.join(', ')}`);
+  if (b.addTargetFiles) lines.push(`add target files ${b.addTargetFiles.join(', ')}`);
   if (b.release) lines.push('release: blocked to pending');
   if (b.notes !== undefined) lines.push(`notes become: ${b.notes}`);
   if (b.drop) {
@@ -79,6 +81,8 @@ function effectLines(root: string, c: PlanChange): string[] {
   const verdict = checkPlanChange(plan, c.taskId, c.change);
   if (typeof verdict === 'string') return [pc.red(`would be refused now: ${verdict}`)];
   const lines = [pc.green('passes the checks on the live plan')];
+  const files = c.change.addTargetFiles;
+  if (files) lines.push(`${c.taskId} may then change ${files.join(', ')}`);
   for (const r of verdict.rewired) lines.push(`${r.taskId} depends on ${r.to} instead of ${r.from}`);
   return lines;
 }
@@ -101,6 +105,7 @@ export async function runPlanPropose(taskId: string, targetDirArg?: string, opti
     taskId,
     addDependencies: ids(options.addDeps),
     removeDependencies: ids(options.removeDeps),
+    addTargetFiles: ids(options.addFiles),
     notes: options.notes,
     release: options.release,
     drop: options.drop ? { reason: options.reason, replacedBy: options.replacedBy } : undefined,
