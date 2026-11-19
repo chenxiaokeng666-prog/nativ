@@ -22,6 +22,7 @@ import { addTaskUnlock, removeTaskUnlock } from '../../core/enforcement.js';
 import { appendEvent } from '../../core/activity/event-log.js';
 import { cleanText } from '../../core/activity/normalize.js';
 import type { VerifyData } from '../../core/activity/event-types.js';
+import { recordGateResult } from '../../core/attempts.js';
 import { refuseHeadless } from '../../core/human-gate.js';
 import { claimConflict, droppedRefusal, resolveAgentId, startRefusal } from '../../core/task-claims.js';
 import { isSettled, settleMilestone } from '../../core/plan-status.js';
@@ -279,6 +280,7 @@ export async function runTaskComplete(
   if (!options.skipVerify) {
     vResult = await runTaskVerification(foundTask, { cwd: targetDir, timeout: options.timeout, isolation });
     emitVerifyEvent(targetDir, taskId, vResult);
+    const attempt = vResult.skipped ? null : recordGateResult(targetDir, taskId, vResult.success);
     if (!vResult.success) {
       console.error(pc.red(`\n✖ Task [${pc.bold(taskId)}] verification FAILED with exit code ${vResult.exitCode}:`));
       const failedPhase = vResult.phases?.find((p) => !p.success);
@@ -302,6 +304,7 @@ export async function runTaskComplete(
       console.error(pc.yellow(`\n⚠ Task remains '${foundTask.status}'. Fix the issue and retry:`));
       console.error(pc.white(`  nativ task complete ${taskId}`));
       console.error(pc.dim('  (or pass --no-verify to bypass verification check)\n'));
+      if (attempt?.exhausted) await blockOnAttempts(taskId, targetDir);
       process.exitCode = 1;
       return;
     }
@@ -413,6 +416,12 @@ export async function runTaskComplete(
   }
 
   console.log(pc.green(`\n✔ Task [${pc.bold(taskId)}] successfully marked as `) + pc.green('✔ completed') + '\n');
+}
+
+/** The third failed check blocks the task; only a person releases it. */
+async function blockOnAttempts(taskId: string, targetDir: string): Promise<void> {
+  await runTaskBlock(taskId, 'Verification failed after 3 attempts (gate)', targetDir);
+  console.error(pc.red(`The gate blocked ${taskId} after 3 failed checks. Undo your edits to its target files and report; a person releases it.\n`));
 }
 
 export async function runTaskBlock(taskId: string, reason: string, targetDirArg?: string) {
