@@ -3,6 +3,10 @@ import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { matchesTarget, parseJsonLoose } from './enforcement.js';
 import { SUBAGENT_TYPES } from '../scanner/types.js';
+import {
+  deciderLabel, deciderVia, personFromBy, proposerFromEnv,
+  type DecidedVia, type Decider, type Proposer, type ReviewState,
+} from './decider.js';
 
 /**
  * nativ · Project learnings in `.ai/learnings.json`. Agents propose; only a human approves, from an
@@ -29,6 +33,10 @@ export interface Learning {
   /** The person who approved or rejected it, from git; absent when git has no name. */
   decidedBy?: string;
   decisionNote?: string;
+  proposer?: Proposer;
+  decider?: Decider;
+  decidedVia?: DecidedVia;
+  review?: ReviewState;
 }
 
 export interface LearningsFile {
@@ -185,6 +193,7 @@ export function proposeLearning(root: string, input: ProposeInput): Learning {
   const files = cleanFiles(input.files);
   const taskId = clean(input.taskId, 64);
   const proposedBy = clean(input.proposedBy, 64);
+  const proposer = proposerFromEnv();
   return mutateLearnings(root, (records) => {
     const pending = records.filter((r) => isLearning(r) && r.status === 'proposed').length;
     if (pending >= MAX_PENDING) {
@@ -199,6 +208,7 @@ export function proposeLearning(root: string, input: ProposeInput): Learning {
       ...(files.length ? { files } : {}),
       ...(taskId ? { taskId } : {}),
       ...(proposedBy ? { proposedBy } : {}),
+      ...(proposer ? { proposer } : {}),
       createdAt: new Date().toISOString(),
     };
     records.push(item);
@@ -223,6 +233,7 @@ export function decideLearning(
   note?: string,
   seen?: string,
   by?: string,
+  decider?: Decider,
 ): Learning | string {
   return mutateLearnings(root, (records) => {
     const item = records.find((r): r is Learning => isLearning(r) && r.id === id);
@@ -231,11 +242,18 @@ export function decideLearning(
       return `${id} changed while you were reviewing it. Nothing was decided; run the command again.`;
     }
     if (item.status === decision) return `${id} is already ${decision}.`;
+    const who = decider ?? personFromBy(clean(by, 64));
+    if (who && who.kind !== 'person' && item.review?.held) return `${id} is held for the owner.`;
     item.status = decision;
     item.decidedAt = new Date().toISOString();
-    const decider = clean(by, 64);
-    if (decider) item.decidedBy = decider;
-    else delete item.decidedBy;
+    delete item.decider;
+    delete item.decidedVia;
+    delete item.decidedBy;
+    if (who) {
+      item.decider = who;
+      item.decidedVia = deciderVia(who);
+      item.decidedBy = deciderLabel(who);
+    }
     const cleanNote = clean(note, MAX_DETAILS);
     if (cleanNote) item.decisionNote = cleanNote;
     else delete item.decisionNote;
