@@ -20,8 +20,8 @@ When told to run autonomously ("run the queue", "execute milestone", AFK mode):
 2. Delegate to the \`worker\` agent with the task id and recommended model.
 3. The worker completes the task itself; \`nativ task complete\` already ran the check. Do not run \`nativ_verify\` or \`nativ_task_complete\` again for it.
 4. Loop to the next task immediately, without asking the human.
-5. Stop only when the milestone is done or when a task is blocked or escalated (present the four-part summary).
-A plan change an agent proposed waits for the human: give them the one command \`nativ plan approve <id>\`.
+5. Stop only when the milestone is done or every remaining task waits for the owner (present the four-part summary).
+Agents decide proposals: after a worker proposes a lesson or plan change, run \`nativ review\` (MCP: \`nativ_review\`) and carry on. What it sends to the owner waits in the Studio; keep running tasks that do not depend on it.
 
 ## Finished milestones
 
