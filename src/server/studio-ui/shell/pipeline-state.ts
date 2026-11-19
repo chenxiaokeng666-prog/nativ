@@ -11,10 +11,12 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
     triage: '/api/pipeline/triage/status',
     activity: '/api/pipeline/activity',
     planChanges: '/api/pipeline/plan-changes?status=proposed',
-    session: '/api/pipeline/session'
+    session: '/api/pipeline/session',
+    digest: '/api/pipeline/digest',
+    lessons: '/api/pipeline/learnings?status=proposed'
   };
   var ALL_PARTS = ['status', 'tasks', 'worktrees', 'benchmarks', 'runs',
-    'telemetry', 'escalations', 'triage', 'activity', 'planChanges', 'session'];
+    'telemetry', 'escalations', 'triage', 'activity', 'planChanges', 'session', 'digest', 'lessons'];
   var REDUCED_MOTION = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   var pipe = {
@@ -30,6 +32,8 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
     planChanges: [],
     planUi: {},
     session: { human: false },
+    digest: { entries: [], unread: 0 },
+    lessons: [],
     triageRunning: {},
     triageRecent: {},
     triageLast: null,
@@ -105,6 +109,13 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
       };
     } else if (part === 'planChanges') {
       pipe.planChanges = Array.isArray(body.changes) ? body.changes : [];
+    } else if (part === 'digest') {
+      pipe.digest = {
+        entries: Array.isArray(body.entries) ? body.entries : [],
+        unread: typeof body.unread === 'number' ? body.unread : 0
+      };
+    } else if (part === 'lessons') {
+      pipe.lessons = Array.isArray(body.learnings) ? body.learnings : [];
     } else if (part === 'session') {
       pipe.session = { human: body.human === true };
       if (typeof rc !== 'undefined' && rc.tab === 'heal') renderHeal();
@@ -120,6 +131,8 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
       runs: pipe.runs,
       escalations: pipe.escalations,
       planChanges: pipe.planChanges,
+      lessons: pipe.lessons,
+      digest: pipe.digest,
       logTail: pipe.logTail
     }));
   }

@@ -9,6 +9,7 @@ export const pulseScript = String.raw`  // ─── Pulse strip ─────
       { key: 'stuck', label: 'stuck', n: s.blocked, tone: 'bad' },
       { key: 'decisions', label: s.decisions === 1 ? 'decision' : 'decisions', n: s.decisions, tone: 'warn' }
     ];
+    counts.push({ key: 'review', label: 'review', n: s.review || 0, tone: 'dim' });
     counts = counts.filter(function (c) { return c.n > 0; });
     counts.forEach(function (c) { c.zero = false; });
     return { kind: 'ready', ms: s.ms, counts: counts };
@@ -39,7 +40,8 @@ export const pulseScript = String.raw`  // ─── Pulse strip ─────
       ms: ms ? ms.id + ' ' + ms.done + '/' + ms.total : '',
       running: m ? m.running.length : 0,
       blocked: m ? m.stuck.length : 0,
-      decisions: decisions.length
+      decisions: decisions.length,
+      review: m ? m.reviewUnread || 0 : 0
     };
   }
 
@@ -59,6 +61,7 @@ export const pulseScript = String.raw`  // ─── Pulse strip ─────
     if (!b) return;
     var key = b.getAttribute('data-pulse');
     if (key === 'decisions') { location.hash = '#home'; return; }
+    if (key === 'review') { location.hash = '#review'; return; }
     Studio.taskFilter = key;
     location.hash = '#tasks';
   });
