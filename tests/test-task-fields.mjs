@@ -125,7 +125,9 @@ try {
   assert.equal(refused.json.error.code, 'MILESTONE_STILL_OPEN');
   const f2 = await add(nm, 'Forced', ['--new-milestone', 'Third', '--force']);
   assert.equal(f2.json.milestoneId, 'm7');
-  assert.equal(readPlan(nm).activeMilestoneId, 'm7');
+  assert.equal(readPlan(nm).activeMilestoneId, 'm6', 'an open active milestone keeps focus');
+  await execFileAsync(process.execPath, [cliPath, 'milestone', 'activate', 'm7', nm], { timeout: 60000 });
+  assert.equal(readPlan(nm).activeMilestoneId, 'm7', 'milestone activate moves to an open milestone');
   console.log('  ok new milestone');
   console.log('\nAll task field checks passed.');
 } finally {

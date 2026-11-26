@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Command } from 'commander';
 import pc from 'picocolors';
+import { MasterPlanMilestone } from '../scanner/types.js';
+import { PlanMutationContext, withPlanLock } from '../core/lock-manager.js';
+import { getPlanPath } from './task/task-common.js';
 import {
   archiveMilestones,
   ArchiveRefusal,
@@ -87,6 +90,33 @@ export async function runMilestoneRestore(id: string, targetDirArg?: string): Pr
   );
 }
 
+/** Why a milestone cannot become active, or null when it is open. */
+function closedReason(m: MasterPlanMilestone): string | null {
+  if (m.archived) return `Milestone ${m.id} is archived. Restore it first with: nativ milestone restore ${m.id}`;
+  if (m.status === 'completed') return `Milestone ${m.id} is already completed, so it cannot be activated.`;
+  return null;
+}
+
+function refuseActivate(ctx: PlanMutationContext, message: string): void {
+  ctx.abort();
+  console.error(pc.red(`\n✖ ${message}\n`));
+  process.exitCode = 1;
+}
+
+export async function runMilestoneActivate(id: string, targetDirArg?: string): Promise<void> {
+  const wanted = id.trim();
+  const { planPath } = getPlanPath(targetDirArg);
+  await withPlanLock(planPath, (plan, ctx) => {
+    const target = plan.milestones.find((m) => m.id === wanted);
+    if (!target) return refuseActivate(ctx, `Milestone "${wanted}" was not found.`);
+    const problem = closedReason(target);
+    if (problem) return refuseActivate(ctx, problem);
+    plan.activeMilestoneId = target.id;
+    plan.overallStatus = 'in_progress';
+    console.log(pc.green(`\n✔ Active milestone is now [${target.id}] ${target.name}\n`));
+  });
+}
+
 export function registerMilestoneCommands(program: Command): void {
   const milestone = program
     .command('milestone')
@@ -108,5 +138,12 @@ export function registerMilestoneCommands(program: Command): void {
     .description('Put an archived milestone and its tasks back into the plan')
     .action(async (id, targetDir) => {
       await runMilestoneRestore(id, targetDir);
+    });
+
+  milestone
+    .command('activate <id> [targetDir]')
+    .description('Make an open milestone the active one that new tasks join')
+    .action(async (id, targetDir) => {
+      await runMilestoneActivate(id, targetDir);
     });
 }
