@@ -198,7 +198,7 @@ await test('duplicates, the pending cap, malformed records and an unreadable fil
   assert.equal(rec.id, 'pc-08');
   const dup = proposePlanChange(dir, { taskId: 'task-01', notes: 'n', reason: 'other' });
   assert.equal(dup.code, 'CHANGE_REFUSED');
-  assert.match(dup.message, /pc-08 already proposes/);
+  assert.match(dup.message, /An equivalent change is already proposed: pc-08/);
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.deepEqual(raw.changes[0], { id: 'pc-07', junk: true });
   assert.deepEqual(listPlanChanges(dir).map((c) => c.id), ['pc-08']);

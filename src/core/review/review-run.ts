@@ -8,13 +8,13 @@ import {
   isRefusal, listPlanChanges, planChangesPath, proposePlanChange,
 } from '../plan-changes.js';
 import { codeStylePath, loadCodeStyle } from '../style/style-store.js';
-import { closeEscalationsForTask, escalationPath, loadEscalationFile } from '../../governor/store.js';
+import { escalationPath, loadEscalationFile } from '../../governor/store.js';
 import { completeWithChain } from '../../providers/registry.js';
 import { ProviderError, type CompleteRequest, type ProviderRole } from '../../providers/types.js';
 import { notifyHuman } from '../notify.js';
 import type { Decider, ReviewReason, ReviewState } from '../decider.js';
 import type { MasterPlan } from '../../scanner/types.js';
-import { runHardRules, type EscalationReview, type ReviewRecord } from './hard-rules.js';
+import { asEscalation, runHardRules, type EscalationReview, type ReviewRecord } from './hard-rules.js';
 import { buildPacket } from './packet.js';
 import { logDecision, refOf, settle, taskOf, type Ctx, type Json } from './review-apply.js';
 import { parseVerdict, SYSTEM_PROMPTS, type ReviewKind, type Verdict } from './rubric.js';
@@ -81,13 +81,6 @@ function reviewModel(root: string, kind: ReviewKind): string {
   const cfg = parseJsonLoose<Json>(fs.readFileSync(file, 'utf8'));
   const model = cfg?.review?.models?.[kind];
   return typeof model === 'string' && model ? model : 'sonnet';
-}
-
-/** Escalation records do not store hasPatch or a triage result, so both are derived here. */
-function asEscalation(e: Json): EscalationReview {
-  const raw = e.classification ?? e.triage?.classification;
-  const known = raw === 'AUTO_RESOLVE' || raw === 'REQUIRE_HUMAN_DECISION';
-  return { ...(e as EscalationReview), hasPatch: !!e.proposedPatch, classification: known ? raw : undefined };
 }
 
 function candidates(root: string): { at: string; r: ReviewRecord }[] {
@@ -192,17 +185,8 @@ async function fileFromEscalation(ctx: Ctx, r: EscalationItem, v: Verdict, revie
   stampReview(ctx.root, 'escalation', e.id, linked);
   ctx.out.push({ kind: 'escalation', ref: e.id, result: 'approved', reason: v.reason, reviewId: review.id });
   const next: ReviewRecord = { kind: 'plan_change', record: filed };
-  // Without a recorded AUTO_RESOLVE triage result the filed change waits for the owner.
-  if (e.classification !== 'AUTO_RESOLVE') {
-    await hold(ctx, next, 'needs-owner', {});
-    return;
-  }
   ctx.plan = loadPlan(planFile(ctx.root), { silent: true }) ?? ctx.plan;
   await reviewOne(ctx, next, 'verifier');
-  const done = ctx.out[ctx.out.length - 1];
-  if (done?.result === 'approved' && filed.change.release) {
-    closeEscalationsForTask(ctx.root, e.taskId, `Closed: task released by ${filed.id}`);
-  }
 }
 
 function planFile(root: string): string {
