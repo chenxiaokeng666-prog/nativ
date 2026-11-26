@@ -3,6 +3,7 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { resolveSpecSlices } from '../core/spec-slices.js';
 import { loadCodeStyle, codeStylePath } from '../core/style/style-store.js';
+import { isDocPath } from '../core/doc-paths.js';
 
 // Task ids live in each milestone's tasks and in the archived stub list.
 function taskIdsOf(m: any): Array<[string, string]> {
@@ -20,6 +21,19 @@ function reportDuplicates(kind: string, pairs: Array<[string, string]>): boolean
     if (where.length < 2) continue;
     found = true;
     console.log(pc.red(`  ✖ Duplicate ${kind} id ${id} in ${where.join(', ')}`));
+  }
+  return found;
+}
+
+// A documenter task may target only doc paths; prints one error per offending file.
+function checkDocumenterTargets(milestones: any[]): boolean {
+  let found = false;
+  for (const t of milestones.flatMap((m) => (Array.isArray(m?.tasks) ? m.tasks : []))) {
+    if (t?.assignedSubagent !== 'documenter' || !Array.isArray(t.targetFiles)) continue;
+    for (const file of t.targetFiles.filter((f: string) => !isDocPath(f))) {
+      console.log(pc.red(`  ✖ Documenter task ${t.id} targets a non-doc path: ${file}`));
+      found = true;
+    }
   }
   return found;
 }
@@ -120,6 +134,7 @@ export async function runValidate(targetDirArg?: string) {
 
   if (plan && Array.isArray(plan.milestones)) {
     if (checkDuplicateIds(plan.milestones)) hasErrors = true;
+    if (checkDocumenterTargets(plan.milestones)) hasErrors = true;
     for (const m of plan.milestones) {
       if (m?.archived && !checkArchive(m)) hasErrors = true;
     }

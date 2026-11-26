@@ -21,6 +21,7 @@ export function getRoleGuide(assignedSubagent: SubagentType): string {
     'devops-agent': 'devops-agent.md',
     'security-auditor': 'security-auditor.md',
     'db-migration': 'db-migration.md',
+    documenter: 'documenter.md',
   };
 
   const filename = fileMap[assignedSubagent] || fileMap[normalized] || `${normalized}.md`;
@@ -46,6 +47,9 @@ export function getRecommendedContractSlice(assignedSubagent: SubagentType): str
   }
   if (sub.includes('qa')) {
     return 'targetFiles + .ai/api_contracts.json';
+  }
+  if (sub.includes('documenter')) {
+    return "the milestone's tasks (`nativ task show`) and the docs in your target files";
   }
   return '.ai/context.md';
 }
