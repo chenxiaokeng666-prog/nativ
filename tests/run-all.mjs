@@ -29,6 +29,9 @@ const NODE_SUITES = [
   'review-packet', 'review-packet-gate', 'review-run', 'review-undo', 'review-command', 'triage-digest',
   'studio-digest-api', 'studio-decide-api', 'review-wording', 'style-decider', 'plan-change-proposer',
   'release-attempts', 'triage-digest-read-error', 'plan-edit',
+  'escalation-resolve', 'milestone-activate', 'architect-verbs-guard', 'documenter-role',
+  'documenter-validate', 'role-scopes', 'web-guard', 'playbook', 'review-split',
+  'review-consistency', 'runner-prompt-delivery', 'style-slice',
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
@@ -36,6 +39,7 @@ const TSX_SUITES = [
   'studio-brand', 'studio-topbar', 'studio-pulse', 'studio-inspector', 'studio-worktrees',
   'studio-activity-api', 'studio-activity-shell', 'studio-activity', 'studio-activity-inspector',
   'studio-review-shell', 'studio-review-ui', 'studio-home-review', 'studio-review-sidebar',
+  'studio-db-bench', 'studio-status-words',
 ];
 
 const filter = process.argv[2];
