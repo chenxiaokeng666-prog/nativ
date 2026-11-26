@@ -34,6 +34,7 @@ import { runBench } from './commands/bench.js';
 import { runTriage } from './commands/triage.js';
 import { runNotifyTest } from './commands/notify.js';
 import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.js';
+import { runEscalationResolve } from './commands/escalation.js';
 import { runPlanPropose, runPlanEdit, runPlanDecide, runPlanList } from './commands/plan.js';
 import { runStyleScan, runStyleShow } from './commands/style.js';
 import { runStyleDecide } from './commands/style-decide.js';
@@ -430,6 +431,18 @@ export function createProgram(): Command {
     .option('--json', 'Output the stored record as JSON')
     .action(async (taskId, targetDir, options) => {
       await runPlanPropose(taskId, targetDir, options);
+    });
+
+  program
+    .command('escalation')
+    .description('Architect escalation verbs')
+    .command('resolve <escId> [targetDir]')
+    .description('Resolve an escalation, recorded in the review digest with undo')
+    .option('--notes <text>', 'Resolution notes (required)')
+    .option('--release', 'Also release the blocked task')
+    .option('--json', 'Output the result as JSON')
+    .action(async (escId, targetDir, options) => {
+      await runEscalationResolve(escId, targetDir, options);
     });
 
   plan

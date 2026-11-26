@@ -253,7 +253,8 @@ function taskBusy(root: string, taskId: string | undefined): string | null {
 }
 
 function escalation(root: string, entry: DigestEntry, before: Json): string | null {
-  if (!['db_schema', 'api_contracts'].includes(before.target) || typeof before.path !== 'string') {
+  const plain = before.target === undefined && before.path === undefined;
+  if (!plain && (!['db_schema', 'api_contracts'].includes(before.target) || typeof before.path !== 'string')) {
     return 'This entry does not say which contract value to restore.';
   }
   if (before.op === 'RENAME') return 'A renamed contract value cannot be undone here.';
@@ -262,7 +263,7 @@ function escalation(root: string, entry: DigestEntry, before: Json): string | nu
     if (!rec) return `Escalation ${entry.ref} no longer exists.`;
     const busy = taskBusy(root, rec.taskId);
     if (busy) return busy;
-    const refusal = restoreContract(root, before);
+    const refusal = plain ? null : restoreContract(root, before);
     if (refusal) return refusal;
     rec.status = 'pending_review';
     for (const k of ['resolutionNotes', 'resolvedAt']) delete rec[k];
