@@ -29,6 +29,7 @@ export type SubagentType =
   | 'devops-agent'
   | 'security-auditor'
   | 'db-migration'
+  | 'documenter'
   // Compatibility aliases
   | 'database-agent'
   | 'backend-agent'
@@ -44,6 +45,7 @@ export const SUBAGENT_TYPES: readonly SubagentType[] = [
   'devops-agent',
   'security-auditor',
   'db-migration',
+  'documenter',
   'database-agent',
   'backend-agent',
   'frontend-agent',

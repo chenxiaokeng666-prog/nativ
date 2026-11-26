@@ -1,3 +1,4 @@
+import { isDocPath } from '../../core/doc-paths.js';
 import pc from 'picocolors';
 import {
   isSubagentType,
@@ -207,6 +208,11 @@ export async function runTaskAdd(title: string, targetDirArg?: string, options: 
       return failTaskAdd('MANUAL_NEEDS_NOTES', 'A manual check needs --notes saying what the person must confirm', options.json);
     }
     const files = splitList(options.files);
+    const badDoc = agent === 'documenter' ? files.find((f) => !isDocPath(f)) : undefined;
+    if (badDoc) {
+      ctx.abort();
+      return failTaskAdd('DOC_TARGET_REQUIRED', `A documenter task may only target docs; "${badDoc}" is not a doc path`, options.json);
+    }
     let verify = (options.verify ?? '').trim();
     if (kind === 'docs' && !verify) verify = defaultDocsCheck(files);
 

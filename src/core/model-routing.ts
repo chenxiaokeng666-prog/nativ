@@ -36,7 +36,8 @@ function loadWorkerModelOverrides(root: string): Partial<Record<TaskComplexity, 
 }
 
 /** Model alias for the task, or null when it has no complexity (behaviour stays unchanged). */
-export function resolveWorkerModel(root: string, task: Pick<MasterPlanTask, 'complexity'>): string | null {
+export function resolveWorkerModel(root: string, task: Pick<MasterPlanTask, 'complexity'> & { assignedSubagent?: string }): string | null {
+  if (task.assignedSubagent === 'documenter') return 'haiku';
   const level = task.complexity;
   if (!level || !TASK_COMPLEXITIES.includes(level)) return null;
   return loadWorkerModelOverrides(root)[level] ?? DEFAULT_WORKER_MODELS[level];
