@@ -102,7 +102,7 @@ const doctorJson = async (root, options = {}) => {
   }
   assert.deepEqual(s.permissions.ask, ['Edit(./.ai/**)', 'Write(./.ai/**)', 'Edit(./.nativ/**)', 'Write(./.nativ/**)'], 'contract and settings writes always ask the human');
   assert.deepEqual(s.hooks.PreToolUse, [{
-    matcher: 'Write|Edit|MultiEdit|NotebookEdit|Agent|Task',
+    matcher: 'Write|Edit|MultiEdit|NotebookEdit|Bash|Agent|Task',
     hooks: [{ type: 'command', command: 'nativ hook check', timeout: 10 }],
   }]);
   assert.deepEqual(s.hooks.SessionStart, [{ matcher: 'startup|resume|clear|compact', hooks: [{ type: 'command', command: 'nativ hook context', timeout: 10 }] }]);
@@ -275,7 +275,7 @@ const doctorJson = async (root, options = {}) => {
   assert.deepEqual(readJson(root, '.mcp.json').mcpServers.nativ, { command: 'nativ', args: ['mcp'], env: { KEEP: '1' } }, 'command fixed, extra keys kept');
   const fixed = readJson(root, '.claude/settings.json');
   assert.equal(fixed.hooks.PreToolUse.length, 1, 'the existing group is updated, not duplicated');
-  assert.equal(fixed.hooks.PreToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit|Agent|Task');
+  assert.equal(fixed.hooks.PreToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit|Bash|Agent|Task');
   assert.equal(fixed.hooks.PreToolUse[0].hooks[0].command, 'nativ hook check');
 
   // A project that disabled the server keeps that choice
