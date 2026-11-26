@@ -11,6 +11,7 @@ import {
 } from './decider.js';
 import { isSettled, settleMilestone } from './plan-status.js';
 import { checkPlanChange, indexPlan } from './plan-change-checks.js';
+import { appendDigest } from './review-digest.js';
 import { CircuitBreaker } from '../governor/circuit-breaker.js';
 import { closeEscalationsForTask } from '../governor/store.js';
 import type { MasterPlan, MasterPlanTask } from '../scanner/types.js';
@@ -20,9 +21,9 @@ import type { MasterPlan, MasterPlanTask } from '../scanner/types.js';
 
 export { checkPlanChange };
 
-export const PLAN_CHANGE_STATUSES = ['proposed', 'approved', 'rejected'] as const;
+export const PLAN_CHANGE_STATUSES = ['proposed', 'approved', 'rejected', 'applied'] as const;
 export type PlanChangeStatus = (typeof PLAN_CHANGE_STATUSES)[number];
-export type PlanChangeDecision = Exclude<PlanChangeStatus, 'proposed'>;
+export type PlanChangeDecision = 'approved' | 'rejected';
 
 export interface PlanChangeBody {
   addDependencies?: string[];
@@ -382,4 +383,94 @@ function stamp(root: string, r: PlanChange, decision: PlanChangeDecision, opts: 
 function afterApprove(root: string, r: PlanChange): void {
   if (r.change.release) CircuitBreaker.recordSuccess(root, r.taskId);
   if (r.change.drop) closeEscalationsForTask(root, r.taskId, `Closed: task dropped by ${r.id}`);
+}
+
+export interface EditPlanInput {
+  taskId: string;
+  addDependencies?: string[];
+  removeDependencies?: string[];
+  setDependencies?: string[];
+  addTargetFiles?: string[];
+  notes?: string;
+  release?: boolean;
+  reason?: string;
+}
+
+// Claimed: the architect role is self-declared, so the digest says so.
+const ARCHITECT_DECIDER = {
+  kind: 'agent', role: 'architect', provider: 'cli', model: 'unknown', claimed: true,
+} as Decider;
+const ARCHITECT_PARTY = { role: 'architect', direct: true } as Proposer;
+
+function editGuard(root: string, input: EditPlanInput, task?: MasterPlanTask): string | null {
+  if (process.env.NATIV_RUN_ID) return 'A queue runner child is never the architect, so it cannot edit the plan.';
+  if (!clean(input.reason, MAX_REASON)) return 'A plan edit needs a reason.';
+  if (!task) return `No task ${input.taskId} in the plan.`;
+  const me = process.env.NATIV_AGENT_ID;
+  if (me && task.claimedBy === me) return `${task.id} is claimed by you, so you cannot edit it.`;
+  if (!input.release) return null;
+  if (task.status !== 'blocked') return `${task.id} is ${task.status}, not blocked, so it cannot be released.`;
+  if (humanOnlyRelease(root, task.id)) return `${task.id} used its attempts; only a person may release it.`;
+  return null;
+}
+
+function setDepsBody(input: EditPlanInput, task: MasterPlanTask): EditPlanInput {
+  if (!input.setDependencies) return input;
+  const want = cleanIds(input.setDependencies) ?? [];
+  return {
+    ...input,
+    addDependencies: want.filter((d) => !task.dependencies.includes(d)),
+    removeDependencies: task.dependencies.filter((d) => !want.includes(d)),
+  };
+}
+
+/** Architect edit: same checks and apply as an approved change, recorded as applied in the digest. */
+export function editPlanDirect(root: string, raw: EditPlanInput): PlanChange | PlanChangeRefusal {
+  const plan = readPlan(root);
+  if (isRefusal(plan)) return plan;
+  const taskId = clean(raw.taskId, MAX_ID) ?? '';
+  const first = indexPlan(plan).live.get(taskId);
+  const guard = editGuard(root, raw, first);
+  if (guard) return refuse('CHANGE_REFUSED', guard);
+  const change = buildBody({ ...setDepsBody(raw, first!), taskId, reason: raw.reason ?? '' });
+  if (isRefusal(change)) return change;
+  const reason = clean(raw.reason, MAX_REASON)!;
+  let before: Record<string, unknown> = {};
+  const result = mutateChanges<PlanChange | PlanChangeRefusal>(root, (records) => {
+    const at = new Date().toISOString();
+    const item: PlanChange = {
+      id: nextId(records), status: 'applied', taskId, change, reason, proposer: ARCHITECT_PARTY,
+      decider: ARCHITECT_DECIDER, decidedVia: 'cli', decidedBy: 'architect', createdAt: at, decidedAt: at,
+    };
+    const out = applyEdit(root, item);
+    if (isRefusal(out)) return [out, false];
+    before = out;
+    records.push(item);
+    return [item, true];
+  });
+  if (isRefusal(result)) return result;
+  if (change.release) CircuitBreaker.recordSuccess(root, taskId);
+  appendDigest(root, {
+    kind: 'plan_change', ref: result.id, taskId, decision: 'applied', decider: ARCHITECT_DECIDER,
+    summary: `Architect edited ${taskId}: ${reason}`, undo: { before },
+  });
+  return result;
+}
+
+/** Checks and applies under the plan lock; returns what undo restores. */
+function applyEdit(root: string, item: PlanChange): Record<string, unknown> | PlanChangeRefusal {
+  const out = withPlanLockSync(planPath(root), (plan, ctx) => {
+    const task = indexPlan(plan).live.get(item.taskId);
+    const verdict = checkPlanChange(plan, item.taskId, item.change);
+    if (typeof verdict === 'string' || !task) {
+      ctx.abort();
+      return refuse('CHANGE_REFUSED', typeof verdict === 'string' ? verdict : `No task ${item.taskId}.`);
+    }
+    const before = {
+      ...(task.notes !== undefined ? { notes: task.notes } : {}), targetFiles: [...task.targetFiles],
+    };
+    applyChange(plan, item, verdict.rewired);
+    return before;
+  });
+  return out ?? unreadablePlan();
 }

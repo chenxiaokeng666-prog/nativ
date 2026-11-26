@@ -34,7 +34,7 @@ import { runBench } from './commands/bench.js';
 import { runTriage } from './commands/triage.js';
 import { runNotifyTest } from './commands/notify.js';
 import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.js';
-import { runPlanPropose, runPlanDecide, runPlanList } from './commands/plan.js';
+import { runPlanPropose, runPlanEdit, runPlanDecide, runPlanList } from './commands/plan.js';
 import { runStyleScan, runStyleShow } from './commands/style.js';
 import { runStyleDecide } from './commands/style-decide.js';
 import { runReview, runDigestList, runDigestSeen, runDigestUndo } from './commands/review.js';
@@ -430,6 +430,21 @@ export function createProgram(): Command {
     .option('--json', 'Output the stored record as JSON')
     .action(async (taskId, targetDir, options) => {
       await runPlanPropose(taskId, targetDir, options);
+    });
+
+  plan
+    .command('edit <taskId> [targetDir]')
+    .description('Architect edit of one task, applied now and recorded in the review digest')
+    .option('--reason <why>', 'Why the plan changes (required)')
+    .option('--add-deps <ids>', 'Comma-separated dependencies to add')
+    .option('--remove-deps <ids>', 'Comma-separated dependencies to remove')
+    .option('--set-deps <ids>', 'Replace the dependency list')
+    .option('--add-files <paths>', 'Comma-separated target files to add')
+    .option('--notes <text>', 'Replace the task notes')
+    .option('--release', 'Move a blocked task back to pending')
+    .option('--json', 'Output the stored record as JSON')
+    .action(async (taskId, targetDir, options) => {
+      await runPlanEdit(taskId, targetDir, options);
     });
 
   plan

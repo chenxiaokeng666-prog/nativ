@@ -7,6 +7,7 @@ import { parseJsonLoose } from '../core/enforcement.js';
 import {
   PLAN_CHANGE_STATUSES,
   proposePlanChange,
+  editPlanDirect,
   decidePlanChange,
   listPlanChanges,
   loadPlanChanges,
@@ -183,4 +184,40 @@ export async function runPlanList(
   const waiting = items.filter((i) => i.status === 'proposed').length;
   if (waiting) console.log(pc.yellow(`\n  ${waiting} waiting for review: nativ review`));
   console.log('');
+}
+
+export interface PlanEditOptions {
+  reason?: string;
+  addDeps?: string;
+  removeDeps?: string;
+  setDeps?: string;
+  addFiles?: string;
+  notes?: string;
+  release?: boolean;
+  json?: boolean;
+}
+
+export async function runPlanEdit(taskId: string, targetDirArg?: string, options: PlanEditOptions = {}) {
+  const root = rootOf(targetDirArg);
+  const result = editPlanDirect(root, {
+    taskId,
+    addDependencies: ids(options.addDeps),
+    removeDependencies: ids(options.removeDeps),
+    setDependencies: options.setDeps === undefined ? undefined : ids(options.setDeps) ?? [],
+    addTargetFiles: ids(options.addFiles),
+    notes: options.notes,
+    release: options.release,
+    reason: options.reason,
+  });
+  if (isRefusal(result)) {
+    fail(result.message);
+    return;
+  }
+  if (options.json) {
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  console.log(pc.green(`\n✔ Applied ${headline(result)}`));
+  for (const line of changeLines(result)) console.log(`  ${line}`);
+  console.log(pc.dim('  Recorded in the review digest; the owner can undo it.\n'));
 }

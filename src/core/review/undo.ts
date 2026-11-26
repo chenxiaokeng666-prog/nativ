@@ -182,7 +182,7 @@ function planChange(root: string, entry: DigestEntry, before: Json): string | nu
     const rec = records.find((r) => r.id === entry.ref);
     if (!rec) return `Plan change ${entry.ref} no longer exists.`;
     if (rec.status !== entry.decision) return `${entry.ref} is ${rec.status} now, not ${entry.decision}.`;
-    if (rec.status === 'approved') {
+    if (rec.status === 'approved' || rec.status === 'applied') {
       const refusal = editPlan(root, (plan) => revertInPlan(plan, rec, before));
       if (refusal) return refusal;
     }
