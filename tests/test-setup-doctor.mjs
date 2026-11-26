@@ -86,6 +86,8 @@ const doctorJson = async (root, options = {}) => {
     '.claude/agents/worker.md': 'created',
     '.claude/agents/verifier.md': 'created',
     '.claude/agents/explorer.md': 'created',
+    '.claude/agents/researcher.md': 'created',
+    '.claude/agents/documenter.md': 'created',
     'AGENTS.md': 'created',
     'CLAUDE.md': 'created',
     'GEMINI.md': 'created',
@@ -116,7 +118,7 @@ const doctorJson = async (root, options = {}) => {
 
   for (const file of AGENT_FILES) {
     const text = read(root, `.claude/agents/${file}`);
-    assert.match(text, /^---\nname: (architect|worker|verifier|explorer)\n/, `${file} starts with frontmatter`);
+    assert.match(text, /^---\nname: (architect|worker|verifier|explorer|researcher|documenter)\n/, `${file} starts with frontmatter`);
     assert.equal(managedState(text), 'pristine', `${file} carries an intact managed marker`);
   }
   assert.match(read(root, '.claude/agents/verifier.md'), /tools: Read, Grep, Glob, Bash, mcp__nativ/, 'the verifier cannot edit');
@@ -196,7 +198,7 @@ const doctorJson = async (root, options = {}) => {
   const root = tempProject();
   const result = applySetup(root, { ...NATIV, dryRun: true });
   assert.equal(result.dryRun, true);
-  assert.equal(result.changes.filter((c) => c.action === 'created').length, 11);
+  assert.equal(result.changes.filter((c) => c.action === 'created').length, 13);
   for (const rel of ['.mcp.json', '.claude', 'AGENTS.md', 'CLAUDE.md', '.nativ']) assert.ok(!exists(root, rel), `${rel} must not exist after a dry run`);
 
   const shown = await quiet(() => runSetup(root, { command: 'nativ', dryRun: true }));

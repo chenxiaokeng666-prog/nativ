@@ -8,7 +8,7 @@ import type { GitVisibility } from './gitignore-block.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const MCP_SERVER_NAME = 'nativ';
-export const AGENT_FILES = ['architect.md', 'worker.md', 'verifier.md', 'explorer.md'] as const;
+export const AGENT_FILES = ['architect.md', 'worker.md', 'verifier.md', 'explorer.md', 'researcher.md', 'documenter.md'] as const;
 
 export const MANAGED_PREFIX = '<!-- nativ:managed sha256=';
 export const MANAGED_PATTERN = /\n?<!-- nativ:managed sha256=([0-9a-f]{12}) -->\s*$/;
