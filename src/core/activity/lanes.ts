@@ -86,7 +86,7 @@ function ownTask(events: ActivityEvent[]): Group['task'] {
 function latestRole(g: Group): string | null {
   for (let i = g.events.length - 1; i >= 0; i--) {
     const r = g.events[i].lane.role ?? g.events[i].lane.agentType;
-    if (r) return r;
+    if (r) return r.replace(/^nativ:/, '');
   }
   return null;
 }

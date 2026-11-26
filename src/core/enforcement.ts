@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EXAMPLE_ENV_FILES } from '../db/env-parser.js';
 import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
+import { isDocPath } from './doc-paths.js';
 import { mutateJsonFileSync } from './lock-manager.js';
 
 export type EnforcementMode = 'off' | 'warn' | 'block';
@@ -399,6 +400,24 @@ function checkArchitectVerbs(p: Record<string, unknown>): Record<string, unknown
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };
 }
 
+const RESEARCHER_ROLES = new Set(['researcher', 'nativ:researcher']);
+const DOCUMENTER_ROLES = new Set(['documenter', 'nativ:documenter']);
+
+/** Researchers write nothing; documenters write only doc paths. Denied in every mode. */
+function checkRoleScope(role: string, filePath: string, cwd: string, toolName: string): WriteCheckResult | null {
+  const isResearcher = RESEARCHER_ROLES.has(role);
+  if (!isResearcher && !DOCUMENTER_ROLES.has(role)) return null;
+  const root = resolveProjectRoot(cwd);
+  const relPath = toProjectRelative(root, filePath, cwd);
+  if (!isResearcher && relPath !== null && isDocPath(relPath)) {
+    return { decision: 'allow', mode: 'block', root, relPath, taskIds: [] };
+  }
+  const reason = isResearcher
+    ? `the researcher role is read-only and may not use ${toolName}. Report findings in the final message.`
+    : `the documenter role may only change documentation (README, CHANGELOG, root *.md, docs/), not ${relPath ?? filePath}.`;
+  return { decision: 'deny', mode: 'block', rule: 'protected_path', reason, root, relPath, taskIds: [] };
+}
+
 /**
  * Turns a PreToolUse payload into the hook's answer. Warn adds context for the model; block denies the call.
  * Malformed or unrecognized payloads yield no output, which Claude Code treats as "no opinion".
@@ -416,7 +435,8 @@ export function evaluateHookPayload(payload: unknown, options: { mode?: Enforcem
   // Inside a subagent Claude Code adds agent_type (the agent's name) to the payload; the main session has none.
   // That identity outranks NATIV_ROLE, so a worker spawned from an architect session is still judged as a worker.
   const agentType = typeof p.agent_type === 'string' && p.agent_type.trim() ? p.agent_type.trim() : undefined;
-  const result = checkWrite({ filePath, toolName: p.tool_name, cwd, role: options.role ?? agentType, mode: options.mode });
+  const scoped = checkRoleScope((agentType ?? '').toLowerCase(), filePath, cwd, p.tool_name);
+  const result = scoped ?? checkWrite({ filePath, toolName: p.tool_name, cwd, role: options.role ?? agentType, mode: options.mode });
   if (result.decision === 'allow') return { output: null, result };
 
   const reason = `nativ role enforcement: ${result.reason}`;
