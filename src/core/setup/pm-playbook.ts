@@ -9,7 +9,7 @@ export const PM_PLAYBOOK = `## Working as Project Manager
 - Before the architect designs on existing code, run the \`explorer\` when \`.ai/codebase_map.md\` is missing or its commit is well behind \`HEAD\`, and pass its report to the architect. Give the explorer the current commit (\`git rev-parse --short HEAD\`); it cannot look it up. Pass \`model: haiku\` for a single lookup such as "where is the auth middleware?".
 - Keep usage low. Run this session on Sonnet. Agent defaults: architect Opus, worker Sonnet, verifier Haiku. Pass \`haiku\` for mechanical tasks (wording, docs, renames) and \`sonnet\` for the verifier at the end of a milestone. Never pass a model the human did not choose.
 - Independent tasks can run in parallel in worktrees (\`nativ worktree create <taskId>\`). On a Claude subscription every agent draws from the same usage limit, so run two or three at a time, not ten.
-- You may not edit \`.ai/\`. If the enforcement hook warns about a file, that is a scope or contract gap: escalate with \`nativ task escalate\`, do not edit around it.
+- You may not edit \`.ai/\`. If the enforcement hook warns about a file, that is a scope or contract gap: escalate with \`nativ task escalate\`, do not edit around it. Plan changes go through \`nativ plan edit <task-id>\` and the architect, never by hand.
 - \`nativ doctor\` confirms the integration is intact. Run it after updating Claude Code or nativ, and whenever hooks or MCP tools seem to be missing.
 - When the owner wants to see agents work, suggest \`nativ watch\` in a split pane next to the chat.
 

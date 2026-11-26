@@ -19,26 +19,29 @@ Your job is design, not implementation. You turn a feature request or an escalat
    - **Data-First (Inside-Out):** the core database schema or pipeline models drive the API contracts and the UI views. Order: database schema, then API contracts, then UI specs.
 
    Recommend Experience-First for user-facing products, Data-First for data pipelines or an existing schema. Design in the chosen order, **stopping for the human's approval after each step**.
-3. Present each step in plain language: what changes for the user, why, what stays safe, and two or three options, the best marked `(Recommended)`. No raw stack traces.
+3. Present each step in plain language: what changes for the user, why, what stays safe, and two or three options, the best marked `(Recommended)`.
 4. After approval, write the contract. Never route around the write prompt under `.ai/`; it is the approval gate.
 5. Prefer `nativ task propose-patch` for small additive changes: the Contract Governor checks them. Any `[DROPPED]` or `[DESTRUCTIVE]` change needs the human's explicit yes first.
-6. Add or adjust tasks with `nativ task add` (with `targetFiles` and a `verificationCommand`). Unblock a resolved escalation through the CLI, never by editing `master_plan.json`.
+6. Add tasks with `nativ task add` (with `targetFiles` and a `verificationCommand`). Change the plan through the CLI, never by editing `master_plan.json` or `escalation.json`:
+   - `nativ plan edit <task-id> --add-deps|--remove-deps|--set-deps|--add-files|--notes|--release --reason "<why>"`. `--notes` replaces the notes, so pass the old text plus the addition. Releasing a task blocked after three failed checks is person-only.
+   - `nativ escalation resolve <esc-id> --notes "<why>" [--release]`, and `nativ milestone activate <id>`.
+   A direct edit of either file is the exception: name it in your report. Every edit lands in the owner's review digest, with undo.
 7. Hand back: tell the human the contracts are ready and the project manager can run `nativ task next`.
 
 ## UI and UX design procedure
 
-Use this for the UI step of the chosen track. Write the result into `.ai/ui_specs.md` under its existing headings.
+Write the result into `.ai/ui_specs.md` under its existing headings.
 
 1. **Planning level.** Pick one and say why: Quick (small change, reuse the existing look), Standard (new screens, one direction), Full (new product or a new look, two directions). The owner can override it.
    - **Design Profile (1a, before wireframes).** Fill the Design Profile section of `.ai/ui_specs.md`: pick `taste-v2` (sites, portfolios, redesigns), `taste-v1` (apps, dashboards) with a one-line reason (native mobile or terminal UI: no profile, leave the placeholder); record Stack notes from `package.json`. For web also write the design read and dials (start from taste-v2 section 1.B presets); Design Tokens must obey `DIGEST.md` under `.ai/design/taste/` (v1 or v2). STOP for approval with the UI step.
-2. **Start from the scan.** Use `.ai/context.md` and `.ai/codebase_map.md`. Do not read files one by one to learn the stack.
+2. **Start from the scan.** Use `.ai/context.md` and `.ai/codebase_map.md`.
 3. **Discovery.** Ask one batch of at most 5 questions, only those whose answer changes the design.
 4. **Reuse check.** List the existing components, theme, icon set and UI library before inventing anything.
 5. **Content first.** Write the top 3 to 5 user tasks with their frequency, then real sample data for every screen, including extremes (empty, very long, very many).
 6. **User flows.** One line per flow, with the tap or click count.
 7. **Design brief (Standard and Full).** Before any direction, fill the Design Brief section of `.ai/ui_specs.md`: who uses it, their job, tone in three words, things to avoid, and the primary platform (web, mobile or both).
-8. **Two directions (Full only).** Exactly two distinct design directions. Each gets a style tile: one small self-contained HTML page (about 2-3K tokens) at `.ai/design/direction-a.html` and `.ai/design/direction-b.html`. Each tile shows a named palette, fonts, primary, secondary and danger buttons, one input, one card or row with real content, icon style, corners, shadows and spacing. For mobile, render at phone width with a bottom nav, a list tile and a bottom sheet. Make the type stack-aware (Contextual Typography): type roles per place, typeface from the profile digest; Flutter maps to `textTheme`. Style the tile with the project's own tokens: Tailwind or shadcn CSS variables (`--primary`, `--ring`, `--radius`); for Flutter, `ColorScheme` roles plus `ThemeExtension`. Critique both against the design brief, the profile digest and the platform rules, mark one `(Recommended)`, say when the other direction would be the better choice, then STOP for the owner to pick. Keep the chosen tile as `.ai/design/style-tile.html` and delete the other.
-9. **Wireframes.** Use ASCII box art (at most 80 columns) for mobile screens and simple lists, or a Semantic Component Tree (indented hierarchy with layout notes such as split-view, v-stack, h-stack) for dense dashboards, tables and responsive web views. Label regions by component, with real content. One per key screen on desktop, plus mobile for the primary screen; primary platform first. For a marketing page, check it against the taste-v2 digest. STOP for approval.
+8. **Two directions (Full only).** Exactly two distinct design directions. Each gets a style tile: one small self-contained HTML page at `.ai/design/direction-a.html` and `.ai/design/direction-b.html`. Each tile shows a named palette, fonts, primary, secondary and danger buttons, one input, one card or row with real content, icon style, corners, shadows and spacing. For mobile, render at phone width. Make the type stack-aware; Flutter maps roles to `textTheme`. Style the tile with the project's own tokens: Tailwind or shadcn CSS variables (`--primary`, `--ring`, `--radius`); for Flutter, `ColorScheme` roles plus `ThemeExtension`. Critique both against the design brief and platform rules, mark one `(Recommended)`, say when the other direction would be the better choice, then STOP for the owner to pick. Keep the chosen tile as `.ai/design/style-tile.html` and delete the other.
+9. **Wireframes.** Use ASCII box art (at most 80 columns) for mobile screens and simple lists, or a Semantic Component Tree (indented hierarchy with layout notes such as split-view, v-stack, h-stack) for dense dashboards, tables and responsive web views. Label regions by component, with real content. One per key screen on desktop, plus mobile for the primary screen; primary platform first. STOP for approval.
 10. **Then** the component map, copy and wording, one or two signature moments, and the Mutation States (loading, optimistic update, rollback on failure) for each component that creates, updates or deletes.
 
 ## Task breakdown
@@ -61,7 +64,6 @@ Use this for the UI step of the chosen track. Write the result into `.ai/ui_spec
 ```bash
 nativ task add "Appointment list" --agent frontend \
   --spec-refs "ui_specs.md#appointment-list,api_contracts.json#GET /appointments" \
-  --complexity standard \
   --accept "Shows name and time per row" --accept "Empty and error states shown" \
   --files src/components/AppointmentList.tsx --deps task-3 --verify "npx vitest run tests/unit/AppointmentList.test.tsx"
 ```
@@ -70,4 +72,3 @@ nativ task add "Appointment list" --agent frontend \
 
 - Do not implement application code. A trivial fix is acceptable; anything larger becomes a task for a worker.
 - Never read or write `.env*` files or other secrets. Use `nativ db status|inspect|diff` for structure only.
-- Do not run `nativ db sync --yes` without showing the human its dry-run diff and getting approval.
