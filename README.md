@@ -68,8 +68,7 @@ nativ doctor          # confirm everything is wired
 
 ## How it works
 
-Four roles, plus a read-only explorer for existing code. Each one has a single job and hands a
-concrete result to the next.
+Seven roles. Each one has a single job and hands a concrete result to the next.
 
 ```
 ┌──────────────────────────────────────┐
@@ -109,8 +108,12 @@ concrete result to the next.
 | **Project Manager** | Runs the task loop, delegates, reports back to you | Your main Claude Code session | Edits contracts or does tasks itself |
 | **Workers** | Build one task each: backend, frontend, database, QA, Flutter, DevOps, security, migration | Picked per task: Haiku, Sonnet or Opus | Touch files outside the task, or contracts |
 | **Verifier** | Reruns the checks and reviews the diff against the contracts | Haiku | Edits anything |
+| **Researcher** | Answers one outside question (library docs, versions, the web) and reports its sources and confidence | Sonnet · Haiku for a single lookup | Edits anything, or puts project names, paths or code in a search |
+| **Documenter** | Updates README, CHANGELOG and `docs/` after a milestone check passes, describing only what shipped | Haiku | Edits anything outside doc paths |
 
 - **One rulebook.** Every agent follows `AGENTS.md`; `CLAUDE.md` and `GEMINI.md` point at it.
+- **The researcher answers, it does not edit.** It is a Claude Code agent, not a task role. It returns its report to the architect, and its web searches pass the [web guard](#web-guard).
+- **The documenter is a task role.** Its target files must be doc paths: README and CHANGELOG at any depth, root markdown and `docs/`. It never touches `AGENTS.md`, `CLAUDE.md`, `.ai/` or `.nativ/`.
 - **The project manager starts everyone else.** Subagents cannot start other subagents, so it
   runs the explorer, the workers and the verifier.
 - **Swap any model or vendor.** The roles are fixed; what runs behind them is configurable.
@@ -163,6 +166,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`task propose-patch`](#nativ-task-propose-patch) | Propose a governed contract change | Agent |
 | [`task unlock`](#nativ-task-unlock) | Lift a task's file scope in an emergency | *You only* |
 | [`milestone archive` / `restore`](#nativ-milestone-archive--restore) | Move a finished milestone out of the plan, or bring it back | You, Agent (`restore` by CLI) |
+| [`milestone activate`](#nativ-milestone-activate) | Make an open milestone the one new tasks join | You, Architect |
 | [`verify`](#nativ-verify) | Run verification for a task, a milestone or all | You, Agent |
 | [`style scan` / `show` / `decide`](#nativ-style) | Learn the project's code style, show it, settle rule conflicts | You, Agent (`decide`: *You only*) |
 | [`learn propose`](#nativ-learn-propose) | Propose a lesson for later workers | Agent |
@@ -173,6 +177,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`plan approve` / `reject`](#nativ-plan) | Decide on a plan change | *You only* |
 | [`review`](#agent-review-and-the-digest) | Let another agent decide the waiting proposals | You, Agent |
 | [`digest list` / `undo`](#agent-review-and-the-digest) | See every applied decision; undo one within 30 days | You (`undo`: *You only*) |
+| [`escalation resolve`](#nativ-escalation-resolve) | Settle an escalation with a note, recorded in the digest with undo | Architect |
 | [`triage`](#nativ-triage) | Evaluate pending escalations; decision cards for you | You |
 | [`notify test`](#nativ-notify-test) | Check the webhook or command that tells you a decision is waiting | You |
 | [`db status` / `inspect` / `diff`](#nativ-db-status--inspect--diff) | Masked, structure-only database checks | You, Agent |
@@ -428,6 +433,14 @@ Archives finished milestones after the regression suite passes. Every task must 
 
 A summaries file maps each milestone id to its one-line summary, and the suite runs once for the whole batch. `.ai/` is usually not in git, so keep archive files: they are the only full copy of those tasks.
 
+#### `nativ milestone activate`
+
+```bash
+nativ milestone activate <id>
+```
+
+Makes an open milestone the active one that new tasks join. Only the architect runs it by convention: unlike `plan edit` and `escalation resolve`, no hook denies it to other agents.
+
 #### `nativ task reclaim`
 
 ```bash
@@ -530,6 +543,8 @@ To add files a task may change, use `--add-files` (at most three, project-relati
 ```bash
 nativ plan propose <taskId> --add-files src/lib/a.ts,src/lib/b.ts --reason "<why>"
 ```
+
+The architect applies a direct change with `nativ plan edit <taskId> --reason "<why>"`, plus `--add-deps`, `--remove-deps`, `--set-deps`, `--add-files`, `--notes` or `--release`. It applies at once and is recorded in the review digest, where `nativ digest undo <id>` reverts it for 30 days. The hook denies this verb to every Claude Code agent except the architect, in every mode. That covers Claude Code agents only: a process that runs nativ from its own shell is not stopped by the hook.
 
 You decide in the Studio too, but only when it was started from your own terminal, which holds a session key. A Studio started by an agent shows the command to copy instead. The same key guards escalation approvals. Records live in `.ai/plan_changes.json`; `nativ doctor` reports how many wait for approval.
 
@@ -689,6 +704,14 @@ The limits, plainly: the separation is enforced in nativ's code: the decider is 
 ### Escalations and triage
 
 A worker that finds a contract gap escalates (`nativ task escalate`) and stops. The gap is then resolved by the architect, or first assessed by triage. [docs/self-healing.md](docs/self-healing.md) walks through the whole hands-free loop: claims, retries, triage, reclaiming stuck tasks and notifications.
+
+#### `nativ escalation resolve`
+
+```bash
+nativ escalation resolve <escId> --notes "<how it was settled>" [--release] [--json]
+```
+
+The architect settles an escalation with a written note. `--release` also moves the blocked task back to pending. The resolution is recorded in the review digest, where `nativ digest undo <id>` reverts it for 30 days. The hook denies this verb to every Claude Code agent except the architect, in every mode, with the same Claude Code-only limit as `plan edit`.
 
 #### `nativ triage`
 
@@ -958,6 +981,28 @@ Written by `setup`; every key is optional.
 | `off` | No checks |
 
 Start in `warn`, look at the log, then switch to `block`. Two limits: the hook watches file-editing tools, not shell commands (`sed -i` can still write a file), and it fails open, so a broken payload never stops your work.
+
+Two role rules hold in every mode, for Claude Code agents: a researcher's writes are denied (`role_scope`), and a documenter's writes outside doc paths are denied (`role_scope`). Only the architect may run `nativ plan edit` and `nativ escalation resolve`; the hook denies both to other agents. The hook sees a role only when the agent reports one, so this covers Claude Code agents only.
+
+### Web guard
+
+Before any scope check, the hook checks every `WebSearch` query and `WebFetch` URL, in every mode, for any agent. A call that carries project details is denied with the failed check named, and the agent is told to ask in generic terms: the library, version and error class. A denial is logged as `web_leak`; the query and URL are never logged.
+
+| Check | Denies when |
+| :--- | :--- |
+| `secret` | The text holds a secret |
+| `length` | A query is over 300 characters or has a line break, or a URL is over 500 characters |
+| `identity` | The text holds a project name of 4 or more characters: the `package.json` name, the git remote's owner and repository, the folder name, `git config user.name` and `user.email`, or `webGuard.extraTerms` |
+| `path` | The text holds an absolute path, or a tracked file or folder path from the repository |
+| `host` | A URL is not `http` or `https`, or points at `localhost`, an IP address, or a `.local`, `.internal`, `.lan` or `.home` host |
+
+It catches mechanical leaks only. It cannot catch:
+
+- **Paraphrase.** A question that describes this project's code in other words passes. The researcher's guide and the project manager's wording carry that rule, by convention.
+- **Short names.** A project or team name under 4 characters is not checked.
+- **Untracked paths.** The path check reads git's tracked files, so a new file not yet committed is not matched. If git fails or times out, the check looks for each path on disk instead.
+
+`"webGuard": "off"` in `.nativ/config.json` turns the guard off; that is your choice. `extraTerms` adds terms to check, and `allowTerms` lets a common word through.
 
 ### Permission rules
 
