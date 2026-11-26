@@ -14,6 +14,8 @@ const budgets = {
   'templates/claude-agents/verifier.md': 620,
   'templates/claude-agents/explorer.md': 850,
   'templates/claude-agents/architect.md': 2000,
+  'templates/claude-agents/researcher.md': 700,
+  'templates/claude-agents/documenter.md': 700,
 };
 
 for (const [rel, max] of Object.entries(budgets)) {
