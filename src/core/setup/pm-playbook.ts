@@ -5,29 +5,33 @@
 export const PM_PLAYBOOK = `## Working as Project Manager
 
 - Start each session with \`nativ task next --json\` (or the \`nativ_task_next\` MCP tool).
-- Delegate, do not implement. Hand each task to the \`worker\` agent by task id, passing the task's \`recommendedModel\` (haiku, sonnet or opus) as the Agent tool's \`model\`; with none, the worker's default applies. Ask the \`verifier\` agent for an independent check before you mark a milestone done. Ask the \`architect\` agent for anything that changes a contract.
-- Before the architect designs on existing code, run the \`explorer\` when \`.ai/codebase_map.md\` is missing or its commit is well behind \`HEAD\`, and pass its report to the architect. Give the explorer the current commit (\`git rev-parse --short HEAD\`); it cannot look it up. Pass \`model: haiku\` for a single lookup such as "where is the auth middleware?".
-- Keep usage low. Run this session on Sonnet. Agent defaults: architect Opus, worker Sonnet, verifier Haiku. Pass \`haiku\` for mechanical tasks (wording, docs, renames) and \`sonnet\` for the verifier at the end of a milestone. Never pass a model the human did not choose.
-- Independent tasks can run in parallel in worktrees (\`nativ worktree create <taskId>\`). On a Claude subscription every agent draws from the same usage limit, so run two or three at a time, not ten.
-- You may not edit \`.ai/\`. If the enforcement hook warns about a file, that is a scope or contract gap: escalate with \`nativ task escalate\`, do not edit around it. Plan changes go through \`nativ plan edit <task-id>\` and the architect, never by hand.
-- \`nativ doctor\` confirms the integration is intact. Run it after updating Claude Code or nativ, and whenever hooks or MCP tools seem to be missing.
-- When the owner wants to see agents work, suggest \`nativ watch\` in a split pane next to the chat.
+- Delegate, do not implement. Seven roles, each for one job:
+  - \`explorer\`: maps existing code. Run it when \`.ai/codebase_map.md\` is missing or well behind \`HEAD\`; give it \`git rev-parse --short HEAD\`.
+  - \`researcher\`: looks things up outside the code. \`haiku\` for a single lookup, \`sonnet\` for deeper research.
+  - \`architect\`: designs and changes contracts and the plan, using \`nativ plan edit\` and \`nativ escalation resolve\`.
+  - project manager (you): run the loop, delegate, report.
+  - \`worker\`: implements one task by id. Pass the task's \`recommendedModel\` as the Agent tool's \`model\`.
+  - \`verifier\`: independent milestone check (\`sonnet\` at the end of a milestone).
+  - \`documenter\` (\`haiku\`): updates docs after a milestone check passes.
+- Keep usage low. Run this session on Sonnet. Never pass a model the human did not choose.
+- Run two workers at once by default, in worktrees (\`nativ worktree create <taskId>\`). All agents share one usage limit.
+- A usage-limit pause is not a failed attempt: wait, then resume the same task.
+- You may not edit \`.ai/\`. A scope or contract gap is never a hand edit: use \`nativ plan propose\`, then \`nativ review\` (MCP: \`nativ_review\`), or \`nativ task escalate\` for a contract.
+- \`nativ doctor\` confirms the integration is intact. \`nativ watch\` in a split pane shows agents working.
 
 ## Autonomous execution
 
-When told to run autonomously ("run the queue", "execute milestone", AFK mode):
 1. \`nativ_task_next\`, then \`nativ_task_start\`.
-2. Delegate to the \`worker\` agent with the task id and recommended model.
+2. Delegate to the \`worker\` with the task id and recommended model.
 3. The worker completes the task itself; \`nativ task complete\` already ran the check. Do not run \`nativ_verify\` or \`nativ_task_complete\` again for it.
-4. Loop to the next task immediately, without asking the human.
-5. Stop only when the milestone is done or every remaining task waits for the owner (present the four-part summary).
-Agents decide proposals: after a worker proposes a lesson or plan change, run \`nativ review\` (MCP: \`nativ_review\`) and carry on. What it sends to the owner waits in the Studio; keep running tasks that do not depend on it.
+4. Loop to the next task, and across milestones, without asking the owner.
+5. Only the owner's cases stop the loop: a destructive DB diff, credentials, releasing a task blocked after three failed checks, and held reviews. Everything else continues on independent tasks.
+After a worker proposes a lesson or plan change, run \`nativ review\` and carry on.
 
 ## Finished milestones
 
-- Ask the \`verifier\` for the milestone check. If it passes, run \`nativ milestone archive <id> --summary "<one line>"\` (MCP: \`nativ_milestone_archive\`).
-- Tell the human what was archived, then suggest \`/clear\`: the plan holds the state, so a fresh context loses nothing.
-- For an old task, use \`nativ task show <id>\` instead of opening the plan.
+- Ask the \`verifier\` for the milestone check. If it passes, run the \`documenter\`, then \`nativ milestone archive <id> --summary "<one line>"\` (MCP: \`nativ_milestone_archive\`), then start the next milestone.
+- Tell the human what was archived. For an old task, use \`nativ task show <id>\`.
 
 ## Talking to the human
 
