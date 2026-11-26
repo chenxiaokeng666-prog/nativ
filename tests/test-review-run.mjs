@@ -120,16 +120,16 @@ try {
   const again = await runReviews(a.root, { deps: { complete: f.complete } });
   assert.equal(again.filter((o) => o.result !== 'skipped').length, 0);
 
-  // Escalation without a recorded triage result: the filed change waits for the owner.
+  // Escalation without a recorded triage result: skipped by H8, nothing filed or held.
   const b = setup();
   const escs = b.read('escalation.json');
   delete escs.escalations[0].classification;
   fs.writeFileSync(path.join(b.root, '.ai', 'escalation.json'), JSON.stringify(escs));
   const fb = fake({ default: answer({ verdict: 'plan_change', change: { notes: 'resolved' } }) });
-  await runReviews(b.root, { kind: 'escalation', deps: { complete: fb.complete } });
-  const held = b.read('plan_changes.json').changes.find((c) => c.id !== 'pc-01');
-  assert.equal(held.status, 'proposed');
-  assert.equal(held.review.held, true);
+  const skipped = await runReviews(b.root, { kind: 'escalation', deps: { complete: fb.complete } });
+  assert.equal(skipped[0].result, 'skipped');
+  assert.equal(skipped[0].reason, 'H8');
+  assert.equal(b.read('plan_changes.json').changes.length, 1);
 
   // Stop codes leave the rest untouched; timeouts hold and continue.
   const c = setup();

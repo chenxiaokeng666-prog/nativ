@@ -79,7 +79,7 @@ console.log('  ok H5 rejects unsafe lesson scopes');
 assert.equal(rule(esc({ type: 'missing_credential' })), 'human:H6:needs-owner');
 assert.equal(rule(esc({ classification: 'REQUIRE_HUMAN_DECISION' })), 'human:H6:needs-owner');
 assert.equal(rule(esc({ details: 'then DROP TABLE users' })), 'human:H6:needs-owner');
-assert.equal(rule(esc()), 'review::');
+assert.equal(rule(esc()), 'skip:H8:');
 console.log('  ok H6 holds owner-only escalations');
 
 assert.equal(rule(esc({ hasPatch: true })), 'skip:H7:');
