@@ -92,7 +92,9 @@ function lessonSections(root: string, ctx: PacketContext, r: Extract<ReviewRecor
 function planChangeSections(ctx: PacketContext, r: Extract<ReviewRecord, { kind: 'plan_change' }>): string[] {
   const c = r.record;
   const checked = checkPlanChange(ctx.plan, c.taskId, c.change);
-  const check = typeof checked === 'string' ? `Check fails: ${checked}` : `Check passes; rewired: ${JSON.stringify(checked.rewired)}`;
+  const check = typeof checked === 'string'
+    ? `Check fails: ${checked}`
+    : `Check passes; rewired: ${JSON.stringify(checked.rewired)}`;
   return [taskSection(ctx.plan, c.taskId), check, pendingEscalations(ctx, c.taskId)];
 }
 

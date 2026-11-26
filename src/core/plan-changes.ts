@@ -202,7 +202,8 @@ function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRe
   const files = cleanPaths(input.addTargetFiles);
   const notes = clean(input.notes, MAX_NOTES, true);
   if (input.drop) {
-    if (add || remove || files || notes !== undefined || input.release) return no('--drop excludes every other change option.');
+    const others = add || remove || files || notes !== undefined || input.release;
+    if (others) return no('--drop excludes every other change option.');
     const reason = clean(input.drop.reason, MAX_REASON);
     if (!reason) return no('A drop needs a reason.');
     const replacedBy = clean(input.drop.replacedBy, MAX_ID);
@@ -399,10 +400,10 @@ export interface EditPlanInput {
 }
 
 // Claimed: the architect role is self-declared, so the digest says so.
-const ARCHITECT_DECIDER = {
+const ARCHITECT_DECIDER: Decider = {
   kind: 'agent', role: 'architect', provider: 'cli', model: 'unknown', claimed: true,
-} as Decider;
-const ARCHITECT_PARTY = { role: 'architect', direct: true } as Proposer;
+};
+const ARCHITECT_PARTY: Proposer = { role: 'architect', direct: true };
 
 function editGuard(root: string, input: EditPlanInput, task?: MasterPlanTask): string | null {
   if (process.env.NATIV_RUN_ID) return 'A queue runner child is never the architect, so it cannot edit the plan.';

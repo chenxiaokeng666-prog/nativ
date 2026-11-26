@@ -1,14 +1,8 @@
 /**
  * nativ · Tier 1 AI Strategist Liaison (provider-agnostic, Claude by default)
  *
- * Autonomously mediates between Tier 2 (Claude Code PM) and Tier 1 (Strategy Engine / Human).
- * Inspects .ai/ specification contracts against runtime blockers and escalations,
- * classifies risk (AUTO_RESOLVE vs REQUIRE_HUMAN_DECISION), and generates either
- * verified specification patches or zero-jargon 4-part human decision cards.
- *
- * The model call goes through the provider chain in src/providers/ (Claude login, Claude API key,
- * Gemini). When no provider is reachable, or every one fails, evaluation ends at the deterministic
- * rules engine, so a rate limit or outage never blocks the pipeline.
+ * Classifies escalations (AUTO_RESOLVE vs REQUIRE_HUMAN_DECISION) via the provider chain in
+ * src/providers/, falling back to the deterministic rules engine when no provider answers.
  */
 
 import fs from 'node:fs';

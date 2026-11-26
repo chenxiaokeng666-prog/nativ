@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { editPlanDirect, isRefusal, loadPlanChanges } from '../dist/core/plan-changes.js';
+import { recordGateResult } from '../dist/core/attempts.js';
 import { listDigest } from '../dist/core/review-digest.js';
 import { undoDigestEntry } from '../dist/core/review/undo.js';
 
@@ -19,7 +20,7 @@ fs.writeFileSync(planFile, JSON.stringify({
   version: '1.0.0', projectName: 'd', lastUpdated: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1',
   milestones: [{ id: 'm1', name: 'M', status: 'in_progress', tasks: [
     task('t1', { notes: 'old' }), task('t2'), task('t3', { status: 'blocked', notes: 'stuck' }),
-    task('t4', { claimedBy: 'me', status: 'in_progress' }),
+    task('t4', { claimedBy: 'me', status: 'in_progress' }), task('t5', { status: 'blocked' }),
   ] }],
 }));
 const saved = { ...process.env };
@@ -52,6 +53,9 @@ try {
   const rel = editPlanDirect(root, { taskId: 't3', release: true, reason: 'r' });
   assert.equal(readPlan()[2].status, 'pending');
   assert.equal(rel.change.release, true);
+  for (let i = 0; i < 3; i++) recordGateResult(root, 't5', false);
+  assert.match(msg({ taskId: 't5', release: true, reason: 'r' }), /used its attempts/);
+  assert.equal(readPlan()[4].status, 'blocked');
   console.log('plan edit tests passed');
 } finally {
   process.env = saved;

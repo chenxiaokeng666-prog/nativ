@@ -4,10 +4,15 @@ import { HIDDEN_AND_NEWLINE } from './learnings.js';
 
 export type Decider =
   | { kind: 'person'; name?: string; via: 'cli' | 'studio' }
-  | { kind: 'agent'; role: 'architect' | 'verifier' | 'triage'; provider: string; model: string; reviewId?: string }
+  | {
+      kind: 'agent'; role: 'architect' | 'verifier' | 'triage'; provider: string; model: string;
+      reviewId?: string; claimed?: true;
+    }
   | { kind: 'rule'; rule: string };
 
-export interface Proposer { role?: string; agentId?: string; runId?: string; taskId?: string }
+export interface Proposer {
+  role?: string; agentId?: string; runId?: string; taskId?: string; direct?: true;
+}
 
 export const REVIEW_REASONS = [
   'fits', 'duplicate', 'contradicts-contract', 'not-a-fact', 'too-broad', 'contract-change',

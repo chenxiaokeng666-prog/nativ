@@ -22,6 +22,7 @@ try {
   assert.equal(b.value.undo.status, 'unavailable');
   assert.equal(appendDigest(root, base).value.undo.status, 'unavailable');
 
+  assert.deepEqual(listDigest(root).value.entries.map((e) => e.id), ['rd-003', 'rd-002', 'rd-001']);
   assert.equal(listDigest(root).value.unread, 3);
   assert.equal(markSeen(root, ['rd-001'], 'me').value, 1);
   assert.equal(listDigest(root, { unread: true }).value.entries.length, 2);
@@ -39,7 +40,7 @@ try {
   const c = appendDigest(root, base);
   assert.equal(c.value.id, 'rd-004');
   const ids = listDigest(root).value.entries.map((e) => e.id);
-  assert.deepEqual(ids, ['rd-001', 'rd-003', 'rd-004']);
+  assert.deepEqual(ids, ['rd-004', 'rd-003', 'rd-001']);
 
   fs.writeFileSync(digestPath(root), '{ nope');
   assert.equal(listDigest(root).code, 'DIGEST_UNREADABLE');

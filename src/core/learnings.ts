@@ -8,10 +8,7 @@ import {
   type DecidedVia, type Decider, type Proposer, type ReviewState,
 } from './decider.js';
 
-/**
- * nativ · Project learnings in `.ai/learnings.json`. Agents propose; only a human approves, from an
- * interactive terminal. The file is protected like the contracts, by the hook and the ask rules.
- */
+/** nativ · Project learnings in `.ai/learnings.json`. Agents propose; only a human approves. */
 
 export const LEARNING_STATUSES = ['proposed', 'approved', 'rejected'] as const;
 export type LearningStatus = (typeof LEARNING_STATUSES)[number];

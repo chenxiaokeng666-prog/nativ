@@ -421,7 +421,10 @@ export async function runTaskComplete(
 /** The third failed check blocks the task; only a person releases it. */
 async function blockOnAttempts(taskId: string, targetDir: string): Promise<void> {
   await runTaskBlock(taskId, 'Verification failed after 3 attempts (gate)', targetDir);
-  console.error(pc.red(`The gate blocked ${taskId} after 3 failed checks. Undo your edits to its target files and report; a person releases it.\n`));
+  console.error(pc.red(
+    `The gate blocked ${taskId} after 3 failed checks. Undo your edits to its target files ` +
+      'and report; a person releases it.\n',
+  ));
 }
 
 export async function runTaskBlock(taskId: string, reason: string, targetDirArg?: string) {

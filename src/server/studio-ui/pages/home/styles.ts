@@ -24,7 +24,10 @@ export const homeCss = String.raw`#panel-home .home { display: flex; flex-direct
 #panel-home .need .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 #panel-home .waiting { color: var(--fg-3); font-size: 12.5px; margin-bottom: 12px; }
 #panel-home .waiting summary { cursor: pointer; padding: 4px 0; }
-#panel-home .pending-chip { font-size: 11px; color: var(--fg-3); border: 1px solid var(--line); border-radius: 10px; padding: 0 6px; }
+#panel-home .pending-chip {
+  font-size: 11px; color: var(--fg-3); border: 1px solid var(--line);
+  border-radius: 10px; padding: 0 6px;
+}
 #panel-home .progress { height: 4px; border-bottom: 1px solid var(--line); }
 #panel-home .progress i { display: block; height: 4px; background: var(--fg); border-radius: 2px; }
 #panel-home .act-row .when { width: 72px; flex: none; font-size: 12px; color: var(--fg-3); }

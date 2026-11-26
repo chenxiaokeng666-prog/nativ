@@ -59,8 +59,7 @@ assert.equal(ok[0].undo.status, 'available');
 assert.equal('value' in ok[0].undo.before, false);
 
 const bad = await run(true);
-if (bad.length) {
-  assert.notEqual(bad[0].undo?.status, 'available', 'a read error never offers undo');
-  assert.match(bad[0].summary, /undo unavailable: contract read failed/);
-}
+assert.equal(bad.length, 1, 'exactly one digest entry is written');
+assert.equal(bad[0].undo.status, 'unavailable', 'a read error never offers undo');
+assert.match(bad[0].summary, /undo unavailable: contract read failed/);
 console.log('ok');
