@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { listGeneratedPaths } from '../dist/core/setup/gitignore-block.js';
 import { buildDesiredConfig, mergeClaudeSettings, nativHookGroups } from '../dist/core/setup/config-merger.js';
 import { resolveCliInvocation } from '../dist/core/setup/types.js';
 import { buildRunnerPermissions } from '../dist/runner/cli-config.js';
@@ -14,7 +15,7 @@ const EVENTS = ['PreToolUse', 'SessionStart', 'PostToolUse', 'SubagentStart', 'S
 
 const groups = nativHookGroups(desired);
 assert.deepEqual(Object.keys(groups).sort(), [...EVENTS].sort());
-assert.equal(groups.PostToolUse.matcher, 'Write|Edit|MultiEdit|NotebookEdit|Bash|Agent|Task|mcp__nativ__.*');
+assert.equal(groups.PostToolUse.matcher, 'Write|Edit|MultiEdit|NotebookEdit|Bash|Agent|Task|WebSearch|WebFetch|mcp__nativ__.*');
 assert.equal(groups.SubagentStart.matcher, '*');
 assert.equal(groups.SubagentStop.matcher, '*');
 assert.match(groups.PreToolUse.matcher, /Agent\|Task/);
@@ -69,6 +70,18 @@ assert.deepEqual(Object.keys(perms.hooks ?? {}), ['PreToolUse']);
 for (const tool_name of ['Agent', 'Task']) {
   const check = evaluateHookPayload({ tool_name, tool_input: { prompt: 'x' }, cwd: root });
   assert.equal(check.output, null);
+}
+
+// Files written by older releases (each shipped PreToolUse matcher) are still recognised.
+const W = 'Write|Edit|MultiEdit|NotebookEdit';
+const oldPre = [W, `${W}|Agent|Task`, `${W}|Bash|Agent|Task`, groups.PreToolUse.matcher];
+for (const matcher of oldPre) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-oldmatcher-'));
+  fs.mkdirSync(path.join(dir, '.claude'));
+  const hooks = { PreToolUse: [{ matcher, hooks: [{ type: 'command', command: groups.PreToolUse.command, timeout: groups.PreToolUse.timeout }] }] };
+  fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), JSON.stringify({ hooks }));
+  assert.ok(listGeneratedPaths(dir).includes('/.claude/settings.json'), `recognises matcher ${matcher}`);
+  fs.rmSync(dir, { recursive: true, force: true });
 }
 
 fs.rmSync(root, { recursive: true, force: true });

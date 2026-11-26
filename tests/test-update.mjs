@@ -79,7 +79,7 @@ const line = (out, rel) => out.split('\n').find((l) => l.includes(rel)) ?? '';
     for (const h of hashes) assert.match(h, /^[0-9a-f]{16}$/, `${key} hash shape`);
   }
   // Guides added once files carried the managed marker (v2.0, f3afb4c) are stamped when written, so need no fingerprint.
-  const STAMPED_FROM_THE_START = new Set(['architect.md']);
+  const STAMPED_FROM_THE_START = new Set(['architect.md', 'documenter.md']);
   for (const file of fs.readdirSync(path.join(TEMPLATES, 'dot-ai', 'subagents'))) {
     if (STAMPED_FROM_THE_START.has(file)) {
       assert.ok(!(`subagents/${file}` in LEGACY_TEMPLATE_HASHES), `subagents/${file} never shipped unmarked`);
@@ -117,6 +117,7 @@ const line = (out, rel) => out.split('\n').find((l) => l.includes(rel)) ?? '';
   for (const [rel, content] of snapshot) assert.equal(read(root, rel), content, `${rel} unchanged by a second update`);
   assert.match(read(root, 'CLAUDE.md'), /nativ:managed sha256=/, 'init stamps the directives it writes');
   assert.match(read(root, '.ai/subagents/backend.md'), /nativ:managed sha256=/, 'and the role guides');
+  assert.match(read(root, '.ai/subagents/documenter.md'), /nativ:managed sha256=/, 'and the documenter guide');
   fs.rmSync(root, { recursive: true, force: true });
   console.log('✔ Test 3: init stamps what it writes; update on a fresh project and a repeat update change nothing');
 }
@@ -138,6 +139,7 @@ const line = (out, rel) => out.split('\n').find((l) => l.includes(rel)) ?? '';
   assert.match(line(run.stdout, '.ai/subagents/backend.md'), /updated/, 'an untouched pre-marker role guide is refreshed');
   assert.match(line(run.stdout, '.ai/subagents/database.md'), /updated/, 'including a CRLF checkout of it');
   assert.match(read(root, '.ai/subagents/backend.md'), /nativ:managed sha256=/, 'and now stamped');
+  assert.match(read(root, '.ai/subagents/documenter.md'), /nativ:managed sha256=/, 'and the documenter guide');
 
   assert.equal(read(root, '.ai/subagents/qa-tester.md'), edited, 'an edited role guide is kept byte for byte');
   assert.match(line(run.stdout, '.ai/subagents/qa-tester.md'), /kept: .*edited by hand/);

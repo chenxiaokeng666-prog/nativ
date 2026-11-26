@@ -96,6 +96,13 @@ function desiredFor(cli: string): DesiredClaudeConfig {
   return JSON.parse(text.split(mark).join(JSON.stringify(cli).slice(1, -1))) as DesiredClaudeConfig;
 }
 
+// Every matcher an earlier nativ release wrote, per event.
+const W = 'Write|Edit|MultiEdit|NotebookEdit';
+const OLD_MATCHERS: Record<string, string[]> = {
+  PreToolUse: [W, `${W}|Agent|Task`, `${W}|Bash|Agent|Task`],
+  PostToolUse: [`${W}|Bash|Agent|Task|mcp__nativ__.*`],
+};
+
 function ownedHooks(hooks: unknown, wants: DesiredClaudeConfig[]): boolean {
   if (!isObject(hooks)) return false;
   const groupOk = (event: string, g: unknown): boolean => wants.some((want) => {
@@ -104,9 +111,8 @@ function ownedHooks(hooks: unknown, wants: DesiredClaudeConfig[]): boolean {
     const hook = { type: 'command', command: w.command, timeout: w.timeout };
     // Activity hooks count as nativ's with or without the async flag.
     const hooks = w.kind === 'event' ? [hook, { ...hook, async: true }] : [hook];
-    // Released nativ registered PreToolUse without the Agent and Task spawn tools.
-    const old = event === 'PreToolUse' ? w.matcher.replace(/\|Agent\|Task$/, '') : w.matcher;
-    return [w.matcher, old].some((matcher) => hooks.some((h) => sameJson(g, { matcher, hooks: [h] })));
+    const matchers = [w.matcher, ...(OLD_MATCHERS[event] ?? [])];
+    return matchers.some((matcher) => hooks.some((h) => sameJson(g, { matcher, hooks: [h] })));
   });
   return Object.entries(hooks).every(([event, groups]) =>
     Array.isArray(groups) && groups.every((g) => groupOk(event, g)));
