@@ -146,15 +146,20 @@ export function hasGeminiApiKey(root: string = process.cwd()): boolean {
 
 export { redactSecrets };
 
-/** Reads the live contract value at a patch path; undefined when absent or unreadable. */
-function readContractValue(root: string, candidate: CandidatePatch): unknown {
+interface ContractRead {
+  value?: unknown;
+  error?: string;
+}
+
+/** Reads the live contract value at a patch path; value is undefined only when the path is absent. */
+function readContractValue(root: string, candidate: CandidatePatch): ContractRead {
   const file = candidate.target === 'db_schema' ? 'db_schema.json' : 'api_contracts.json';
   try {
     let node: unknown = JSON.parse(fs.readFileSync(path.join(root, '.ai', file), 'utf8'));
     for (const key of candidate.path.split('.')) node = childOf(node, key);
-    return node;
-  } catch {
-    return undefined;
+    return { value: node };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
   }
 }
 
@@ -163,22 +168,24 @@ function digestAutoPatch(
   escalationId: string,
   taskId: string,
   candidate: CandidatePatch,
-  before: unknown,
-  applied: unknown,
+  before: ContractRead,
+  applied: ContractRead,
   decider: Decider,
 ): void {
   const entry: Record<string, unknown> = { target: candidate.target, path: candidate.path };
   entry.op = candidate.operation;
-  if (before !== undefined) entry.value = before;
-  if (applied !== undefined) entry.applied = applied;
+  if (before.value !== undefined) entry.value = before.value;
+  if (applied.value !== undefined) entry.applied = applied.value;
+  const readError = before.error ?? applied.error;
+  const note = readError ? ` (undo unavailable: contract read failed: ${readError})` : '';
   appendDigest(root, {
     kind: 'escalation',
     ref: escalationId,
     taskId,
-    summary: `Auto-applied ${candidate.operation} ${candidate.path}: ${candidate.reason}`,
+    summary: `Auto-applied ${candidate.operation} ${candidate.path}: ${candidate.reason}${note}`,
     decision: 'applied',
     decider,
-    undo: { before: entry },
+    ...(readError ? {} : { undo: { before: entry } }),
   });
 }
 
