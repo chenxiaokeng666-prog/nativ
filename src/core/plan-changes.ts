@@ -4,7 +4,7 @@ import { withFileLockSync, withPlanLockSync, writeJsonAtomicSync } from './lock-
 import { parseJsonLoose } from './enforcement.js';
 import { HIDDEN_AND_NEWLINE } from './learnings.js';
 import { resolvePerson } from './identity.js';
-import { humanOnlyRelease } from './attempts.js';
+import { humanOnlyRelease, resetAttempts } from './attempts.js';
 import {
   deciderLabel, deciderVia, personFromBy, proposerFromEnv,
   type DecidedVia, type Decider, type Proposer, type ReviewState,
@@ -382,6 +382,8 @@ function stamp(root: string, r: PlanChange, decision: PlanChangeDecision, opts: 
 /** Side effects outside the plan, run after both locks are released. */
 function afterApprove(root: string, r: PlanChange): void {
   if (r.change.release) CircuitBreaker.recordSuccess(root, r.taskId);
+  // Only a person's release clears the gate attempts; an agent release keeps the count.
+  if (r.change.release && r.decider?.kind === 'person') resetAttempts(root, r.taskId);
   if (r.change.drop) closeEscalationsForTask(root, r.taskId, `Closed: task dropped by ${r.id}`);
 }
 
