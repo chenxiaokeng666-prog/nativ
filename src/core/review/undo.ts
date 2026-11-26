@@ -4,11 +4,12 @@ import { withFileLockSync, withPlanLockSync, writeJsonAtomicSync } from '../lock
 import { parseJsonLoose } from '../enforcement.js';
 import { resolvePerson } from '../identity.js';
 import { isSettled, settleMilestone } from '../plan-status.js';
-import { checkPlanChange, indexPlan } from '../plan-change-checks.js';
+import { indexPlan } from '../plan-change-checks.js';
 import { appendEvent } from '../activity/event-log.js';
 import { EVENT_LOG_VERSION } from '../activity/event-types.js';
 import { getDigestEntry, markUndone, type DigestEntry, type DigestResult } from '../review-digest.js';
 import type { ReviewState } from '../decider.js';
+import { planChange } from './undo-plan.js';
 import type { MasterPlan, MasterPlanTask } from '../../scanner/types.js';
 
 /**
@@ -16,13 +17,13 @@ import type { MasterPlan, MasterPlanTask } from '../../scanner/types.js';
  * digest. Undoers return a refusal sentence, or null when applied. Shapes: see the deciders.
  */
 
-type Json = Record<string, any>;
+export type Json = Record<string, any>;
 type Undoer = (root: string, entry: DigestEntry, before: Json) => string | null;
 
 const OWNER_NOTE = 'Undone by the owner from the review digest';
 
-const planFile = (root: string): string => path.join(root, '.ai', 'master_plan.json');
-const aiFile = (root: string, name: string): string => path.join(root, '.ai', name);
+export const planFile = (root: string): string => path.join(root, '.ai', 'master_plan.json');
+export const aiFile = (root: string, name: string): string => path.join(root, '.ai', name);
 
 function heldReview(prev?: ReviewState): ReviewState {
   const at = new Date().toISOString();
@@ -30,7 +31,7 @@ function heldReview(prev?: ReviewState): ReviewState {
   return { ...base, reason: 'undone', held: true };
 }
 
-function readDoc(file: string): Json | null {
+export function readDoc(file: string): Json | null {
   try {
     const doc = parseJsonLoose<Json>(fs.readFileSync(file, 'utf8'));
     return doc && typeof doc === 'object' ? doc : null;
@@ -40,7 +41,7 @@ function readDoc(file: string): Json | null {
 }
 
 /** Edits the array under `key` while holding the file lock; fn may return a refusal. */
-function editRecords(file: string, key: string, fn: (records: Json[]) => string | null): string | null {
+export function editRecords(file: string, key: string, fn: (records: Json[]) => string | null): string | null {
   const name = path.basename(file);
   return withFileLockSync(file, () => {
     const doc = readDoc(file);
@@ -52,7 +53,7 @@ function editRecords(file: string, key: string, fn: (records: Json[]) => string 
   });
 }
 
-function editPlan(root: string, fn: (plan: MasterPlan) => string | null): string | null {
+export function editPlan(root: string, fn: (plan: MasterPlan) => string | null): string | null {
   const out = withPlanLockSync(planFile(root), (plan, ctx) => {
     const refusal = fn(plan);
     if (refusal) ctx.abort();
@@ -61,7 +62,7 @@ function editPlan(root: string, fn: (plan: MasterPlan) => string | null): string
   return out === null && !fs.existsSync(planFile(root)) ? 'The plan cannot be read.' : out;
 }
 
-function backToProposed(rec: Json): void {
+export function backToProposed(rec: Json): void {
   rec.status = 'proposed';
   for (const k of ['decidedAt', 'decidedBy', 'decidedVia', 'decider', 'decisionNote', 'effects']) delete rec[k];
   rec.review = heldReview(rec.review);
@@ -86,102 +87,6 @@ function style(root: string, entry: DigestEntry, before: Json): string | null {
     rec.decidedAt = null;
     for (const k of ['decidedBy', 'decider']) delete rec[k];
     rec.review = heldReview(rec.review);
-    return null;
-  });
-}
-
-function depsRefusal(task: MasterPlanTask): string | null {
-  if (['in_progress', 'completed', 'dropped'].includes(task.status)) {
-    return `${task.id} is ${task.status}, so its dependencies cannot change back.`;
-  }
-  return null;
-}
-
-function revertLists(plan: MasterPlan, task: MasterPlanTask, rec: Json, before: Json): string | null {
-  const c = rec.change;
-  const added: string[] = c.addDependencies ?? [];
-  const removed: string[] = c.removeDependencies ?? [];
-  const files: string[] = c.addTargetFiles ?? [];
-  if (added.length || removed.length) {
-    const refusal = depsRefusal(task);
-    if (refusal) return refusal;
-    const back = { addDependencies: removed, removeDependencies: added };
-    const verdict = checkPlanChange(plan, task.id, back);
-    if (typeof verdict === 'string') return verdict;
-    task.dependencies = [...new Set([...task.dependencies.filter((d) => !added.includes(d)), ...removed])];
-  }
-  if (files.length) {
-    if (['in_progress', 'completed'].includes(task.status)) return `${task.id} is ${task.status}.`;
-    const kept: string[] = before.targetFiles ?? [];
-    task.targetFiles = task.targetFiles.filter((f) => !files.includes(f) || kept.includes(f));
-  }
-  return null;
-}
-
-function restoreNotes(task: MasterPlanTask, before: Json): void {
-  if (typeof before.notes === 'string') task.notes = before.notes;
-  else delete task.notes;
-}
-
-function reopenMilestone(plan: MasterPlan, taskId: string): void {
-  const m = plan.milestones.find((x) => x.tasks.some((t) => t.id === taskId));
-  if (!m || m.status !== 'completed') return;
-  m.status = 'in_progress';
-  plan.overallStatus = 'in_progress';
-  plan.activeMilestoneId = m.id;
-}
-
-function revertDrop(plan: MasterPlan, task: MasterPlanTask, rec: Json, before: Json): string | null {
-  if (task.status !== 'dropped' || task.drop?.changeId !== rec.id) {
-    return `${task.id} is no longer dropped by ${rec.id}.`;
-  }
-  task.status = before.status ?? 'pending';
-  delete task.drop;
-  const byId = new Map(plan.milestones.flatMap((m) => m.tasks.map((t) => [t.id, t] as const)));
-  const skipped: string[] = [];
-  for (const w of rec.effects?.rewired ?? []) {
-    const dependent = byId.get(w.taskId);
-    const open = dependent && ['pending', 'blocked'].includes(dependent.status);
-    if (!open || !dependent.dependencies.includes(w.to)) skipped.push(w.taskId);
-    else dependent.dependencies = dependent.dependencies.map((d) => (d === w.to ? w.from : d));
-  }
-  if (skipped.length) task.notes = `${task.notes ?? ''} Not restored in: ${skipped.join(', ')}`.trim();
-  reopenMilestone(plan, task.id);
-  return null;
-}
-
-function revertInPlan(plan: MasterPlan, rec: Json, before: Json): string | null {
-  const idx = indexPlan(plan);
-  const task = idx.live.get(rec.taskId);
-  if (!task) {
-    const m = idx.archivedIn.get(rec.taskId);
-    return m ? `${rec.taskId} is archived in ${m}, so this cannot be undone.` : `No task ${rec.taskId}.`;
-  }
-  const c = rec.change;
-  if (c.drop) return revertDrop(plan, task, rec, before);
-  if (c.release) {
-    if (task.status !== 'pending') return `${task.id} is ${task.status}, not pending.`;
-    task.status = 'blocked';
-    restoreNotes(task, before);
-    return null;
-  }
-  if (c.notes !== undefined && task.notes !== c.notes) return `The notes of ${task.id} changed since.`;
-  const refusal = revertLists(plan, task, rec, before);
-  if (refusal) return refusal;
-  if (c.notes !== undefined) restoreNotes(task, before);
-  return null;
-}
-
-function planChange(root: string, entry: DigestEntry, before: Json): string | null {
-  return editRecords(aiFile(root, 'plan_changes.json'), 'changes', (records) => {
-    const rec = records.find((r) => r.id === entry.ref);
-    if (!rec) return `Plan change ${entry.ref} no longer exists.`;
-    if (rec.status !== entry.decision) return `${entry.ref} is ${rec.status} now, not ${entry.decision}.`;
-    if (rec.status === 'approved' || rec.status === 'applied') {
-      const refusal = editPlan(root, (plan) => revertInPlan(plan, rec, before));
-      if (refusal) return refusal;
-    }
-    backToProposed(rec);
     return null;
   });
 }
@@ -281,7 +186,7 @@ function taskAdd(root: string, entry: DigestEntry): string | null {
 
 const UNDOERS: Record<DigestEntry['kind'], Undoer> = {
   lesson: (r, e) => lesson(r, e),
-  plan_change: planChange,
+  plan_change: (r, e, b) => planChange(r, e, b),
   style,
   escalation,
   task_add: (r, e) => taskAdd(r, e),

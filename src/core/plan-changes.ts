@@ -471,6 +471,7 @@ function applyEdit(root: string, item: PlanChange): Record<string, unknown> | Pl
     }
     const before = {
       ...(task.notes !== undefined ? { notes: task.notes } : {}), targetFiles: [...task.targetFiles],
+      dependencies: [...task.dependencies],
     };
     applyChange(plan, item, verdict.rewired);
     return before;

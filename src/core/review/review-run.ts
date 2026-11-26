@@ -3,22 +3,20 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { loadPlan, withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { parseJsonLoose } from '../enforcement.js';
-import { canonicalRole, decideLearning, learningsPath, listLearnings } from '../learnings.js';
+import { canonicalRole, learningsPath, listLearnings } from '../learnings.js';
 import {
-  decidePlanChange, isRefusal, listPlanChanges, planChangesPath, proposePlanChange,
+  isRefusal, listPlanChanges, planChangesPath, proposePlanChange,
 } from '../plan-changes.js';
-import { codeStylePath, decideStyleRule, loadCodeStyle } from '../style/style-store.js';
+import { codeStylePath, loadCodeStyle } from '../style/style-store.js';
 import { closeEscalationsForTask, escalationPath, loadEscalationFile } from '../../governor/store.js';
 import { completeWithChain } from '../../providers/registry.js';
 import { ProviderError, type CompleteRequest, type ProviderRole } from '../../providers/types.js';
-import { appendDigest, type DigestDecision } from '../review-digest.js';
-import { appendEvent } from '../activity/event-log.js';
-import { EVENT_LOG_VERSION } from '../activity/event-types.js';
 import { notifyHuman } from '../notify.js';
 import type { Decider, ReviewReason, ReviewState } from '../decider.js';
-import type { MasterPlan, MasterPlanTask } from '../../scanner/types.js';
+import type { MasterPlan } from '../../scanner/types.js';
 import { runHardRules, type EscalationReview, type ReviewRecord } from './hard-rules.js';
 import { buildPacket } from './packet.js';
+import { logDecision, refOf, settle, taskOf, type Ctx, type Json } from './review-apply.js';
 import { parseVerdict, SYSTEM_PROMPTS, type ReviewKind, type Verdict } from './rubric.js';
 
 /** nativ · One review run (design/agent-approvals.md#review-run). The decider is never the caller. */
@@ -50,8 +48,6 @@ export interface ReviewOptions {
 }
 
 type ReviewerRole = 'architect' | 'verifier';
-type Json = Record<string, any>;
-interface Ctx { root: string; plan: MasterPlan; deps: Required<ReviewDeps>; out: ReviewOutcome[] }
 
 const LOCK_STALE_MS = 10 * 60 * 1000;
 const TIMEOUT_MS = 120_000;
@@ -113,14 +109,6 @@ function candidates(root: string): { at: string; r: ReviewRecord }[] {
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
 
-function refOf(r: ReviewRecord): string {
-  return r.kind === 'style' ? r.record.rule : r.record.id;
-}
-
-function taskOf(r: ReviewRecord): string | undefined {
-  return r.kind === 'style' ? undefined : r.record.taskId;
-}
-
 /** The decider is never the proposer's own role (design/agent-approvals.md#deciders). */
 function reviewerRole(r: ReviewRecord): ReviewerRole {
   if (r.kind === 'style' || r.kind === 'escalation') return 'architect';
@@ -155,26 +143,6 @@ function newReviewId(): string {
   return `rv-${crypto.randomBytes(4).toString('hex')}`;
 }
 
-function laneId(): string {
-  return `cli:${process.env.NATIV_AGENT_ID || 'terminal'}`;
-}
-
-function logDecision(
-  root: string, r: ReviewRecord, action: 'decide' | 'hold', d: Decider | null, verdict?: string,
-): void {
-  const taskId = taskOf(r);
-  appendEvent(root, {
-    v: EVENT_LOG_VERSION, at: new Date().toISOString(), src: 'cli', lane: { id: laneId() },
-    ...(taskId ? { task: { id: taskId, via: 'command' as const } } : {}),
-    kind: 'decision',
-    data: {
-      action, kind: r.kind, ref: refOf(r), ...(verdict ? { verdict } : {}),
-      deciderKind: d?.kind ?? 'agent',
-      ...(d?.kind === 'agent' ? { deciderRole: d.role, model: d.model } : {}),
-    },
-  });
-}
-
 async function hold(ctx: Ctx, r: ReviewRecord, reason: ReviewReason, review: Partial<ReviewState>): Promise<void> {
   const state = {
     id: review.id ?? newReviewId(), at: new Date().toISOString(), role: review.role ?? 'rule',
@@ -186,76 +154,6 @@ async function hold(ctx: Ctx, r: ReviewRecord, reason: ReviewReason, review: Par
   const sent = await notifyHuman(ctx.root, { event: 'human_decision', taskId: taskOf(r) ?? '', summary });
   for (const e of sent.errors) ctx.deps.log(`Notification failed: ${e}`);
   ctx.out.push({ kind: r.kind, ref: refOf(r), result: 'held', reason, reviewId: state.id });
-}
-
-function findTask(plan: MasterPlan, id: string): MasterPlanTask | undefined {
-  return plan.milestones.flatMap((m) => m.tasks).find((t) => t.id === id);
-}
-
-/** What undo.ts restores for each kind (design/agent-approvals.md#undo). */
-function undoBefore(ctx: Ctx, r: ReviewRecord, follow?: string): Json {
-  if (r.kind === 'style') return { applied: follow };
-  if (r.kind !== 'plan_change') return {};
-  const task = findTask(ctx.plan, r.record.taskId);
-  if (!task) return {};
-  const before: Json = { status: task.status, targetFiles: [...task.targetFiles] };
-  if (typeof task.notes === 'string') before.notes = task.notes;
-  return before;
-}
-
-function summaryOf(r: ReviewRecord, decision: DigestDecision): string {
-  const verb = decision === 'rejected' ? 'Rejected' : 'Approved';
-  if (r.kind === 'lesson') return `${verb} lesson: ${r.record.insight}`;
-  if (r.kind === 'style') return `Settled style rule ${r.record.rule}`;
-  if (r.kind === 'escalation') return `${verb}: ${r.record.summary}`;
-  const c = r.record.change;
-  const files = c.addTargetFiles?.length ? ` may also change ${c.addTargetFiles.join(', ')}` : '';
-  return `${verb}: ${r.record.taskId}${files} (${Object.keys(c).join(', ')})`;
-}
-
-/** Applies through the store's decide function; a refusal returns its message. */
-function applyDecision(
-  ctx: Ctx, r: ReviewRecord, approve: boolean, d: Decider, seen: string, v?: Verdict,
-): string | null {
-  const note = v?.note;
-  if (r.kind === 'lesson') {
-    const res = decideLearning(ctx.root, r.record.id, approve ? 'approved' : 'rejected', note, seen, undefined, d);
-    return typeof res === 'string' ? res : null;
-  }
-  if (r.kind === 'plan_change') {
-    const res = decidePlanChange(ctx.root, r.record.id, approve ? 'approved' : 'rejected', { note, seen, decider: d });
-    return isRefusal(res) ? res.message : null;
-  }
-  if (r.kind !== 'style') return 'Escalations are not decided directly.';
-  const live = loadCodeStyle(ctx.root).file?.decisions.find((x) => x.rule === r.record.rule);
-  if (live?.status !== 'pending') return `Rule ${r.record.rule} was settled meanwhile.`;
-  try {
-    decideStyleRule(ctx.root, r.record.rule, v?.follow ?? '', d);
-    return null;
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
-}
-
-function settle(ctx: Ctx, r: ReviewRecord, approve: boolean, d: Decider, seen: string, v?: Verdict): ReviewOutcome {
-  const base = { kind: r.kind, ref: refOf(r) };
-  const reason = v?.reason ?? (d.kind === 'rule' ? undefined : 'fits');
-  const before = undoBefore(ctx, r, v?.follow);
-  const refusal = applyDecision(ctx, r, approve, d, seen, v);
-  if (refusal) {
-    ctx.deps.log(`${refOf(r)} skipped: ${refusal}`);
-    return { ...base, result: 'skipped', reason: refusal };
-  }
-  const decision: DigestDecision = r.kind === 'style' ? 'applied' : approve ? 'approved' : 'rejected';
-  const entry = appendDigest(ctx.root, {
-    kind: r.kind, ref: refOf(r), taskId: taskOf(r), summary: summaryOf(r, decision), decision, decider: d,
-    ...(reason ? { reason } : {}), ...(v?.note ? { note: v.note } : {}), undo: { before },
-  });
-  if (!entry.ok) ctx.deps.log(`Digest not written for ${refOf(r)}: ${entry.error}`);
-  logDecision(ctx.root, r, 'decide', d, approve ? 'approve' : 'reject');
-  const reviewId = d.kind === 'agent' ? d.reviewId : undefined;
-  const digestId = entry.ok ? entry.value.id : undefined;
-  return { ...base, result: approve ? 'approved' : 'rejected', reason, reviewId, digestId };
 }
 
 /** One fresh tool-less provider call; stop codes end the run, other failures hold the record. */
