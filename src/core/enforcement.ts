@@ -369,6 +369,36 @@ export function extractWritePath(toolInput: unknown): string | null {
   return null;
 }
 
+const ARCHITECT_VERBS = new Set(['plan edit', 'escalation resolve']);
+const ARCHITECT_FAST_RE = /plan|escalation/;
+
+/** Returns the architect-only verb a single shell segment runs, if any. */
+function architectVerb(segment: string): string | null {
+  const words = segment.trim().split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, ''));
+  while (words.length && /^[A-Za-z_]\w*=/.test(words[0])) words.shift();
+  const program = (words.shift() ?? '').split(/[\/]/).pop()!.replace(/\.(cmd|exe|ps1)$/i, '').toLowerCase();
+  const viaNode = program === 'node' && /(^|[\/])cli\.js$/.test(words[0] ?? '');
+  if (program !== 'nativ' && !viaNode) return null;
+  if (viaNode) words.shift();
+  const verb = `${words[0] ?? ''} ${words[1] ?? ''}`.toLowerCase();
+  return ARCHITECT_VERBS.has(verb) ? verb : null;
+}
+
+/** Denies plan edit and escalation resolve from anyone but the architect, in every mode. */
+function checkArchitectVerbs(p: Record<string, unknown>): Record<string, unknown> | null {
+  const input = p.tool_input as { command?: unknown } | null;
+  const command = input && typeof input.command === 'string' ? input.command : '';
+  if (!ARCHITECT_FAST_RE.test(command)) return null;
+  const verb = command.split(/&&|\|\||[;|&\n]/).map(architectVerb).find(Boolean);
+  if (!verb) return null;
+  const agentType = typeof p.agent_type === 'string' ? p.agent_type.trim() : '';
+  const role = agentType || process.env[ROLE_ENV]?.trim() || '';
+  if (role === ARCHITECT_ROLE || role === `nativ:${ARCHITECT_ROLE}`) return null;
+  const reason = `nativ role enforcement: only the architect may run "nativ ${verb}". ` +
+    'Use "nativ plan propose" to suggest the change instead.';
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };
+}
+
 /**
  * Turns a PreToolUse payload into the hook's answer. Warn adds context for the model; block denies the call.
  * Malformed or unrecognized payloads yield no output, which Claude Code treats as "no opinion".
@@ -376,6 +406,7 @@ export function extractWritePath(toolInput: unknown): string | null {
 export function evaluateHookPayload(payload: unknown, options: { mode?: EnforcementMode; role?: string; fallbackCwd?: string } = {}): HookCheck {
   if (!payload || typeof payload !== 'object') return { output: null, result: null };
   const p = payload as Record<string, unknown>;
+  if (p.tool_name === 'Bash') return { output: checkArchitectVerbs(p), result: null };
   if (typeof p.tool_name !== 'string' || !WRITE_TOOLS.has(p.tool_name)) return { output: null, result: null };
 
   const filePath = extractWritePath(p.tool_input);
