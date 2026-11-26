@@ -28,4 +28,7 @@ for (const t of ['documenter', 'nativ:documenter']) {
 }
 assert.ok(denied(run('/abs/elsewhere/README.md', 'documenter', 'off')));
 assert.equal(denied(run('docs/a.md', 'other:researcher', 'off')), false);
+const rule = (f, t) => evaluateHookPayload({ tool_name: 'Write', tool_input: { file_path: f }, agent_type: t, cwd }, { mode: 'block' }).result?.rule;
+assert.equal(rule('src/x.ts', 'documenter'), 'role_scope');
+assert.equal(rule('docs/a.md', 'researcher'), 'role_scope');
 console.log('role scopes ok');

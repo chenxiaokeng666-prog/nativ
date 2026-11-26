@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|Agent|Task",
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|Agent|Task|WebSearch|WebFetch",
         "hooks": [
           {
             "type": "command",
@@ -26,7 +26,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|Agent|Task|mcp__nativ__.*",
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|Agent|Task|WebSearch|WebFetch|mcp__nativ__.*",
         "hooks": [
           {
             "type": "command",

@@ -18,7 +18,7 @@ import { isDocPath } from './doc-paths.js';
 import { mutateJsonFileSync } from './lock-manager.js';
 
 export type EnforcementMode = 'off' | 'warn' | 'block';
-export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope';
+export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak';
 export type EnforcementDecision = 'allow' | 'warn' | 'deny';
 
 export const DEFAULT_ENFORCEMENT_MODE: EnforcementMode = 'warn';
@@ -415,7 +415,7 @@ function checkRoleScope(role: string, filePath: string, cwd: string, toolName: s
   const reason = isResearcher
     ? `the researcher role is read-only and may not use ${toolName}. Report findings in the final message.`
     : `the documenter role may only change documentation (README, CHANGELOG, root *.md, docs/), not ${relPath ?? filePath}.`;
-  return { decision: 'deny', mode: 'block', rule: 'protected_path', reason, root, relPath, taskIds: [] };
+  return { decision: 'deny', mode: 'block', rule: 'role_scope', reason, root, relPath, taskIds: [] };
 }
 
 /**

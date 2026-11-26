@@ -1,0 +1,180 @@
+/**
+ * nativ · Web guard. Refuses a WebSearch query or WebFetch URL that carries a mechanical leak:
+ * a secret, the project's name, a tracked path, pasted text or a private host.
+ * It cannot catch a paraphrase of project content; that stays a convention in the agent's guide.
+ */
+
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { redactSecrets } from './redact.js';
+
+export type WebCheck = 'secret' | 'length' | 'identity' | 'path' | 'host';
+export type WebGuardResult = { allow: true } | { allow: false; check: WebCheck; message: string };
+
+export interface WebGuardDeps {
+  /** Replaces the project terms (tests). */
+  terms?: string[];
+  /** Replaces `git ls-files` (tests). */
+  trackedFiles?: string[];
+}
+
+const MAX_QUERY = 300;
+const MAX_URL = 500;
+const MIN_TERM = 4;
+const PRIVATE_SUFFIXES = ['.local', '.internal', '.lan', '.home'];
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+const ABSOLUTE_PATH = /(?:^|[\s"'`(=])(?:[A-Za-z]:[\\/]|\/home\/|\/Users\/)/;
+
+interface WebGuardConfig {
+  off: boolean;
+  extraTerms: string[];
+  allowTerms: string[];
+}
+
+function strings(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v): v is string => typeof v === 'string' && v.trim() !== '');
+}
+
+function readJson(file: string): Record<string, unknown> {
+  try {
+    const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+function loadConfig(root: string): WebGuardConfig {
+  const raw = readJson(path.join(root, '.nativ', 'config.json')).webGuard;
+  if (raw === 'off') return { off: true, extraTerms: [], allowTerms: [] };
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return { off: false, extraTerms: strings(obj.extraTerms), allowTerms: strings(obj.allowTerms) };
+}
+
+function git(root: string, args: string[]): string {
+  try {
+    const opts = { cwd: root, timeout: 2000, encoding: 'utf8' as const, stdio: ['ignore', 'pipe', 'ignore'] as ('ignore' | 'pipe')[] };
+    return execFileSync('git', args, opts).trim();
+  } catch {
+    return '';
+  }
+}
+
+function remoteTerms(url: string): string[] {
+  const parts = url.replace(/\.git$/, '').split(/[/:]/);
+  return parts.slice(-2);
+}
+
+function projectTerms(root: string, config: WebGuardConfig): string[] {
+  const name = readJson(path.join(root, 'package.json')).name;
+  const pkg = typeof name === 'string' ? [name, name.replace(/^@[^/]+\//, '')] : [];
+  const remote = remoteTerms(git(root, ['config', '--get', 'remote.origin.url']));
+  const user = [git(root, ['config', 'user.name']), git(root, ['config', 'user.email'])];
+  const all = [...pkg, ...remote, path.basename(root), ...user, ...config.extraTerms];
+  const allowed = new Set(config.allowTerms.map((t) => t.toLowerCase()));
+  const kept = all.filter((t) => t.length >= MIN_TERM && !allowed.has(t.toLowerCase()));
+  return [...new Set(kept)];
+}
+
+function trackedFiles(root: string): string[] {
+  const out = git(root, ['ls-files', '-z']);
+  return out ? out.split('\0').filter(Boolean) : [];
+}
+
+function decode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+function escapeRegex(term: string): string {
+  return term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasTerm(text: string, terms: string[]): boolean {
+  return terms.some((term) => {
+    const word = new RegExp(`(?<![A-Za-z0-9])${escapeRegex(term)}(?![A-Za-z0-9])`, 'i');
+    return word.test(text);
+  });
+}
+
+function pathTokens(text: string): string[] {
+  const unified = text.split('\\').join('/');
+  const tokens = unified.split(/[\s"'`()<>,;?&=#]+/);
+  return tokens.map((t) => t.replace(/^(\.?\/)+/, '').replace(/\/+$/, '')).filter((t) => t.includes('/'));
+}
+
+function isTrackedPath(token: string, files: string[]): boolean {
+  if (files.includes(token)) return true;
+  const segments = token.split('/').length;
+  return segments >= 2 && files.some((f) => f.startsWith(`${token}/`));
+}
+
+function leaksPath(text: string, files: string[]): boolean {
+  if (ABSOLUTE_PATH.test(text)) return true;
+  return pathTokens(text).some((token) => isTrackedPath(token, files));
+}
+
+function urlPathPart(text: string): string {
+  try {
+    return decode(new URL(text).pathname);
+  } catch {
+    return '';
+  }
+}
+
+function isPrivateHost(host: string): boolean {
+  const name = host.toLowerCase().replace(/\.$/, '');
+  if (name === 'localhost' || name.startsWith('[') || IPV4.test(name)) return true;
+  if (!name.includes('.')) return true;
+  return PRIVATE_SUFFIXES.some((suffix) => name.endsWith(suffix));
+}
+
+function badHost(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return true;
+    return isPrivateHost(parsed.hostname);
+  } catch {
+    return true;
+  }
+}
+
+function tooLong(text: string, isUrl: boolean): boolean {
+  if (isUrl) return text.length > MAX_URL;
+  return text.length > MAX_QUERY || /[\r\n]/.test(text);
+}
+
+function deny(check: WebCheck): WebGuardResult {
+  const message = `nativ web guard: this search would send project details outside (${check}). `
+    + 'Ask in generic terms: the library, version and error class only.';
+  return { allow: false, check, message };
+}
+
+/** Returns allow, or the first check that failed. Never returns the text it judged. */
+export function checkWebCall(
+  root: string, toolName: string, input: unknown, deps: WebGuardDeps = {},
+): WebGuardResult {
+  const isUrl = toolName === 'WebFetch';
+  if (!isUrl && toolName !== 'WebSearch') return { allow: true };
+  const config = loadConfig(root);
+  if (config.off) return { allow: true };
+  const field = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const raw = isUrl ? field.url : field.query;
+  if (typeof raw !== 'string') return { allow: true };
+  const decoded = decode(raw);
+
+  if (redactSecrets(raw) !== raw || redactSecrets(decoded) !== decoded) return deny('secret');
+  if (tooLong(raw, isUrl)) return deny('length');
+  const terms = deps.terms ?? projectTerms(root, config);
+  if (hasTerm(raw, terms) || hasTerm(decoded, terms)) return deny('identity');
+  const files = deps.trackedFiles ?? trackedFiles(root);
+  const pathText = isUrl ? urlPathPart(raw) : decoded;
+  if (leaksPath(pathText, files)) return deny('path');
+  if (isUrl && badHost(raw)) return deny('host');
+  return { allow: true };
+}

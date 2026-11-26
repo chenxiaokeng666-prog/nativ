@@ -14,6 +14,7 @@ import { resolveProjectRoot } from '../core/root-resolver.js';
 import { appendEvent } from '../core/activity/event-log.js';
 import { cleanPath, cleanText, spawnFacts } from '../core/activity/normalize.js';
 import type { EventLane } from '../core/activity/event-types.js';
+import { checkWebCall } from '../core/web-guard.js';
 import { recordRoleViolation } from '../core/telemetry.js';
 
 /** Payloads are a few hundred bytes; anything past this is not a hook call. */
@@ -65,12 +66,14 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
     }
 
     const fallbackCwd = targetDirArg ? path.resolve(targetDirArg) : process.env.CLAUDE_PROJECT_DIR || process.cwd();
+    if (runWebGuard(payload, fallbackCwd, write)) return;
     const { output, result } = evaluateHookPayload(payload, { mode: options.mode, role: options.role, fallbackCwd });
 
     if (result && result.decision !== 'allow' && result.rule && result.relPath && fs.existsSync(path.join(result.root, '.ai'))) {
       const toolName = (payload as { tool_name?: string }).tool_name ?? 'unknown';
       await recordRoleViolation(result.root, {
-        rule: result.rule,
+        // telemetry.ts is outside this task; its rule union predates role_scope.
+        rule: result.rule as Parameters<typeof recordRoleViolation>[1]['rule'],
         mode: result.mode === 'block' ? 'block' : 'warn',
         tool: toolName,
         path: result.relPath,
@@ -88,6 +91,29 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
   } catch (err) {
     process.stderr.write(`nativ hook check: ${err instanceof Error ? err.message : String(err)}; allowing.\n`);
   }
+}
+
+/** Denies a leaking web call in every mode; returns true when it did. The query is never logged. */
+function runWebGuard(payload: unknown, fallbackCwd: string, write: (t: string) => void): boolean {
+  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  const tool = p.tool_name;
+  if (tool !== 'WebSearch' && tool !== 'WebFetch') return false;
+  const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : fallbackCwd;
+  const root = resolveProjectRoot(cwd);
+  const verdict = checkWebCall(root, tool, p.tool_input);
+  if (verdict.allow) return false;
+  if (fs.existsSync(path.join(root, '.ai'))) {
+    emitViolationEvent(root, payload, { rule: 'web_leak', mode: 'deny', tool, path: verdict.check });
+  }
+  const output = {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: verdict.message,
+    },
+  };
+  write(JSON.stringify(output));
+  return true;
 }
 
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
