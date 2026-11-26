@@ -7,6 +7,8 @@ import { checkPlanChange } from '../plan-change-checks.js';
 import { humanOnlyRelease } from '../attempts.js';
 import { isSecretPath } from '../enforcement.js';
 import { redactSecrets } from '../redact.js';
+import { loadEscalationFile } from '../../governor/store.js';
+import path from 'node:path';
 
 /** Deterministic rules run before any model call (design/agent-approvals.md#hard-rules). */
 
@@ -26,7 +28,7 @@ export type ReviewRecord =
 
 export type HardRuleResult =
   | { result: 'review' }
-  | { result: 'skip'; rule: 'H1' | 'H7' }
+  | { result: 'skip'; rule: 'H1' | 'H7' | 'H8' }
   | { result: 'human'; rule: string; reason: ReviewReason }
   | { result: 'reject'; rule: string; reason: ReviewReason };
 
@@ -85,18 +87,42 @@ function scopeRule(r: ReviewRecord): HardRuleResult | null {
   return { result: 'reject', rule: 'H5', reason: 'unsafe-scope' };
 }
 
+function sendsToOwner(e: EscalationReview): boolean {
+  const owned = e.classification === 'REQUIRE_HUMAN_DECISION' || e.type === 'missing_credential';
+  return owned || DESTRUCTIVE.test(e.details ?? '');
+}
+
+const OWNER = { result: 'human' as const, rule: 'H6', reason: 'needs-owner' as const };
+
 function ownerRule(r: ReviewRecord): HardRuleResult | null {
   if (r.kind !== 'escalation') return null;
-  const e = r.record;
-  const owned = e.classification === 'REQUIRE_HUMAN_DECISION' || e.type === 'missing_credential';
-  const destructive = DESTRUCTIVE.test(e.details ?? '');
-  return owned || destructive ? { result: 'human', rule: 'H6', reason: 'needs-owner' } : null;
+  return sendsToOwner(r.record) ? OWNER : null;
+}
+
+/** Escalation records keep no hasPatch or classification, so both are derived here. */
+export function asEscalation(e: Record<string, any>): EscalationReview {
+  const raw = e.classification ?? e.triage?.classification;
+  const known = raw === 'AUTO_RESOLVE' || raw === 'REQUIRE_HUMAN_DECISION';
+  return { ...(e as EscalationReview), hasPatch: !!e.proposedPatch, classification: known ? raw : undefined };
+}
+
+/** H9: a plan change is held when H6 would send a pending escalation on its task to the owner. */
+function planOwnerRule(root: string, r: ReviewRecord): HardRuleResult | null {
+  if (r.kind !== 'plan_change') return null;
+  const open = loadEscalationFile(root, path.basename(root)).escalations;
+  const owned = open.some(
+    (e) => e.taskId === r.record.taskId && e.status === 'pending_review' && sendsToOwner(asEscalation(e)),
+  );
+  return owned ? { ...OWNER, rule: 'H9' } : null;
 }
 
 /** Runs H1 to H7 in order; the first that applies wins. */
 export function runHardRules(root: string, plan: MasterPlan, r: ReviewRecord): HardRuleResult {
   if (alreadySettled(r)) return { result: 'skip', rule: 'H1' };
   if (r.kind === 'escalation' && r.record.hasPatch) return { result: 'skip', rule: 'H7' };
-  const hit = attemptsRule(root, r) ?? staleRule(plan, r) ?? secretTextRule(r) ?? scopeRule(r) ?? ownerRule(r);
-  return hit ?? REVIEW_OK;
+  const hit = attemptsRule(root, r) ?? staleRule(plan, r) ?? secretTextRule(r) ?? scopeRule(r)
+    ?? ownerRule(r) ?? planOwnerRule(root, r);
+  if (hit) return hit;
+  if (r.kind === 'escalation' && !r.record.classification) return { result: 'skip', rule: 'H8' };
+  return REVIEW_OK;
 }

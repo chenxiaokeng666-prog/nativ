@@ -219,6 +219,16 @@ function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRe
   return Object.keys(body).length ? body : no('A plan change needs at least one change.');
 }
 
+/** Same dependency, file, release and drop parts; notes count only for a notes-only change. */
+function equivalentKey(c: PlanChangeBody): string {
+  const sorted = (a?: string[]) => (a ? [...a].sort() : []);
+  return JSON.stringify([
+    sorted(c.addDependencies), sorted(c.removeDependencies), sorted(c.addTargetFiles),
+    !!c.release, c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
+    Object.keys(c).every((k) => k === 'notes') ? c.notes : null,
+  ]);
+}
+
 function explicitProposer(p: Proposer): Proposer | undefined {
   return proposerFromEnv({
     NATIV_ROLE: p.role, NATIV_AGENT_ID: p.agentId, NATIV_RUN_ID: p.runId, NATIV_TASK_ID: p.taskId,
@@ -243,9 +253,9 @@ export function proposePlanChange(root: string, input: ProposePlanChangeInput): 
   return mutateChanges<PlanChange | PlanChangeRefusal>(root, (records) => {
     const open = records.filter((r): r is PlanChange => isPlanChange(r) && r.status === 'proposed');
     if (open.length >= MAX_PENDING) return [no(`${open.length} plan changes already wait for a decision.`), false];
-    const same = JSON.stringify(change);
-    const dup = open.find((r) => r.taskId === taskId && JSON.stringify(r.change) === same);
-    if (dup) return [no(`${dup.id} already proposes this change to ${taskId}.`), false];
+    const same = equivalentKey(change);
+    const dup = open.find((r) => r.taskId === taskId && equivalentKey(r.change) === same);
+    if (dup) return [no(`An equivalent change is already proposed: ${dup.id}.`), false];
     const item: PlanChange = {
       id: nextId(records), status: 'proposed', taskId, change, reason,
       ...(fromTask ? { fromTask } : {}), ...(proposedBy ? { proposedBy } : {}),
@@ -386,6 +396,7 @@ function afterApprove(root: string, r: PlanChange): void {
   // Only a person's release clears the gate attempts; an agent release keeps the count.
   if (r.change.release && r.decider?.kind === 'person') resetAttempts(root, r.taskId);
   if (r.change.drop) closeEscalationsForTask(root, r.taskId, `Closed: task dropped by ${r.id}`);
+  if (r.change.release) closeEscalationsForTask(root, r.taskId, `Closed: task released by ${r.id}`);
 }
 
 export interface EditPlanInput {
@@ -453,6 +464,7 @@ export function editPlanDirect(root: string, raw: EditPlanInput): PlanChange | P
   });
   if (isRefusal(result)) return result;
   if (change.release) CircuitBreaker.recordSuccess(root, taskId);
+  if (change.release) closeEscalationsForTask(root, taskId, `Closed: task released by ${result.id}`);
   appendDigest(root, {
     kind: 'plan_change', ref: result.id, taskId, decision: 'applied', decider: ARCHITECT_DECIDER,
     summary: `Architect edited ${taskId}: ${reason}`, undo: { before },
