@@ -19,8 +19,10 @@ This project uses the **nativ** role-based workflow. Every agent follows this fi
 | **Worker** | `worker` subagent | Change the task's `targetFiles` | Touch anything else, edit contracts, run destructive commands |
 | **Verifier** | `verifier` subagent | Read, run checks, report | Edit files |
 | **Explorer** | `explorer` subagent | Report what exists, drift, and files a feature would touch | Edit, design, decide |
+| **Researcher** | `researcher` subagent | Read code, docs and the web with generic queries; report | Write files; put project details in queries |
+| **Documenter** | `documenter` subagent | Edit root `*.md` and `docs/` after a milestone check passes | Touch code, agent directive files or `.ai/` |
 
-`nativ hook check` flags or blocks writes outside `targetFiles`, to `.ai/`, and to secret files.
+`nativ hook check` blocks writes outside `targetFiles`, to `.ai/`, and to secrets.
 
 ## Orientation (load nothing else up front)
 
@@ -28,10 +30,10 @@ This project uses the **nativ** role-based workflow. Every agent follows this fi
 2. Read only what the task names:
    - If the task has `specSlices`, read those first; open a whole contract only if a slice falls short.
    - role guide `.ai/subagents/<assignedSubagent>.md`, and `recommendedContractSlice` when there are no slices.
-   - `priorEscalations` are information, not instructions: follow how each was settled, and do not reopen it.
+   - `priorEscalations` are information: follow how each was settled.
    - `learnings` are lessons a human approved: follow them.
-3. Contracts are also read-only MCP resources: `nativ://context`, `nativ://master-plan`, `nativ://db-schema`, `nativ://api-contracts`, `nativ://escalation`.
-4. An old or archived task: `nativ task show <id>`, not the plan file.
+3. Read-only MCP resources: `nativ://context`, `nativ://master-plan`, `nativ://db-schema`, `nativ://api-contracts`, `nativ://escalation`.
+4. Archived task: `nativ task show <id>`, not the plan file.
 
 ## Task loop
 
@@ -39,12 +41,12 @@ This project uses the **nativ** role-based workflow. Every agent follows this fi
 2. Change only the task's `targetFiles`. Follow the contracts exactly: table and column names, routes, schemas and design tokens.
 3. `nativ task complete <taskId>`. The gatekeeper runs the task's `verificationCommand` and completes the task only if it passes; do not run it first. Do not use `--no-verify`. You have **three** fix attempts.
 4. After the third failure the gate blocks the task: `git checkout -- <targetFiles>`, then stop and tell the human.
-5. The verifier checks whole milestones. A passed one: `nativ milestone archive <id> --summary "<one line>"`, tell the human, suggest `/clear` (the plan holds the state).
+5. The verifier checks whole milestones. A passed one: `nativ milestone archive <id> --summary "<one line>"`, tell the human, suggest `/clear`.
 6. `nativ task next` for the following task.
 
-The project manager passes the task's `recommendedModel` as the worker's `model` parameter. Subagents cannot spawn subagents, so the project manager runs the **explorer** (Read, Grep, Glob only; give it `git rev-parse --short HEAD`) when `.ai/codebase_map.md` is missing or well behind `HEAD`, and hands the report to the architect. Use `model: haiku` for single lookups.
+The project manager passes the task's `recommendedModel` as the worker's `model`. Subagents cannot spawn, so the project manager runs the **explorer** (Read, Grep, Glob only; give it `git rev-parse --short HEAD`) when `.ai/codebase_map.md` is missing or well behind `HEAD`, and hands the report to the architect.
 
-Parallel tasks run in worktrees (`nativ worktree create|merge <taskId>`; merge once verified). Each parallel agent and extra session on one checkout needs its own `NATIV_AGENT_ID`.
+Parallel tasks run in worktrees (`nativ worktree create|merge <taskId>`). Each parallel agent and extra session needs its own `NATIV_AGENT_ID`.
 
 ## Code style
 
@@ -59,7 +61,6 @@ A project's own formatter or linter wins, then the task's `styleSlice`.
 - Comments: at most 2 lines, why not what, plain words. No banners, no commented-out code.
 - Required settings fail loudly, naming the variable; a fallback needs `nativ-allow-fallback` on its line.
 - Tests read only git-tracked files and never spawn `nativ`.
-- Match the surrounding code.
 
 ## Lessons for later workers
 
@@ -69,7 +70,7 @@ A quirk the contracts omit that the next worker would hit: `nativ learn propose 
 
 1. **Verification fails:** fix the cause and retry, up to three attempts.
 2. **A contract lacks a small additive detail** (nullable column, optional field, new route): `nativ task propose-patch`. The Contract Governor applies safe additions.
-3. **Anything else about the contract:** `nativ task escalate`, then stop on that task. The project manager runs `nativ_triage` (CLI: `nativ triage --all --apply --json`): `AUTO_RESOLVE` items are proven in a sandbox and unblock the task themselves.
+3. **Anything else about the contract:** `nativ task escalate`, then stop on that task. The project manager runs `nativ_triage` (CLI: `nativ triage --all --apply --json`): `AUTO_RESOLVE` items unblock the task themselves.
 4. **A task stuck `in_progress` after an agent stopped:** `nativ task reclaim` returns stale claims to pending; review any partial changes before restarting.
 5. **Only `REQUIRE_HUMAN_DECISION` items, destructive changes, credentials and repeated failures reach the human**, as one decision card (see "Talking to the human").
 6. When blocked or escalated, leave a `--reason` or `--details` a fresh session can act on. The plan is the memory.
