@@ -70,7 +70,8 @@ function takeLock(root: string): boolean {
   try {
     fs.mkdirSync(dir);
     return true;
-  } catch {
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
     const age = Date.now() - fs.statSync(dir).mtimeMs;
     if (age < LOCK_STALE_MS) return false;
     fs.rmSync(dir, { recursive: true, force: true });

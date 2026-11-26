@@ -28,6 +28,7 @@ const NODE_SUITES = [
   'gate-attempts', 'decider-records', 'activity-decision-event', 'plan-change-files', 'review-digest',
   'review-packet', 'review-packet-gate', 'review-run', 'review-undo', 'review-command', 'triage-digest',
   'studio-digest-api', 'studio-decide-api', 'review-wording', 'style-decider', 'plan-change-proposer',
+  'release-attempts', 'triage-digest-read-error', 'plan-edit',
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',

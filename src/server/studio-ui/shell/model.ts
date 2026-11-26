@@ -146,7 +146,8 @@ export const modelScript = String.raw`  // ─── Studio client model: buildM
     });
     (planChanges || []).forEach(function (c) {
       // Only held proposals are the owner's; the rest wait for the agent review.
-      if (c && c.status === 'proposed' && c.review && c.review.held) items.push({ kind: 'plan', key: 'plan:' + c.id, change: c });
+      if (!(c && c.status === 'proposed' && c.review && c.review.held)) return;
+      items.push({ kind: 'plan', key: 'plan:' + c.id, change: c });
     });
     (api.lessons || []).forEach(function (l) {
       if (l && l.status === 'proposed' && l.review && l.review.held) {

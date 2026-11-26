@@ -12,13 +12,8 @@ import type { ReviewState } from '../decider.js';
 import type { MasterPlan, MasterPlanTask } from '../../scanner/types.js';
 
 /**
- * nativ · Undo of digest entries (design/agent-approvals.md#undo). Locks run record store, plan
- * file, then digest last. Each undoer returns a plain refusal sentence, or null when it applied.
- *
- * `undo.before` shapes written by the deciders:
- * - plan_change: { notes?, status? (task status before a drop), targetFiles? }
- * - style: { applied } (the choice that was applied)
- * - escalation: { target, path, op, value?, applied? } (value absent when the path did not exist)
+ * nativ · Undo of digest entries (design/agent-approvals.md#undo). Lock order: record store, plan,
+ * digest. Undoers return a refusal sentence, or null when applied. Shapes: see the deciders.
  */
 
 type Json = Record<string, any>;

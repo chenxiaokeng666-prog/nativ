@@ -64,8 +64,9 @@ function readRaw(root: string): RawDigest {
   let raw: string;
   try {
     raw = fs.readFileSync(digestPath(root), 'utf8');
-  } catch {
-    return fresh();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return fresh();
+    return fresh(true);
   }
   if (!raw.trim()) return fresh();
   try {
@@ -146,6 +147,8 @@ export function listDigest(
   const all = entries.map((e) => withStatus(e, now));
   const isUnread = (e: DigestEntry): boolean => !e.seenAt && e.undo.status !== 'undone';
   const shown = all.filter((e) => (!f.kind || e.kind === f.kind) && (!f.unread || isUnread(e)));
+  // Newest first; ids rise with time, so they break ties inside one millisecond.
+  shown.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id.localeCompare(a.id));
   return { ok: true, value: { entries: shown, unread: all.filter(isUnread).length } };
 }
 

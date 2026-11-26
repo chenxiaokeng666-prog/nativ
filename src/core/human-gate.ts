@@ -1,10 +1,7 @@
 import readline from 'node:readline/promises';
 import pc from 'picocolors';
 
-/**
- * nativ · Commands only a person may run. Agents run headless, so a missing terminal stops them even
- * where no permission rule is installed. It is one layer, not a sandbox: the hook and ask rules are others.
- */
+/** nativ · Commands only a person may run. A missing terminal stops headless agents; one layer only. */
 
 export function isInteractive(): boolean {
   return Boolean(process.stdin.isTTY && process.stdout.isTTY);
