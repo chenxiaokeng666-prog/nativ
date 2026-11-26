@@ -153,8 +153,13 @@ export async function runTaskAdd(title: string, targetDirArg?: string, options: 
     if (newName) {
       milestone = { id: generateNextMilestoneId(plan), name: newName, status: 'in_progress', tasks: [] };
       plan.milestones.push(milestone);
-      plan.activeMilestoneId = milestone.id;
-      plan.overallStatus = 'in_progress';
+      // An open active milestone keeps focus; the new one only takes over when none is open.
+      const active = plan.milestones.find((m) => m.id === plan.activeMilestoneId);
+      const activeOpen = !!active && active.status !== 'completed' && !active.archived;
+      if (!activeOpen) {
+        plan.activeMilestoneId = milestone.id;
+        plan.overallStatus = 'in_progress';
+      }
       createdMilestone = true;
     } else if (options.milestone) {
       const found = findMilestone(plan, options.milestone);
