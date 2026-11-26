@@ -17,6 +17,8 @@ export interface WebGuardDeps {
   terms?: string[];
   /** Replaces `git ls-files` (tests). */
   trackedFiles?: string[];
+  /** Replaces the git runner; returns null when git fails (tests). */
+  git?: (root: string, args: string[]) => string | null;
 }
 
 const MAX_QUERY = 300;
@@ -53,13 +55,17 @@ function loadConfig(root: string): WebGuardConfig {
   return { off: false, extraTerms: strings(obj.extraTerms), allowTerms: strings(obj.allowTerms) };
 }
 
-function git(root: string, args: string[]): string {
+function gitOrNull(root: string, args: string[]): string | null {
   try {
     const opts = { cwd: root, timeout: 2000, encoding: 'utf8' as const, stdio: ['ignore', 'pipe', 'ignore'] as ('ignore' | 'pipe')[] };
     return execFileSync('git', args, opts).trim();
   } catch {
-    return '';
+    return null;
   }
+}
+
+function git(root: string, args: string[]): string {
+  return gitOrNull(root, args) ?? '';
 }
 
 function remoteTerms(url: string): string[] {
@@ -78,9 +84,16 @@ function projectTerms(root: string, config: WebGuardConfig): string[] {
   return [...new Set(kept)];
 }
 
-function trackedFiles(root: string): string[] {
-  const out = git(root, ['ls-files', '-z']);
+// null means git failed, so the caller falls back to the file system.
+function trackedFiles(root: string, run: NonNullable<WebGuardDeps['git']>): string[] | null {
+  const out = run(root, ['ls-files', '-z']);
+  if (out === null) return null;
   return out ? out.split('\0').filter(Boolean) : [];
+}
+
+function existsUnderRoot(root: string, token: string): boolean {
+  if (path.isAbsolute(token) || token.split('/').includes('..')) return false;
+  return fs.existsSync(path.join(root, token));
 }
 
 function decode(text: string): string {
@@ -114,8 +127,9 @@ function isTrackedPath(token: string, files: string[]): boolean {
   return segments >= 2 && files.some((f) => f.startsWith(`${token}/`));
 }
 
-function leaksPath(text: string, files: string[]): boolean {
+function leaksPath(text: string, files: string[] | null, root: string): boolean {
   if (ABSOLUTE_PATH.test(text)) return true;
+  if (files === null) return pathTokens(text).some((t) => existsUnderRoot(root, t));
   return pathTokens(text).some((token) => isTrackedPath(token, files));
 }
 
@@ -172,9 +186,9 @@ export function checkWebCall(
   if (tooLong(raw, isUrl)) return deny('length');
   const terms = deps.terms ?? projectTerms(root, config);
   if (hasTerm(raw, terms) || hasTerm(decoded, terms)) return deny('identity');
-  const files = deps.trackedFiles ?? trackedFiles(root);
+  const files = deps.trackedFiles ?? trackedFiles(root, deps.git ?? gitOrNull);
   const pathText = isUrl ? urlPathPart(raw) : decoded;
-  if (leaksPath(pathText, files)) return deny('path');
+  if (leaksPath(pathText, files, root)) return deny('path');
   if (isUrl && badHost(raw)) return deny('host');
   return { allow: true };
 }

@@ -92,5 +92,12 @@ fs.writeFileSync(path.join(proj, '.nativ', 'config.json'),
 assert.equal(check(search('orbitron')), 'allow');
 assert.equal(check(search('codename-x')), 'identity');
 
+// git failing falls back to the file system under the project root
+const failing = { git: () => null };
+const viaFs = (query) => check(checkWebCall(proj, 'WebSearch', { query }, failing));
+assert.equal(viaFs('why does src/core/ledger.ts fail'), 'path');
+assert.equal(viaFs('why does ../src/core/ledger.ts fail'), 'allow');
+assert.equal(viaFs('lodash/merge usage'), 'allow');
+
 fs.rmSync(root, { recursive: true, force: true });
 console.log('web guard ok');

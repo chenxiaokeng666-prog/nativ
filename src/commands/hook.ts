@@ -72,8 +72,7 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
     if (result && result.decision !== 'allow' && result.rule && result.relPath && fs.existsSync(path.join(result.root, '.ai'))) {
       const toolName = (payload as { tool_name?: string }).tool_name ?? 'unknown';
       await recordRoleViolation(result.root, {
-        // telemetry.ts is outside this task; its rule union predates role_scope.
-        rule: result.rule as Parameters<typeof recordRoleViolation>[1]['rule'],
+        rule: result.rule,
         mode: result.mode === 'block' ? 'block' : 'warn',
         tool: toolName,
         path: result.relPath,
