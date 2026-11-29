@@ -69,6 +69,7 @@ import {
 import { resolveToolShell } from './native-tools.js';
 import {
   describeNativeError,
+  nativeLimit,
   normalizeEngine,
   normalizeModel,
   normalizeThinkingBudget,
@@ -76,6 +77,16 @@ import {
   supportsServerFallback,
 } from './native-engine.js';
 import { runNativeLoop, readRoleGuide } from './native-driver.js';
+import { detectLimit, type LimitDetection } from './limit.js';
+import {
+  PauseBook,
+  isQuickResumeFail,
+  loadPausedRuns,
+  resumeCommand,
+  resumePrompt,
+  withoutResume,
+  type PauseDeps,
+} from './pause-resume.js';
 import {
   runTaskVerificationStep,
   mergeWorktreeStep,
@@ -101,6 +112,15 @@ export * from './native-tools.js';
 export * from './native-engine.js';
 export * from './native-driver.js';
 export * from './run-lifecycle.js';
+
+/** How a dispatch continues a paused run: its command, prompt and the record it replaces. */
+interface ResumePlan {
+  prior: RunnerRecord;
+  command?: string;
+  prompt?: string;
+}
+
+export type SupervisorOptions = AgentSupervisorOptions & { pause?: PauseDeps };
 
 /**
  * Supervises autonomous agent runs: detached spawn inside an isolated git
@@ -129,8 +149,11 @@ export class AgentSupervisor extends EventEmitter {
   private readonly active = new Map<string, ActiveRun>();
   private history: RunnerRecord[] = [];
   private closed = false;
+  private readonly pauses: PauseBook;
+  private readonly lastResults = new Map<string, ClaudeStreamResult>();
+  private readonly runOptions = new Map<string, DispatchOptions>();
 
-  constructor(options: AgentSupervisorOptions = {}) {
+  constructor(options: SupervisorOptions = {}) {
     super();
     this.rootDir = resolveProjectRoot(options.cwd);
     this.runsDir = path.join(this.rootDir, '.nativ', 'runs');
@@ -155,6 +178,10 @@ export class AgentSupervisor extends EventEmitter {
     this.toolShell = options.nativeShell ?? resolveToolShell();
     this.transcriptsOption = options.transcripts;
     this.restoreHistory();
+    this.pauses = new PauseBook(this.rootDir, options.pause);
+    for (const record of loadPausedRuns(this.runsDir)) {
+      this.pauses.adopt(record, (id) => this.resumeLater(id));
+    }
   }
 
   get projectRoot(): string {
@@ -163,7 +190,7 @@ export class AgentSupervisor extends EventEmitter {
 
   // ─── Dispatch ───────────────────────────────────────────────────────────────
 
-  async dispatch(options: DispatchOptions): Promise<RunnerRecord> {
+  async dispatch(options: DispatchOptions, resume?: ResumePlan): Promise<RunnerRecord> {
     if (this.closed) throw new SupervisorError('SHUTTING_DOWN', 'Supervisor is shutting down', 503);
 
     const taskId = (options.taskId || '').trim();
@@ -174,6 +201,8 @@ export class AgentSupervisor extends EventEmitter {
 
     const task = this.requireTask(taskId);
     this.assertDependenciesMet(task);
+    // A manual dispatch replaces a pause; its timer must not fire later.
+    this.pauses.take(taskId);
 
     const engine = normalizeEngine(options.runnerEngine, this.defaultEngine);
     const thinkingBudget = normalizeThinkingBudget(options.thinkingBudget);
@@ -210,7 +239,8 @@ export class AgentSupervisor extends EventEmitter {
       command = `nativ native-engine --model ${model}`;
     } else {
       let rawCommand = (options.runnerCommand || '').trim() || this.defaultRunnerCommand;
-      if (rawCommand === 'claude') {
+      if (resume?.command) rawCommand = resume.command;
+      else if (rawCommand === 'claude') {
         if (!isExecutableInPath('claude')) {
           throw new SupervisorError(
             'CLAUDE_NOT_FOUND',
@@ -255,6 +285,8 @@ export class AgentSupervisor extends EventEmitter {
       error: null,
       abortReason: null,
       verification: null,
+      sessionId: resume?.prior.sessionId ?? null,
+      resumeCount: resume ? (resume.prior.resumeCount ?? 0) + 1 : 0,
     };
 
     const run: ActiveRun = {
@@ -276,7 +308,9 @@ export class AgentSupervisor extends EventEmitter {
       transcript: null,
     };
     this.active.set(taskId, run);
-    this.resetLogFile(record);
+    this.runOptions.set(taskId, options);
+    // A resumed run appends to the paused run's log.
+    if (!resume) this.resetLogFile(record);
     run.transcript = this.openTranscript(run);
     this.emitStatus(record);
 
@@ -293,7 +327,7 @@ export class AgentSupervisor extends EventEmitter {
 
     try {
       if (native) this.startNativeRun(run, options, useWorktree);
-      else this.spawnRunner(run, task, options);
+      else this.spawnRunner(run, task, options, resume?.prompt);
     } catch (err: any) {
       this.finalize(run, 'failed', { error: `Failed to spawn runner: ${err.message}` });
       throw new SupervisorError('SPAWN_FAILED', `Failed to spawn runner: ${err.message}`);
@@ -301,6 +335,77 @@ export class AgentSupervisor extends EventEmitter {
 
     this.persist(record);
     return { ...record };
+  }
+
+  // ─── Pause and resume ───────────────────────────────────────────────────────
+
+  /** Restarts a paused run: `--resume <session>` when there is one, else a fresh dispatch. */
+  async resume(taskId: string): Promise<RunnerRecord> {
+    const prior = this.pauses.take(taskId);
+    if (!prior) throw new SupervisorError('TASK_NOT_PAUSED', `Task '${taskId}' is not paused`, 409);
+    const options: DispatchOptions = {
+      ...(this.runOptions.get(taskId) ?? {}),
+      taskId,
+      runnerEngine: prior.engine,
+      useWorktree: prior.branch !== null,
+    };
+    if (prior.engine === 'native') return this.dispatch(options, { prior });
+    if (!prior.sessionId) return this.dispatch(options, { prior, command: withoutResume(prior.command) });
+    const command = resumeCommand(prior.command, prior.sessionId);
+    return this.dispatch(options, { prior, command, prompt: resumePrompt(taskId) });
+  }
+
+  /** Paused runs, oldest first. */
+  listPaused(): RunnerRecord[] {
+    return this.pauses.list().map((r) => ({ ...r }));
+  }
+
+  private resumeLater(taskId: string): void {
+    this.resume(taskId).catch((err: any) => {
+      this.emit('runner_resume_error', { taskId, error: err?.message ?? String(err) });
+    });
+  }
+
+  /** Holds the run at a usage limit: worktree and log stay, the run is not finalized. */
+  private pauseRun(run: ActiveRun, detection: LimitDetection): void {
+    const { record } = run;
+    run.settled = true;
+    this.clearTimers(run);
+    this.interruptNative(run);
+    this.lastResults.delete(record.runId);
+    this.active.delete(record.taskId);
+    this.appendLog(run, 'stderr', '\n[supervisor] usage limit reached; run paused\n');
+    this.pauses.pause(record, detection, (id) => this.resumeLater(id));
+    this.history = [{ ...record }, ...this.history.filter((r) => r.runId !== record.runId)]
+      .slice(0, this.maxHistory);
+    this.persist(record);
+    this.emitStatus(record);
+  }
+
+  /** The limit a cli run ended on, read from its final result and, on failure, its output. */
+  private streamLimit(run: ActiveRun, code: number | null): LimitDetection {
+    const result = this.lastResults.get(run.record.runId);
+    if (code === 0 && !result?.isError) return { limited: false };
+    const input = {
+      resultIsError: result?.isError,
+      apiErrorStatus: result?.apiErrorStatus ?? null,
+      text: result?.resultText ?? '',
+      stderr: code === 0 ? '' : tailLines(run.buffer, 5),
+    };
+    return detectLimit(input, this.pauses.now());
+  }
+
+  /** A resumed session that died at once: start over in the same worktree. */
+  private async redispatchFresh(run: ActiveRun, options: DispatchOptions): Promise<void> {
+    const { record } = run;
+    this.appendLog(run, 'stderr', '\n[supervisor] resumed session failed at once; dispatching fresh\n');
+    this.active.delete(record.taskId);
+    try {
+      await this.dispatch(options, { prior: record, command: withoutResume(record.command) });
+      run.settled = true;
+    } catch (err: any) {
+      this.finalize(run, 'failed', { error: `Fresh dispatch after resume failed: ${err.message}` });
+    }
   }
 
   // ─── Abort ──────────────────────────────────────────────────────────────────
@@ -389,6 +494,7 @@ export class AgentSupervisor extends EventEmitter {
   /** Kills every in-flight runner and releases timers. Safe to call twice. */
   shutdown(reason = 'Supervisor shutdown'): void {
     this.closed = true;
+    this.pauses.clearAll();
     for (const [taskId, run] of [...this.active]) {
       this.clearTimers(run);
       this.interruptNative(run);
@@ -487,7 +593,12 @@ export class AgentSupervisor extends EventEmitter {
     linkWorktreeNodeModules(worktreeDir, this.rootDir);
   }
 
-  private spawnRunner(run: ActiveRun, task: MasterPlanTask, options: DispatchOptions): void {
+  private spawnRunner(
+    run: ActiveRun,
+    task: MasterPlanTask,
+    options: DispatchOptions,
+    promptOverride?: string,
+  ): void {
     const { record } = run;
 
     const child = spawn(record.command, {
@@ -514,7 +625,7 @@ export class AgentSupervisor extends EventEmitter {
 
     // A runner that exits without reading its input must not crash us or fail the run.
     child.stdin?.on('error', () => {});
-    const prompt = buildRunnerPrompt(task, this.rootDir);
+    const prompt = promptOverride ?? buildRunnerPrompt(task, this.rootDir);
     run.transcript?.write('prompt', { text: prompt });
     child.stdin?.end(prompt, 'utf8');
 
@@ -598,6 +709,16 @@ export class AgentSupervisor extends EventEmitter {
     }
     if (record.timedOut) {
       this.finalize(run, 'failed', {});
+      return;
+    }
+    const limit = this.streamLimit(run, code);
+    if (limit.limited) {
+      this.pauseRun(run, limit);
+      return;
+    }
+    this.lastResults.delete(record.runId);
+    if (code !== 0 && isQuickResumeFail(record, Date.now())) {
+      await this.redispatchFresh(run, options);
       return;
     }
     if (code !== 0) {
@@ -698,6 +819,8 @@ export class AgentSupervisor extends EventEmitter {
   private handleStreamLine(run: ActiveRun, line: string): void {
     const parsed = formatClaudeStreamLine(line);
     if (parsed.model) run.streamModel = parsed.model;
+    if (parsed.sessionId) run.record.sessionId = parsed.sessionId;
+    if (parsed.result) this.lastResults.set(run.record.runId, parsed.result);
     if (parsed.text) this.appendLog(run, 'stdout', parsed.text);
     if (parsed.result) this.recordStreamUsage(run, parsed.result);
     const parts = streamLineParts(line);
@@ -821,6 +944,11 @@ export class AgentSupervisor extends EventEmitter {
       );
     } catch (err) {
       if (run.settled) return; // aborted or timed out: the stream rejection is expected
+      const limit = nativeLimit(err, this.pauses.now());
+      if (limit.limited) {
+        this.pauseRun(run, limit);
+        return;
+      }
       const message = describeNativeError(err);
       this.appendLog(run, 'stderr', `\n[native] ${message}\n`);
       this.finalize(run, 'failed', { error: message });
@@ -968,7 +1096,7 @@ export class AgentSupervisor extends EventEmitter {
         record.usage = record.usage ?? null;
         if (isActiveStatus(record.status) && !(record.pid !== null && isPidAlive(record.pid))) {
           record.status = 'failed';
-          record.error = record.error ?? 'Supervisor restarted while the run was in flight';
+          record.error = 'host_exit: the supervisor restarted while the run was in flight';
           record.endedAt = record.endedAt ?? new Date().toISOString();
           record.pid = null;
         }

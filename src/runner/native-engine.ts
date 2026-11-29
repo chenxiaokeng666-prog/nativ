@@ -4,6 +4,7 @@ import { resolveSpecSlices } from '../core/spec-slices.js';
 import { taskEscalationHistory } from '../governor/index.js';
 import { learningsForTask } from '../core/learnings.js';
 import { taskStyleLines } from './cli-config.js';
+import type { LimitDetection } from './limit.js';
 import {
   DEFAULT_NATIVE_EFFORT,
   NATIVE_MAX_OUTPUT_TOKENS,
@@ -194,4 +195,16 @@ export function normalizeModel(value: unknown): string | null {
     throw new SupervisorError('VALIDATION_ERROR', '"model" must be a model ID such as claude-opus-5');
   }
   return value.trim();
+}
+
+/** A native RateLimitError as a limit detection; resumeAt comes from `retry-after` when sent. */
+export function nativeLimit(err: unknown, now: number): LimitDetection {
+  if (!(err instanceof Anthropic.RateLimitError)) return { limited: false };
+  const headers = err.headers as unknown as { get?: (k: string) => string | null } | Record<string, string>;
+  const raw = typeof headers?.get === 'function'
+    ? headers.get('retry-after')
+    : (headers as Record<string, string> | undefined)?.['retry-after'];
+  const seconds = Number(raw);
+  if (!raw || !Number.isFinite(seconds) || seconds <= 0) return { limited: true, resumeAt: null };
+  return { limited: true, resumeAt: now + seconds * 1000 };
 }
