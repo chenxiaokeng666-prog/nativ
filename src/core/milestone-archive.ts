@@ -8,6 +8,9 @@ import { resolveMainRoot } from './root-resolver.js';
 import { resolveVerifyTimeout, isTimeout, type VerifyTimeout } from './verify-timeout.js';
 import { executeVerification } from './verifier/executor.js';
 import { digestOutput } from './verifier/output-digest.js';
+import { pruneEvents } from './activity/event-log.js';
+import { readCoveredThrough, refreshRollup } from './scorecard/rollup.js';
+import type { ScoreTask } from './scorecard/types.js';
 import { loadEscalationFile } from '../governor/store.js';
 import { resolveGitHead } from '../governor/test-integrity.js';
 import {
@@ -53,6 +56,27 @@ export interface RestoreResult {
   id: string;
   taskCount: number;
   warnings: string[];
+}
+
+/** Plan tasks in the shape the scorecard fold reads. */
+export function scoreTasksOf(plan: MasterPlan): ScoreTask[] {
+  return plan.milestones.flatMap((m) => m.tasks.map((t) => ({
+    id: t.id,
+    milestoneId: m.id,
+    targetFiles: t.targetFiles ?? [],
+    ...(t.fixes?.[0] ? { fixes: t.fixes[0] } : {}),
+  })));
+}
+
+/** Prunes the event log; a segment is deleted only after the rollup has folded it in. */
+export function pruneWithRollup(root: string, plan: MasterPlan): string[] {
+  const tasks = scoreTasksOf(plan);
+  let refreshed = false;
+  const beforeDelete = (): void => {
+    if (!refreshed) refreshed = refreshRollup(root, tasks);
+    if (!refreshed) throw new Error('scorecard rollup is busy; the segment stays');
+  };
+  return pruneEvents(root, { beforeDelete, coveredThrough: readCoveredThrough(root) });
 }
 
 /** Ids of tasks moved out to archive files; they count as existing, completed tasks. */
@@ -267,6 +291,7 @@ function commitArchive(
   deps: ArchiveDeps,
 ): ArchiveResult {
   const readBack = deps.readBack ?? ((f: string) => fs.readFileSync(f, 'utf8'));
+  const scoreTasks = scoreTasksOf(plan);
   const written: string[] = [];
   const archived: ArchiveResult['archived'] = [];
   try {
@@ -294,7 +319,13 @@ function commitArchive(
     }
     throw new ArchiveRefusal(message);
   }
-  return { archived, activeMilestoneId: plan.activeMilestoneId, commit, warnings: [] };
+  const warnings: string[] = [];
+  try {
+    if (!refreshRollup(targetDir, scoreTasks)) warnings.push('The scorecard rollup was busy; it refreshes later.');
+  } catch (err: any) {
+    warnings.push(`The scorecard rollup was not refreshed: ${err?.message}`);
+  }
+  return { archived, activeMilestoneId: plan.activeMilestoneId, commit, warnings };
 }
 
 function saveSuite(targetDir: string, command: string): string[] {
