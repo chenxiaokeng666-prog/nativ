@@ -74,7 +74,7 @@ import {
   handleQueueStart, handleQueueStatus, handleQueueStop, handleStop, stopStudioQueue,
 } from './routes/queue-routes.js';
 import { queueOwnsLoop } from '../runner/orchestrator.js';
-import { handleScorecard, handleScorecardTask } from './routes/scorecard-routes.js';
+import { handleScorecard, handleScorecardTask, handleUsage } from './routes/scorecard-routes.js';
 import {
   handleLearningDecide, handleLearnings, handleStyleDecide, handleTaskRelease,
 } from './routes/decide-routes.js';
@@ -314,6 +314,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, handleScorecard(root, url.searchParams));
         case 'GET /api/pipeline/scorecard/task':
           return sendJson(res, 200, handleScorecardTask(root, url.searchParams));
+        case 'GET /api/pipeline/usage':
+          return sendJson(res, 200, handleUsage(root));
         case 'GET /api/pipeline/digest':
           return sendJson(res, 200, handleDigest(root, url.searchParams));
         case 'POST /api/pipeline/digest/undo':
@@ -371,7 +373,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/digest', '/api/pipeline/digest/undo', '/api/pipeline/digest/seen',
           '/api/pipeline/review/run', '/api/pipeline/learnings', '/api/pipeline/learnings/decide',
           '/api/pipeline/style/decide', '/api/pipeline/tasks/release',
-          '/api/pipeline/scorecard', '/api/pipeline/scorecard/task',
+          '/api/pipeline/scorecard', '/api/pipeline/scorecard/task', '/api/pipeline/usage',
           '/api/pipeline/queue', '/api/pipeline/queue/start', '/api/pipeline/queue/stop', '/api/pipeline/stop',
         ];
         if (known.includes(url.pathname.replace(/\/+$/, ''))) throw new HttpError(405, 'METHOD_NOT_ALLOWED', `${req.method} not allowed on ${url.pathname}`);
