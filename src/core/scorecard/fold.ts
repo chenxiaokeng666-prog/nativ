@@ -5,6 +5,7 @@ import { attributeViolation, doerLane, doerOf, laneInfos, type LaneInfo } from '
 import type {
   AttemptClass, FoldResult, ScoreTask, Scorecard, ScorecardBy, ScorecardGroup, TaskScore,
   TokenTotals,
+  Doer,
 } from './types.js';
 
 export const MIN_RATE = 5;
@@ -115,7 +116,18 @@ function scoreAttempts(score: TaskScore, attempts: Verify[]): void {
 
 interface TaskCtx { score: TaskScore; attempts: Verify[]; noCheck: boolean }
 
-function buildTasks(events: ActivityEvent[], tasks: ScoreTask[], infos: Map<string, LaneInfo>): Map<string, TaskCtx> {
+export type RecordedDoers = Record<string, Doer>;
+
+function noDoer(d: Doer): boolean {
+  return d.role === null && d.model === null;
+}
+
+function buildTasks(
+  events: ActivityEvent[],
+  tasks: ScoreTask[],
+  infos: Map<string, LaneInfo>,
+  recorded: RecordedDoers,
+): Map<string, TaskCtx> {
   const out = new Map<string, TaskCtx>();
   for (const task of tasks) {
     const own = events.filter((e): e is Verify => e.kind === 'verify' && e.task?.id === task.id);
@@ -124,16 +136,22 @@ function buildTasks(events: ActivityEvent[], tasks: ScoreTask[], infos: Map<stri
     scoreAttempts(score, own);
     const anchor = counted[0]?.at ?? '￿';
     score.doer = doerOf(doerLane(events, task, anchor), infos);
+    const kept = recorded[task.id];
+    if (noDoer(score.doer) && kept) score.doer = { ...kept };
     out.set(task.id, { score, attempts: counted, noCheck: own.length > 0 && counted.length === 0 });
   }
   return out;
 }
 
 /** Completed tasks with no events at all; they count toward no role or model. */
-function notRecordedIds(events: ActivityEvent[], tasks: ScoreTask[]): string[] {
+function notRecordedIds(events: ActivityEvent[], tasks: ScoreTask[], ctxs: Map<string, TaskCtx>, strict: boolean): string[] {
   const seen = new Set<string>();
   for (const e of events) if (e.task) seen.add(e.task.id);
-  return tasks.filter((t) => t.completed && !seen.has(t.id)).map((t) => t.id);
+  const noDoerIds = (t: ScoreTask) => {
+    const score = ctxs.get(t.id)?.score;
+    return strict && !!score && score.attempts.length > 0 && noDoer(score.doer);
+  };
+  return tasks.filter((t) => (t.completed && !seen.has(t.id)) || noDoerIds(t)).map((t) => t.id);
 }
 
 function laneTask(events: ActivityEvent[], laneId: string): string | null {
@@ -196,10 +214,11 @@ class Groups {
   all(): ScorecardGroup[] { return [...this.map.values()]; }
 }
 
-function foldTasks(groups: Groups, ctxs: Map<string, TaskCtx>): Map<ScorecardGroup, { issues: number; lines: number }> {
+function foldTasks(groups: Groups, ctxs: Map<string, TaskCtx>, strict: boolean): Map<ScorecardGroup, { issues: number; lines: number }> {
   const shape = new Map<ScorecardGroup, { issues: number; lines: number }>();
   for (const { score, noCheck } of ctxs.values()) {
     if (score.attempts.length === 0 && score.doer.lane === null) continue;
+    if (strict && noDoer(score.doer)) continue;
     const g = groups.get(score.doer.role, score.doer.model);
     g.tasks += 1;
     if (score.firstTry !== null) g.firstTry.of += 1;
@@ -315,6 +334,7 @@ export function foldScorecard(
   rawEvents: ActivityEvent[],
   tasks: ScoreTask[],
   by: ScorecardBy = 'both',
+  recorded?: RecordedDoers,
 ): FoldResult {
   const events = rawEvents
     .map((e, i) => ({ e, i }))
@@ -322,16 +342,16 @@ export function foldScorecard(
     .map((x) => x.e);
   const infos = laneInfos(events);
   const slices = costSlices(events);
-  const ctxs = buildTasks(events, tasks, infos);
+  const ctxs = buildTasks(events, tasks, infos, recorded ?? {});
   applyCost(events, ctxs, slices);
   applyFindings(events, ctxs);
   applyFixes(tasks, ctxs);
   const groups = new Groups(by);
-  const shape = foldTasks(groups, ctxs);
+  const shape = foldTasks(groups, ctxs, recorded !== undefined);
   const unattributed = foldViolations(groups, events, ctxs, infos);
   foldCost(groups, slices, infos);
   foldDecisions(groups, events);
-  const missing = notRecordedIds(events, tasks);
+  const missing = notRecordedIds(events, tasks, ctxs, recorded !== undefined);
   const list = groups.all();
   finishGroups(list, shape);
   const scorecard: Scorecard = {
