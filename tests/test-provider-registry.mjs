@@ -11,10 +11,12 @@ import {
 } from '../dist/providers/index.js';
 import * as registry from '../dist/providers/registry.js';
 
-assert.equal(PROVIDER_IDS.length, 6);
+assert.equal(PROVIDER_IDS.length, 7);
 assert.equal(PROVIDER_ROLES.length, 8);
 assert.equal(providerFamily('codex-cli'), 'openai');
 assert.equal(providerFamily('gemini-api'), 'gemini');
+assert.equal(providerFamily('antigravity-cli'), 'antigravity');
+assert.equal(normalizeProviderId('antigravity-cli'), 'antigravity-cli');
 assert.equal(normalizeProviderId('gemini'), 'gemini-api');
 assert.equal(normalizeProviderId('nope'), null);
 assert.equal('DEFAULT_CHAIN' in registry, false);

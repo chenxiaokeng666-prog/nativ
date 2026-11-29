@@ -5,11 +5,12 @@
  * file in this directory and one entry in registry.ts; nothing outside src/providers/ changes.
  */
 
-export const PROVIDER_FAMILIES = ['claude', 'openai', 'gemini'] as const;
+export const PROVIDER_FAMILIES = ['claude', 'openai', 'gemini', 'antigravity'] as const;
 export type ProviderFamily = (typeof PROVIDER_FAMILIES)[number];
 
 export const PROVIDER_IDS = [
   'claude-cli', 'claude-api', 'codex-cli', 'openai-api', 'gemini-cli', 'gemini-api',
+  'antigravity-cli',
 ] as const;
 export type CurrentProviderId = (typeof PROVIDER_IDS)[number];
 
@@ -25,6 +26,7 @@ export const PROVIDER_FAMILY_OF: Record<ProviderId, ProviderFamily> = {
   'openai-api': 'openai',
   'gemini-cli': 'gemini',
   'gemini-api': 'gemini',
+  'antigravity-cli': 'antigravity',
 };
 
 export function providerFamily(id: ProviderId): ProviderFamily {
