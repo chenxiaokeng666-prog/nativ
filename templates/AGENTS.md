@@ -6,11 +6,11 @@ This project uses the **nativ** role-based workflow. Every agent follows this fi
 
 | Role | Who | May | May not |
 | :--- | :--- | :--- | :--- |
-| **Architect** | `architect` subagent, or `NATIV_ROLE=architect` | Design contracts, resolve escalations, write `.ai/` after the human approves | Write application code beyond a trivial fix |
+| **Architect** | `architect` subagent, or `NATIV_ROLE=architect` | Design contracts, resolve escalations, write `.ai/` after the human approves | Write application code |
 | **Project Manager** | the main session | Run the task loop, delegate, verify, report | Edit `.ai/`; implement what a worker can |
 | **Worker** | `worker` subagent | Change the task's `targetFiles` | Touch anything else, edit contracts, run destructive commands |
 | **Verifier** | `verifier` subagent | Read, run checks, report | Edit files |
-| **Explorer** | `explorer` subagent | Report what exists, drift, and files a feature would touch | Edit, design, decide |
+| **Explorer** | `explorer` subagent | Report what exists, drift, files a feature touches | Edit, design, decide |
 | **Researcher** | `researcher` subagent | Read code, docs and the web with generic queries; report | Write files; put project details in queries |
 | **Documenter** | `documenter` subagent | Edit root `*.md` and `docs/` after a milestone check passes | Touch code, agent directive files or `.ai/` |
 
@@ -57,7 +57,9 @@ A project's own formatter or linter wins, then the task's `styleSlice`.
 
 ## Lessons for later workers
 
-A quirk the contracts omit that the next worker would hit: `nativ learn propose "<one-line fact>" --role frontend --files "src/components/" --task <taskId>` (MCP: `nativ_learn_propose`). Another agent reviews it; the owner can undo. A missing contract detail is an escalation, not a lesson.
+A quirk the contracts omit that the next worker would hit: `nativ learn propose "<one-line fact>" --role frontend --files "src/components/" --task <taskId>` (MCP: `nativ_learn_propose`). A missing contract detail is an escalation, not a lesson.
+
+Verifier: file one finding per defect (`nativ finding add`), not style.
 
 ## Self-healing ladder (stay autonomous; ask the human last)
 
