@@ -23,6 +23,7 @@ import { appendEvent } from '../../core/activity/event-log.js';
 import { cleanText } from '../../core/activity/normalize.js';
 import type { VerifyData } from '../../core/activity/event-types.js';
 import { recordGateResult } from '../../core/attempts.js';
+import { resolveVerifyTimeout, formatDuration, isTimeout } from '../../core/verify-timeout.js';
 import { refuseHeadless } from '../../core/human-gate.js';
 import { claimConflict, droppedRefusal, resolveAgentId, startRefusal } from '../../core/task-claims.js';
 import { isSettled, settleMilestone } from '../../core/plan-status.js';
@@ -136,13 +137,16 @@ export function emitTaskEvent(
 }
 
 /** Counts only: no output, digest text or messages reach the log. */
-function emitVerifyEvent(root: string, taskId: string, r: VerificationResult): void {
+function emitVerifyEvent(root: string, taskId: string, r: VerificationResult, timedOut = false): void {
   try {
     const failed = r.phases?.find((p) => !p.success);
     const issues = r.codeShape?.issues ?? [];
     const byKind: Record<string, number> = {};
     for (const i of issues) byKind[i.kind] = (byKind[i.kind] ?? 0) + 1;
-    const data: VerifyData = { pass: r.success, durationMs: r.durationMs, exitCode: r.exitCode };
+    const data: VerifyData & { cause?: string } = {
+      pass: r.success, durationMs: r.durationMs, exitCode: r.exitCode,
+    };
+    if (timedOut) data.cause = 'timeout';
     const phase = cleanText(failed?.name);
     if (phase) data.failedPhase = phase;
     if (r.skipped) data.skipped = true;
@@ -278,9 +282,21 @@ export async function runTaskComplete(
   // ── Verification Gatekeeper ────────────────────────────────────────────────
   let vResult: VerificationResult | null = null;
   if (!options.skipVerify) {
-    vResult = await runTaskVerification(foundTask, { cwd: targetDir, timeout: options.timeout, isolation });
-    emitVerifyEvent(targetDir, taskId, vResult);
-    const attempt = vResult.skipped ? null : recordGateResult(targetDir, taskId, vResult.success);
+    const limit = resolveVerifyTimeout(targetDir, foundTask, options.timeout);
+    vResult = await runTaskVerification(foundTask, { cwd: targetDir, timeout: limit.ms, isolation });
+    const timedOut = !vResult.success && isTimeout(vResult.error);
+    emitVerifyEvent(targetDir, taskId, vResult, timedOut);
+    const attempt = vResult.skipped
+      ? null
+      : recordGateResult(targetDir, taskId, vResult.success, timedOut);
+    if (timedOut) {
+      const took = formatDuration(vResult.durationMs);
+      console.error(pc.red(`\n✖ Verification timed out after ${took} (limit from ${limit.source})`));
+      console.error(pc.yellow('  Not counted as a failed attempt. Raise the limit with --timeout <ms>.\n'));
+      if (attempt?.exhausted) await blockOnTimeouts(taskId, targetDir);
+      process.exitCode = 1;
+      return;
+    }
     if (!vResult.success) {
       console.error(pc.red(`\n✖ Task [${pc.bold(taskId)}] verification FAILED with exit code ${vResult.exitCode}:`));
       const failedPhase = vResult.phases?.find((p) => !p.success);
@@ -424,6 +440,13 @@ async function blockOnAttempts(taskId: string, targetDir: string): Promise<void>
   console.error(pc.red(
     `The gate blocked ${taskId} after 3 failed checks. Undo your edits to its target files ` +
       'and report; a person releases it.\n',
+  ));
+}
+
+async function blockOnTimeouts(taskId: string, targetDir: string): Promise<void> {
+  await runTaskBlock(taskId, 'Verification timed out twice (gate)', targetDir);
+  console.error(pc.red(
+    `The gate blocked ${taskId} after 2 timeouts in a row. A person raises the limit or fixes the hang.\n`,
   ));
 }
 

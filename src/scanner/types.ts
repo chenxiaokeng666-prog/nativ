@@ -79,6 +79,8 @@ export interface MasterPlanTask {
   targetFiles: string[];
   status: TaskStatus;
   verificationCommand: string;
+  /** Gate time limit in ms (1 000 to 3 600 000); absent uses config or the default. */
+  verifyTimeoutMs?: number;
   notes?: string;
   /**
    * Fast-path task: a small, self-contained change added outside the Tier-1 planned milestones

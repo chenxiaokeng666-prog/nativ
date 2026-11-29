@@ -18,6 +18,8 @@ export interface LedgerEntry {
   patchCount: number;
   /** Consecutive failed gate runs; the gate blocks the task on the third. */
   verifyFailures?: number;
+  /** Consecutive gate runs killed by the time limit; not counted as failures. */
+  verifyTimeouts?: number;
   attemptsBlockedAt?: string;
   /** Commit recorded at `nativ task start`; the test-integrity guard diffs against it. */
   baselineRef?: string;
