@@ -127,7 +127,7 @@ export function createCodexCliProvider(deps: ProviderDeps = {}): Provider {
         throw new ProviderError('NO_CREDENTIALS', 'Refusing to start Codex from inside a nativ provider call.');
       }
       if (!request.model) {
-        throw new ProviderError('BAD_RESPONSE', 'No model set for codex-cli. Set roles.<role>.model in settings.');
+        throw new ProviderError('NO_MODEL', 'No model set for codex-cli. Set roles.<role>.model in settings.');
       }
       const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
       const args = ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-m', request.model];

@@ -44,7 +44,7 @@ export const PROVIDER_ROLES = [
 export type ProviderRole = (typeof PROVIDER_ROLES)[number];
 
 /** TRANSIENT: a network failure or a 5xx answer, worth retrying on the same provider after a short wait. */
-export type ProviderErrorCode = 'NO_CREDENTIALS' | 'TIMEOUT' | 'RATE_LIMITED' | 'TRANSIENT' | 'BAD_RESPONSE';
+export type ProviderErrorCode = 'NO_CREDENTIALS' | 'TIMEOUT' | 'RATE_LIMITED' | 'TRANSIENT' | 'BAD_RESPONSE' | 'NO_MODEL';
 
 /** Typed failure so callers can fall through the provider chain without string matching. */
 export class ProviderError extends Error {

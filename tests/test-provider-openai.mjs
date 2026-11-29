@@ -37,7 +37,7 @@ const req = { prompt: 'x', model: 'm' };
 {
   const via = (r) => createCodexCliProvider({ env: {}, spawn: async () => r });
   const bare = { code: null, stdout: '', stderr: '', timedOut: false };
-  await rejects(via(done('')).complete({ prompt: 'x' }, root), 'BAD_RESPONSE');
+  await rejects(via(done('')).complete({ prompt: 'x' }, root), 'NO_MODEL');
   const child = createCodexCliProvider({ env: { NATIV_PROVIDER_CHILD: '1' } });
   await rejects(child.complete(req, root), 'NO_CREDENTIALS');
   await rejects(via({ ...bare, notFound: true }).complete(req, root), 'NO_CREDENTIALS');
@@ -72,7 +72,7 @@ const req = { prompt: 'x', model: 'm' };
     e.name = 'TimeoutError';
     throw e;
   };
-  await rejects(withFetch(status(200)).complete({ prompt: 'x' }, root), 'BAD_RESPONSE');
+  await rejects(withFetch(status(200)).complete({ prompt: 'x' }, root), 'NO_MODEL');
   await rejects(withFetch(status(200)).complete(req, root), 'BAD_RESPONSE');
   await rejects(createOpenAiApiProvider({ env: {}, fetch: status(200) }).complete(req, root), 'NO_CREDENTIALS');
   await rejects(withFetch(status(401)).complete(req, root), 'NO_CREDENTIALS');
@@ -88,3 +88,9 @@ const req = { prompt: 'x', model: 'm' };
 }
 fs.rmSync(root, { recursive: true, force: true });
 console.log('provider-openai ok');
+
+await rejects(
+  createOpenAiApiProvider({ env: { OPENAI_API_KEY: 'k' }, fetch: async () => { throw new Error('no'); } })
+    .complete({ prompt: 'x' }, root),
+  'NO_MODEL',
+);
