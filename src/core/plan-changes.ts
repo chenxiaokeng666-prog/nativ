@@ -9,17 +9,17 @@ import {
   deciderLabel, deciderVia, personFromBy, proposerFromEnv,
   type DecidedVia, type Decider, type Proposer, type ReviewState,
 } from './decider.js';
-import { isSettled, settleMilestone } from './plan-status.js';
 import { checkPlanChange, indexPlan } from './plan-change-checks.js';
-import { appendDigest } from './review-digest.js';
 import { CircuitBreaker } from '../governor/circuit-breaker.js';
 import { closeEscalationsForTask } from '../governor/store.js';
-import type { MasterPlan, MasterPlanTask } from '../scanner/types.js';
+import type { MasterPlan } from '../scanner/types.js';
 
 /** nativ · Proposed plan changes in `.ai/plan_changes.json`; only a human decides them.
  * Approval re-checks the live plan under the plan lock before applying. */
 
 export { checkPlanChange };
+export { editPlanDirect, type EditPlanInput } from './plan-edit.js';
+import { applyChange, buildBody, inEffect } from './plan-edit.js';
 
 export const PLAN_CHANGE_STATUSES = ['proposed', 'approved', 'rejected', 'applied'] as const;
 export type PlanChangeStatus = (typeof PLAN_CHANGE_STATUSES)[number];
@@ -41,7 +41,7 @@ export type PlanChangeRefusalCode =
 /** Why a propose or decide did nothing; the code is stable, the message is for people. */
 export interface PlanChangeRefusal { code: PlanChangeRefusalCode; message: string }
 
-const refuse = (code: PlanChangeRefusalCode, message: string): PlanChangeRefusal => ({ code, message });
+export const refuse = (code: PlanChangeRefusalCode, message: string): PlanChangeRefusal => ({ code, message });
 
 export const isRefusal = (v: unknown): v is PlanChangeRefusal =>
   !!v && typeof v === 'object' && 'code' in v && 'message' in v;
@@ -82,16 +82,16 @@ export interface ProposePlanChangeInput {
   proposer?: Proposer;
 }
 
-const MAX_REASON = 500;
-const MAX_NOTES = 2000;
-const MAX_ID = 64;
-const MAX_PATH = 260;
+export const MAX_REASON = 500;
+export const MAX_NOTES = 2000;
+export const MAX_ID = 64;
+export const MAX_PATH = 260;
 const MAX_PENDING = 50;
 export function planChangesPath(root: string): string {
   return path.join(root, '.ai', 'plan_changes.json');
 }
 
-const planPath = (root: string): string => path.join(root, '.ai', 'master_plan.json');
+export const planPath = (root: string): string => path.join(root, '.ai', 'master_plan.json');
 
 // Hidden characters become a space; notes keep newlines and drop other hidden ones.
 function hiddenReplacement(c: string, keepNewlines: boolean): string {
@@ -99,7 +99,7 @@ function hiddenReplacement(c: string, keepNewlines: boolean): string {
   return c === '\n' ? c : '';
 }
 
-function clean(text: string | undefined, max: number, keepNewlines = false): string | undefined {
+export function clean(text: string | undefined, max: number, keepNewlines = false): string | undefined {
   if (typeof text !== 'string') return undefined;
   const t = text.replace(HIDDEN_AND_NEWLINE, (c) => hiddenReplacement(c, keepNewlines)).trim();
   return t ? t.slice(0, max) : undefined;
@@ -152,7 +152,7 @@ export function listPlanChanges(
 }
 
 /** Runs `fn` under the changes lock; it returns its result and whether the file must be written. */
-function mutateChanges<T>(
+export function mutateChanges<T>(
   root: string, fn: (records: unknown[]) => [T, boolean],
 ): T | PlanChangeRefusal {
   const file = planChangesPath(root);
@@ -171,7 +171,7 @@ function mutateChanges<T>(
   });
 }
 
-function nextId(records: unknown[]): string {
+export function nextId(records: unknown[]): string {
   const max = records.reduce<number>((m, r) => {
     const id = r && typeof r === 'object' ? (r as { id?: unknown }).id : undefined;
     return Math.max(m, Number(typeof id === 'string' ? /^pc-(\d+)$/.exec(id)?.[1] ?? 0 : 0));
@@ -182,41 +182,6 @@ function nextId(records: unknown[]): string {
 /** What the human reviews; a decision applies only if the record still matches it. */
 export function changeContent(r: Pick<PlanChange, 'taskId' | 'change' | 'reason'>): string {
   return JSON.stringify([r.taskId, r.change, r.reason]);
-}
-
-function cleanIds(ids: string[] | undefined): string[] | undefined {
-  const out = [...new Set((ids ?? []).map((i) => clean(i, MAX_ID)).filter((i): i is string => !!i))];
-  return out.length ? out : undefined;
-}
-
-function cleanPaths(paths: string[] | undefined): string[] | undefined {
-  const fixed = (paths ?? []).map((p) => clean(p, MAX_PATH)?.replaceAll('\\', '/'));
-  const out = [...new Set(fixed.filter((p): p is string => !!p))];
-  return out.length ? out : undefined;
-}
-
-function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRefusal {
-  const no = (m: string) => refuse('CHANGE_REFUSED', m);
-  const add = cleanIds(input.addDependencies);
-  const remove = cleanIds(input.removeDependencies);
-  const files = cleanPaths(input.addTargetFiles);
-  const notes = clean(input.notes, MAX_NOTES, true);
-  if (input.drop) {
-    const others = add || remove || files || notes !== undefined || input.release;
-    if (others) return no('--drop excludes every other change option.');
-    const reason = clean(input.drop.reason, MAX_REASON);
-    if (!reason) return no('A drop needs a reason.');
-    const replacedBy = clean(input.drop.replacedBy, MAX_ID);
-    return { drop: { reason, ...(replacedBy ? { replacedBy } : {}) } };
-  }
-  const body: PlanChangeBody = {
-    ...(add ? { addDependencies: add } : {}),
-    ...(remove ? { removeDependencies: remove } : {}),
-    ...(files ? { addTargetFiles: files } : {}),
-    ...(notes !== undefined ? { notes } : {}),
-    ...(input.release ? { release: true as const } : {}),
-  };
-  return Object.keys(body).length ? body : no('A plan change needs at least one change.');
 }
 
 /** Same dependency, file, release and drop parts; notes count only for a notes-only change. */
@@ -267,59 +232,15 @@ export function proposePlanChange(root: string, input: ProposePlanChangeInput): 
   });
 }
 
-const unreadablePlan = (): PlanChangeRefusal =>
+export const unreadablePlan = (): PlanChangeRefusal =>
   refuse('PLAN_UNREADABLE', 'The plan (.ai/master_plan.json) cannot be read.');
 
-function readPlan(root: string): MasterPlan | PlanChangeRefusal {
+export function readPlan(root: string): MasterPlan | PlanChangeRefusal {
   try {
     const plan = parseJsonLoose<MasterPlan>(fs.readFileSync(planPath(root), 'utf8'));
     if (plan && Array.isArray(plan.milestones)) return plan;
   } catch { /* reported below */ }
   return unreadablePlan();
-}
-
-/** True when a crash left the plan changed but the record proposed. */
-function inEffect(task: MasterPlanTask | undefined, r: PlanChange): boolean {
-  const c = r.change;
-  if (!task) return false;
-  if (c.drop) return task.status === 'dropped' && task.drop?.changeId === r.id;
-  if (c.release && task.status !== 'pending') return false;
-  if (c.notes !== undefined && task.notes !== c.notes) return false;
-  if (!(c.addTargetFiles ?? []).every((f) => task.targetFiles.includes(f))) return false;
-  if (!(c.addDependencies ?? []).every((d) => task.dependencies.includes(d))) return false;
-  return !(c.removeDependencies ?? []).some((d) => task.dependencies.includes(d));
-}
-
-function unclaim(task: MasterPlanTask): void {
-  delete task.claimedBy;
-  delete task.claimedAt;
-}
-
-function applyChange(plan: MasterPlan, r: PlanChange, rewired: Rewire[]): void {
-  const c = r.change;
-  const milestone = plan.milestones.find((m) => m.tasks.some((t) => t.id === r.taskId))!;
-  const task = milestone.tasks.find((t) => t.id === r.taskId)!;
-  const remove = new Set(c.removeDependencies ?? []);
-  task.dependencies = [...new Set([...task.dependencies.filter((d) => !remove.has(d)), ...(c.addDependencies ?? [])])];
-  task.targetFiles = [...new Set([...task.targetFiles, ...(c.addTargetFiles ?? [])])];
-  if (c.notes !== undefined) task.notes = c.notes;
-  if (c.release) {
-    task.status = 'pending';
-    if (c.notes === undefined) task.notes = `Released by plan change ${r.id}`;
-    unclaim(task);
-  }
-  if (!c.drop) return;
-  const at = new Date().toISOString();
-  task.status = 'dropped';
-  const replacedBy = c.drop.replacedBy;
-  task.drop = { reason: c.drop.reason, ...(replacedBy ? { replacedBy } : {}), changeId: r.id, at };
-  unclaim(task);
-  const byId = new Map(plan.milestones.flatMap((m) => m.tasks.map((t) => [t.id, t] as const)));
-  for (const w of rewired) {
-    const t = byId.get(w.taskId)!;
-    t.dependencies = [...new Set(t.dependencies.map((d) => (d === w.from ? w.to : d)))];
-  }
-  if (milestone.status !== 'completed' && milestone.tasks.every(isSettled)) settleMilestone(plan, milestone);
 }
 
 export interface DecideOptions { note?: string; seen?: string; by?: string; via?: 'cli' | 'studio'; decider?: Decider }
@@ -397,96 +318,4 @@ function afterApprove(root: string, r: PlanChange): void {
   if (r.change.release && r.decider?.kind === 'person') resetAttempts(root, r.taskId);
   if (r.change.drop) closeEscalationsForTask(root, r.taskId, `Closed: task dropped by ${r.id}`);
   if (r.change.release) closeEscalationsForTask(root, r.taskId, `Closed: task released by ${r.id}`);
-}
-
-export interface EditPlanInput {
-  taskId: string;
-  addDependencies?: string[];
-  removeDependencies?: string[];
-  setDependencies?: string[];
-  addTargetFiles?: string[];
-  notes?: string;
-  release?: boolean;
-  reason?: string;
-}
-
-// Claimed: the architect role is self-declared, so the digest says so.
-const ARCHITECT_DECIDER: Decider = {
-  kind: 'agent', role: 'architect', provider: 'cli', model: 'unknown', claimed: true,
-};
-const ARCHITECT_PARTY: Proposer = { role: 'architect', direct: true };
-
-function editGuard(root: string, input: EditPlanInput, task?: MasterPlanTask): string | null {
-  if (process.env.NATIV_RUN_ID) return 'A queue runner child is never the architect, so it cannot edit the plan.';
-  if (!clean(input.reason, MAX_REASON)) return 'A plan edit needs a reason.';
-  if (!task) return `No task ${input.taskId} in the plan.`;
-  const me = process.env.NATIV_AGENT_ID;
-  if (me && task.claimedBy === me) return `${task.id} is claimed by you, so you cannot edit it.`;
-  if (!input.release) return null;
-  if (task.status !== 'blocked') return `${task.id} is ${task.status}, not blocked, so it cannot be released.`;
-  if (humanOnlyRelease(root, task.id)) return `${task.id} used its attempts; only a person may release it.`;
-  return null;
-}
-
-function setDepsBody(input: EditPlanInput, task: MasterPlanTask): EditPlanInput {
-  if (!input.setDependencies) return input;
-  const want = cleanIds(input.setDependencies) ?? [];
-  return {
-    ...input,
-    addDependencies: want.filter((d) => !task.dependencies.includes(d)),
-    removeDependencies: task.dependencies.filter((d) => !want.includes(d)),
-  };
-}
-
-/** Architect edit: same checks and apply as an approved change, recorded as applied in the digest. */
-export function editPlanDirect(root: string, raw: EditPlanInput): PlanChange | PlanChangeRefusal {
-  const plan = readPlan(root);
-  if (isRefusal(plan)) return plan;
-  const taskId = clean(raw.taskId, MAX_ID) ?? '';
-  const first = indexPlan(plan).live.get(taskId);
-  const guard = editGuard(root, raw, first);
-  if (guard) return refuse('CHANGE_REFUSED', guard);
-  const change = buildBody({ ...setDepsBody(raw, first!), taskId, reason: raw.reason ?? '' });
-  if (isRefusal(change)) return change;
-  const reason = clean(raw.reason, MAX_REASON)!;
-  let before: Record<string, unknown> = {};
-  const result = mutateChanges<PlanChange | PlanChangeRefusal>(root, (records) => {
-    const at = new Date().toISOString();
-    const item: PlanChange = {
-      id: nextId(records), status: 'applied', taskId, change, reason, proposer: ARCHITECT_PARTY,
-      decider: ARCHITECT_DECIDER, decidedVia: 'cli', decidedBy: 'architect', createdAt: at, decidedAt: at,
-    };
-    const out = applyEdit(root, item);
-    if (isRefusal(out)) return [out, false];
-    before = out;
-    records.push(item);
-    return [item, true];
-  });
-  if (isRefusal(result)) return result;
-  if (change.release) CircuitBreaker.recordSuccess(root, taskId);
-  if (change.release) closeEscalationsForTask(root, taskId, `Closed: task released by ${result.id}`);
-  appendDigest(root, {
-    kind: 'plan_change', ref: result.id, taskId, decision: 'applied', decider: ARCHITECT_DECIDER,
-    summary: `Architect edited ${taskId}: ${reason}`, undo: { before },
-  });
-  return result;
-}
-
-/** Checks and applies under the plan lock; returns what undo restores. */
-function applyEdit(root: string, item: PlanChange): Record<string, unknown> | PlanChangeRefusal {
-  const out = withPlanLockSync(planPath(root), (plan, ctx) => {
-    const task = indexPlan(plan).live.get(item.taskId);
-    const verdict = checkPlanChange(plan, item.taskId, item.change);
-    if (typeof verdict === 'string' || !task) {
-      ctx.abort();
-      return refuse('CHANGE_REFUSED', typeof verdict === 'string' ? verdict : `No task ${item.taskId}.`);
-    }
-    const before = {
-      ...(task.notes !== undefined ? { notes: task.notes } : {}), targetFiles: [...task.targetFiles],
-      dependencies: [...task.dependencies],
-    };
-    applyChange(plan, item, verdict.rewired);
-    return before;
-  });
-  return out ?? unreadablePlan();
 }
