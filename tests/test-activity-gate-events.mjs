@@ -189,15 +189,19 @@ assert.ok(kinds(dir, 'violation').length >= 1, 'the violation is still recorded'
     // A runner run records a violation event on lane run:<runId>; hook output is unchanged.
     const before = events(dir).length;
     process.env.NATIV_RUN_ID = 'run-1';
+    process.env.NATIV_TASK_ID = 'task-9';
     let skipped;
     try {
       skipped = await run();
     } finally {
       delete process.env.NATIV_RUN_ID;
+      delete process.env.NATIV_TASK_ID;
     }
-    assert.ok(events(dir).length > before, 'NATIV_RUN_ID appends a violation event');
+    assert.equal(events(dir).length, before + 1, 'NATIV_RUN_ID appends exactly one event');
     const last = kinds(dir, 'violation').at(-1);
     assert.equal(last.lane.id, 'run:run-1', 'the event lane is run:<runId>');
+    assert.equal(last.task.id, 'task-9', 'the event carries the run task');
+    assert.equal(last.src, 'runner', 'the event source is the runner');
     assert.equal(skipped, withEvent, 'the hook output does not change');
     console.log('  ✔ secrets are dropped from events; a runner run records a run: lane violation');
   }
