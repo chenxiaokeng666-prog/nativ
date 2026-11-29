@@ -181,6 +181,7 @@ class Groups {
 function foldTasks(groups: Groups, ctxs: Map<string, TaskCtx>): Map<ScorecardGroup, { issues: number; lines: number }> {
   const shape = new Map<ScorecardGroup, { issues: number; lines: number }>();
   for (const { score, noCheck } of ctxs.values()) {
+    if (score.attempts.length === 0 && score.doer.lane === null) continue;
     const g = groups.get(score.doer.role, score.doer.model);
     g.tasks += 1;
     if (score.firstTry !== null) g.firstTry.of += 1;
