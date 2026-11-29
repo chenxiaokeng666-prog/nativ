@@ -15,7 +15,7 @@ const dir = eventsDir(root);
 fs.mkdirSync(dir, { recursive: true });
 const plan = { milestones: [{ id: 'm1', name: 'm', status: 'active',
   tasks: [{ id: 't1', targetFiles: [] }] }] };
-assert.deepEqual(scoreTasksOf(plan), [{ id: 't1', milestoneId: 'm1', targetFiles: [] }]);
+assert.deepEqual(scoreTasksOf(plan), [{ id: 't1', milestoneId: 'm1', targetFiles: [], completed: false }]);
 
 const ev = {
   v: 1, at: '2020-01-01T01:00:00.000Z', kind: 'verify', src: 'cli', lane: { id: 'main' },
