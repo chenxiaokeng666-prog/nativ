@@ -28,6 +28,11 @@ export const PM_PLAYBOOK = `## Working as Project Manager
 5. Only these stop the loop: a task blocked after three failed checks, a destructive database change, a missing credential, an escalation marked for a human, or a milestone check that failed twice. A held review blocks only its own task; keep running the rest.
 After a worker proposes a lesson or plan change, run \`nativ review\` and carry on.
 
+## Queue mode
+
+- If \`nativ queue status\` says the queue is running, do not run the loop yourself; report its state, and stop it with \`nativ queue stop\` when the owner asks.
+- When the owner asks to run the queue, start it with \`nativ queue start --detach\`.
+
 ## Finished milestones
 
 - Ask the \`verifier\` for the milestone check. If it passes, run the \`documenter\`, then \`nativ milestone archive <id> --summary "<one line>"\` (MCP: \`nativ_milestone_archive\`), then start the next milestone.
