@@ -45,6 +45,7 @@ const CLI_BINARY: Partial<Record<CurrentProviderId, string>> = {
   'claude-cli': 'claude',
   'codex-cli': 'codex',
   'gemini-cli': 'gemini',
+  'antigravity-cli': 'agy',
 };
 const NOT_INSTALLED: Probe = { state: 'not-installed', via: null, expiresAt: null };
 
@@ -67,8 +68,14 @@ function checkApiKey(root: string, id: CurrentProviderId, deps: AccessDeps): Pro
   return { state: 'connected', via: 'api-key', expiresAt: null, variables: found };
 }
 
-async function runStatus(root: string, command: string, args: string[], deps: AccessDeps) {
-  const request = { cwd: root, env: deps.env ?? process.env, input: '', timeoutMs: 10_000 };
+async function runStatus(
+  root: string,
+  command: string,
+  args: string[],
+  deps: AccessDeps,
+  timeoutMs = 10_000,
+) {
+  const request = { cwd: root, env: deps.env ?? process.env, input: '', timeoutMs };
   return (deps.spawn ?? defaultSpawn)(command, args, request);
 }
 
@@ -96,6 +103,19 @@ async function checkCodex(root: string, deps: AccessDeps): Promise<Probe> {
   return { state: 'connected', via: 'subscription', expiresAt: null };
 }
 
+// agy has no status command: a model list means signed in. The keyring is never read.
+async function checkAntigravity(root: string, deps: AccessDeps): Promise<Probe> {
+  const run = await runStatus(root, 'agy', ['models'], deps, 5_000);
+  if (run.notFound) return NOT_INSTALLED;
+  const lines = run.stdout.split(/\r?\n/);
+  const start = lines.findIndex((l) => /fetching available models/i.test(l));
+  const models = lines.slice(start + 1).filter((l) => /^\S+\t\S/.test(l));
+  if (run.code === 0 && models.length > 0) {
+    return { state: 'connected', via: 'subscription', expiresAt: null };
+  }
+  return { state: 'signed-out', via: null, expiresAt: null };
+}
+
 function checkGemini(deps: AccessDeps): Probe {
   const home = deps.home ?? os.homedir();
   const exists = deps.exists ?? fs.existsSync;
@@ -112,6 +132,7 @@ async function probe(root: string, id: CurrentProviderId, deps: AccessDeps, now:
   if (!hasBinary(binary)) return NOT_INSTALLED;
   if (id === 'claude-cli') return checkClaude(root, deps, now);
   if (id === 'codex-cli') return checkCodex(root, deps);
+  if (id === 'antigravity-cli') return checkAntigravity(root, deps);
   return checkGemini(deps);
 }
 
