@@ -71,7 +71,7 @@ import {
   createAutoReview, handleDigest, handleDigestSeen, handleDigestUndo, handleReviewRun,
 } from './routes/digest-routes.js';
 import {
-  handleQueueStart, handleQueueStatus, handleQueueStop, handleStop, stopStudioQueue,
+  handleQueuePause, handleQueueStart, handleQueueStatus, handleQueueStop, handleStop, stopStudioQueue,
 } from './routes/queue-routes.js';
 import { queueOwnsLoop } from '../runner/orchestrator.js';
 import { handleScorecard, handleScorecardTask, handleUsage } from './routes/scorecard-routes.js';
@@ -278,6 +278,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'POST /api/pipeline/tasks/dispatch':
           return sendJson(res, 200, await handleTaskDispatch(supervisor, await readJsonBody(req), root));
         case 'POST /api/pipeline/tasks/abort':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleTaskAbort(supervisor, await readJsonBody(req)));
         case 'GET /api/pipeline/tasks/runs':
           return sendJson(res, 200, handleTaskRuns(supervisor, url.searchParams));
@@ -350,8 +351,13 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'GET /api/pipeline/queue':
           return sendJson(res, 200, handleQueueStatus(root));
         case 'POST /api/pipeline/queue/start':
+          requireHuman(req, human);
           return sendJson(res, 200, handleQueueStart(root, supervisor, await readJsonBody(req)));
+        case 'POST /api/pipeline/queue/pause':
+          requireHuman(req, human);
+          return sendJson(res, 200, handleQueuePause(root, await readJsonBody(req)));
         case 'POST /api/pipeline/queue/stop':
+          requireHuman(req, human);
           return sendJson(res, 200, handleQueueStop(root, await readJsonBody(req)));
         case 'POST /api/pipeline/stop':
           return sendJson(res, 200, handleStop(root, await readJsonBody(req)));
@@ -374,7 +380,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/review/run', '/api/pipeline/learnings', '/api/pipeline/learnings/decide',
           '/api/pipeline/style/decide', '/api/pipeline/tasks/release',
           '/api/pipeline/scorecard', '/api/pipeline/scorecard/task', '/api/pipeline/usage',
-          '/api/pipeline/queue', '/api/pipeline/queue/start', '/api/pipeline/queue/stop', '/api/pipeline/stop',
+          '/api/pipeline/queue', '/api/pipeline/queue/start', '/api/pipeline/queue/stop', '/api/pipeline/queue/pause', '/api/pipeline/stop',
         ];
         if (known.includes(url.pathname.replace(/\/+$/, ''))) throw new HttpError(405, 'METHOD_NOT_ALLOWED', `${req.method} not allowed on ${url.pathname}`);
         throw new HttpError(404, 'NOT_FOUND', `No route for ${url.pathname}`);

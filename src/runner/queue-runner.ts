@@ -5,7 +5,7 @@ import { MAX_PROBE_WAIT_MS, probeWaitMs, type LimitDetection } from './limit.js'
 import { LONG_PAUSE_MS, pauseNotice, resumePrompt } from './pause-resume.js';
 import type { CheckOutcome } from './milestone-check.js';
 import type { DocumenterOutcome, FinishOutcome } from './milestone-finish.js';
-import type { QueueState } from './orchestrator.js';
+import { heartbeat, type QueueState } from './orchestrator.js';
 import type { DispatchOptions, RunnerRecord } from './types.js';
 
 export const TICK_MS = 5_000;
@@ -76,6 +76,15 @@ export function sharesTarget(a: QueueTask, b: QueueTask): boolean {
   return a.targetFiles.some((x) => b.targetFiles.some((y) => matchesTarget(x, y) || matchesTarget(y, x)));
 }
 
+/** queue.json with the owner's pause flag (design/mission-control.md#runner-controls). */
+export type OwnerState = QueueState & { pauseRequested?: boolean };
+
+/** Sets or clears the owner pause on a running queue; the runner acts on its next tick. */
+export function setOwnerPause(root: string, on: boolean): QueueState {
+  const patch: Partial<OwnerState> = { pauseRequested: on };
+  return heartbeat(root, patch);
+}
+
 function requireMilestoneId(state: QueueState): string {
   if (!state.milestoneId) throw new Error('Queue state has no milestoneId for this run');
   return state.milestoneId;
@@ -123,6 +132,7 @@ export class QueueRunner {
     state = this.deps.store.read();
     if (state.stopRequested) return this.stopping(state);
     if (state.state === 'paused_limit') return this.whilePaused(state);
+    if (this.ownerPaused(state)) return true;
     if (await this.reviewLimited()) return true;
     const m = this.deps.milestone();
     if (!m) return this.finish();
@@ -132,6 +142,19 @@ export class QueueRunner {
     await this.fill(m, ref, state);
     if (!this.active.size) this.hold(m, this.deps.store.read());
     return true;
+  }
+
+  /** Owner pause: nothing new is dispatched; active runs finish. Resume clears the flag. */
+  private ownerPaused(state: QueueState): boolean {
+    if ((state as OwnerState).pauseRequested) {
+      if (state.state !== 'paused_owner') this.deps.event({ action: 'pause', state: 'paused_owner' });
+      this.save({ state: 'paused_owner' });
+      return true;
+    }
+    if (state.state !== 'paused_owner') return false;
+    this.save({ state: 'running' });
+    this.deps.event({ action: 'resume', state: 'running' });
+    return false;
   }
 
   private async stopping(state: QueueState): Promise<boolean> {
