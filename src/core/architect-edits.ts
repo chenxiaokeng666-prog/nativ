@@ -61,14 +61,17 @@ function taskStatus(root: string, taskId: string): string | undefined {
 }
 
 /** Resolves under the escalation lock; returns what undo restores. */
-function markResolved(root: string, input: ResolveEscalationInput): [ResolveDone | ResolveRefusal, object] {
+interface Saved { before: object; raw: string; file: string }
+
+function markResolved(root: string, input: ResolveEscalationInput): [ResolveDone | ResolveRefusal, Saved] {
   const file = path.join(root, '.ai', 'escalation.json');
-  if (!fs.existsSync(file)) return [refuse('No escalation file.'), {}];
+  if (!fs.existsSync(file)) return [refuse('No escalation file.'), {} as Saved];
   return withFileLockSync(file, () => {
     const doc = parseJsonLoose<{ escalations?: EscalationRecord[] }>(fs.readFileSync(file, 'utf8'));
     const rec = doc?.escalations?.find((e) => e.id === input.escalationId);
     const blocked = guard(root, input, rec);
-    if (blocked || !rec) return [refuse(blocked ?? 'No escalation.'), {}];
+    if (blocked || !rec) return [refuse(blocked ?? 'No escalation.'), {} as Saved];
+    const raw = fs.readFileSync(file, 'utf8');
     const before = {
       status: rec.status, ...(rec.resolutionNotes !== undefined ? { resolutionNotes: rec.resolutionNotes } : {}),
       taskStatus: taskStatus(root, rec.taskId),
@@ -77,24 +80,27 @@ function markResolved(root: string, input: ResolveEscalationInput): [ResolveDone
     rec.resolutionNotes = input.notes!.trim();
     rec.resolvedAt = new Date().toISOString();
     writeJsonAtomicSync(file, { ...doc, lastUpdated: rec.resolvedAt });
-    return [{ ok: true, escalation: rec, released: false }, before];
+    return [{ ok: true, escalation: rec, released: false }, { before, raw, file }];
   });
 }
 
 export function resolveEscalation(root: string, input: ResolveEscalationInput): ResolveDone | ResolveRefusal {
-  const [out, before] = markResolved(root, input);
+  const [out, saved] = markResolved(root, input);
   if (!out.ok) return out;
   const rec = out.escalation;
   if (input.release) {
     const note = rec.resolutionNotes;
     const edit = editPlanDirect(root, { taskId: rec.taskId, release: true, notes: note, reason: note });
-    if (isRefusal(edit)) return refuse(`Resolved ${rec.id}, but the release failed: ${edit.message}`);
+    if (isRefusal(edit)) {
+      fs.writeFileSync(saved.file, saved.raw);
+      return refuse(`Not resolved: the release was refused. ${edit.message}`);
+    }
     out.released = true;
   }
   appendDigest(root, {
     kind: 'escalation', ref: rec.id, taskId: rec.taskId, decision: 'applied', decider: ARCHITECT_DECIDER,
     summary: `Architect resolved ${rec.id}${out.released ? ' and released ' + rec.taskId : ''}: ${rec.resolutionNotes}`,
-    undo: { before },
+    undo: { before: saved.before },
   });
   return out;
 }
