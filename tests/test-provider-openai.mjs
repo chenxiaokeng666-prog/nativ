@@ -37,7 +37,16 @@ const req = { prompt: 'x', model: 'm' };
 {
   const via = (r) => createCodexCliProvider({ env: {}, spawn: async () => r });
   const bare = { code: null, stdout: '', stderr: '', timedOut: false };
-  await rejects(via(done('')).complete({ prompt: 'x' }, root), 'NO_MODEL');
+  // No model set: the CLI picks its own default, so no -m flag is passed.
+  let noModelArgs;
+  const agent = { type: 'agent_message', text: 'ok' };
+  const noModel = async (cmd, args) => {
+    noModelArgs = args;
+    return done(JSON.stringify({ type: 'item.completed', item: agent }));
+  };
+  const bareProvider = createCodexCliProvider({ env: {}, spawn: noModel, hasBinary: () => true });
+  assert.equal(await bareProvider.complete({ prompt: 'x' }, root), 'ok');
+  assert.equal(noModelArgs.includes('-m'), false);
   const child = createCodexCliProvider({ env: { NATIV_PROVIDER_CHILD: '1' } });
   await rejects(child.complete(req, root), 'NO_CREDENTIALS');
   await rejects(via({ ...bare, notFound: true }).complete(req, root), 'NO_CREDENTIALS');

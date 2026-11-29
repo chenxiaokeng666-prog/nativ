@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { loadEnvFiles } from '../db/env-parser.js';
-import type { CurrentProviderId, ProviderDeps, SpawnRequest, SpawnResult } from './types.js';
+import { defaultSpawn, findOnPath } from './spawn.js';
+import type { CurrentProviderId, ProviderDeps } from './types.js';
+
+export { findOnPath };
 
 export type AccessState = 'connected' | 'signed-out' | 'expired' | 'not-installed';
 export type AccessVia = 'subscription' | 'api-key' | null;
@@ -45,51 +47,6 @@ const CLI_BINARY: Partial<Record<CurrentProviderId, string>> = {
   'gemini-cli': 'gemini',
 };
 const NOT_INSTALLED: Probe = { state: 'not-installed', via: null, expiresAt: null };
-
-/** Finds an executable on PATH without a shell; on Windows tries the PATHEXT extensions. */
-export function findOnPath(
-  name: string,
-  env: NodeJS.ProcessEnv = process.env,
-  platform: string = process.platform,
-): string | null {
-  const win = platform === 'win32';
-  const dirs = String(env.PATH ?? env.Path ?? '').split(win ? ';' : ':').filter(Boolean);
-  const exts = win ? ['', ...String(env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';')] : [''];
-  for (const dir of dirs) {
-    for (const ext of exts) {
-      const file = path.join(dir, name + ext);
-      if (fs.existsSync(file) && fs.statSync(file).isFile()) return file;
-    }
-  }
-  return null;
-}
-
-function defaultSpawn(command: string, args: string[], request: SpawnRequest): Promise<SpawnResult> {
-  const found = findOnPath(command, request.env);
-  const blank = { code: null, stdout: '', stderr: '', timedOut: false };
-  if (!found) return Promise.resolve({ ...blank, notFound: true } as SpawnResult);
-  const script = /\.(cmd|bat)$/i.test(found);
-  const file = script ? 'cmd.exe' : found;
-  const argv = script ? ['/c', found, ...args] : args;
-  return new Promise((resolve) => {
-    let out = '';
-    let err = '';
-    let timedOut = false;
-    const child = spawn(file, argv, { cwd: request.cwd, env: request.env, windowsHide: true });
-    const timer = setTimeout(() => { timedOut = true; child.kill(); }, request.timeoutMs);
-    child.stdout.on('data', (d) => { out += d; });
-    child.stderr.on('data', (d) => { err += d; });
-    child.on('error', () => {
-      clearTimeout(timer);
-      resolve({ ...blank, notFound: true } as SpawnResult);
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout: out, stderr: err, timedOut } as SpawnResult);
-    });
-    child.stdin.end(request.input);
-  });
-}
 
 function defaultEnvFileNames(root: string): string[] {
   try {

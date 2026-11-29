@@ -1,15 +1,14 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { DEFAULT_LIMIT_COOLDOWN_MS, LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
 import { checkAccess, type AccessResult } from './access.js';
 import { PROVIDER_CHILD_ENV } from './claude-cli.js';
+import { defaultSpawn } from './spawn.js';
 import {
   ProviderError,
   stripJsonFence,
   type CompleteRequest,
   type Provider,
   type ProviderDeps,
-  type SpawnRequest,
-  type SpawnResult,
 } from './types.js';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -18,34 +17,6 @@ const AUTH_PATTERN = /not logged in|sign in|log in|login|authenticat|credentials
 function defaultHasBinary(name: string): boolean {
   const probe = process.platform === 'win32' ? 'where' : 'which';
   return spawnSync(probe, [name], { stdio: 'ignore' }).status === 0;
-}
-
-function defaultSpawn(command: string, args: string[], req: SpawnRequest): Promise<SpawnResult> {
-  return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let timedOut = false;
-    // shell is needed on Windows, where the gemini launcher is a .cmd file.
-    const child = spawn(command, args, {
-      cwd: req.cwd, env: req.env, shell: process.platform === 'win32', windowsHide: true,
-    });
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill();
-    }, req.timeoutMs);
-    child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));
-    child.stderr.setEncoding('utf8').on('data', (c: string) => (stderr += c));
-    child.on('error', (err: NodeJS.ErrnoException) => {
-      clearTimeout(timer);
-      resolve({ code: null, stdout, stderr: err.message, timedOut: false, notFound: err.code === 'ENOENT' });
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr, timedOut });
-    });
-    child.stdin.on('error', () => undefined);
-    child.stdin.end(req.input);
-  });
 }
 
 interface GeminiCliOutput {

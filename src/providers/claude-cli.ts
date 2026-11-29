@@ -1,16 +1,15 @@
 import { DEFAULT_LIMIT_COOLDOWN_MS, LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { defaultSpawn } from './spawn.js';
 import {
   ProviderError,
   stripJsonFence,
   type CompleteRequest,
   type Provider,
   type ProviderDeps,
-  type SpawnRequest,
-  type SpawnResult,
 } from './types.js';
 
 const DEFAULT_TIMEOUT_MS = 60_000;
@@ -37,37 +36,6 @@ function defaultHasBinary(name: string): boolean {
   } catch {
     return false;
   }
-}
-
-export function defaultSpawn(command: string, args: string[], request: SpawnRequest): Promise<SpawnResult> {
-  return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let timedOut = false;
-    let settled = false;
-    const finish = (result: SpawnResult) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(result);
-    };
-
-    // No shell: the prompt travels over stdin and arguments are passed verbatim, so nothing is re-quoted or interpreted.
-    const child = spawn(command, args, { cwd: request.cwd, env: request.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill();
-    }, request.timeoutMs);
-
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
-    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
-    child.on('error', (err: NodeJS.ErrnoException) =>
-      finish({ code: null, stdout, stderr: err.message, timedOut: false, notFound: err.code === 'ENOENT' }),
-    );
-    child.on('close', (code) => finish({ code, stdout, stderr, timedOut }));
-    child.stdin.on('error', () => undefined);
-    child.stdin.end(request.input);
-  });
 }
 
 export { DEFAULT_LIMIT_COOLDOWN_MS, LIMIT_PATTERN, parseLimitRetryAfter };
