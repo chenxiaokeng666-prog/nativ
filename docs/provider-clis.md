@@ -48,6 +48,18 @@ A general reference for the agent CLIs nativ can drive (Claude Code, Codex CLI, 
 - `--text` shows `Sign-in ends: between <d1> and <d2> (<iso>)`. It is a range, and the line is absent for other credential types (CC-AUTH).
 - Credential storage (names only): macOS Keychain or ~/.claude/.credentials.json. Env vars `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` (CC-AUTH).
 
+### Sign-in command
+
+- Sign in from an interactive session: start `claude`, then run `/login` (CC-AUTH: <https://code.claude.com/docs/en/authentication>). The error texts above name `/login` as the fix (CC-ERR: <https://code.claude.com/docs/en/errors>).
+- Standalone command `claude auth login`: UNCONFIRMED (not stated in the docs read).
+- Opens a browser: UNCONFIRMED (the docs read do not say what `/login` opens).
+- Prints a URL or code for headless or SSH use: UNCONFIRMED.
+- Works without a TTY: UNCONFIRMED. `/login` runs inside the interactive session.
+- Output while waiting and exit code: UNCONFIRMED.
+- Non-browser route (names only): `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (CC-AUTH).
+- Sign-out: UNCONFIRMED (`claude auth logout` and `/logout` are not stated in the docs read).
+- Verify afterwards with `claude auth status` (CC-CLI: <https://code.claude.com/docs/en/cli-reference>).
+
 ### Models and effort
 
 - Set the model with `--model <alias|name>`, for example `sonnet`, `opus`, `haiku` (CC-CLI, CC-MODEL).
@@ -114,6 +126,17 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
 - Credential storage (names only): ~/.codex/auth.json or the OS keyring. `CODEX_API_KEY` is used by `exec` (C-AUTH, C-EXEC).
 - Expired-auth error text: not documented (C-AUTH, UNCONFIRMED).
 
+### Sign-in command
+
+- Command: `codex login` (C-AUTH: <https://learn.chatgpt.com/docs/auth>).
+- Check afterwards with `codex login status` (C-REF: <https://learn.chatgpt.com/docs/cli/reference>).
+- Opens a browser: UNCONFIRMED.
+- Prints a URL or code for headless or SSH use: UNCONFIRMED.
+- Works without a TTY: UNCONFIRMED.
+- Output while waiting and exit code: UNCONFIRMED.
+- Non-browser route (name only): `CODEX_API_KEY`, read by `exec` (C-AUTH, C-EXEC).
+- Sign-out: UNCONFIRMED (`codex logout` is not stated in the docs read).
+
 ### Models and reasoning effort
 
 - Set the model with `-m` or `--model` (C-REF).
@@ -174,6 +197,17 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
 - Probe sign-in by running a trivial headless call and reading the exit code (see below).
 - Expired-auth error text: not documented (G-AUTH).
 
+### Sign-in command
+
+- Command: UNCONFIRMED. G-AUTH (<https://geminicli.com/docs/get-started/authentication/>) is the page for sign-in, and the docs read do not name a command or the first-run prompts.
+- Opens a browser: UNCONFIRMED.
+- Prints a URL or code for headless or SSH use: UNCONFIRMED.
+- Works without a TTY: UNCONFIRMED.
+- Output while waiting and exit code: UNCONFIRMED.
+- Non-browser route (names only): `GEMINI_API_KEY` or `GOOGLE_API_KEY` (G-AUTH).
+- Sign-out: UNCONFIRMED.
+- Gemini CLI is being replaced by Antigravity CLI for some users (see the notice at the top).
+
 ### Models and thinking
 
 - Set the model with `-m` or `--model`. Default is `auto`. Aliases: `auto`, `pro`, `flash`, `flash-lite` (G-REF).
@@ -226,6 +260,16 @@ for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has no Antig
 - The local version was 1.3.1 (AG-LOCAL). The version flag is UNCONFIRMED.
 - Subcommands from `agy --help`: agent(s), changelog, install, mcp, mic-serve, models, plugin(s),
   remote-control, update (AG-LOCAL).
+
+### Sign-in command
+
+- Command: UNCONFIRMED. The local `agy --help` subcommand list (AG-LOCAL) has no login subcommand, so sign-in is not a top-level command there.
+- Browser OAuth is the sign-in type named in the Antigravity access section below. Opens a browser: UNCONFIRMED in the primary docs.
+- Prints a URL or code for headless or SSH use: UNCONFIRMED.
+- Works without a TTY: UNCONFIRMED.
+- Output while waiting and exit code: UNCONFIRMED.
+- Sign-out: UNCONFIRMED. The candidate is `/logout` inside the CLI.
+- Non-browser routes are in the Antigravity access section below (UNCONFIRMED in the primary docs).
 
 ### Models and effort
 
