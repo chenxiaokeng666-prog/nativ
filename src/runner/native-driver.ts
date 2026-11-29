@@ -212,7 +212,7 @@ function recordTurnUsage(
     run,
     'stdout',
     `[native] turn ${record.usage.turns}: in ${delta.inputTokens} · out ${delta.outputTokens}` +
-      ` · cache read ${delta.cacheReadTokens} / write ${delta.cacheCreationTokens} · $${delta.costUsd.toFixed(4)}\n`,
+      ` · cache read ${delta.cacheReadTokens} / write ${delta.cacheCreationTokens} · ${delta.costUsd === null ? 'price unknown' : '$' + delta.costUsd.toFixed(4)}\n`,
   );
   ctx.onTurnUsage(record, delta, model);
   return delta;

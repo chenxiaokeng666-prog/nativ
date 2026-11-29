@@ -106,7 +106,7 @@ async function runTests() {
         targetFiles: ['app.ts', 'db.ts'],
         status: 'pending',
       };
-      const estimate = estimateTokens(dir, dummyTask);
+      const estimate = estimateTokens(dir, dummyTask, 'claude-opus-5-5');
       assert.ok(estimate.inputEstimated > 3500, 'Input tokens should include base prompt + file contents');
       assert.ok(estimate.outputEstimated >= 350, 'Output tokens should meet or exceed baseline');
       assert.ok(estimate.costUsdEstimated > 0, 'Estimated cost should be positive');
@@ -233,21 +233,23 @@ async function runTests() {
         }),
       );
       const legacy = loadTelemetry(legacyPath);
-      assert.equal(legacy.modelTierDefault, 'claude-opus-5-5', 'a retired model label is replaced by the current default');
+      assert.equal(legacy.modelTierDefault, 'claude-3-7-sonnet', 'a retired model label is kept, not swapped for Opus');
 
       // No target files: 3,500 input + 350 output tokens at Opus 5.5 rates ($4 / $20 per MTok).
       const noFiles = { id: 'bare', title: 'Bare', assignedSubagent: 'backend', dependencies: [], targetFiles: [], status: 'pending' };
       assert.equal(estimateTokens(dir, noFiles, 'claude-opus-5-5').costUsdEstimated, 0.021, 'estimates are priced at the current model rates');
-      assert.equal(estimateTokens(dir, noFiles).costUsdEstimated, 0.021, 'the default pricing model is claude-opus-5-5');
+      assert.equal(estimateTokens(dir, noFiles).costUsdEstimated, null, 'no model means no price, never Opus');
+      assert.equal(estimateTokens(dir, noFiles, 'mystery-model').costUsdEstimated, null, 'an unknown model is unpriced');
       assert.equal(estimateTokens(dir, noFiles, 'claude-sonnet-5').costUsdEstimated, 0.0105, 'estimates follow the model they are priced for');
 
       // Stored token estimates are re-priced when the summary is recomputed: 9,000 × $4 + 3,000 × $20.
       recomputeTelemetrySummary(legacy);
-      assert.equal(legacy.tasks[0].tokens.costUsdEstimated, 0.096);
-      assert.equal(legacy.summary.estimatedTotalCostUsd, 0.096);
+      assert.equal(legacy.tasks[0].tokens.costUsdEstimated, null);
+      assert.equal(legacy.summary.estimatedTotalCostUsd, 0);
+      assert.equal(legacy.summary.unpricedEstimates, 1);
 
       const text = formatTelemetrySummary(legacy, { completedTasks: 3 });
-      assert.ok(text.includes('claude-opus-5-5'), 'the summary names the pricing model');
+      assert.ok(text.includes('claude-3-7-sonnet'), 'the summary names the pricing model');
       assert.ok(text.includes('+2 completed without telemetry'), 'tasks completed before telemetry existed are called out, not silently missing');
       console.log('✔ Test 10: Estimates use current rates, retired model labels are replaced, untracked tasks are reported');
     }

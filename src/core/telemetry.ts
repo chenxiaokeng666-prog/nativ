@@ -10,7 +10,8 @@ export interface TokenEstimate {
   inputEstimated: number;
   outputEstimated: number;
   totalEstimated: number;
-  costUsdEstimated: number;
+  /** Null when the model has no price. */
+  costUsdEstimated: number | null;
 }
 
 export interface TaskTelemetryRecord {
@@ -48,7 +49,8 @@ export interface ActualTokenUsage {
   cacheReadTokens: number;
   /** Subset of `outputTokens` spent on internal reasoning (0 when not reported). */
   thinkingTokens: number;
-  costUsd: number;
+  /** Null when the model has no price; never 0 for unknown. */
+  costUsd: number | null;
 }
 
 export interface TelemetrySummary {
@@ -56,6 +58,8 @@ export interface TelemetrySummary {
   totalDurationMs: number;
   estimatedTotalTokens: number;
   estimatedTotalCostUsd: number;
+  /** Completed tasks whose estimate could not be priced; their cost is left out of the total. */
+  unpricedEstimates?: number;
   verificationPassRate: number;
   totalVerificationsRun: number;
   totalVerificationsPassed: number;
@@ -64,6 +68,8 @@ export interface TelemetrySummary {
   roleViolations?: number;
   /** Grounded spend across all native runs, including failed ones (billing is billing). */
   actualSpendUsd?: number;
+  /** Tasks whose actual usage could not be priced; their cost is left out of the spend. */
+  unpricedRuns?: number;
   actualInputTokens?: number;
   actualOutputTokens?: number;
   cacheReadTokens?: number;
@@ -100,9 +106,6 @@ export interface ProjectTelemetry {
   violations?: RoleViolationRecord[];
 }
 
-/** Model whose rates price heuristic estimates; matches the native engine's default model. */
-export const DEFAULT_TELEMETRY_MODEL = 'claude-opus-5-5';
-
 export type { ModelPricing } from './prices.js';
 
 /** Shipped price table (data/model-prices.json). */
@@ -138,9 +141,13 @@ export function priceUsageUsd(
 export function computeActualCostUsd(
   model: string,
   usage: Pick<ActualTokenUsage, 'inputTokens' | 'outputTokens' | 'cacheCreationTokens' | 'cacheReadTokens'>,
-): number {
-  // Stored usage records need a number; use priceUsageUsd to tell unknown from zero.
-  return priceUsageUsd(model, usage) ?? 0;
+): number | null {
+  return priceUsageUsd(model, usage);
+}
+
+function addCost(a: number | null, b: number | null): number | null {
+  if (a === null || b === null) return null;
+  return Math.round((a + b) * 1_000_000) / 1_000_000;
 }
 
 export function emptyActualUsage(model: string): ActualTokenUsage {
@@ -166,7 +173,7 @@ export function mergeActualUsage(a: ActualTokenUsage, b: ActualTokenUsage): Actu
     cacheCreationTokens: a.cacheCreationTokens + b.cacheCreationTokens,
     cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
     thinkingTokens: a.thinkingTokens + b.thinkingTokens,
-    costUsd: Math.round((a.costUsd + b.costUsd) * 1_000_000) / 1_000_000,
+    costUsd: addCost(a.costUsd, b.costUsd),
   };
 }
 
@@ -176,9 +183,9 @@ export function cacheHitRate(usage: Pick<ActualTokenUsage, 'inputTokens' | 'cach
 }
 
 /** Prices estimated input/output tokens at a model's list rates. */
-export function priceEstimate(model: string, inputEstimated: number, outputEstimated: number): number {
+export function priceEstimate(model: string, inputEstimated: number, outputEstimated: number): number | null {
   const p = findModelPricing(model);
-  if (!p) return 0;
+  if (!p) return null;
   const cost = (inputEstimated / 1_000_000) * p.inputPerM + (outputEstimated / 1_000_000) * p.outputPerM;
   return Math.round(cost * 10000) / 10000;
 }
@@ -186,7 +193,7 @@ export function priceEstimate(model: string, inputEstimated: number, outputEstim
 /**
  * Calculates estimated tokens and cost based on contract slice, target files, and diff heuristics.
  */
-export function estimateTokens(targetDir: string, task: MasterPlanTask, model: string = DEFAULT_TELEMETRY_MODEL): TokenEstimate {
+export function estimateTokens(targetDir: string, task: MasterPlanTask, model: string | null = null): TokenEstimate {
   let fileBytes = 0;
   if (Array.isArray(task.targetFiles)) {
     for (const relFile of task.targetFiles) {
@@ -219,7 +226,7 @@ export function estimateTokens(targetDir: string, task: MasterPlanTask, model: s
     inputEstimated,
     outputEstimated,
     totalEstimated: inputEstimated + outputEstimated,
-    costUsdEstimated: priceEstimate(model, inputEstimated, outputEstimated),
+    costUsdEstimated: model ? priceEstimate(model, inputEstimated, outputEstimated) : null,
   };
 }
 
@@ -232,9 +239,6 @@ export function loadTelemetry(telemetryPath: string, projectName: string = 'proj
       const raw = fs.readFileSync(telemetryPath, 'utf8');
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && Array.isArray(parsed.tasks)) {
-        // Files written before the current model table name retired models (e.g. claude-3-7-sonnet);
-        // estimates are priced at the current default instead.
-        if (!isPricedModel(parsed.modelTierDefault)) parsed.modelTierDefault = DEFAULT_TELEMETRY_MODEL;
         return parsed as ProjectTelemetry;
       }
     } catch {
@@ -247,7 +251,7 @@ export function loadTelemetry(telemetryPath: string, projectName: string = 'proj
     version: '1.0.0',
     projectName,
     lastUpdated: new Date().toISOString(),
-    modelTierDefault: DEFAULT_TELEMETRY_MODEL,
+    modelTierDefault: 'claude-opus-5-5',
     summary: {
       totalTasksCompleted: 0,
       totalDurationMs: 0,
@@ -317,6 +321,7 @@ export function recomputeTelemetrySummary(telemetry: ProjectTelemetry): void {
   let totalDuration = 0;
   let totalTokens = 0;
   let totalCost = 0;
+  let unpricedEstimates = 0;
 
   for (const t of completedTasks) {
     totalDuration += t.durationMs || 0;
@@ -324,19 +329,27 @@ export function recomputeTelemetrySummary(telemetry: ProjectTelemetry): void {
       // Token estimates are kept as recorded; only the rate is current, so older records are re-priced.
       t.tokens.costUsdEstimated = priceEstimate(telemetry.modelTierDefault, t.tokens.inputEstimated || 0, t.tokens.outputEstimated || 0);
       totalTokens += t.tokens.totalEstimated || 0;
-      totalCost += t.tokens.costUsdEstimated;
+      if (t.tokens.costUsdEstimated === null) unpricedEstimates++;
+      else totalCost += t.tokens.costUsdEstimated;
     }
   }
 
   telemetry.summary.totalDurationMs = totalDuration;
   telemetry.summary.estimatedTotalTokens = totalTokens;
   telemetry.summary.estimatedTotalCostUsd = Math.round(totalCost * 10000) / 10000;
+  telemetry.summary.unpricedEstimates = unpricedEstimates;
 
   let actual = emptyActualUsage(telemetry.modelTierDefault);
+  let spend = 0;
+  let unpricedRuns = 0;
   for (const t of telemetry.tasks) {
-    if (t.actualUsage) actual = mergeActualUsage(actual, t.actualUsage);
+    if (!t.actualUsage) continue;
+    actual = mergeActualUsage(actual, t.actualUsage);
+    if (t.actualUsage.costUsd === null) unpricedRuns++;
+    else spend += t.actualUsage.costUsd;
   }
-  telemetry.summary.actualSpendUsd = Math.round(actual.costUsd * 10000) / 10000;
+  telemetry.summary.actualSpendUsd = Math.round(spend * 10000) / 10000;
+  telemetry.summary.unpricedRuns = unpricedRuns;
   telemetry.summary.actualInputTokens = actual.inputTokens;
   telemetry.summary.actualOutputTokens = actual.outputTokens;
   telemetry.summary.cacheReadTokens = actual.cacheReadTokens;
