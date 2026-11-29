@@ -258,6 +258,15 @@ const active = (w) => [...w.runs.values()].filter((r) => r.status === 'running')
   assert.ok(w.log.includes('reclaim t1'), 'aborted tasks reclaimed');
 }
 
+// A run with no milestone id fails loudly
+{
+  const w = world([{ id: 'm1', name: 'One', tasks: [task('t1', ['a'])] }]);
+  const t = w.milestones[0].tasks[0];
+  const bare = { ...w.state(), milestoneId: undefined };
+  await assert.rejects(() => w.runner.dispatch(t, bare, false), /milestoneId/);
+  assert.throws(() => w.runner.mergeTask('t1', bare), /milestoneId/);
+}
+
 // Notify events and the prompt sentence
 for (const e of ['queue_paused', 'queue_holding', 'milestone_ready', 'milestone_check_failed', 'queue_done']) {
   assert.ok(NOTIFY_EVENTS.includes(e), `notify event ${e}`);
