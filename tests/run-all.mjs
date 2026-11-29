@@ -38,7 +38,8 @@ const NODE_SUITES = [
   'queue-pause-handoff', 'queue-runner', 'runner-limit', 'runner-verify-event', 'scorecard-command',
   'scorecard-fold', 'scorecard-refresh', 'scorecard-rollup', 'status-scorecard', 'stop-flag',
   'studio-scorecard-api', 'supervisor-pause', 'task-fixes', 'telemetry-attempts', 'triage-calibration',
-  'undo-combined', 'verify-attempt-facts', 'verify-timeout-wiring', 'verify-timeout', 'violation-attribution', 'worktree-escape',
+  'undo-combined', 'verify-attempt-facts', 'verify-timeout-wiring', 'verify-timeout',
+  'violation-attribution', 'worktree-escape',
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
