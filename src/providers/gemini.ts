@@ -45,7 +45,7 @@ export function createGeminiApiProvider(deps: ProviderDeps = {}, id: 'gemini' | 
       if (!apiKey) throw new ProviderError('NO_CREDENTIALS', 'GEMINI_API_KEY is not set.');
 
       const model = request.model ?? (id === 'gemini' ? LEGACY_GEMINI_MODEL : '');
-      if (!model && id === 'gemini-api') throw new ProviderError('BAD_RESPONSE', 'No model set for gemini-api. Choose one in the role model setting.');
+      if (!model && id === 'gemini-api') throw new ProviderError('NO_MODEL', 'No model set for gemini-api. Set roles.<role>.model.');
       const timeout = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
       const text = request.system ? `${request.system}\n\n${request.prompt}` : request.prompt;
 

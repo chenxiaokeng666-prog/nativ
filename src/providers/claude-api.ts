@@ -63,7 +63,7 @@ export function createClaudeApiProvider(deps: ProviderDeps = {}): Provider {
     async complete(request: CompleteRequest, root: string): Promise<string> {
       const key = requireKey(root, env);
       if (!request.model) {
-        throw new ProviderError('BAD_RESPONSE', 'No model set for claude-api. Choose one in the role model setting.');
+        throw new ProviderError('NO_MODEL', 'No model set for claude-api. Set roles.<role>.model.');
       }
       const body = {
         model: request.model,
