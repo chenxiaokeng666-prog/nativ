@@ -1,5 +1,6 @@
 // Queue control: chip view and renderer (pure), then the top-bar menu, banner and mutations.
-export const queuePureScript = String.raw`  // ─── Queue control: pure view ──────────────────────────────────────────────
+export const queuePureScript = String.raw`
+  // ─── Queue control: pure view ──────────────────────────────────────────────
   var QUEUE_BUSY = ['starting', 'running', 'checking', 'stopping'];
   var QUEUE_PAUSED = ['paused_limit', 'paused_owner'];
   var DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -26,7 +27,9 @@ export const queuePureScript = String.raw`  // ─── Queue control: pure vie
   /** Chip label, tone (ok, warn or none) and tooltip for one QueueStatus. */
   function queueChipView(q) {
     var state = q && q.state;
-    if (!q || (!q.running && state !== 'done')) return { label: 'Queue off', tone: '', title: 'The queue is not running' };
+    if (!q || (!q.running && state !== 'done')) {
+      return { label: 'Queue off', tone: '', title: 'The queue is not running' };
+    }
     if (state === 'done') return { label: 'Queue done', tone: 'ok', title: 'Every milestone is finished' };
     if (QUEUE_PAUSED.indexOf(state) !== -1) {
       var until = q.resumeAt ? ' until ' + clockOf(q.resumeAt) : '';
