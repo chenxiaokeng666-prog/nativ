@@ -10,5 +10,6 @@ for (const text of ['nativ plan edit', 'nativ review', 'nativ plan propose', 'na
 }
 assert.ok(!PM_PLAYBOOK.includes('plan approve'), 'no plan approve');
 assert.ok(PM_PLAYBOOK.includes('## Talking to the human'), 'keeps the human section');
+assert.ok(PM_PLAYBOOK.includes('suggest `/clear`'), 'suggests /clear after an archive');
 assert.ok(Math.ceil(PM_PLAYBOOK.length / 4) <= 1500, 'playbook within budget');
 console.log('✔ playbook holds');

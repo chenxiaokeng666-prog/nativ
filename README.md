@@ -113,7 +113,7 @@ Seven roles. Each one has a single job and hands a concrete result to the next.
 
 - **One rulebook.** Every agent follows `AGENTS.md`; `CLAUDE.md` and `GEMINI.md` point at it.
 - **The researcher answers, it does not edit.** It is a Claude Code agent, not a task role. It returns its report to the architect, and its web searches pass the [web guard](#web-guard).
-- **The documenter is a task role.** Its target files must be doc paths: README and CHANGELOG at any depth, root markdown and `docs/`. It never touches `AGENTS.md`, `CLAUDE.md`, `.ai/` or `.nativ/`.
+- **The documenter is a task role.** Its target files must be doc paths: `README*`, `CHANGELOG*` and `CONTRIBUTING*` at the root, other root `*.md` files, and anything under `docs/`. It never touches `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` (at any depth), `.ai/`, `.claude/` or `templates/claude-agents/`.
 - **The project manager starts everyone else.** Subagents cannot start other subagents, so it
   runs the explorer, the workers and the verifier.
 - **Swap any model or vendor.** The roles are fixed; what runs behind them is configurable.

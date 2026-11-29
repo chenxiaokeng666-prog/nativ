@@ -31,7 +31,7 @@ After a worker proposes a lesson or plan change, run \`nativ review\` and carry 
 ## Finished milestones
 
 - Ask the \`verifier\` for the milestone check. If it passes, run the \`documenter\`, then \`nativ milestone archive <id> --summary "<one line>"\` (MCP: \`nativ_milestone_archive\`), then start the next milestone.
-- Tell the human what was archived. For an old task, use \`nativ task show <id>\`.
+- Tell the human what was archived, then suggest \`/clear\`: the plan holds the state. For an old task, use \`nativ task show <id>\`.
 
 ## Talking to the human
 
