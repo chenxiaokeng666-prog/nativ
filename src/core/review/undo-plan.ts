@@ -76,16 +76,12 @@ function revertInPlan(plan: MasterPlan, rec: Json, before: Json): string | null 
   }
   const c = rec.change;
   if (c.drop) return revertDrop(plan, task, rec, before);
-  if (c.release) {
-    if (task.status !== 'pending') return `${task.id} is ${task.status}, not pending.`;
-    task.status = 'blocked';
-    restoreNotes(task, before);
-    return null;
-  }
+  if (c.release && task.status !== 'pending') return `${task.id} is ${task.status}, not pending.`;
   if (c.notes !== undefined && task.notes !== c.notes) return `The notes of ${task.id} changed since.`;
   const refusal = revertLists(plan, task, rec, before);
   if (refusal) return refusal;
-  if (c.notes !== undefined) restoreNotes(task, before);
+  if (c.notes !== undefined || c.release) restoreNotes(task, before);
+  if (c.release) task.status = 'blocked';
   return null;
 }
 
