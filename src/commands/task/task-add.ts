@@ -59,6 +59,8 @@ function splitList(value: string | string[] | undefined): string[] {
     .filter(Boolean);
 }
 
+const isVerifyTimeout = (ms: number) => Number.isInteger(ms) && ms >= 1_000 && ms <= 3_600_000;
+
 function failTaskAdd(code: string, message: string, json?: boolean): null {
   if (json) console.log(JSON.stringify({ error: { code, message } }, null, 2));
   else console.error(pc.red(`\n✖ ${message}\n`));
@@ -90,7 +92,11 @@ function findMilestone(plan: MasterPlan, query: string): MasterPlanMilestone | M
  * Routing: --milestone wins; otherwise fast-path tasks go to the fast-path milestone (created on
  * first use) and planned tasks to the active milestone. Completed milestones are reopened.
  */
-export async function runTaskAdd(title: string, targetDirArg?: string, options: TaskAddOptions = {}): Promise<TaskAddResult | null> {
+export async function runTaskAdd(
+  title: string,
+  targetDirArg?: string,
+  options: TaskAddOptions & { verifyTimeout?: number } = {},
+): Promise<TaskAddResult | null> {
   const { planPath } = getPlanPath(targetDirArg);
   return withPlanLock(planPath, (plan, ctx) => {
     if (!Array.isArray(plan.milestones)) {
@@ -114,6 +120,13 @@ export async function runTaskAdd(title: string, targetDirArg?: string, options: 
       ...plan.milestones.flatMap((m) => m.tasks.map((t) => t.id)),
       ...archivedTaskIds(plan),
     ]);
+    const verifyTimeout = options.verifyTimeout;
+    if (verifyTimeout !== undefined && !isVerifyTimeout(verifyTimeout)) {
+      ctx.abort();
+      const message = 'The verify timeout must be a whole number of ms from 1000 to 3600000.';
+      return failTaskAdd('INVALID_VERIFY_TIMEOUT', message, options.json);
+    }
+
     const deps = [...new Set(splitList(options.deps))];
     const unknownDeps = deps.filter((d) => !existingIds.has(d));
     if (unknownDeps.length) {
@@ -227,6 +240,7 @@ export async function runTaskAdd(title: string, targetDirArg?: string, options: 
       verificationCommand: verify,
       notes,
       ...(fastPath ? { fastPath: true } : {}),
+      ...(verifyTimeout !== undefined ? { verifyTimeoutMs: verifyTimeout } : {}),
       ...(specRefs.length ? { specRefs } : {}),
       ...(complexity ? { complexity: complexity as TaskComplexity } : {}),
       ...(kind ? { verificationKind: kind as VerificationKind } : {}),

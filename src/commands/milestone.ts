@@ -5,6 +5,7 @@ import pc from 'picocolors';
 import { MasterPlanMilestone } from '../scanner/types.js';
 import { PlanMutationContext, withPlanLock } from '../core/lock-manager.js';
 import { getPlanPath } from './task/task-common.js';
+import { formatDuration, type VerifyTimeout } from '../core/verify-timeout.js';
 import {
   archiveMilestones,
   ArchiveRefusal,
@@ -55,6 +56,15 @@ async function report<T>(work: () => Promise<T>, onDone: (result: T) => void): P
   }
 }
 
+/** A timeout is not a failure: nothing moved, so the exit code stays 0. */
+function printSuiteTimeout(limit: VerifyTimeout): void {
+  const took = formatDuration(limit.ms);
+  console.log(pc.yellow(
+    `\nNot archived: the suite timed out after ${took} (limit from ${limit.source}). `
+    + 'Nothing changed; run it again.\n',
+  ));
+}
+
 export async function runMilestoneArchive(
   idList: string,
   targetDirArg: string | undefined,
@@ -70,6 +80,7 @@ export async function runMilestoneArchive(
       timeout: options.timeout,
     }),
     (result) => {
+      if (result.timedOut) return printSuiteTimeout(result.timedOut);
       for (const m of result.archived) {
         console.log(pc.green(`\n✔ Archived [${m.id}]: ${m.taskCount} tasks moved to ${m.file}`));
       }

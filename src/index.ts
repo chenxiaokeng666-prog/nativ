@@ -222,6 +222,7 @@ export function createProgram(): Command {
     )
     .option('--new-milestone <name>', 'Create the next milestone with this name and add the task to it')
     .option('--force', 'With --new-milestone, allow it while a planned milestone is still open')
+    .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)
     .option('--json', 'Output the created task as JSON')
     .action(async (title, targetDir, options) => {
       await runTaskAdd(title, targetDir, options);
