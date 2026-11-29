@@ -140,7 +140,7 @@ export function attachActivityLog(supervisor: EventEmitter, root: string): () =>
         output: d.outputTokens,
         cacheRead: d.cacheReadTokens,
         cacheCreation: d.cacheCreationTokens,
-        costUsd: d.costUsd,
+        costUsd: d.costUsd ?? undefined,
       },
     });
   };

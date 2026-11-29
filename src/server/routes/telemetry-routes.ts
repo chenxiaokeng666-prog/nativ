@@ -24,7 +24,8 @@ export function percent(part: number, total: number): number {
   return total > 0 ? Math.round((part / total) * 100) : 0;
 }
 
-export function roundUsd(value: number): number {
+export function roundUsd(value: number | null): number | null {
+  if (value === null) return null;
   return Math.round(value * 1_000_000) / 1_000_000;
 }
 
@@ -41,17 +42,25 @@ export function sanitizeUsage(value: unknown): ActualTokenUsage | null {
     cacheCreationTokens: n(u.cacheCreationTokens),
     cacheReadTokens: n(u.cacheReadTokens),
     thinkingTokens: n(u.thinkingTokens),
-    costUsd: n(u.costUsd),
+    costUsd: typeof u.costUsd === 'number' && Number.isFinite(u.costUsd) ? Math.max(0, u.costUsd) : null,
   };
 }
 
-export function aggregateActualUsage(records: TaskTelemetryRecord[]): ActualTokenUsage {
+/** Token totals plus the spend of priced tasks; unpriced tasks are counted, not billed. */
+export function aggregateActualUsage(
+  records: TaskTelemetryRecord[],
+): ActualTokenUsage & { unpricedRuns: number } {
   let total = emptyActualUsage('');
+  let spend = 0;
+  let unpricedRuns = 0;
   for (const record of records) {
     const usage = sanitizeUsage(record?.actualUsage);
-    if (usage) total = mergeActualUsage(total, usage);
+    if (!usage) continue;
+    total = mergeActualUsage(total, usage);
+    if (usage.costUsd === null) unpricedRuns++;
+    else spend += usage.costUsd;
   }
-  return total;
+  return { ...total, costUsd: spend, unpricedRuns };
 }
 
 /** Usage as served by the API: the stored counters plus the derived cache hit rate. */
@@ -114,7 +123,9 @@ export function handleTelemetryDetailed(root: string, supervisor: AgentSuperviso
             inputTokens: finiteOr(estimate.inputEstimated, 0),
             outputTokens: finiteOr(estimate.outputEstimated, 0),
             totalTokens: finiteOr(estimate.totalEstimated, 0),
-            costUsd: finiteOr(estimate.costUsdEstimated, 0),
+            costUsd: typeof estimate.costUsdEstimated === 'number' && Number.isFinite(estimate.costUsdEstimated)
+              ? estimate.costUsdEstimated
+              : null,
           }
         : null;
       return {
@@ -129,7 +140,10 @@ export function handleTelemetryDetailed(root: string, supervisor: AgentSuperviso
         estimated,
         actual: usageView(actual),
         // Positive: the task cost more than estimated.
-        varianceUsd: actual && estimated ? roundUsd(actual.costUsd - estimated.costUsd) : null,
+        varianceUsd:
+          actual?.costUsd != null && estimated?.costUsd != null
+            ? roundUsd(actual.costUsd - estimated.costUsd)
+            : null,
         runs: (runsByTask.get(taskId) ?? []).map((run) => ({
           runId: run.runId,
           engine: run.engine,
@@ -176,6 +190,7 @@ export function handleTelemetryDetailed(root: string, supervisor: AgentSuperviso
         cacheCreationTokens: actual.cacheCreationTokens,
         thinkingTokens: actual.thinkingTokens,
         spendUsd: roundUsd(actual.costUsd),
+        unpricedRuns: actual.unpricedRuns,
         cacheHitRate: cacheHitRate(actual),
         // What the cache reads would have cost at each model's full input rate, minus what they did cost.
         cacheSavingsUsd: roundUsd(
@@ -185,7 +200,7 @@ export function handleTelemetryDetailed(root: string, supervisor: AgentSuperviso
           }, 0),
         ),
       },
-      byModel: [...byModel.values()].map(usageView).sort((a, b) => b!.costUsd - a!.costUsd),
+      byModel: [...byModel.values()].map(usageView).sort((a, b) => (b!.costUsd ?? -1) - (a!.costUsd ?? -1)),
       verification: {
         passRate: finiteOr(summary?.verificationPassRate, 1),
         runs: finiteOr(summary?.totalVerificationsRun, 0),

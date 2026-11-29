@@ -593,8 +593,8 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
 
     // 1. Estimate tokens
     operations++;
-    const tokens = estimateTokens(sandbox, syntheticTask);
-    if (tokens.inputEstimated > 3500 && tokens.costUsdEstimated > 0) {
+    const tokens = estimateTokens(sandbox, syntheticTask, 'claude-opus-5-5');
+    if (tokens.inputEstimated > 3500 && tokens.costUsdEstimated !== null && tokens.costUsdEstimated > 0) {
       assertionsPassed++;
     } else {
       assertionsFailed++;
