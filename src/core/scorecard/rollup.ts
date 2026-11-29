@@ -6,9 +6,9 @@ import type { ActivityEvent } from '../activity/event-types.js';
 import { resolveMainRoot } from '../root-resolver.js';
 import { foldScorecard } from './fold.js';
 import type { ScoreTask, TaskScore } from './types.js';
+import { ROLLUP_VERSION, readCoveredThrough, rollupPath } from './watermark.js';
 
 export const LOCK_BUDGET_MS = 2000;
-const ROLLUP_VERSION = 1;
 
 export type RollupRecord = TaskScore & { upTo: string };
 
@@ -20,10 +20,6 @@ export interface Rollup {
 
 function nativDir(root: string): string {
   return path.join(resolveMainRoot(root), '.nativ');
-}
-
-export function rollupPath(root: string): string {
-  return path.join(nativDir(root), 'scorecard.json');
 }
 
 function emptyRollup(): Rollup {
@@ -41,10 +37,7 @@ export function readRollup(root: string): Rollup | null {
   }
 }
 
-/** The watermark alone; the hook prune reads nothing else. */
-export function readCoveredThrough(root: string): string | null {
-  return readRollup(root)?.coveredThrough ?? null;
-}
+export { readCoveredThrough, rollupPath };
 
 function sleep(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
