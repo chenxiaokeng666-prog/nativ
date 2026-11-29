@@ -1,3 +1,4 @@
+import { isNativRole } from './nativ-roles.js';
 import { toProjectRelative } from '../enforcement.js';
 import { redactSecrets } from '../redact.js';
 import { resolveMainRoot } from '../root-resolver.js';
@@ -195,6 +196,12 @@ function base(now: Date | undefined, src: 'hook' | 'runner', lane: EventLane, ta
   return compact({ v: EVENT_LOG_VERSION, at, src, lane, task });
 }
 
+/** A nativ agent type is the role; any other type is a helper of the session's main lane. */
+export function agentTypeFields(session: string, agentType: string): Partial<EventLane> {
+  if (isNativRole(agentType)) return { role: agentType };
+  return { helperOf: `s:${session}` };
+}
+
 function hookLane(p: Json, env: NodeJS.ProcessEnv): EventLane | null {
   const session = clean(p.session_id);
   if (!session) return null;
@@ -204,7 +211,7 @@ function hookLane(p: Json, env: NodeJS.ProcessEnv): EventLane | null {
     return compact({ id: `s:${session}`, session, role: clean(env.NATIV_ROLE) ?? 'main' });
   }
   const id = agent ? `s:${session}/a:${agent}` : `s:${session}/t:${agentType}`;
-  return compact({ id, session, agent, agentType, role: agentType });
+  return compact({ id, session, agent, agentType, ...(agentType ? agentTypeFields(session, agentType) : {}) });
 }
 
 /** Turns a PostToolUse, SubagentStart or SubagentStop payload into an event; null when unknown. */

@@ -9,6 +9,7 @@ export interface EventLane {
   agent?: string;
   agentType?: string;
   role?: string;
+  helperOf?: string;
   model?: string;
   runId?: string;
 }

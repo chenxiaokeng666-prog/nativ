@@ -14,7 +14,7 @@ import {
 } from '../core/enforcement.js';
 import { resolveProjectRoot } from '../core/root-resolver.js';
 import { appendEvent } from '../core/activity/event-log.js';
-import { cleanPath, cleanText, spawnFacts } from '../core/activity/normalize.js';
+import { agentTypeFields, cleanPath, cleanText, spawnFacts } from '../core/activity/normalize.js';
 import type { EventLane } from '../core/activity/event-types.js';
 import { stopDenies, stopMessage } from '../core/stop-flag.js';
 import { checkWebCall } from '../core/web-guard.js';
@@ -158,7 +158,7 @@ function violationLane(payload: unknown): EventLane {
   if (agent) lane.agent = agent;
   if (agentType) {
     lane.agentType = agentType;
-    lane.role = agentType;
+    Object.assign(lane, agentTypeFields(session, agentType));
   }
   return lane;
 }
