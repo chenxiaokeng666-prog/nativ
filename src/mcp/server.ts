@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -32,6 +33,9 @@ import {
 import { runDbStatus, runDbInspect, runDbDiff } from '../commands/db.js';
 import { runVerify } from '../commands/verify.js';
 import { runLearnPropose } from '../commands/learn.js';
+import { runScorecard } from '../commands/scorecard.js';
+import { runQueueStatus, runQueueStop } from '../commands/queue.js';
+import { runFindingAdd, FINDING_KINDS, FINDING_SEVERITIES } from '../commands/finding.js';
 import { isRefusal, proposePlanChange } from '../core/plan-changes.js';
 import { runTestGen } from '../commands/test-gen.js';
 import { runBench } from '../commands/bench.js';
@@ -45,6 +49,24 @@ export { captureOutput } from './capture.js';
 export { registerMcpResources, MCP_RESOURCES } from './resources.js';
 
 export { ESCALATION_TYPES } from '../scanner/types.js';
+
+/**
+ * Resolve the one worktree a task may be gated in: <root>/.worktrees/task-<taskId>.
+ * Any other path, a missing folder or a symlink escape is refused.
+ */
+export function resolveTaskWorktree(root: string, taskId: string, requested: string): string {
+  const expected = path.join(path.resolve(root), '.worktrees', `task-${taskId}`);
+  if (path.resolve(root, requested) !== expected) {
+    throw new Error(`worktree must be ${expected}`);
+  }
+  if (!fs.existsSync(expected)) {
+    throw new Error(`worktree does not exist: ${expected}`);
+  }
+  if (fs.realpathSync(expected) !== path.join(fs.realpathSync(root), '.worktrees', `task-${taskId}`)) {
+    throw new Error('worktree resolves outside the project');
+  }
+  return expected;
+}
 
 /**
  * Native MCP (Model Context Protocol) server for Nativ over stdio.
@@ -142,12 +164,20 @@ export function createMcpServer(targetDirArg?: string): McpServer {
         specRefs: z.array(z.string()).optional().describe('Spec anchors, e.g. ui_specs.md#appointment-list'),
         complexity: z.string().optional().describe('simple, standard or complex'),
         acceptanceCriteria: z.array(z.string()).optional().describe('Plain-language "done when" lines'),
+        fixes: z
+          .array(z.object({ taskId: z.string(), reason: z.enum(['regression', 'finding', 'gap']) }))
+          .optional()
+          .describe('Earlier tasks this one fixes, with the reason'),
         verificationKind: z.string().optional().describe('unit, integration, static-config, docs, probe or manual'),
         notes: z.string().optional().describe('Task notes; required for a manual check'),
         newMilestone: z.string().optional().describe('Create the next milestone with this name and add the task to it'),
+        verifyTimeoutMs: z.number().optional().describe('Gate time limit in ms, 1000 to 3600000'),
       },
     },
-    ({ title, description, assignedSubagent, milestone, verificationCommand, targetFiles, dependencies, fastPath, specRefs, complexity, acceptanceCriteria, verificationKind, notes, newMilestone }) =>
+    ({
+      title, description, assignedSubagent, milestone, verificationCommand, targetFiles, dependencies, fastPath,
+      specRefs, complexity, acceptanceCriteria, fixes, verificationKind, notes, newMilestone, verifyTimeoutMs,
+    }) =>
       captureOutput(() =>
         runTaskAdd(title, targetDir, {
           description,
@@ -162,7 +192,9 @@ export function createMcpServer(targetDirArg?: string): McpServer {
           kind: verificationKind,
           notes,
           accept: acceptanceCriteria,
+          fixes: fixes?.map((f: { taskId: string; reason: string }) => `${f.taskId}:${f.reason}`),
           newMilestone,
+          verifyTimeout: verifyTimeoutMs,
           json: true,
         }),
       ),
@@ -187,15 +219,17 @@ export function createMcpServer(targetDirArg?: string): McpServer {
       inputSchema: {
         taskId: z.string().min(1).describe('Task ID, e.g. task-12'),
         notes: z.string().optional().describe('Completion notes or summary'),
+        worktree: z.string().optional().describe('Gate .worktrees/task-<taskId> instead of the main checkout'),
         skipVerify: z.unknown().optional().describe('Not accepted: only a human at a terminal may skip'),
       },
     },
-    ({ taskId, notes, skipVerify }) =>
+    ({ taskId, notes, skipVerify, worktree }) =>
       captureOutput(async () => {
         if (skipVerify !== undefined) {
           throw new Error('skipVerify is not allowed over MCP. Only a human at a terminal can skip verification.');
         }
-        await runTaskComplete(taskId, targetDir, { notes });
+        const dir = worktree ? resolveTaskWorktree(targetDir, taskId, worktree) : targetDir;
+        await runTaskComplete(taskId, dir, { notes });
       }),
   );
 
@@ -300,6 +334,56 @@ export function createMcpServer(targetDirArg?: string): McpServer {
       captureOutput(() =>
         runLearnPropose(insight, targetDir, { details, role, files: files?.join(','), task: taskId, json: true }),
       ),
+  );
+
+  registerNativTool(
+    'finding_add',
+    {
+      description: 'File one finding about a defect in completed work. No free text is stored.',
+      inputSchema: {
+        taskId: z.string().min(1).describe('Task ID the defect belongs to'),
+        kind: z.enum(FINDING_KINDS).describe('Kind of finding'),
+        severity: z.enum(FINDING_SEVERITIES).describe('Severity'),
+        file: z.string().optional().describe('File the finding is about'),
+      },
+    },
+    ({ taskId, kind, severity, file }) =>
+      captureOutput(async () => runFindingAdd(taskId, targetDir, { kind, severity, file })),
+  );
+
+  registerNativTool(
+    'scorecard',
+    {
+      description: 'Read-only scorecard of first try, scope, cost and quality per role and model.',
+      inputSchema: {
+        by: z.enum(['role', 'model', 'both']).optional().describe('Grouping, default both'),
+        milestone: z.string().optional().describe('Only this milestone'),
+        since: z.string().optional().describe('Only events from this day, YYYY-MM-DD'),
+        task: z.string().optional().describe('One task with every attempt'),
+      },
+    },
+    ({ by, milestone, since, task }) =>
+      captureOutput(async () => runScorecard(targetDir, { by, milestone, since, task, json: true })),
+  );
+
+  registerNativTool(
+    'queue_status',
+    {
+      description: 'Read-only state of the background queue: milestone, runs, pauses and holds.',
+      inputSchema: {},
+    },
+    () => captureOutput(async () => runQueueStatus(targetDir, { json: true })),
+  );
+
+  registerNativTool(
+    'queue_stop',
+    {
+      description: 'Ask the running queue to stop. There is no start tool: run nativ queue start --detach.',
+      inputSchema: {
+        now: z.boolean().optional().describe('Abort the active runs instead of waiting for them'),
+      },
+    },
+    ({ now }) => captureOutput(async () => runQueueStop(targetDir, { now, json: true })),
   );
 
   registerNativTool(

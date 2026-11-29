@@ -89,7 +89,7 @@ assert.ok(!listGeneratedPaths(root).includes('/.mcp.json'));
 
 const shared = listGeneratedPaths(root, 'shared');
 assert.deepEqual(shared, ['/.nativ/*.local.json', '/.nativ/logs/', '/.nativ/*.log',
-  '/.nativ/notify-state.json', '/.nativ/runs/', '/.nativ/events/', '/.worktrees/']);
+  '/.nativ/notify-state.json', '/.nativ/runs/', '/.nativ/events/', '/.nativ/scorecard.json', '/.worktrees/']);
 
 // activity hooks: old two-event shape, five-event shape, async flag and changed matchers
 const hookKeys = (h) => Object.keys(h);

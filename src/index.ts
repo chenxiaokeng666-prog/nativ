@@ -33,6 +33,10 @@ import { runTestGen, TEST_GEN_FRAMEWORK_HELP } from './commands/test-gen.js';
 import { runBench } from './commands/bench.js';
 import { runTriage } from './commands/triage.js';
 import { runNotifyTest } from './commands/notify.js';
+import { runScorecard } from './commands/scorecard.js';
+import { runStop } from './commands/stop.js';
+import { runQueueStart, runQueueStatus, runQueueStop } from './commands/queue.js';
+import { runFindingAdd, runFindingList } from './commands/finding.js';
 import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.js';
 import { runEscalationResolve } from './commands/escalation.js';
 import { runPlanPropose, runPlanEdit, runPlanDecide, runPlanList } from './commands/plan.js';
@@ -220,8 +224,14 @@ export function createProgram(): Command {
       'Acceptance ("done when") line; repeatable, each value kept whole',
       (value: string, prev: string[] = []) => [...prev, value],
     )
+    .option(
+      '--fixes <taskId:reason>',
+      'Task this one fixes, reason regression, finding or gap; repeatable',
+      (value: string, prev: string[] = []) => [...prev, value],
+    )
     .option('--new-milestone <name>', 'Create the next milestone with this name and add the task to it')
     .option('--force', 'With --new-milestone, allow it while a planned milestone is still open')
+    .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)
     .option('--json', 'Output the created task as JSON')
     .action(async (title, targetDir, options) => {
       await runTaskAdd(title, targetDir, options);
@@ -366,6 +376,80 @@ export function createProgram(): Command {
       runDesignCheck(paths, options);
     });
 
+  const finding = program
+    .command('finding')
+    .description('File and list findings about completed work (no free text is stored)');
+
+  finding
+    .command('add <taskId> [targetDir]')
+    .description('File one finding against a task')
+    .requiredOption('--kind <kind>', 'defect, missed-criteria, contract, test-gap, security or style')
+    .requiredOption('--severity <severity>', 'high, medium or low')
+    .option('--file <path>', 'File the finding is about')
+    .action((taskId, targetDir, options) => {
+      runFindingAdd(taskId, targetDir, options);
+    });
+
+  finding
+    .command('list [targetDir]')
+    .description('List filed findings')
+    .option('--task <id>', 'Only findings for this task')
+    .option('--json', 'Output as JSON')
+    .action((targetDir, options) => {
+      runFindingList(targetDir, options);
+    });
+
+  program
+    .command('scorecard [targetDir]')
+    .description('First try, scope, cost and quality per role and model')
+    .option('--by <by>', 'role, model or both (default both)')
+    .option('--milestone <id>', 'Only this milestone')
+    .option('--since <date>', 'Only events from this day (YYYY-MM-DD)')
+    .option('--task <id>', 'One task with every attempt')
+    .option('--json', 'Output as JSON')
+    .action((targetDir, options) => {
+      runScorecard(targetDir, options);
+    });
+
+  program
+    .command('stop [targetDir]')
+    .description('Ask chat-run agents to stop writing (runner children ignore it)')
+    .option('--task <id>', 'Only the lane holding this task')
+    .option('--clear', 'Remove the stop flag')
+    .action((targetDir, options) => {
+      runStop(targetDir, options);
+    });
+
+  const queue = program
+    .command('queue')
+    .description('Run the plan in the background: parallel workers, merges, milestone checks');
+
+  queue
+    .command('start [targetDir]')
+    .description('Start the queue (holds the orchestrator lock until it stops)')
+    .option('--concurrency <n>', 'Workers at once, 1 to 4')
+    .option('--engine <engine>', 'cli or native')
+    .option('--detach', 'Run as a background process and return its pid')
+    .action(async (targetDir, options) => {
+      await runQueueStart(targetDir, options);
+    });
+
+  queue
+    .command('stop [targetDir]')
+    .description('Ask the running queue to stop')
+    .option('--now', 'Abort the active runs instead of waiting')
+    .action((targetDir, options) => {
+      runQueueStop(targetDir, options);
+    });
+
+  queue
+    .command('status [targetDir]')
+    .description('Show the running queue')
+    .option('--json', 'Output as JSON')
+    .action((targetDir, options) => {
+      runQueueStatus(targetDir, options);
+    });
+
   const learn = program
     .command('learn')
     .description('Project lessons the contracts do not capture: agents propose, a human approves');
@@ -425,6 +509,7 @@ export function createProgram(): Command {
     .option('--remove-deps <ids>', 'Comma-separated dependencies to remove')
     .option('--add-files <paths>', 'Comma-separated target files to add')
     .option('--notes <text>', 'Replace the task notes')
+    .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)
     .option('--release', 'Move a blocked task back to pending')
     .option('--drop', 'Drop the task (excludes every other change option)')
     .option('--replaced-by <taskId>', 'With --drop: the task that takes over its dependents')

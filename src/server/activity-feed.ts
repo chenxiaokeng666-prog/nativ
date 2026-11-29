@@ -1,7 +1,8 @@
 import fs from 'node:fs';
-import { eventsDir, pruneEvents, readEvents } from '../core/activity/event-log.js';
+import { eventsDir, readEvents } from '../core/activity/event-log.js';
 import type { ActivityEvent } from '../core/activity/event-types.js';
 import { foldLanes, type Lane } from '../core/activity/lanes.js';
+import { pruneWithRollup } from '../core/milestone-archive.js';
 import type { MasterPlan } from '../scanner/types.js';
 import { readPlan } from './plan-utils.js';
 
@@ -55,7 +56,7 @@ export class ActivityFeed {
   private closed = false;
 
   constructor(private readonly root: string, private readonly onChange: (count: number) => void) {
-    pruneEvents(root);
+    this.pruneLog();
     const day = new Date(Date.now() - KEEP_MS).toISOString().slice(0, 10);
     this.cursor = `events-${day}-00.jsonl:0`;
     this.readNew(false);
@@ -148,6 +149,11 @@ export class ActivityFeed {
   private prune(): void {
     const floor = Date.now() - KEEP_MS;
     this.held = this.held.filter((h) => Date.parse(h.ev.at) >= floor);
-    pruneEvents(this.root);
+    this.pruneLog();
+  }
+
+  private pruneLog(): void {
+    const plan = readPlan(this.root) ?? ({ milestones: [] } as unknown as MasterPlan);
+    pruneWithRollup(this.root, plan);
   }
 }

@@ -13,10 +13,12 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
     planChanges: '/api/pipeline/plan-changes?status=proposed',
     session: '/api/pipeline/session',
     digest: '/api/pipeline/digest',
-    lessons: '/api/pipeline/learnings?status=proposed'
+    lessons: '/api/pipeline/learnings?status=proposed',
+    queue: '/api/pipeline/queue'
   };
   var ALL_PARTS = ['status', 'tasks', 'worktrees', 'benchmarks', 'runs',
-    'telemetry', 'escalations', 'triage', 'activity', 'planChanges', 'session', 'digest', 'lessons'];
+    'telemetry', 'escalations', 'triage', 'activity', 'planChanges', 'session', 'digest', 'lessons',
+    'queue'];
   var REDUCED_MOTION = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   var pipe = {
@@ -34,6 +36,7 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
     session: { human: false },
     digest: { entries: [], unread: 0 },
     lessons: [],
+    queue: null,
     triageRunning: {},
     triageRecent: {},
     triageLast: null,
@@ -116,6 +119,9 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
       };
     } else if (part === 'lessons') {
       pipe.lessons = Array.isArray(body.learnings) ? body.learnings : [];
+    } else if (part === 'queue') {
+      pipe.queue = body.queue || null;
+      queueSettled();
     } else if (part === 'session') {
       pipe.session = { human: body.human === true };
       if (typeof rc !== 'undefined' && rc.tab === 'heal') renderHeal();

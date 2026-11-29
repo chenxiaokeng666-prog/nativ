@@ -29,6 +29,8 @@ export interface TaskTelemetryRecord {
   tokens?: TokenEstimate;
   /** Grounded usage reported by the Messages API across every native run of this task. */
   actualUsage?: ActualTokenUsage;
+  /** The same usage split by model, so a task served by two models keeps both. */
+  actualUsageByModel?: Record<string, ActualTokenUsage>;
   notes?: string;
 }
 
@@ -124,9 +126,11 @@ export const MODEL_PRICING: Readonly<Record<string, ModelPricing>> = {
   'claude-opus-4-8': standardPricing(5, 25),
   'claude-opus-4-7': standardPricing(5, 25),
   'claude-opus-4-6': standardPricing(5, 25),
+  'claude-sonnet-5-5': standardPricing(2, 10, 0.1),
   'claude-sonnet-5': standardPricing(2, 10),
   'claude-sonnet-4-6': standardPricing(3, 15),
   'claude-haiku-4-5': standardPricing(1, 5),
+  'claude-haiku-5-5': standardPricing(0.1, 0.5),
 };
 
 /** Unknown models fall back to the heuristic estimate rates so spend is never silently zero. */
@@ -457,6 +461,17 @@ export async function recordTaskComplete(
   });
 }
 
+/** Counts a failed verification run, so the pass rate moves on failures too. */
+export async function recordVerificationFailure(targetDir: string): Promise<void> {
+  const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+  await withFileLock(telemetryPath, () => {
+    const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
+    telemetry.summary.totalVerificationsRun++;
+    recomputeTelemetrySummary(telemetry);
+    saveTelemetry(telemetryPath, telemetry);
+  });
+}
+
 /**
  * Folds one native run's API-reported usage into the task's grounded telemetry.
  * Creates the task record when the run was dispatched without `nativ task start`.
@@ -482,6 +497,9 @@ export async function recordRunnerUsage(
       telemetry.tasks.push(record);
     }
     record.actualUsage = record.actualUsage ? mergeActualUsage(record.actualUsage, usage) : { ...usage };
+    const byModel = record.actualUsageByModel ?? {};
+    byModel[usage.model] = mergeActualUsage(byModel[usage.model] ?? emptyActualUsage(usage.model), usage);
+    record.actualUsageByModel = byModel;
     recomputeTelemetrySummary(telemetry);
     saveTelemetry(telemetryPath, telemetry);
     return record;

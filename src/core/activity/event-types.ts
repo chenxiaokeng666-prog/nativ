@@ -32,6 +32,7 @@ export interface ToolData {
   program?: string;
   nativ?: string;
   taskId?: string;
+  useId?: string;
   added?: number;
   removed?: number;
   ok: boolean;
@@ -87,6 +88,22 @@ export interface ViolationData {
   mode: string;
   tool: string;
   path: string;
+  useId?: string;
+}
+
+export type FindingKind =
+  | 'defect'
+  | 'missed-criteria'
+  | 'contract'
+  | 'test-gap'
+  | 'security'
+  | 'style';
+
+export interface FindingData {
+  id: string;
+  kind: FindingKind;
+  severity: 'high' | 'medium' | 'low';
+  path?: string;
 }
 
 export interface DecisionData {
@@ -147,6 +164,7 @@ export type ActivityEvent =
   | (EventBase & { kind: 'usage'; data: UsageData })
   | (EventBase & { kind: 'decision'; data: DecisionData })
   | (EventBase & { kind: 'queue'; data: QueueData })
-  | (EventBase & { kind: 'limit'; data: LimitData });
+  | (EventBase & { kind: 'limit'; data: LimitData })
+  | (EventBase & { kind: 'finding'; data: FindingData });
 
 export type EventKind = ActivityEvent['kind'];

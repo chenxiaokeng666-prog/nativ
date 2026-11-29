@@ -6,6 +6,9 @@ import {
   MasterPlanMilestone,
   MasterPlanTask,
   TaskComplexity,
+  TaskFix,
+  FIX_REASONS,
+  FixReason,
   VerificationKind,
   SUBAGENT_TYPES,
   validateMasterPlanTask,
@@ -59,6 +62,20 @@ function splitList(value: string | string[] | undefined): string[] {
     .filter(Boolean);
 }
 
+/** Parses "task-3:regression" entries; returns the first bad entry as an error. */
+function parseFixes(items: string[]): { fixes: TaskFix[]; bad?: string } {
+  const fixes: TaskFix[] = [];
+  for (const item of items) {
+    const [taskId, reason, ...extra] = item.split(':').map((part) => part.trim());
+    const valid = taskId && !extra.length && (FIX_REASONS as readonly string[]).includes(reason);
+    if (!valid) return { fixes, bad: item };
+    fixes.push({ taskId, reason: reason as FixReason });
+  }
+  return { fixes };
+}
+
+const isVerifyTimeout = (ms: number) => Number.isInteger(ms) && ms >= 1_000 && ms <= 3_600_000;
+
 function failTaskAdd(code: string, message: string, json?: boolean): null {
   if (json) console.log(JSON.stringify({ error: { code, message } }, null, 2));
   else console.error(pc.red(`\n✖ ${message}\n`));
@@ -90,7 +107,11 @@ function findMilestone(plan: MasterPlan, query: string): MasterPlanMilestone | M
  * Routing: --milestone wins; otherwise fast-path tasks go to the fast-path milestone (created on
  * first use) and planned tasks to the active milestone. Completed milestones are reopened.
  */
-export async function runTaskAdd(title: string, targetDirArg?: string, options: TaskAddOptions = {}): Promise<TaskAddResult | null> {
+export async function runTaskAdd(
+  title: string,
+  targetDirArg?: string,
+  options: TaskAddOptions & { verifyTimeout?: number; fixes?: string | string[] } = {},
+): Promise<TaskAddResult | null> {
   const { planPath } = getPlanPath(targetDirArg);
   return withPlanLock(planPath, (plan, ctx) => {
     if (!Array.isArray(plan.milestones)) {
@@ -114,11 +135,31 @@ export async function runTaskAdd(title: string, targetDirArg?: string, options: 
       ...plan.milestones.flatMap((m) => m.tasks.map((t) => t.id)),
       ...archivedTaskIds(plan),
     ]);
+    const verifyTimeout = options.verifyTimeout;
+    if (verifyTimeout !== undefined && !isVerifyTimeout(verifyTimeout)) {
+      ctx.abort();
+      const message = 'The verify timeout must be a whole number of ms from 1000 to 3600000.';
+      return failTaskAdd('INVALID_VERIFY_TIMEOUT', message, options.json);
+    }
+
     const deps = [...new Set(splitList(options.deps))];
     const unknownDeps = deps.filter((d) => !existingIds.has(d));
     if (unknownDeps.length) {
       ctx.abort();
       return failTaskAdd('UNKNOWN_DEPENDENCY', `Unknown dependency task ID(s): ${unknownDeps.join(', ')}`, options.json);
+    }
+
+    const parsed = parseFixes(splitList(options.fixes));
+    if (parsed.bad) {
+      ctx.abort();
+      const message = `Bad --fixes "${parsed.bad}". Use <taskId>:<${FIX_REASONS.join('|')}>`;
+      return failTaskAdd('INVALID_FIXES', message, options.json);
+    }
+    const unknownFixes = parsed.fixes.filter((f) => !existingIds.has(f.taskId));
+    if (unknownFixes.length) {
+      ctx.abort();
+      const message = `Unknown fixes task ID(s): ${unknownFixes.map((f) => f.taskId).join(', ')}`;
+      return failTaskAdd('UNKNOWN_FIXES_TASK', message, options.json);
     }
 
     const live = plan.milestones.flatMap((m) => m.tasks);
@@ -227,9 +268,11 @@ export async function runTaskAdd(title: string, targetDirArg?: string, options: 
       verificationCommand: verify,
       notes,
       ...(fastPath ? { fastPath: true } : {}),
+      ...(verifyTimeout !== undefined ? { verifyTimeoutMs: verifyTimeout } : {}),
       ...(specRefs.length ? { specRefs } : {}),
       ...(complexity ? { complexity: complexity as TaskComplexity } : {}),
       ...(kind ? { verificationKind: kind as VerificationKind } : {}),
+      ...(parsed.fixes.length ? { fixes: parsed.fixes } : {}),
       ...(acceptanceCriteria.length ? { acceptanceCriteria } : {}),
     };
 

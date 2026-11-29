@@ -17,10 +17,11 @@ import {
   closeEscalationsForTask,
 } from '../../governor/index.js';
 import { loadPlan, withPlanLock } from '../../core/lock-manager.js';
-import { recordTaskStart, recordTaskComplete } from '../../core/telemetry.js';
+import { recordTaskStart, recordTaskComplete, recordVerificationFailure } from '../../core/telemetry.js';
 import { addTaskUnlock, removeTaskUnlock } from '../../core/enforcement.js';
 import { appendEvent } from '../../core/activity/event-log.js';
-import { cleanText } from '../../core/activity/normalize.js';
+import { attemptFacts } from '../../core/activity/attempt-facts.js';
+import { cleanText, cleanPath } from '../../core/activity/normalize.js';
 import type { VerifyData } from '../../core/activity/event-types.js';
 import { recordGateResult } from '../../core/attempts.js';
 import { resolveVerifyTimeout, formatDuration, isTimeout } from '../../core/verify-timeout.js';
@@ -146,16 +147,18 @@ export function emitTaskEvent(
 }
 
 /** Counts only: no output, digest text or messages reach the log. */
-function emitVerifyEvent(root: string, taskId: string, r: VerificationResult, timedOut = false): void {
+async function emitVerifyEvent(root: string, taskId: string, r: VerificationResult): Promise<void> {
   try {
+    const facts = r.skipped ? null : await attemptFacts(root, taskId);
     const failed = r.phases?.find((p) => !p.success);
     const issues = r.codeShape?.issues ?? [];
     const byKind: Record<string, number> = {};
     for (const i of issues) byKind[i.kind] = (byKind[i.kind] ?? 0) + 1;
-    const data: VerifyData & { cause?: string } = {
+    const data: Omit<VerifyData, 'cause'> & { cause?: 'timeout' | 'spawn' } = {
       pass: r.success, durationMs: r.durationMs, exitCode: r.exitCode,
     };
-    if (timedOut) data.cause = 'timeout';
+    if (!r.success && r.cause) data.cause = r.cause;
+    if (facts) Object.assign(data, facts);
     const phase = cleanText(failed?.name);
     if (phase) data.failedPhase = phase;
     if (r.skipped) data.skipped = true;
@@ -168,8 +171,28 @@ function emitVerifyEvent(root: string, taskId: string, r: VerificationResult, ti
       lane: { id: `cli:${by ?? 'terminal'}` },
       task: { id: taskId, via: 'command' },
       kind: 'verify',
-      data,
+      data: data as VerifyData,
     });
+  } catch {
+    // Activity logging is best effort.
+  }
+}
+
+/** One violation event per file the integrity guard refused; paths only, no content. */
+function emitIntegrityViolations(root: string, taskId: string, paths: string[]): void {
+  try {
+    const by = cleanText(resolveAgentId());
+    for (const p of paths) {
+      appendEvent(root, {
+        v: 1,
+        at: new Date().toISOString(),
+        src: 'cli',
+        lane: { id: `cli:${by ?? 'terminal'}` },
+        task: { id: taskId, via: 'command' },
+        kind: 'violation',
+        data: { rule: 'test_integrity', mode: 'block', tool: 'task complete', path: cleanPath(p) ?? '' },
+      });
+    }
   } catch {
     // Activity logging is best effort.
   }
@@ -247,6 +270,7 @@ export async function runTaskComplete(
 
   const agent = resolveAgentId();
   if (refuseDropped(foundTask)) return;
+  if (refuseBlocked(foundTask)) return;
   if (refuseOnClaim(foundTask, agent)) return;
   const seen = { status: foundTask.status, claimedBy: foundTask.claimedBy };
 
@@ -265,6 +289,7 @@ export async function runTaskComplete(
       );
 
       const affected = [...new Set(integrity.findings.map((f) => f.path))];
+      emitIntegrityViolations(targetDir, taskId, affected);
       const { state, escalationId, proposal } = CircuitBreaker.recordGuardViolation(
         targetDir,
         taskId,
@@ -294,7 +319,7 @@ export async function runTaskComplete(
     const limit = resolveVerifyTimeout(targetDir, foundTask, options.timeout);
     vResult = await runTaskVerification(foundTask, { cwd: targetDir, timeout: limit.ms, isolation });
     const timedOut = !vResult.success && isTimeout(vResult.error);
-    emitVerifyEvent(targetDir, taskId, vResult, timedOut);
+    await emitVerifyEvent(targetDir, taskId, vResult);
     const attempt = vResult.skipped
       ? null
       : recordGateResult(targetDir, taskId, vResult.success, timedOut);
@@ -508,6 +533,17 @@ export function recordOverride(task: MasterPlanTask, action: TaskOverrideAction,
   const by = resolvePerson(root);
   const entry: TaskOverride = { action, at: new Date().toISOString(), ...(by ? { by } : {}) };
   task.overrides = [...(task.overrides ?? []), entry];
+}
+
+/** Prints and flags a blocked task; only a person releases it. True when the caller must stop. */
+function refuseBlocked(task: MasterPlanTask): boolean {
+  if (task.status !== 'blocked') return false;
+  console.error(pc.red(
+    `\n✖ Task [${task.id}] is blocked and cannot complete. A person releases it with ` +
+    `nativ task start ${task.id} --force in a terminal.\n`,
+  ));
+  process.exitCode = 1;
+  return true;
 }
 
 /** Prints and flags a dropped task; true when the caller must stop. */

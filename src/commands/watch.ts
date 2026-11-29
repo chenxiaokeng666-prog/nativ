@@ -1,8 +1,9 @@
 import path from 'node:path';
 import type { ActivityEvent } from '../core/activity/event-types.js';
-import { readEvents, pruneEvents } from '../core/activity/event-log.js';
+import { readEvents } from '../core/activity/event-log.js';
 import { foldLanes, type Lane } from '../core/activity/lanes.js';
 import { taskChanges, type ChangedFile } from '../core/activity/git-changes.js';
+import { pruneWithRollup } from '../core/milestone-archive.js';
 import { loadPlan } from '../core/lock-manager.js';
 import type { MasterPlan } from '../scanner/types.js';
 import { EMPTY_MESSAGE, eventLine, filterByTask, pollStep, renderScreen } from './watch-render.js';
@@ -28,8 +29,8 @@ export function parseWindow(value: string | number | undefined): number {
   return n;
 }
 
-function quietPrune(root: string): void {
-  try { pruneEvents(root); } catch { /* retried next hour */ }
+function quietPrune(root: string, plan: MasterPlan): void {
+  try { pruneWithRollup(root, plan); } catch { /* retried next hour */ }
 }
 
 export async function runWatch(targetDirArg?: string, options: WatchOptions = {}): Promise<void> {
@@ -95,7 +96,7 @@ export async function runWatch(targetDirArg?: string, options: WatchOptions = {}
     }
   };
 
-  quietPrune(root);
+  quietPrune(root, currentPlan());
   const first = poll();
   if (tty) process.stdout.write('\x1b[?25l');
   else if (state.events.length === 0 && !options.json) console.log(EMPTY_MESSAGE);
@@ -111,7 +112,7 @@ export async function runWatch(targetDirArg?: string, options: WatchOptions = {}
       else if (state.events.length > printed) { emit(fresh); printed = state.events.length; }
     }, TICK_MS),
     setInterval(() => { void refreshGit(); }, GIT_MS),
-    setInterval(() => quietPrune(root), PRUNE_MS),
+    setInterval(() => quietPrune(root, currentPlan()), PRUNE_MS),
   ];
   await new Promise<void>((resolve) => {
     process.once('SIGINT', () => {

@@ -28,6 +28,15 @@ export function markupHead(version: string, projectName: string, projectHidden: 
   <div class="top-right">
     <button class="btn" id="btn-find" type="button" aria-keyshortcuts="Control+K Meta+K">${svg('search')}<span>Find task</span><span class="kbd">Ctrl+K</span></button>
     <button class="btn ghost" id="btn-theme" type="button" title="Switch light or dark" aria-label="Switch light or dark"><span class="ic-sun">${svg('sun')}</span><span class="ic-moon">${svg('moon')}</span></button>
+    <div class="t1" id="q1">
+      <button class="t1-chip" id="queue-chip" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="queue-menu" data-state="idle" title="The queue is not running"><span id="queue-chip-label">Queue off</span></button>
+      <div class="t1-menu" id="queue-menu" role="menu" aria-label="Queue" tabindex="-1" hidden>
+        <div class="t1-row"><button class="btn" id="queue-start" type="button" role="menuitem">Start queue</button></div>
+        <div class="t1-row"><button class="btn" id="queue-stop" type="button" role="menuitem" hidden>Stop after current tasks</button></div>
+        <div class="t1-row"><button class="btn" id="queue-stop-now" type="button" role="menuitem" hidden>Stop now</button></div>
+        <div class="t1-row"><button class="btn" id="queue-stop-chat" type="button" role="menuitem">Stop chat agents</button></div>
+      </div>
+    </div>
     <button class="btn primary" id="btn-dispatch-next" type="button" hidden>${svg('play')}<span id="dispatch-next-label">Dispatch</span></button>
     <div class="t1" id="t1">
       <button class="t1-chip" id="t1-chip" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="t1-menu" data-state="idle" title="Tier 1 AI Strategist"><svg class="icon t1-spark" width="14" height="14" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z"/></svg><span class="t1-chip-label">Tier 1 AI:</span><span class="t1-chip-model" id="t1-chip-model">Gemini 3.8 Flash</span><svg class="icon t1-caret" width="12" height="12" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"/></svg></button>
@@ -45,6 +54,8 @@ export function markupHead(version: string, projectName: string, projectHidden: 
 </header>
 <div id="pulse" class="pulse-strip" aria-live="polite"></div>
 <p class="banner" id="banner" role="alert" hidden>Studio lost contact with nativ. Retrying. <button class="btn small" id="banner-retry" type="button">Retry</button></p>
+
+<p class="banner" id="queue-banner" role="status" hidden><span id="queue-banner-text"></span></p>
 
 <main class="page" id="main" tabindex="-1">
 `;

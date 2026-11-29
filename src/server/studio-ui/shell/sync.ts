@@ -1,5 +1,7 @@
-// Live sync over the event stream.
-export const syncScript = String.raw`  // ─── Real-time sync: EventSource on /api/events ────────────────────────────
+import { queuePureScript, queueScript } from './queue.js';
+
+// Live sync over the event stream, plus the queue control that listens to it.
+export const syncScript = queuePureScript + queueScript + String.raw`  // ─── Real-time sync: EventSource on /api/events ────────────────────────────
   var live = { mode: 'connecting', es: null, retry: 0, timer: null, lastBeat: 0, sawBeat: false, opened: false };
   var LIVE_TEXT = { connecting: 'Connecting', live: 'Live', offline: 'Reconnecting' };
   // Keys are SSE event names on the wire; values are the pipeline slices each one invalidates.
@@ -12,7 +14,9 @@ export const syncScript = String.raw`  // ─── Real-time sync: EventSource 
     'benchmark_change': ['benchmarks'],
     'worktree_change': ['worktrees'],
     // Activity lanes and events; only the activity page reads this slice.
-    'activity_change': ['activity']
+    'activity_change': ['activity'],
+    // queue.json changes: the top-bar chip, Home queue line and long-pause banner.
+    'queue_change': ['queue']
   };
 
   function setLive(mode, detail) {

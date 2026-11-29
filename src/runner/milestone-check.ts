@@ -5,6 +5,9 @@ import { isSecretPath } from '../core/enforcement.js';
 import { CHECK_OVERRIDE_NAMES, isSubagentType } from '../scanner/types.js';
 import { completeWithChain } from '../providers/registry.js';
 import { runTaskAdd } from '../commands/task/task-add.js';
+import crypto from 'node:crypto';
+import { appendEvent } from '../core/activity/event-log.js';
+import { EVENT_LOG_VERSION, type FindingData } from '../core/activity/event-types.js';
 import { runRole, type RoleRunInput, type RoleRunResult } from './role-run.js';
 
 export const NO_VERDICT_SUMMARY = 'The milestone check gave no readable verdict';
@@ -73,7 +76,10 @@ export interface CheckDeps {
   verify: (root: string, milestoneId: string) => Promise<BatchVerificationResult>;
   role: (input: RoleRunInput) => Promise<RoleRunResult>;
   architect: (prompt: string) => Promise<string>;
-  addTask: (root: string, milestoneId: string, task: ProposedTask) => Promise<string | null>;
+  addTask: (
+    root: string, milestoneId: string, task: ProposedTask, fixes?: string[],
+  ) => Promise<string | null>;
+  file?: (root: string, finding: Finding) => void;
   digest: (root: string, entry: NewDigestEntry) => void;
 }
 
@@ -102,6 +108,25 @@ function verifierPrompt(o: CheckOptions): string {
     + 'Report as your guide says. Then print one last line: VERDICT {json}';
 }
 
+/** Findings first (reason finding), then failed checks not already named (regression). */
+export function fixLinks(failedIds: string[], v: Verdict): string[] {
+  const links = new Map<string, string>();
+  for (const f of v.findings) links.set(f.taskId, 'finding');
+  for (const id of failedIds) if (!links.has(id)) links.set(id, 'regression');
+  return [...links].map(([id, reason]) => `${id}:${reason}`);
+}
+
+function fileFinding(root: string, f: Finding): void {
+  const data = {
+    id: `f-${crypto.randomBytes(3).toString('hex')}`, kind: f.kind, severity: f.severity,
+    ...(f.file ? { path: f.file } : {}),
+  } as FindingData;
+  appendEvent(root, {
+    v: EVENT_LOG_VERSION, at: new Date().toISOString(), src: 'queue', lane: { id: 'queue' },
+    task: { id: f.taskId, via: 'command' }, kind: 'finding', data,
+  });
+}
+
 function batchFailures(batch: BatchVerificationResult): string[] {
   return batch.tasks.filter((t) => !t.result.success && !t.result.skipped)
     .map((t) => `${t.taskId}: ${t.result.command} exit ${t.result.exitCode}`);
@@ -124,14 +149,15 @@ function parseProposed(text: string): ProposedTask[] {
 }
 
 async function fixRound(
-  o: CheckOptions, deps: CheckDeps, failures: string[], v: Verdict,
+  o: CheckOptions, deps: CheckDeps, failures: string[], v: Verdict, failedIds: string[],
 ): Promise<{ added: string[]; skipped: number }> {
   const proposed = parseProposed(await deps.architect(architectPrompt(o, failures, v)));
   const added: string[] = [];
+  const links = fixLinks(failedIds, v);
   let skipped = 0;
   for (const task of proposed) {
     const valid = validateProposed(task) === null;
-    const id = valid ? await deps.addTask(o.root, o.milestoneId, task) : null;
+    const id = valid ? await deps.addTask(o.root, o.milestoneId, task, links) : null;
     if (!id) {
       skipped++;
       continue;
@@ -162,7 +188,12 @@ export async function checkMilestone(o: CheckOptions, deps: CheckDeps): Promise<
     return { status: 'hold', reason: 'check_failed', fixRounds: o.fixRounds };
   }
   const rounds = o.fixRounds + 1;
-  const { added, skipped } = await fixRound(o, deps, batchFailures(batch), verdict);
+  const failedIds = batch.tasks.filter((t) => !t.result.success && !t.result.skipped)
+    .map((t) => t.taskId);
+  for (const f of verdict.findings) deps.file?.(o.root, f);
+  const { added, skipped } = await fixRound(
+    o, deps, batchFailures(batch), verdict, failedIds,
+  );
   if (!added.length) return { status: 'hold', reason: 'check_failed', fixRounds: rounds };
   return { status: 'fixing', added, skipped, fixRounds: rounds };
 }
@@ -175,11 +206,12 @@ export function defaultCheckDeps(root: string, fixModel = 'sonnet'): CheckDeps {
       const reply = await completeWithChain('architect', root, { prompt, json: true, model: fixModel });
       return reply.text;
     },
-    addTask: async (dir, milestone, t) => {
+    file: fileFinding,
+    addTask: async (dir, milestone, t, fixes) => {
       const added = await runTaskAdd(t.title, dir, {
         milestone, agent: t.assignedSubagent, verify: t.verificationCommand, files: t.targetFiles,
         description: t.description, deps: t.dependencies, complexity: t.complexity,
-        accept: t.acceptanceCriteria, json: true,
+        accept: t.acceptanceCriteria, fixes, json: true,
       });
       return added ? added.task.id : null;
     },

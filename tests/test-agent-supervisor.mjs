@@ -637,7 +637,7 @@ try {
   assert.equal(thinkingBudgetToEffort(32769), 'max');
   assert.deepEqual(resolveNativeThinking('claude-haiku-4-5', 0), { budget: 0, effort: null, budgetTokens: null }, 'a zero budget means no thinking on legacy models');
   assert.equal(resolveNativeThinking('claude-opus-5-5', null).effort, 'medium', 'Opus 5.5 starts at medium effort');
-  assert.equal(resolveNativeThinking('claude-opus-5', null).effort, 'high');
+  assert.equal(resolveNativeThinking('claude-opus-5', null).effort, 'medium');
   assert.equal(resolveNativeThinking('claude-opus-4-6', 32000).effort, 'high', 'the 4.6 generation has no xhigh');
   assert.deepEqual(resolveNativeThinking('claude-haiku-4-5', 500), { budget: 500, effort: null, budgetTokens: 1024 }, 'legacy budgets clamp to the 1024 minimum');
   assert.deepEqual(resolveNativeThinking('claude-haiku-4-5', null), { budget: null, effort: null, budgetTokens: null }, 'legacy models without a budget do not think');

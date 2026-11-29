@@ -23,15 +23,18 @@ interface RunInfo {
   pending: Map<string, RunnerToolEvent>;
 }
 
-const TERMINAL = new Set(['completed', 'failed', 'aborted']);
+// A pause ends its process too; a resume gets a new runId.
+const TERMINAL = new Set(['completed', 'failed', 'aborted', 'paused']);
 
 /** Maps a finished run to a reason code. Only the code is kept, never the error text. */
 export function reasonFor(
   record: Pick<RunnerRecord, 'status' | 'timedOut' | 'error' | 'verification'>,
 ): RunReason | undefined {
   if (record.status === 'aborted') return 'aborted';
+  if (record.status === 'paused') return 'usage_limit';
   if (record.status !== 'failed') return undefined;
   const error = record.error ?? '';
+  if (error.startsWith('host_exit')) return 'host_exit';
   if (record.timedOut) return /no output/i.test(error) ? 'idle' : 'timeout';
   if (record.verification && !record.verification.success && !record.verification.skipped) return 'verify_failed';
   if (error.startsWith('Merge failed')) return 'merge_failed';

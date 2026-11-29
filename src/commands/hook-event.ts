@@ -1,8 +1,10 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import readline from 'node:readline';
-import { appendEvent } from '../core/activity/event-log.js';
+import { appendEvent, pruneEvents } from '../core/activity/event-log.js';
 import type { ActivityEvent, TokenCounts } from '../core/activity/event-types.js';
 import { fromHookPayload } from '../core/activity/normalize.js';
+import { readCoveredThrough } from '../core/scorecard/watermark.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 
 export const STDIN_CAP = 1024 * 1024;
@@ -80,6 +82,20 @@ async function withTranscript(event: ActivityEvent, payload: any): Promise<void>
   if (sum.models.length) event.data.models = sum.models;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// At most one prune a day; it honours the rollup watermark and reads nothing else.
+function pruneDaily(main: string): void {
+  const stamp = path.join(main, '.nativ', 'events-prune.stamp');
+  try {
+    if (Date.now() - fs.statSync(stamp).mtimeMs < DAY_MS) return;
+  } catch {
+    // No stamp yet: prune now.
+  }
+  fs.writeFileSync(stamp, '');
+  pruneEvents(main, { coveredThrough: readCoveredThrough(main) });
+}
+
 async function record(targetDir?: string): Promise<void> {
   if (process.env.NATIV_RUN_ID) return;
   const text = await readStdin();
@@ -94,7 +110,8 @@ async function record(targetDir?: string): Promise<void> {
   if (!event) return;
   await withTranscript(event, payload);
   const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
-  appendEvent(resolveMainRoot(targetDir ?? cwd), event);
+  const main = resolveMainRoot(targetDir ?? cwd);
+  if (appendEvent(main, event)) pruneDaily(main);
 }
 
 /** Hook entry: records one activity event; prints nothing and never fails. */

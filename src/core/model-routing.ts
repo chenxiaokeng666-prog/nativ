@@ -15,8 +15,8 @@ export const DEFAULT_WORKER_MODELS: Record<TaskComplexity, string> = {
 
 // Full IDs for the native engine. Opus is passed in by the caller (its default model).
 const NATIVE_MODEL_IDS: Record<string, string> = {
-  haiku: 'claude-haiku-4-5-20251001',
-  sonnet: 'claude-sonnet-4-6',
+  haiku: 'claude-haiku-5-5',
+  sonnet: 'claude-sonnet-5-5',
 };
 
 function loadWorkerModelOverrides(root: string): Partial<Record<TaskComplexity, string>> {

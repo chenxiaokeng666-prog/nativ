@@ -1063,7 +1063,7 @@ A deterministic firewall between agents and the contracts:
 | `CLAUDE.md`, `GEMINI.md` | setup | Pointers to `AGENTS.md` (only created when absent) |
 | `.mcp.json` | setup | The `nativ` MCP server entry |
 | `.claude/settings.json` | setup | Permission rules and the enforcement, orientation and activity hooks |
-| `.claude/agents/` | setup | `architect`, `worker`, `verifier` and `explorer` |
+| `.claude/agents/` | setup | `architect`, `worker`, `verifier`, `explorer`, `researcher` and `documenter` |
 | `.nativ/config.json` | setup | [Configuration](#configuration) |
 | `.ai/context.md` | init | Stack scan: runtime, framework, ORM, main folders |
 | `.ai/codebase_map.md` | architect, from the explorer | Map of existing code, stamped with the commit it describes |

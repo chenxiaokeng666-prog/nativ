@@ -1,0 +1,74 @@
+// Scorecard shapes; see .ai/api_contracts.json (TaskScore, ScorecardGroup, Scorecard).
+export type AttemptClass = 'pass' | 'gate' | 'flake' | 'fail' | 'skipped';
+export type FixReason = 'regression' | 'finding' | 'gap';
+export type ScorecardBy = 'role' | 'model' | 'both';
+
+export interface ScoreTask {
+  id: string;
+  milestoneId: string;
+  targetFiles: string[];
+  fixes?: { taskId: string; reason: FixReason };
+}
+
+export interface Doer {
+  role: string | null;
+  model: string | null;
+  lane: string | null;
+}
+
+export interface TokenTotals {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  fresh: number;
+}
+
+export interface TaskScore {
+  taskId: string;
+  milestoneId: string;
+  doer: Doer;
+  attempts: Array<{ at: string; pass: boolean; class: AttemptClass }>;
+  firstTry: boolean | null;
+  attemptsToPass: number | null;
+  violations: Record<string, number> & { late: number };
+  tokens: TokenTotals;
+  costUsd: number | null;
+  shape: { issues: number; byKind: Record<string, number> };
+  lines: { added: number; removed: number } | null;
+  findings: Record<string, { high: number; medium: number; low: number }>;
+  fixedBy: Array<{ taskId: string; reason: FixReason }>;
+}
+
+export interface ScorecardGroup {
+  key: { role?: string; model?: string };
+  tasks: number;
+  fewTasks: boolean;
+  firstTry: { passed: number; of: number; percent: number | null };
+  gate: number;
+  flake: number;
+  noCheck: number;
+  violations: { tasksWithAny: number; byRule: Record<string, number> };
+  tokens: { fresh: number; cacheRead: number };
+  costUsd: number | null;
+  findings: { high: number; medium: number; low: number };
+  fixes: number;
+  shapePer100Lines: number | null;
+  decisions: { made: number; undone: number };
+}
+
+export interface Scorecard {
+  by: ScorecardBy;
+  groups: ScorecardGroup[];
+  unattributedViolations: number;
+  limits: {
+    hitsByDay: Array<{ day: string; hits: number }>;
+    tokensBeforeHit: Array<{ at: string; fresh: number }>;
+  };
+  notMeasured: string[];
+}
+
+export interface FoldResult {
+  scorecard: Scorecard;
+  tasks: TaskScore[];
+}

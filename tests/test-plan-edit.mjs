@@ -43,6 +43,15 @@ try {
   assert.deepEqual(back.targetFiles, ['a.ts']);
   assert.equal(back.notes, 'old');
 
+  const lim = editPlanDirect(root, { taskId: 't2', verifyTimeoutMs: 600000, reason: 'slow' });
+  assert.equal(lim.change.verifyTimeoutMs, 600000);
+  assert.equal(readPlan()[1].verifyTimeoutMs, 600000);
+  const limEntry = listDigest(root, {}).value.entries[0];
+  assert.equal(undoDigestEntry(root, limEntry.id, 'Ann').ok, true);
+  assert.equal('verifyTimeoutMs' in readPlan()[1], false);
+  const bad = editPlanDirect(root, { taskId: 't2', verifyTimeoutMs: 999, reason: 'r' });
+  assert.match(bad.message, /1000 to 3600000/);
+
   const msg = (input) => editPlanDirect(root, input).message;
   assert.match(msg({ taskId: 't1', notes: 'x' }), /reason/);
   assert.match(msg({ taskId: 't1', release: true, reason: 'r' }), /not blocked/);

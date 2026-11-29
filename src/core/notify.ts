@@ -10,8 +10,13 @@ import { writeJsonAtomicSync } from './lock-manager.js';
  * NATIV_NOTIFY_COMMAND. Delivery is best-effort and never fails the command that triggered it.
  */
 
-export type NotifyEvent = 'human_decision' | 'circuit_breaker_tripped';
-export const NOTIFY_EVENTS: readonly NotifyEvent[] = ['human_decision', 'circuit_breaker_tripped'];
+export type NotifyEvent =
+  | 'human_decision' | 'circuit_breaker_tripped'
+  | 'queue_paused' | 'queue_holding' | 'milestone_ready' | 'milestone_check_failed' | 'queue_done';
+export const NOTIFY_EVENTS: readonly NotifyEvent[] = [
+  'human_decision', 'circuit_breaker_tripped',
+  'queue_paused', 'queue_holding', 'milestone_ready', 'milestone_check_failed', 'queue_done',
+];
 
 export interface NotifyConfig {
   webhook?: string;

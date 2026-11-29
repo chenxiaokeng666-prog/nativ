@@ -18,6 +18,7 @@ export const SHARED_PATHS = [
   '/.nativ/notify-state.json',
   '/.nativ/runs/',
   '/.nativ/events/',
+  '/.nativ/scorecard.json',
   '/.worktrees/',
 ] as const;
 
