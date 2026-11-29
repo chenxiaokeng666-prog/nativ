@@ -1,0 +1,113 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { detectLimit } from './limit.js';
+
+export type HeadlessRole = 'verifier' | 'architect' | 'documenter';
+
+export interface RoleSpawnResult { stdout: string; stderr: string; code: number | null }
+export type RoleSpawn = (command: string, args: string[], cwd: string) => Promise<RoleSpawnResult>;
+
+export interface RoleRunInput {
+  role: HeadlessRole;
+  cwd: string;
+  prompt: string;
+  model?: string;
+  command?: string;
+}
+
+export type RoleRunResult =
+  | { status: 'done'; text: string }
+  | { status: 'failed'; text: string; error: string }
+  | { status: 'limited'; resumeAt: number | null };
+
+const READ_ONLY: HeadlessRole[] = ['verifier', 'architect'];
+const FALLBACK_BODY = (role: string) => `You are the nativ ${role}. Follow the task prompt exactly.`;
+
+/** The agent file body (frontmatter removed) is the appended system prompt. */
+export function roleSystemPrompt(cwd: string, role: HeadlessRole): string {
+  const file = path.join(cwd, '.claude', 'agents', `${role}.md`);
+  if (!fs.existsSync(file)) return FALLBACK_BODY(role);
+  const body = fs.readFileSync(file, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
+  return body || FALLBACK_BODY(role);
+}
+
+/** Read-only roles may read and run commands, never edit. */
+export function readOnlySettings(): object {
+  return {
+    permissions: {
+      allow: ['Read', 'Grep', 'Glob', 'Bash'],
+      deny: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
+    },
+  };
+}
+
+function writeSettings(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-role-'));
+  const file = path.join(dir, 'settings.json');
+  fs.writeFileSync(file, JSON.stringify(readOnlySettings()));
+  return file;
+}
+
+interface StreamResult { text: string; isError: boolean; status: number | null }
+
+function parseStream(stdout: string): StreamResult {
+  let found: StreamResult = { text: '', isError: false, status: null };
+  for (const line of stdout.split(/\r?\n/)) {
+    if (!line.startsWith('{')) continue;
+    try {
+      const event = JSON.parse(line);
+      if (event.type !== 'result') continue;
+      found = {
+        text: String(event.result ?? ''),
+        isError: event.is_error === true,
+        status: typeof event.api_error_status === 'number' ? event.api_error_status : null,
+      };
+    } catch {
+      continue;
+    }
+  }
+  return found;
+}
+
+export const defaultSpawn: RoleSpawn = (command, args, cwd) =>
+  new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd, shell: process.platform === 'win32' });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ stdout, stderr, code }));
+  });
+
+/** Runs one headless role. A usage limit comes back as `limited`, not as a failure. */
+export async function runRole(
+  input: RoleRunInput,
+  spawnFn: RoleSpawn = defaultSpawn,
+  now: () => number = Date.now,
+): Promise<RoleRunResult> {
+  const args = ['-p', '--output-format', 'stream-json', '--verbose'];
+  if (input.model) args.push('--model', input.model);
+  args.push('--append-system-prompt', roleSystemPrompt(input.cwd, input.role));
+  if (READ_ONLY.includes(input.role)) args.push('--settings', writeSettings());
+  args.push(input.prompt);
+  const run = await spawnFn(input.command ?? 'claude', args, input.cwd);
+  const parsed = parseStream(run.stdout);
+  const limit = detectLimit(
+    {
+      resultIsError: parsed.isError,
+      apiErrorStatus: parsed.status,
+      text: parsed.isError ? parsed.text : '',
+      stderr: run.stderr,
+    },
+    now(),
+  );
+  if (limit.limited) return { status: 'limited', resumeAt: limit.resumeAt };
+  if (run.code !== 0 || parsed.isError) {
+    const error = run.stderr.trim() || parsed.text || `exit code ${run.code}`;
+    return { status: 'failed', text: parsed.text, error };
+  }
+  return { status: 'done', text: parsed.text };
+}
