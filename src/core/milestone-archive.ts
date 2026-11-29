@@ -5,6 +5,7 @@ import { parseJsonLoose } from './enforcement.js';
 import { loadPlan, savePlan, withFileLock, writeJsonAtomicSync } from './lock-manager.js';
 import { isSettled } from './plan-status.js';
 import { resolveMainRoot } from './root-resolver.js';
+import { resolveVerifyTimeout, isTimeout, type VerifyTimeout } from './verify-timeout.js';
 import { executeVerification } from './verifier/executor.js';
 import { digestOutput } from './verifier/output-digest.js';
 import { loadEscalationFile } from '../governor/store.js';
@@ -17,7 +18,8 @@ import {
   type MilestoneArchiveInfo,
 } from '../scanner/types.js';
 
-export const DEFAULT_SUITE_TIMEOUT_MS = 600_000;
+/** Archives run beside other agents, so a full suite gets twice the gate's default. */
+export const DEFAULT_SUITE_TIMEOUT_MS = 1_800_000;
 
 /** An expected "no": the message is written for the person running the command. */
 export class ArchiveRefusal extends Error {}
@@ -41,6 +43,8 @@ export interface ArchiveResult {
   activeMilestoneId: string;
   commit: string | null;
   warnings: string[];
+  /** Set when the suite timed out: nothing was archived and this is not a failure. */
+  timedOut?: VerifyTimeout;
 }
 
 export interface RestoreResult {
@@ -169,11 +173,20 @@ function assertRequest(ids: string[], summaries: Record<string, string>): void {
   }
 }
 
-async function runSuite(command: string, targetDir: string, timeout: number): Promise<void> {
-  const result = await executeVerification(command, targetDir, timeout);
-  if (result.success) return;
+/** Runs the suite; true when it was killed for running past its limit. */
+async function runSuite(command: string, targetDir: string, limit: VerifyTimeout): Promise<boolean> {
+  const result = await executeVerification(command, targetDir, limit.ms);
+  if (result.success) return false;
+  if (isTimeout(result.error)) return true;
   const detail = digestOutput(`${result.stdout}\n${result.stderr}`.trim(), 15);
   throw new ArchiveRefusal(`The test suite failed: ${result.error ?? command}\n${detail}`);
+}
+
+/** The archive suite limit: --timeout, then verify.timeoutMs, else the archive default. */
+export function suiteLimit(targetDir: string, suite: string, override?: number): VerifyTimeout {
+  const limit = resolveVerifyTimeout(targetDir, { verificationCommand: suite }, override);
+  const isFallback = limit.source === 'default' || limit.source === 'full-suite default';
+  return isFallback ? { ms: DEFAULT_SUITE_TIMEOUT_MS, source: 'full-suite default' } : limit;
 }
 
 /** Writes the archive and proves it can be read back whole; the plan depends on this. */
@@ -304,8 +317,7 @@ export async function archiveMilestones(
   request: ArchiveRequest,
   deps: ArchiveDeps = {},
 ): Promise<ArchiveResult> {
-  const timeout = request.timeout ?? DEFAULT_SUITE_TIMEOUT_MS;
-  if (!Number.isFinite(timeout) || timeout <= 0) {
+  if (request.timeout !== undefined && !(Number.isFinite(request.timeout) && request.timeout > 0)) {
     throw new ArchiveRefusal('--timeout must be a positive number.');
   }
   const ids = [...new Set(request.ids)];
@@ -318,7 +330,10 @@ export async function archiveMilestones(
   const suite = resolveSuite(targetDir, request.check);
 
   // The lock stays free during the long suite, so everything is checked again once it is held.
-  await runSuite(suite, targetDir, timeout);
+  const limit = suiteLimit(targetDir, suite, request.timeout);
+  if (await runSuite(suite, targetDir, limit)) {
+    return { archived: [], activeMilestoneId: before.activeMilestoneId, commit, warnings: [], timedOut: limit };
+  }
   const result = await withFileLock(planPath, () => {
     assertTreeClean(targetDir, commit !== null);
     if (resolveGitHead(targetDir) !== commit) {

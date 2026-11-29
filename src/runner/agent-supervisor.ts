@@ -76,7 +76,12 @@ import {
   supportsServerFallback,
 } from './native-engine.js';
 import { runNativeLoop, readRoleGuide } from './native-driver.js';
-import { runTaskVerificationStep, mergeWorktreeStep, resetLogFile } from './run-lifecycle.js';
+import {
+  runTaskVerificationStep,
+  mergeWorktreeStep,
+  resetLogFile,
+  type VerifyStepOutcome,
+} from './run-lifecycle.js';
 import {
   DEFAULT_MAX_TRANSCRIPTS,
   TranscriptWriter,
@@ -615,8 +620,8 @@ export class AgentSupervisor extends EventEmitter {
   private async completeSuccessfulRun(run: ActiveRun, task: MasterPlanTask, options: DispatchOptions): Promise<void> {
     const { record } = run;
     if (options.verify) {
-      const passed = await this.runVerification(run, task);
-      if (!passed) {
+      const outcome = await this.runVerification(run, task);
+      if (outcome !== 'pass') {
         this.finalize(run, 'failed', { error: record.verification?.error ?? 'Verification command failed' });
         return;
       }
@@ -827,7 +832,7 @@ export class AgentSupervisor extends EventEmitter {
     await this.completeSuccessfulRun(run, run.task, options);
   }
 
-  private async runVerification(run: ActiveRun, task: MasterPlanTask): Promise<boolean> {
+  private async runVerification(run: ActiveRun, task: MasterPlanTask): Promise<VerifyStepOutcome> {
     return runTaskVerificationStep(
       this.rootDir,
       run,

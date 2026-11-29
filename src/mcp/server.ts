@@ -145,9 +145,13 @@ export function createMcpServer(targetDirArg?: string): McpServer {
         verificationKind: z.string().optional().describe('unit, integration, static-config, docs, probe or manual'),
         notes: z.string().optional().describe('Task notes; required for a manual check'),
         newMilestone: z.string().optional().describe('Create the next milestone with this name and add the task to it'),
+        verifyTimeoutMs: z.number().optional().describe('Gate time limit in ms, 1000 to 3600000'),
       },
     },
-    ({ title, description, assignedSubagent, milestone, verificationCommand, targetFiles, dependencies, fastPath, specRefs, complexity, acceptanceCriteria, verificationKind, notes, newMilestone }) =>
+    ({
+      title, description, assignedSubagent, milestone, verificationCommand, targetFiles, dependencies, fastPath,
+      specRefs, complexity, acceptanceCriteria, verificationKind, notes, newMilestone, verifyTimeoutMs,
+    }) =>
       captureOutput(() =>
         runTaskAdd(title, targetDir, {
           description,
@@ -163,6 +167,7 @@ export function createMcpServer(targetDirArg?: string): McpServer {
           notes,
           accept: acceptanceCriteria,
           newMilestone,
+          verifyTimeout: verifyTimeoutMs,
           json: true,
         }),
       ),
