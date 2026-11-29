@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -46,6 +47,24 @@ export { captureOutput } from './capture.js';
 export { registerMcpResources, MCP_RESOURCES } from './resources.js';
 
 export { ESCALATION_TYPES } from '../scanner/types.js';
+
+/**
+ * Resolve the one worktree a task may be gated in: <root>/.worktrees/task-<taskId>.
+ * Any other path, a missing folder or a symlink escape is refused.
+ */
+export function resolveTaskWorktree(root: string, taskId: string, requested: string): string {
+  const expected = path.join(path.resolve(root), '.worktrees', `task-${taskId}`);
+  if (path.resolve(root, requested) !== expected) {
+    throw new Error(`worktree must be ${expected}`);
+  }
+  if (!fs.existsSync(expected)) {
+    throw new Error(`worktree does not exist: ${expected}`);
+  }
+  if (fs.realpathSync(expected) !== path.join(fs.realpathSync(root), '.worktrees', `task-${taskId}`)) {
+    throw new Error('worktree resolves outside the project');
+  }
+  return expected;
+}
 
 /**
  * Native MCP (Model Context Protocol) server for Nativ over stdio.
@@ -198,15 +217,17 @@ export function createMcpServer(targetDirArg?: string): McpServer {
       inputSchema: {
         taskId: z.string().min(1).describe('Task ID, e.g. task-12'),
         notes: z.string().optional().describe('Completion notes or summary'),
+        worktree: z.string().optional().describe('Gate .worktrees/task-<taskId> instead of the main checkout'),
         skipVerify: z.unknown().optional().describe('Not accepted: only a human at a terminal may skip'),
       },
     },
-    ({ taskId, notes, skipVerify }) =>
+    ({ taskId, notes, skipVerify, worktree }) =>
       captureOutput(async () => {
         if (skipVerify !== undefined) {
           throw new Error('skipVerify is not allowed over MCP. Only a human at a terminal can skip verification.');
         }
-        await runTaskComplete(taskId, targetDir, { notes });
+        const dir = worktree ? resolveTaskWorktree(targetDir, taskId, worktree) : targetDir;
+        await runTaskComplete(taskId, dir, { notes });
       }),
   );
 
