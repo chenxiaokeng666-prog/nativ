@@ -8,26 +8,34 @@ import {
   type CompleteRequest,
   type Provider,
   type ProviderDeps,
+  type CurrentProviderId,
   type ProviderId,
   type ProviderRole,
+  normalizeProviderId,
 } from './types.js';
 
-/** Subscription login first (no key needed), then a Gemini key. Claude is the default for every role. */
-export const DEFAULT_CHAIN: readonly ProviderId[] = ['claude-cli', 'gemini'];
+/** The settings default for every role's provider (core/settings/schema). */
+const DEFAULT_ROLE_PROVIDER: CurrentProviderId = 'claude-cli';
+
+const LEGACY_FALLBACK: CurrentProviderId[] = ['gemini-api'];
+
+/** Ids with an adapter in this directory; the others join as their modules land. */
+const ADAPTER_IDS: readonly CurrentProviderId[] = ['claude-cli', 'gemini-api'];
+const hasAdapter = (id: CurrentProviderId) => ADAPTER_IDS.includes(id);
 
 const CONFIG_FILE = path.join('.nativ', 'config.json');
 const STATE_FILE = path.join('.nativ', 'provider-state.json');
 
 export interface ProviderConfig {
   /** Per-role provider id, or an ordered list. Unknown ids are ignored. */
-  providers?: Partial<Record<ProviderRole, ProviderId | ProviderId[]>>;
+  providers?: Partial<Record<ProviderRole, string | string[]>> & { fallback?: string | string[] };
   /** Per-provider model override, e.g. { "claude-cli": "sonnet" }. */
-  models?: Partial<Record<ProviderId, string>>;
+  models?: Record<string, string>;
 }
 
 export interface RegistryOptions {
   /** Explicit provider id(s); wins over config and the default chain. */
-  provider?: ProviderId | ProviderId[];
+  provider?: string | string[];
   deps?: ProviderDeps;
   /** Inline config, used instead of reading .nativ/config.json (tests, programmatic callers). */
   config?: ProviderConfig;
@@ -43,16 +51,18 @@ export function createProviders(deps: ProviderDeps = {}): Record<ProviderId, Pro
   return {
     'claude-cli': createClaudeCliProvider(deps),
     gemini: createGeminiProvider(deps),
-  };
+  } as Record<ProviderId, Provider>;
 }
 
-function isProviderId(value: unknown): value is ProviderId {
-  return typeof value === 'string' && (DEFAULT_CHAIN as readonly string[]).includes(value);
-}
-
-function toIds(value: unknown): ProviderId[] {
+function toIds(value: unknown): CurrentProviderId[] {
   const list = Array.isArray(value) ? value : value === undefined ? [] : [value];
-  return list.filter(isProviderId);
+  const ids = list.map(normalizeProviderId).filter((id): id is CurrentProviderId => id !== null);
+  return [...new Set(ids)];
+}
+
+/** An adapter is stored under its own id; the Gemini API one still uses the legacy key. */
+function findProvider(all: Partial<Record<ProviderId, Provider>>, id: CurrentProviderId): Provider | undefined {
+  return all[id] ?? (id === 'gemini-api' ? all.gemini : undefined);
 }
 
 export function loadProviderConfig(root: string): ProviderConfig {
@@ -106,11 +116,17 @@ export function providerCooldownRemaining(root: string, id: ProviderId, now: num
 
 // ─── Resolution ────────────────────────────────────────────────────────────────────────────────────
 
-function orderedIds(role: ProviderRole, root: string, options: RegistryOptions): ProviderId[] {
+/** Explicit ids win; else the role's provider, then providers.fallback. No fixed list. */
+export function orderedIds(role: ProviderRole, root: string, options: RegistryOptions): CurrentProviderId[] {
   const explicit = toIds(options.provider);
   if (explicit.length) return explicit;
-  const configured = toIds((options.config ?? loadProviderConfig(root)).providers?.[role]);
-  return configured.length ? configured : [...DEFAULT_CHAIN];
+  const providers = (options.config ?? loadProviderConfig(root)).providers;
+  const primary = toIds(providers?.[role]).filter(hasAdapter);
+  const fallback = toIds(providers?.fallback);
+  if (primary.length) return toIds([...primary, ...fallback]);
+  // Nothing configured: the old Claude-then-Gemini order, until a fallback is set.
+  const legacy = providers?.fallback === undefined ? LEGACY_FALLBACK : fallback;
+  return toIds([DEFAULT_ROLE_PROVIDER, ...legacy]);
 }
 
 /**
@@ -121,7 +137,8 @@ export function resolveProviderChain(role: ProviderRole, root: string, options: 
   const providers = createProviders(options.deps);
   const now = options.deps?.now?.() ?? Date.now();
   return orderedIds(role, root, options)
-    .map((id) => providers[id])
+    .map((id) => findProvider(providers, id))
+    .filter((provider): provider is Provider => provider !== undefined)
     .filter((provider) => provider.hasCredentials(root) && providerCooldownRemaining(root, provider.id, now) === 0);
 }
 
@@ -159,7 +176,7 @@ export async function completeWithChain(
   const sleep = options.deps?.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   for (const provider of chain) {
-    const model = request.model ?? models[provider.id] ?? provider.defaultModel;
+    const model = request.model ?? models[provider.id] ?? (provider.id === "gemini" ? models["gemini-api"] : undefined) ?? provider.defaultModel;
     for (let attempt = 0; ; attempt++) {
       try {
         const text = await provider.complete({ ...request, model }, root);
