@@ -35,7 +35,7 @@ import { runTriage } from './commands/triage.js';
 import { runNotifyTest } from './commands/notify.js';
 import { runScorecard } from './commands/scorecard.js';
 import { runStop } from './commands/stop.js';
-import { runQueueStart, runQueueStatus, runQueueStop } from './commands/queue.js';
+import { runQueuePause, runQueueStart, runQueueStatus, runQueueStop } from './commands/queue.js';
 import { runFindingAdd, runFindingList } from './commands/finding.js';
 import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.js';
 import { runEscalationResolve } from './commands/escalation.js';
@@ -440,6 +440,15 @@ export function createProgram(): Command {
     .option('--now', 'Abort the active runs instead of waiting')
     .action((targetDir, options) => {
       runQueueStop(targetDir, options);
+    });
+
+  queue
+    .command('pause [targetDir]')
+    .description('Pause the running queue after its active runs, or resume it')
+    .option('--resume', 'Clear the pause request')
+    .option('--json', 'Output as JSON')
+    .action((targetDir, options) => {
+      runQueuePause(targetDir, options);
     });
 
   queue

@@ -26,6 +26,7 @@ export interface QueueState {
   stopRequested: boolean;
   stopNow: boolean;
   takeover?: { at: string; fromPid: number; fromHost: string };
+  pauseRequested?: boolean;
 }
 
 export type AcquireResult = { ok: true; state: QueueState } | { ok: false; reason: string };

@@ -76,12 +76,9 @@ export function sharesTarget(a: QueueTask, b: QueueTask): boolean {
   return a.targetFiles.some((x) => b.targetFiles.some((y) => matchesTarget(x, y) || matchesTarget(y, x)));
 }
 
-/** queue.json with the owner's pause flag (design/mission-control.md#runner-controls). */
-export type OwnerState = QueueState & { pauseRequested?: boolean };
-
 /** Sets or clears the owner pause on a running queue; the runner acts on its next tick. */
 export function setOwnerPause(root: string, on: boolean): QueueState {
-  const patch: Partial<OwnerState> = { pauseRequested: on };
+  const patch: Partial<QueueState> = { pauseRequested: on };
   return heartbeat(root, patch);
 }
 
@@ -146,7 +143,7 @@ export class QueueRunner {
 
   /** Owner pause: nothing new is dispatched; active runs finish. Resume clears the flag. */
   private ownerPaused(state: QueueState): boolean {
-    if ((state as OwnerState).pauseRequested) {
+    if (state.pauseRequested) {
       if (state.state !== 'paused_owner') this.deps.event({ action: 'pause', state: 'paused_owner' });
       this.save({ state: 'paused_owner' });
       return true;

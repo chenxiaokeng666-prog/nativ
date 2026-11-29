@@ -4,9 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
-// Run with `npx tsx tests/test-queue-owner-controls.mjs` after `npm run build`.
-import { startStudioServer } from '../src/server/studio-server.ts';
-import { createStudioSession } from '../src/server/studio-session.ts';
+// Run with `node tests/test-queue-owner-controls.mjs` after `npm run build`.
+import { startStudioServer } from '../dist/server/studio-server.js';
+import { createStudioSession } from '../dist/server/studio-session.js';
 import { QueueRunner } from '../dist/runner/queue-runner.js';
 import { runQueuePause } from '../dist/commands/queue.js';
 
