@@ -1,7 +1,7 @@
 import { readEvents } from '../../core/activity/event-log.js';
 import { scoreTasksOf } from '../../core/milestone-archive.js';
 import { foldScorecard } from '../../core/scorecard/fold.js';
-import { scoresWithRollup } from '../../core/scorecard/rollup.js';
+import { recordedDoers, scoresWithRollup } from '../../core/scorecard/rollup.js';
 import type { ScorecardBy } from '../../core/scorecard/types.js';
 import { usageWindow } from '../../core/scorecard/usage-window.js';
 import { HttpError } from '../http-utils.js';
@@ -36,7 +36,7 @@ export function handleScorecard(root: string, params: URLSearchParams) {
   }
   const all = readEvents(root).events;
   const events = since === null ? all : all.filter((e) => e.at >= since);
-  return { ok: true, scorecard: foldScorecard(events, tasks, by as ScorecardBy).scorecard };
+  return { ok: true, scorecard: foldScorecard(events, tasks, by as ScorecardBy, recordedDoers(root)).scorecard };
 }
 
 /** GET /api/pipeline/scorecard/task: one task's score with every attempt. */

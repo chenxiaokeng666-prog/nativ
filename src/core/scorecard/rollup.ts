@@ -4,7 +4,7 @@ import path from 'node:path';
 import { listSegments, readEvents } from '../activity/event-log.js';
 import type { ActivityEvent } from '../activity/event-types.js';
 import { resolveMainRoot } from '../root-resolver.js';
-import { foldScorecard } from './fold.js';
+import { foldScorecard, type RecordedDoers } from './fold.js';
 import type { ScoreTask, TaskScore } from './types.js';
 import { ROLLUP_VERSION, readCoveredThrough, rollupPath } from './watermark.js';
 
@@ -72,6 +72,19 @@ function recordKey(old: Rollup, score: TaskScore): string {
   return `${score.taskId}@${score.milestoneId}`;
 }
 
+function doersOf(rollup: Rollup | null): RecordedDoers {
+  const out: RecordedDoers = {};
+  for (const r of Object.values(rollup?.tasks ?? {})) {
+    if (r.doer.role !== null || r.doer.model !== null) out[r.taskId] = r.doer;
+  }
+  return out;
+}
+
+/** Doers already recorded in the rollup, by task id; empty doers are left out. */
+export function recordedDoers(root: string): RecordedDoers {
+  return doersOf(readRollup(root));
+}
+
 /** Folds the log into the rollup; a record already covering the events is never replaced. */
 export function mergeRollup(
   old: Rollup,
@@ -80,7 +93,7 @@ export function mergeRollup(
   through: string | null,
 ): Rollup {
   const next: Rollup = { v: 1, coveredThrough: through ?? old.coveredThrough, tasks: { ...old.tasks } };
-  for (const score of foldScorecard(events, tasks).tasks) {
+  for (const score of foldScorecard(events, tasks, 'both', doersOf(old)).tasks) {
     if (score.attempts.length === 0) continue;
     const key = recordKey(old, score);
     const upTo = lastEventAt(events, score.taskId);
