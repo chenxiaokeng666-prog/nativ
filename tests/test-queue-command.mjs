@@ -136,6 +136,14 @@ try {
     console.log('✔ claim and reclaim under the orchestrator lock');
   }
 
+  // The queue's supervisor owns resume timing; status keeps the plain one
+  {
+    const src = fs.readFileSync(path.join(here, '..', 'src', 'commands', 'queue.ts'), 'utf8');
+    assert.equal(src.match(/queueOwnsResume: true/g).length, 1);
+    assert.ok(src.includes("new AgentSupervisor({ cwd: root }).listRuns"));
+    console.log('✔ queue supervisor sets queueOwnsResume, status does not');
+  }
+
   // MCP: status and stop, no start
   {
     const src = fs.readFileSync(path.join(here, '..', 'src', 'mcp', 'server.ts'), 'utf8');

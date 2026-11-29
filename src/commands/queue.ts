@@ -262,7 +262,8 @@ export async function runQueueStart(targetDirArg?: string, options: QueueStartOp
   const got = acquireOrchestrator(root, 'cli', { concurrency: config.concurrency, baseBranch: base });
   if (!got.ok) return fail(got.reason);
   const supervisor = new AgentSupervisor({
-    cwd: root, ...(options.engine ? { defaultEngine: options.engine as 'cli' | 'native' } : {}),
+    cwd: root, queueOwnsResume: true,
+    ...(options.engine ? { defaultEngine: options.engine as 'cli' | 'native' } : {}),
   });
   attachActivityLog(supervisor, root);
   const stops = trapStop(root);
