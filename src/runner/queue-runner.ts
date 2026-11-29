@@ -76,6 +76,11 @@ export function sharesTarget(a: QueueTask, b: QueueTask): boolean {
   return a.targetFiles.some((x) => b.targetFiles.some((y) => matchesTarget(x, y) || matchesTarget(y, x)));
 }
 
+function requireMilestoneId(state: QueueState): string {
+  if (!state.milestoneId) throw new Error('Queue state has no milestoneId for this run');
+  return state.milestoneId;
+}
+
 /** Drains the plan: dispatch, merge, check, documenter, archive, next milestone. */
 export class QueueRunner {
   private readonly active = new Map<string, QueueTask>();
@@ -190,7 +195,7 @@ export class QueueRunner {
   }
 
   private mergeTask(taskId: string, state: QueueState): void {
-    const dir = this.deps.ensureBranch(state, state.milestoneId ?? '').worktreeDir;
+    const dir = this.deps.ensureBranch(state, requireMilestoneId(state)).worktreeDir;
     const res = this.deps.merge(taskId, dir);
     if (res.merged) {
       this.deps.event({ action: 'merge', taskId, milestoneId: state.milestoneId });
@@ -229,7 +234,7 @@ export class QueueRunner {
   private async whilePaused(state: QueueState): Promise<boolean> {
     const now = this.deps.now();
     await this.refreshPausedClaims(now);
-    if (now < Date.parse(state.resumeAt ?? '')) return true;
+    if (state.resumeAt && now < Date.parse(state.resumeAt)) return true;
     if (this.probing && !(await this.probeOk(state))) return true;
     this.probing = false;
     this.pauseNoticed = false;
@@ -316,7 +321,8 @@ export class QueueRunner {
   ): Promise<void> {
     const runId = this.deps.newRunId();
     const agent = `run:${runId}`;
-    const baseRef = state.branches?.[state.milestoneId ?? ''];
+    const milestoneId = requireMilestoneId(state);
+    const baseRef = state.branches?.[milestoneId];
     this.active.set(task.id, task);
     try {
       if (claim) await this.deps.claim(task.id, agent);
