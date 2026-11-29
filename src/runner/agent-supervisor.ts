@@ -129,6 +129,9 @@ export type SupervisorOptions = AgentSupervisorOptions & { pause?: PauseDeps };
  *
  * Emits `runner_status` and `runner_log` events for SSE fan-out.
  */
+/** Dispatch options the queue adds: its own run id and the branch to start from. */
+export type QueueDispatchOptions = DispatchOptions & { runId?: string; baseRef?: string };
+
 export class AgentSupervisor extends EventEmitter {
   private readonly rootDir: string;
   private readonly runsDir: string;
@@ -190,7 +193,7 @@ export class AgentSupervisor extends EventEmitter {
 
   // ─── Dispatch ───────────────────────────────────────────────────────────────
 
-  async dispatch(options: DispatchOptions, resume?: ResumePlan): Promise<RunnerRecord> {
+  async dispatch(options: QueueDispatchOptions, resume?: ResumePlan): Promise<RunnerRecord> {
     if (this.closed) throw new SupervisorError('SHUTTING_DOWN', 'Supervisor is shutting down', 503);
 
     const taskId = (options.taskId || '').trim();
@@ -262,7 +265,7 @@ export class AgentSupervisor extends EventEmitter {
     }
 
     const record: RunnerRecord = {
-      runId: randomUUID(),
+      runId: options.runId ?? randomUUID(),
       taskId,
       status: useWorktree ? 'spawning_worktree' : 'running',
       engine,
@@ -316,7 +319,7 @@ export class AgentSupervisor extends EventEmitter {
 
     if (useWorktree) {
       try {
-        this.provisionWorktree(record);
+        this.provisionWorktree(record, options.baseRef);
       } catch (err: any) {
         this.finalize(run, 'failed', { error: `Worktree provisioning failed: ${err.message}` });
         throw new SupervisorError('WORKTREE_FAILED', `Worktree provisioning failed: ${err.message}`);
@@ -546,7 +549,7 @@ export class AgentSupervisor extends EventEmitter {
   }
 
   /** Creates `.worktrees/task-<id>` on `agent/task-<id>`, reusing an existing one. */
-  private provisionWorktree(record: RunnerRecord): void {
+  private provisionWorktree(record: RunnerRecord, baseRef?: string): void {
     const worktreeDir = record.worktreeDir;
     const branch = record.branch!;
 
@@ -573,7 +576,8 @@ export class AgentSupervisor extends EventEmitter {
     fs.mkdirSync(path.join(this.rootDir, '.worktrees'), { recursive: true });
 
     // `-b` fails when the agent branch survived a previous run; reuse it instead.
-    let res = spawnSync('git', ['worktree', 'add', worktreeDir, '-b', branch], {
+    const addArgs = ['worktree', 'add', worktreeDir, '-b', branch, ...(baseRef ? [baseRef] : [])];
+    let res = spawnSync('git', addArgs, {
       cwd: this.rootDir,
       encoding: 'utf8',
       windowsHide: true,

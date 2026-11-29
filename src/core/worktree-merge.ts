@@ -52,7 +52,12 @@ function remount(worktreeDir: string, rootDir: string): void {
  *
  * Git hooks run normally; a failing hook stops the merge with the work preserved.
  */
-export function mergeAgentWorktree(rootDir: string, taskId: string): WorktreeMergeOutcome {
+export function mergeAgentWorktree(
+  rootDir: string,
+  taskId: string,
+  options: { intoDir?: string } = {},
+): WorktreeMergeOutcome {
+  const mergeDir = options.intoDir ?? rootDir;
   const worktreeDir = path.join(rootDir, '.worktrees', `task-${taskId}`);
   const branch = `agent/task-${taskId}`;
   const hasWorktree = fs.existsSync(path.join(worktreeDir, '.git'));
@@ -88,10 +93,10 @@ export function mergeAgentWorktree(rootDir: string, taskId: string): WorktreeMer
     }
   }
 
-  const merge = git(rootDir, ['merge', branch, '--no-edit']);
+  const merge = git(mergeDir, ['merge', branch, '--no-edit']);
   if (!merge.ok) {
     // Leave the main checkout as it was rather than half-merged.
-    if (git(rootDir, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']).ok) git(rootDir, ['merge', '--abort']);
+    if (git(mergeDir, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']).ok) git(mergeDir, ['merge', '--abort']);
     if (hasWorktree) remount(worktreeDir, rootDir);
     const conflict = /CONFLICT|Automatic merge failed/i.test(merge.out);
     throw new WorktreeMergeError(
@@ -111,7 +116,7 @@ export function mergeAgentWorktree(rootDir: string, taskId: string): WorktreeMer
   }
   // A directory without git metadata may still hold files nobody committed: report it, never delete it.
   if (fs.existsSync(worktreeDir)) cleanedUp = false;
-  if (!git(rootDir, ['branch', '-d', branch]).ok) cleanedUp = false;
+  if (!git(mergeDir, ['branch', '-d', branch]).ok) cleanedUp = false;
 
   return {
     merged: true,
