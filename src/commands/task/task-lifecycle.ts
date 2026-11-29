@@ -24,6 +24,7 @@ import { cleanText } from '../../core/activity/normalize.js';
 import type { VerifyData } from '../../core/activity/event-types.js';
 import { recordGateResult } from '../../core/attempts.js';
 import { resolveVerifyTimeout, formatDuration, isTimeout } from '../../core/verify-timeout.js';
+import { queueOwnsLoop } from '../../runner/orchestrator.js';
 import { refuseHeadless } from '../../core/human-gate.js';
 import { claimConflict, droppedRefusal, resolveAgentId, startRefusal } from '../../core/task-claims.js';
 import { isSettled, settleMilestone } from '../../core/plan-status.js';
@@ -40,9 +41,17 @@ export interface TaskStartOptions {
   force?: boolean;
 }
 
+const QUEUE_REFUSAL =
+  'The queue runner is working through the plan. Stop it with nativ queue stop, or watch it in the Studio.';
+
 export async function runTaskStart(taskId: string, targetDirArg?: string, options: TaskStartOptions = {}) {
   if (options.force && refuseHeadless('nativ task start --force')) return;
   const { targetDir, planPath } = getPlanPath(targetDirArg);
+  if (!options.force && !process.env.NATIV_RUN_ID && queueOwnsLoop(resolveMainRoot(targetDir))) {
+    console.error(pc.red(`\n✖ ${QUEUE_REFUSAL}\n`));
+    process.exitCode = 1;
+    return;
+  }
   const agent = resolveAgentId(options.agent);
   let started = false;
   await withPlanLock(planPath, async (plan, ctx) => {
