@@ -33,6 +33,7 @@ import { runTestGen, TEST_GEN_FRAMEWORK_HELP } from './commands/test-gen.js';
 import { runBench } from './commands/bench.js';
 import { runTriage } from './commands/triage.js';
 import { runNotifyTest } from './commands/notify.js';
+import { runScorecard } from './commands/scorecard.js';
 import { runFindingAdd, runFindingList } from './commands/finding.js';
 import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.js';
 import { runEscalationResolve } from './commands/escalation.js';
@@ -394,6 +395,18 @@ export function createProgram(): Command {
     .option('--json', 'Output as JSON')
     .action((targetDir, options) => {
       runFindingList(targetDir, options);
+    });
+
+  program
+    .command('scorecard [targetDir]')
+    .description('First try, scope, cost and quality per role and model')
+    .option('--by <by>', 'role, model or both (default both)')
+    .option('--milestone <id>', 'Only this milestone')
+    .option('--since <date>', 'Only events from this day (YYYY-MM-DD)')
+    .option('--task <id>', 'One task with every attempt')
+    .option('--json', 'Output as JSON')
+    .action((targetDir, options) => {
+      runScorecard(targetDir, options);
     });
 
   const learn = program
