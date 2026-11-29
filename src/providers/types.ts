@@ -85,6 +85,8 @@ export interface SpawnRequest {
   env: NodeJS.ProcessEnv;
   input: string;
   timeoutMs: number;
+  /** Aborting kills the child; the spawn then resolves once it exits. */
+  signal?: AbortSignal;
 }
 
 export interface SpawnResult {

@@ -61,6 +61,16 @@ await check('codex-cli', { spawn });
 assert.equal(calls, 1);
 const raw = fs.readFileSync(path.join(root, '.nativ', 'provider-state.json'), 'utf8');
 assert.equal(raw.includes(SECRET), false);
+// fresh skips a cached connected result within the TTL and probes again.
+later();
+await check('codex-cli', { spawn: async () => run('Logged in') });
+let probes = 0;
+r = await check('codex-cli', {
+  fresh: true,
+  spawn: async () => { probes += 1; return run('', 1); },
+});
+assert.equal(probes, 1);
+assert.equal(r.state, 'signed-out');
 console.log('provider access tests passed');
 
 // Real defaults: PATH lookup against a temp dir, no shell.

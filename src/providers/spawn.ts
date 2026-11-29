@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import type { SpawnRequest, SpawnResult } from './types.js';
 
 /** Finds an executable on PATH without a shell; on Windows tries the PATHEXT extensions. */
@@ -23,6 +23,18 @@ export function findOnPath(
 
 const NOT_FOUND: SpawnResult = { code: null, stdout: '', stderr: '', timedOut: false, notFound: true };
 
+// cmd.exe /c leaves its child running after a plain kill, so Windows kills the whole tree.
+function stopChild(child: ChildProcess): void {
+  if (process.platform !== 'win32' || child.pid === undefined) {
+    child.kill();
+    return;
+  }
+  const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+    windowsHide: true, stdio: 'ignore',
+  });
+  killer.on('error', () => child.kill());
+}
+
 /** Runs a CLI without a shell, except cmd.exe /c for .cmd and .bat launchers on Windows. */
 export function defaultSpawn(command: string, args: string[], request: SpawnRequest): Promise<SpawnResult> {
   const found = findOnPath(command, request.env);
@@ -39,8 +51,10 @@ export function defaultSpawn(command: string, args: string[], request: SpawnRequ
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      request.signal?.removeEventListener('abort', onAbort);
       resolve(result);
     };
+    const onAbort = () => stopChild(child);
     // The prompt travels over stdin, so arguments are passed verbatim and never re-quoted.
     const child = spawn(file, argv, {
       cwd: request.cwd, env: request.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
@@ -57,5 +71,7 @@ export function defaultSpawn(command: string, args: string[], request: SpawnRequ
     child.on('close', (code) => finish({ code, stdout, stderr, timedOut }));
     child.stdin.on('error', () => undefined);
     child.stdin.end(request.input);
+    if (request.signal?.aborted) onAbort();
+    else request.signal?.addEventListener('abort', onAbort, { once: true });
   });
 }

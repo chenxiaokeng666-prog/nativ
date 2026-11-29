@@ -29,5 +29,19 @@ assert.equal(missing.notFound, true);
 assert.equal(missing.code, null);
 assert.equal(missing.timedOut, false);
 
+// An abort stops a long-running child and the spawn resolves once it exits.
+const controller = new AbortController();
+const nodeName = path.basename(process.execPath, path.extname(process.execPath));
+const nodeEnv = { PATH: path.dirname(process.execPath), PATHEXT: '.EXE;.CMD;.COM;.BAT' };
+const started = Date.now();
+const pending = defaultSpawn(nodeName, ['-e', 'setTimeout(()=>{},60000)'], {
+  cwd: bin, env: nodeEnv, input: '', timeoutMs: 30_000, signal: controller.signal,
+});
+setTimeout(() => controller.abort(), 200);
+const stopped = await pending;
+assert.equal(stopped.timedOut, false);
+assert.equal(stopped.notFound, undefined);
+assert.ok(Date.now() - started < 20_000);
+
 fs.rmSync(bin, { recursive: true, force: true });
 console.log('provider-spawn ok');

@@ -49,12 +49,19 @@ export async function startLogin(
   const run = deps.spawn ?? defaultSpawn;
   emit('waiting_browser');
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const request = { cwd: root, env: deps.env ?? process.env, input: '', timeoutMs };
+  const controller = new AbortController();
+  const request = {
+    cwd: root, env: deps.env ?? process.env, input: '', timeoutMs, signal: controller.signal,
+  };
   const signIn = run(login.command, login.args, request).then((r) => ({ exited: r }));
   const poller = pollConnected(root, id, deps, timeoutMs);
   const first = await Promise.race([signIn, poller.done.then(() => ({ exited: null }))]);
   poller.stop();
-  if (!first.exited) return finish(id, 'connected', 'signed in', emit);
+  if (!first.exited) {
+    // Connected before the CLI exited: stop its sign-in process instead of waiting for it.
+    controller.abort();
+    return finish(id, 'connected', 'signed in', emit);
+  }
   const result = first.exited;
   if (result.notFound) return finish(id, 'failed', 'CLI not installed', emit);
   if (result.timedOut) return finish(id, 'failed', 'sign-in timed out', emit);
