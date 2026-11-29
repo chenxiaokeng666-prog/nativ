@@ -8,7 +8,7 @@ import {
   createClaudeCliProvider,
   createProviders,
   resolveAnthropicApiKey,
-  createGeminiProvider,
+  createGeminiApiProvider,
   parseLimitRetryAfter,
   resolveProviderChain,
   resolveProvider,
@@ -159,7 +159,7 @@ const NOW_MS = 1_760_000_000_000;
   };
   const okBody = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '```json\n{"g":1}\n```' }] } }] }), { status: 200 });
 
-  const provider = createGeminiProvider({ fetch: fetchWith(okBody), env: { GEMINI_API_KEY: KEY } });
+  const provider = createGeminiApiProvider({ fetch: fetchWith(okBody), env: { GEMINI_API_KEY: KEY } });
   assert.equal(provider.hasCredentials(root), true);
   assert.equal(await provider.complete({ prompt: 'hi', json: true, model: 'gemini-custom' }, root), '{"g":1}');
   const { url, init } = calls[0];
@@ -169,20 +169,21 @@ const NOW_MS = 1_760_000_000_000;
   assert.ok(init.signal, 'a timeout signal is attached');
   assert.equal(JSON.parse(init.body).generationConfig.responseMimeType, 'application/json');
 
-  await assert.rejects(createGeminiProvider({ fetch: fetchWith(() => new Response('{}', { status: 429, headers: { 'retry-after': '12' } })), env: { GEMINI_API_KEY: KEY } }).complete({ prompt: 'x' }, root), (err) => err.code === 'RATE_LIMITED' && err.retryAfterMs === 12_000);
-  await REJECTS(createGeminiProvider({ fetch: fetchWith(() => new Response('{}', { status: 403 })), env: { GEMINI_API_KEY: KEY } }).complete({ prompt: 'x' }, root), 'NO_CREDENTIALS');
-  await REJECTS(createGeminiProvider({ fetch: fetchWith(() => new Response('{}', { status: 503 })), env: { GEMINI_API_KEY: KEY } }).complete({ prompt: 'x' }, root), 'TRANSIENT');
-  await REJECTS(createGeminiProvider({ fetch: fetchWith(() => new Response('{}', { status: 400 })), env: { GEMINI_API_KEY: KEY } }).complete({ prompt: 'x' }, root), 'BAD_RESPONSE');
-  await REJECTS(createGeminiProvider({ fetch: fetchWith(() => { throw new TypeError('fetch failed'); }), env: { GEMINI_API_KEY: KEY } }).complete({ prompt: 'x' }, root), 'TRANSIENT');
-  await REJECTS(createGeminiProvider({ fetch: fetchWith(() => new Response('{}', { status: 200 })), env: { GEMINI_API_KEY: KEY } }).complete({ prompt: 'x' }, root), 'BAD_RESPONSE');
+  const req = { prompt: 'x', model: 'gemini-custom' };
+  await assert.rejects(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 429, headers: { 'retry-after': '12' } })), env: { GEMINI_API_KEY: KEY } }).complete(req, root), (err) => err.code === 'RATE_LIMITED' && err.retryAfterMs === 12_000);
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 403 })), env: { GEMINI_API_KEY: KEY } }).complete(req, root), 'NO_CREDENTIALS');
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 503 })), env: { GEMINI_API_KEY: KEY } }).complete(req, root), 'TRANSIENT');
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 400 })), env: { GEMINI_API_KEY: KEY } }).complete(req, root), 'BAD_RESPONSE');
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => { throw new TypeError('fetch failed'); }), env: { GEMINI_API_KEY: KEY } }).complete(req, root), 'TRANSIENT');
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 200 })), env: { GEMINI_API_KEY: KEY } }).complete(req, root), 'BAD_RESPONSE');
   await REJECTS(
-    createGeminiProvider({ fetch: async () => { throw Object.assign(new Error('aborted'), { name: 'TimeoutError' }); }, env: { GEMINI_API_KEY: KEY } }).complete({ prompt: 'x' }, root),
+    createGeminiApiProvider({ fetch: async () => { throw Object.assign(new Error('aborted'), { name: 'TimeoutError' }); }, env: { GEMINI_API_KEY: KEY } }).complete(req, root),
     'TIMEOUT',
   );
-  await REJECTS(createGeminiProvider({ fetch: fetchWith(okBody), env: {} }).complete({ prompt: 'x' }, root), 'NO_CREDENTIALS');
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(okBody), env: {} }).complete(req, root), 'NO_CREDENTIALS');
 
   fs.writeFileSync(path.join(root, '.env'), 'GOOGLE_API_KEY="alias-key-1"\n', 'utf8');
-  assert.equal(createGeminiProvider({ env: {} }).hasCredentials(root), true, 'GOOGLE_API_KEY alias works');
+  assert.equal(createGeminiApiProvider({ env: {} }).hasCredentials(root), true, 'GOOGLE_API_KEY alias works');
   fs.rmSync(root, { recursive: true, force: true });
   console.log('✔ Test 6: gemini sends its key in a header and maps its failures');
 }

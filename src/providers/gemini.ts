@@ -1,9 +1,6 @@
 import { loadEnvFiles } from '../db/env-parser.js';
 import { ProviderError, stripJsonFence, type CompleteRequest, type Provider, type ProviderDeps } from './types.js';
 
-/** Not exported: used by the legacy 'gemini' id only; gemini-api has no default model. */
-const LEGACY_GEMINI_MODEL = 'gemini-3.8-flash';
-
 /** A stalled call aborts here and the caller falls through to the next provider. */
 const DEFAULT_TIMEOUT_MS = 15_000;
 
@@ -26,15 +23,14 @@ interface GeminiBody {
   candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
 }
 
-/** Gemini API adapter; createGeminiProvider keeps the legacy 'gemini' id until the registry moves. */
+/** Gemini API adapter; the model comes from the request or the role config. */
 export function createGeminiApiProvider(deps: ProviderDeps = {}, id: 'gemini' | 'gemini-api' = 'gemini-api'): Provider {
   const env = deps.env ?? process.env;
   const doFetch = deps.fetch ?? globalThis.fetch;
 
   return {
     id,
-    // Only the legacy id keeps a model, until the registry moves to gemini-api and its test is updated.
-    defaultModel: id === 'gemini' ? LEGACY_GEMINI_MODEL : '',
+    defaultModel: '',
 
     hasCredentials(root: string): boolean {
       return resolveGeminiApiKey(root, env) !== null;
@@ -44,8 +40,8 @@ export function createGeminiApiProvider(deps: ProviderDeps = {}, id: 'gemini' | 
       const apiKey = resolveGeminiApiKey(root, env);
       if (!apiKey) throw new ProviderError('NO_CREDENTIALS', 'GEMINI_API_KEY is not set.');
 
-      const model = request.model ?? (id === 'gemini' ? LEGACY_GEMINI_MODEL : '');
-      if (!model && id === 'gemini-api') throw new ProviderError('NO_MODEL', 'No model set for gemini-api. Set roles.<role>.model.');
+      const model = request.model ?? '';
+      if (!model) throw new ProviderError('NO_MODEL', 'No model set for gemini-api. Set roles.<role>.model.');
       const timeout = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
       const text = request.system ? `${request.system}\n\n${request.prompt}` : request.prompt;
 
@@ -87,9 +83,4 @@ export function createGeminiApiProvider(deps: ProviderDeps = {}, id: 'gemini' | 
       return request.json ? stripJsonFence(out) : out;
     },
   };
-}
-
-/** Legacy entry point; keeps the old 'gemini' id. */
-export function createGeminiProvider(deps: ProviderDeps = {}): Provider {
-  return createGeminiApiProvider(deps, 'gemini');
 }
