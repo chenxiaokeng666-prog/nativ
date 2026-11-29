@@ -46,4 +46,6 @@ assert.ok(page.render(ctx).includes('Scorecard'), 'header');
 assert.ok(js.includes('No checked tasks yet') && js.includes('data-act="sc-retry"'), 'empty and error');
 assert.ok(js.includes('few tasks') && js.includes('Not measured:'), 'marks and note');
 assert.ok(js.includes('/api/pipeline/scorecard/task?id=') && js.includes('REFRESH_MS = 2000'));
+assert.ok(js.includes('sc-not-recorded') && js.includes('It never counts toward a model.'));
+assert.ok(js.includes('!nr || !nr.count'), 'empty bucket renders no row');
 console.log('scorecard ui ok');
