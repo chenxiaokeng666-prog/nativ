@@ -270,6 +270,7 @@ export async function runTaskComplete(
 
   const agent = resolveAgentId();
   if (refuseDropped(foundTask)) return;
+  if (refuseBlocked(foundTask)) return;
   if (refuseOnClaim(foundTask, agent)) return;
   const seen = { status: foundTask.status, claimedBy: foundTask.claimedBy };
 
@@ -532,6 +533,17 @@ export function recordOverride(task: MasterPlanTask, action: TaskOverrideAction,
   const by = resolvePerson(root);
   const entry: TaskOverride = { action, at: new Date().toISOString(), ...(by ? { by } : {}) };
   task.overrides = [...(task.overrides ?? []), entry];
+}
+
+/** Prints and flags a blocked task; only a person releases it. True when the caller must stop. */
+function refuseBlocked(task: MasterPlanTask): boolean {
+  if (task.status !== 'blocked') return false;
+  console.error(pc.red(
+    `\n✖ Task [${task.id}] is blocked and cannot complete. A person releases it with ` +
+    `nativ task start ${task.id} --force in a terminal.\n`,
+  ));
+  process.exitCode = 1;
+  return true;
 }
 
 /** Prints and flags a dropped task; true when the caller must stop. */
