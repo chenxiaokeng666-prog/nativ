@@ -404,6 +404,31 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     return row + '<div class="row sub-row">' + log + watch + '</div>';
   }
 
+  // The page also renders without the shell queue helpers, as in the pure tests.
+  function queueNow() { return typeof pipe !== 'undefined' ? pipe.queue : null; }
+
+  function queueDetail(q) {
+    if (q.state === 'done' && q.milestoneId && q.branch) {
+      var cmd = 'git merge ' + q.branch;
+      return '<span>' + esc(q.milestoneId) + ' is ready on <span class="mono">' + esc(q.branch) +
+        '</span></span><span class="copy-wrap"><span class="tooltip">Copied!</span>' +
+        '<button type="button" class="btn" data-act="home-copy-merge" data-cmd="' + esc(cmd) +
+        '">Copy</button></span>';
+    }
+    var out = q.milestoneId ? '<span>' + esc(q.milestoneId) + '</span>' : '';
+    if (q.branch) out += '<span class="mono">' + esc(q.branch) + '</span>';
+    var paused = q.state === 'paused_limit' || q.state === 'paused_owner';
+    if (paused && q.resumeAt) out += '<span>resumes at ' + esc(Studio.queueClock(q.resumeAt)) + '</span>';
+    return out;
+  }
+
+  function queueLine() {
+    var q = queueNow();
+    if (!q || !Studio.queueChip) return '';
+    return section('queue', 'Queue', '', '<div class="row calm">' + Studio.queueChip(q) +
+      queueDetail(q) + '</div>');
+  }
+
   function nowRunning(model) {
     var r = model.running;
     if (r.length) return section('running', 'Now running', rightText(r.length + ' running'), r.map(runRow).join(''));
@@ -479,7 +504,7 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
       return '<div class="home">' + head() +
         '<div class="row calm">No plan yet. Ask the architect to design one.</div></div>';
     }
-    return '<div class="home">' + head() + decisionQueue(model) + nowRunning(model) + upNext(model) +
+    return '<div class="home">' + head() + decisionQueue(model) + queueLine() + nowRunning(model) + upNext(model) +
       milestoneProgress(model) + recentActivity(model) + '</div>';
   }
 
@@ -492,12 +517,12 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
   Studio.needItem = needItem;
 
   Studio.registerPage('home', {
-    deps: ['status', 'tasks', 'telemetry', 'runs', 'escalations', 'planChanges', 'session', 'lessons'],
+    deps: ['status', 'tasks', 'telemetry', 'runs', 'escalations', 'planChanges', 'session', 'lessons', 'queue'],
     render: render,
     skeleton: skeleton,
     actions: {
       'home-start': forward('start'), 'home-proposal': forward('proposal'), 'home-ask': forward('ask'),
-      'home-console': forward('logs'), 'home-copy-style': copyStyle, 'home-dispatch': forward('dispatch'),
+      'home-console': forward('logs'), 'home-copy-style': copyStyle, 'home-copy-merge': copyStyle, 'home-dispatch': forward('dispatch'),
       'home-plan-ask-approve': askPlan('approve'), 'home-plan-ask-reject': askPlan('reject'),
       'home-plan-cancel': cancelPlan, 'home-plan-confirm': confirmPlan, 'home-plan-more': morePlan,
       'home-lesson-ask-approve': askLesson('approve'), 'home-lesson-ask-reject': askLesson('reject'),
