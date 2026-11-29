@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { runTaskComplete } from '../dist/commands/task.js';
 import { humanOnlyRelease } from '../dist/core/attempts.js';
+import { loadLedger } from '../dist/governor/store.js';
+import { runTaskReclaim } from '../dist/commands/task/task-reclaim.js';
 
 console.log('--- Gate attempt counter ---');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-attempts-'));
@@ -15,7 +17,11 @@ const t = (id, cmd) => ({
 const plan = {
   version: '1.0.0', projectName: 'at', lastUpdated: new Date().toISOString(),
   overallStatus: 'in_progress', activeMilestoneId: 'm1',
-  milestones: [{ id: 'm1', name: 'One', status: 'in_progress', tasks: [t('bad', 'node -e "process.exit(2)"')] }],
+  milestones: [{ id: 'm1', name: 'One', status: 'in_progress', tasks: [
+    t('bad', 'node -e "process.exit(2)"'),
+    t('abort', 'node -e "process.exit(134)"'),
+    t('real', 'node -e "process.exit(2)"'),
+  ] }],
 };
 const planFile = path.join(dir, '.ai', 'master_plan.json');
 fs.writeFileSync(planFile, JSON.stringify(plan));
@@ -32,6 +38,23 @@ try {
     assert.equal(status(), i < 3 ? 'in_progress' : 'blocked', `after failure ${i}`);
     assert.equal(humanOnlyRelease(dir, 'bad'), i === 3);
   }
+  const taskStatus = (id) => JSON.parse(fs.readFileSync(planFile, 'utf8'))
+    .milestones[0].tasks.find((x) => x.id === id).status;
+  const failures = (id) => loadLedger(dir)[id]?.verifyFailures ?? 0;
+  for (let i = 0; i < 4; i++) {
+    await runTaskComplete('abort', dir);
+    process.exitCode = undefined;
+  }
+  assert.equal(taskStatus('abort'), 'in_progress');
+  assert.equal(failures('abort'), 0);
+  for (let i = 0; i < 2; i++) {
+    await runTaskComplete('real', dir);
+    process.exitCode = undefined;
+  }
+  assert.equal(failures('real'), 2);
+  await runTaskReclaim('real', dir);
+  process.exitCode = undefined;
+  assert.equal(failures('real'), 0);
 } finally {
   [console.log, console.error] = logs;
   process.env.NATIV_AGENT_ID = savedAgent;
