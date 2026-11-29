@@ -95,8 +95,30 @@ export function claudeApiAccess(root: string, deps: ProviderDeps = {}): Promise<
   return checkAccess(root, 'claude-api', deps);
 }
 
-/** Model ids from GET /v1/models. */
-export async function listClaudeApiModels(root: string, deps: ProviderDeps = {}): Promise<string[]> {
+export interface ClaudeApiModel {
+  id: string;
+  efforts: string[] | null;
+}
+
+/** Effort levels from capabilities.effort: the keys marked supported, or null. */
+function effortLevels(capabilities: unknown): string[] | null {
+  const effort = (capabilities as { effort?: unknown } | null)?.effort;
+  if (Array.isArray(effort)) {
+    const levels = effort.filter((e): e is string => typeof e === 'string');
+    return levels.length > 0 ? levels : null;
+  }
+  if (!effort || typeof effort !== 'object') return null;
+  const levels = Object.entries(effort as Record<string, unknown>)
+    .filter(([, v]) => (v as { supported?: unknown } | null)?.supported === true)
+    .map(([name]) => name);
+  return levels.length > 0 ? levels : null;
+}
+
+/** Models from GET /v1/models with the effort levels the API reports. */
+export async function listClaudeApiModelDetails(
+  root: string,
+  deps: ProviderDeps = {},
+): Promise<ClaudeApiModel[]> {
   const key = requireKey(root, deps.env ?? process.env);
   const res = await send(
     deps.fetch ?? globalThis.fetch,
@@ -104,11 +126,18 @@ export async function listClaudeApiModels(root: string, deps: ProviderDeps = {})
     { method: 'GET', headers: headers(key) },
     DEFAULT_TIMEOUT_MS,
   );
-  let parsed: { data?: Array<{ id?: string }> };
+  let parsed: { data?: Array<{ id?: string; capabilities?: unknown }> };
   try {
     parsed = (await res.json()) as typeof parsed;
   } catch {
     throw new ProviderError('BAD_RESPONSE', 'Claude API returned a body that is not JSON.');
   }
-  return (parsed.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string');
+  return (parsed.data ?? [])
+    .filter((m): m is { id: string; capabilities?: unknown } => typeof m.id === 'string')
+    .map((m) => ({ id: m.id, efforts: effortLevels(m.capabilities) }));
+}
+
+/** Model ids from GET /v1/models. */
+export async function listClaudeApiModels(root: string, deps: ProviderDeps = {}): Promise<string[]> {
+  return (await listClaudeApiModelDetails(root, deps)).map((m) => m.id);
 }

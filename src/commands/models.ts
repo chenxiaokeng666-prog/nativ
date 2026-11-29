@@ -41,6 +41,7 @@ export async function buildModelsReport(root: string, options: ModelsOptions = {
 
 function providerLines(id: string, list: ModelList): string[] {
   const lines = [`${id}: ${STATE_WORDS[list.access.state]}`];
+  if (list.listError) lines.push(`  could not list models: ${list.listError}`);
   for (const model of list.models) {
     const efforts = model.efforts ? model.efforts.join('/') : 'none';
     const tier = model.tier === null ? '-' : String(model.tier);

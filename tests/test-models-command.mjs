@@ -26,6 +26,7 @@ assert.ok(report.issues.every((i) => i.message && 'fallback' in i));
 const text = formatModelsReport(report);
 assert.match(text, /Providers/);
 assert.match(text, /Roles/);
+assert.match(formatModelsReport({ providers: { x: { access: { state: 'connected' }, models: [], listError: 'NO_CREDENTIALS - bad' } }, roles: {}, issues: [] }), /could not list models: NO_CREDENTIALS/);
 assert.match(text, /not installed|signed out/);
 assert.match(text, /You can't use|can't run/);
 assert.ok(JSON.parse(JSON.stringify(report)).issues.length === report.issues.length);

@@ -89,7 +89,11 @@ interface GeminiModelList {
   models?: Array<{ name?: unknown; supportedGenerationMethods?: unknown }>;
 }
 
-function canGenerate(entry: { supportedGenerationMethods?: unknown }): boolean {
+// The list metadata has no modalities, so non-chat families are excluded by name.
+const NON_CHAT = /tts|image|imagen|embed|lyria|robotics|computer-use|transcribe|deep-research|nano-banana|veo|aqa|audio|live/i;
+
+function canGenerate(entry: { name?: unknown; supportedGenerationMethods?: unknown }): boolean {
+  if (typeof entry.name === 'string' && NON_CHAT.test(entry.name)) return false;
   const methods = entry.supportedGenerationMethods;
   if (!Array.isArray(methods)) return true;
   return methods.includes('generateContent');

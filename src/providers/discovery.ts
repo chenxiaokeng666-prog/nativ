@@ -3,12 +3,12 @@ import path from 'node:path';
 import { findModelPricing, loadModelPrices } from '../core/prices.js';
 import { checkAccess, type AccessDeps, type AccessResult } from './access.js';
 import { listAntigravityModels } from './antigravity-cli.js';
-import { listClaudeApiModels } from './claude-api.js';
+import { listClaudeApiModelDetails } from './claude-api.js';
 import { listCodexModels } from './codex-cli.js';
 import { listGeminiApiModels } from './gemini.js';
 import { listGeminiCliModels } from './gemini-cli.js';
 import { listOpenAiModels } from './openai-api.js';
-import { providerFamily, type CurrentProviderId } from './types.js';
+import { providerFamily, ProviderError, type CurrentProviderId } from './types.js';
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -29,6 +29,8 @@ export interface ModelList {
   fetchedAt: string;
   access: AccessResult;
   locked: boolean;
+  /** Why the live listing failed (error code and plain reason, never a key). */
+  listError?: string;
 }
 
 export interface DiscoveryDeps extends AccessDeps {
@@ -84,7 +86,8 @@ async function fetchModels(
     return { models: plain(await listOpenAiModels(root, deps)), source: 'api' };
   }
   if (id === 'claude-api') {
-    return { models: plain(await listClaudeApiModels(root, deps)), source: 'api' };
+    const found = await listClaudeApiModelDetails(root, deps);
+    return { models: found.map((m) => ({ ...m, label: m.id })), source: 'api' };
   }
   if (id === 'gemini-api') {
     return { models: plain(await listGeminiApiModels(root, deps)), source: 'api' };
@@ -153,14 +156,19 @@ export async function listModels(
   let fetched: Fetched;
   try {
     fetched = await fetchModels(root, id, deps);
-  } catch {
-    // A failed list must not hide the provider; show what we last knew.
-    return fallback(root, id, access, false, now);
+  } catch (err) {
+    // A failed list must not hide the provider; show what we last knew, and why.
+    const code = err instanceof ProviderError ? err.code : 'UNKNOWN';
+    const listError = `${code} - ${err instanceof ProviderError ? err.message : 'listing failed'}`;
+    const rejected = code === 'NO_CREDENTIALS' && id.endsWith('-api');
+    const seen: AccessResult = rejected ? { ...access, state: 'signed-out' } : access;
+    return { ...fallback(root, id, seen, false, now), listError };
   }
   const fetchedAt = new Date(now).toISOString();
   if (fetched.models.length === 0) {
     const models = priceModels(root, id);
-    return { models, source: 'prices', fetchedAt, access, locked: false };
+    const listError = 'EMPTY - the provider returned no models';
+    return { models, source: 'prices', fetchedAt, access, locked: false, listError };
   }
   const models = withTier(root, fetched.models);
   cache[id] = { fetchedAt, models };
