@@ -221,6 +221,11 @@ export function createProgram(): Command {
       'Acceptance ("done when") line; repeatable, each value kept whole',
       (value: string, prev: string[] = []) => [...prev, value],
     )
+    .option(
+      '--fixes <taskId:reason>',
+      'Task this one fixes, reason regression, finding or gap; repeatable',
+      (value: string, prev: string[] = []) => [...prev, value],
+    )
     .option('--new-milestone <name>', 'Create the next milestone with this name and add the task to it')
     .option('--force', 'With --new-milestone, allow it while a planned milestone is still open')
     .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)
