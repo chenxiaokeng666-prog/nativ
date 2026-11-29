@@ -26,6 +26,8 @@ export interface AccessResult {
 }
 
 export interface AccessDeps extends ProviderDeps {
+  /** Skips the cache read; the result is still cached. */
+  fresh?: boolean;
   /** Stat only; the file is never opened. */
   exists?: (file: string) => boolean;
   /** Variable names set in .env files; values are dropped inside. */
@@ -170,7 +172,7 @@ export async function checkAccess(
   const now = (deps.now ?? Date.now)();
   const cache = readCache(root);
   const hit = cache[id];
-  if (hit && now - Date.parse(hit.checkedAt) < TTL_MS) return hit;
+  if (!deps.fresh && hit && now - Date.parse(hit.checkedAt) < TTL_MS) return hit;
   const found = await probe(root, id, deps, now);
   if (found.state === 'unreachable' && hit) return hit;
   const result: AccessResult = { id, ...found, checkedAt: new Date(now).toISOString() };

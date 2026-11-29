@@ -17,6 +17,7 @@ export interface LoginDeps extends AccessDeps {
   /** Overrides the human gate in tests. */
   refuse?: (command: string) => boolean;
   timeoutMs?: number;
+  pollMs?: number;
 }
 
 interface LoginCommand {
@@ -31,8 +32,7 @@ const COMMANDS: Partial<Record<CurrentProviderId, LoginCommand>> = {
   'antigravity-cli': { command: 'agy', args: [] },
 };
 const DEFAULT_TIMEOUT_MS = 300_000;
-// Steps past the access cache window so the re-check runs for real.
-const CACHE_SKIP_MS = 61_000;
+const POLL_MS = 3_000;
 
 /** Starts the CLI's own sign-in; the CLI output is dropped, only the exit and a re-check count. */
 export async function startLogin(
@@ -48,18 +48,36 @@ export async function startLogin(
   emit('connecting');
   const run = deps.spawn ?? defaultSpawn;
   emit('waiting_browser');
-  const result = await run(login.command, login.args, {
-    cwd: root,
-    env: deps.env ?? process.env,
-    input: '',
-    timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-  });
+  const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const request = { cwd: root, env: deps.env ?? process.env, input: '', timeoutMs };
+  const signIn = run(login.command, login.args, request).then((r) => ({ exited: r }));
+  const poller = pollConnected(root, id, deps, timeoutMs);
+  const first = await Promise.race([signIn, poller.done.then(() => ({ exited: null }))]);
+  poller.stop();
+  if (!first.exited) return finish(id, 'connected', 'signed in', emit);
+  const result = first.exited;
   if (result.notFound) return finish(id, 'failed', 'CLI not installed', emit);
   if (result.timedOut) return finish(id, 'failed', 'sign-in timed out', emit);
-  const now = deps.now ?? Date.now;
-  const access = await checkAccess(root, id, { ...deps, now: () => now() + CACHE_SKIP_MS });
+  const access = await checkAccess(root, id, { ...deps, fresh: true });
   if (access.state === 'connected') return finish(id, 'connected', 'signed in', emit);
   return finish(id, 'failed', 'still signed out', emit);
+}
+
+// Resolves once access reports connected; unreachable or signed-out polls keep waiting.
+function pollConnected(root: string, id: CurrentProviderId, deps: LoginDeps, limitMs: number) {
+  let stopped = false;
+  const pollMs = deps.pollMs ?? POLL_MS;
+  const done = (async () => {
+    const until = Date.now() + limitMs;
+    while (!stopped && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, pollMs));
+      if (stopped) break;
+      const access = await checkAccess(root, id, { ...deps, fresh: true });
+      if (access.state === 'connected' && !stopped) return;
+    }
+    await new Promise(() => undefined);
+  })();
+  return { done, stop: () => { stopped = true; } };
 }
 
 function finish(

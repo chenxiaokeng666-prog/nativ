@@ -19,6 +19,13 @@ const refused = await startLogin(root, 'claude-cli', { ...base, refuse: () => tr
 assert.equal(refused.state, 'failed');
 assert.equal(calls.length, 0);
 
+// A sign-in that stays open ends as connected once access reports connected.
+const open = async (command, args) =>
+  args.includes('status') ? { code: 0, stdout: '{"loggedIn":true}', stderr: '', timedOut: false }
+    : new Promise(() => undefined);
+let r0 = await startLogin(root, 'claude-cli', { ...base, spawn: open, pollMs: 10, timeoutMs: 5000 });
+assert.equal(r0.state, 'connected');
+
 const states = [];
 let r = await startLogin(root, 'claude-cli', { ...base, onState: (s) => states.push(s) });
 assert.deepEqual(states, ['connecting', 'waiting_browser', 'connected']);
