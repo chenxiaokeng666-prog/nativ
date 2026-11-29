@@ -73,7 +73,8 @@ export interface TelemetrySummary {
 /** One write that left its role: an out-of-scope edit, a contract edit by a non-architect, or a secret file. */
 export interface RoleViolationRecord {
   at: string;
-  rule: 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak';
+  rule: 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
+    | 'worktree_escape';
   /** `warn` was logged and allowed; `block` was denied. */
   mode: 'warn' | 'block';
   tool: string;
