@@ -4,6 +4,7 @@ import pc from 'picocolors';
 import { withFileLock } from './lock-manager.js';
 import { MasterPlanTask } from '../scanner/types.js';
 import { VerificationResult } from './verifier.js';
+import { findModelPricing, loadModelPrices, type ModelPricing } from './prices.js';
 
 export interface TokenEstimate {
   inputEstimated: number;
@@ -101,62 +102,29 @@ export interface ProjectTelemetry {
 
 /** Model whose rates price heuristic estimates; matches the native engine's default model. */
 export const DEFAULT_TELEMETRY_MODEL = 'claude-opus-5-5';
-/** List price of DEFAULT_TELEMETRY_MODEL; also the fallback for models missing from MODEL_PRICING. */
-export const INPUT_TOKEN_COST_PER_M = 4.0; // $4.00 / 1M tokens
-export const OUTPUT_TOKEN_COST_PER_M = 20.0; // $20.00 / 1M tokens
 
-export interface ModelPricing {
-  inputPerM: number;
-  outputPerM: number;
-  /** 5-minute ephemeral cache writes. */
-  cacheWritePerM: number;
-  cacheReadPerM: number;
-}
+export type { ModelPricing } from './prices.js';
 
-function standardPricing(inputPerM: number, outputPerM: number, cacheReadPerM = inputPerM * 0.1): ModelPricing {
-  return { inputPerM, outputPerM, cacheWritePerM: inputPerM * 1.25, cacheReadPerM };
-}
+/** Shipped price table (data/model-prices.json). */
+export const MODEL_PRICING: Readonly<Record<string, ModelPricing>> = loadModelPrices();
 
-/** First-party Claude API list prices in USD per 1M tokens. */
-export const MODEL_PRICING: Readonly<Record<string, ModelPricing>> = {
-  'claude-fable-5-1': standardPricing(10, 50, 0.25),
-  'claude-fable-5': standardPricing(10, 50),
-  'claude-opus-5-5': standardPricing(4, 20, 0.2),
-  'claude-opus-5': standardPricing(5, 25),
-  'claude-opus-4-8': standardPricing(5, 25),
-  'claude-opus-4-7': standardPricing(5, 25),
-  'claude-opus-4-6': standardPricing(5, 25),
-  'claude-sonnet-5-5': standardPricing(2, 10, 0.1),
-  'claude-sonnet-5': standardPricing(2, 10),
-  'claude-sonnet-4-6': standardPricing(3, 15),
-  'claude-haiku-4-5': standardPricing(1, 5),
-  'claude-haiku-5-5': standardPricing(0.1, 0.5),
-};
-
-/** Unknown models fall back to the heuristic estimate rates so spend is never silently zero. */
-const FALLBACK_PRICING = standardPricing(INPUT_TOKEN_COST_PER_M, OUTPUT_TOKEN_COST_PER_M);
-
-/** True when MODEL_PRICING knows the model (exactly or as a dated / suffixed variant). */
+/** True when the price file knows the model (exactly or as a dated / suffixed variant). */
 export function isPricedModel(model: unknown): model is string {
-  return typeof model === 'string' && Object.keys(MODEL_PRICING).some((id) => model === id || model.startsWith(`${id}-`));
+  return typeof model === 'string' && findModelPricing(model) !== null;
 }
 
-/** Resolves pricing by exact ID, then by longest known prefix (e.g. dated or `-fast` variants). */
+/** Rates for savings math only: an unpriced model reads as zero rates, so it saves nothing. */
 export function resolveModelPricing(model: string): ModelPricing {
-  const exact = MODEL_PRICING[model];
-  if (exact) return exact;
-  const prefix = Object.keys(MODEL_PRICING)
-    .filter((id) => model.startsWith(id))
-    .sort((a, b) => b.length - a.length)[0];
-  return prefix ? MODEL_PRICING[prefix] : FALLBACK_PRICING;
+  return findModelPricing(model) ?? { inputPerM: 0, outputPerM: 0, cacheWritePerM: 0, cacheReadPerM: 0 };
 }
 
-/** Prices one usage slice with the model's input, output, cache-write and cache-read rates. */
-export function computeActualCostUsd(
+/** Cost of one usage slice, or null when the model has no price. */
+export function priceUsageUsd(
   model: string,
   usage: Pick<ActualTokenUsage, 'inputTokens' | 'outputTokens' | 'cacheCreationTokens' | 'cacheReadTokens'>,
-): number {
-  const p = resolveModelPricing(model);
+): number | null {
+  const p = findModelPricing(model);
+  if (!p) return null;
   const cost =
     (usage.inputTokens * p.inputPerM +
       usage.outputTokens * p.outputPerM +
@@ -164,6 +132,15 @@ export function computeActualCostUsd(
       usage.cacheReadTokens * p.cacheReadPerM) /
     1_000_000;
   return Math.round(cost * 1_000_000) / 1_000_000;
+}
+
+/** Prices one usage slice with the model's input, output, cache-write and cache-read rates. */
+export function computeActualCostUsd(
+  model: string,
+  usage: Pick<ActualTokenUsage, 'inputTokens' | 'outputTokens' | 'cacheCreationTokens' | 'cacheReadTokens'>,
+): number {
+  // Stored usage records need a number; use priceUsageUsd to tell unknown from zero.
+  return priceUsageUsd(model, usage) ?? 0;
 }
 
 export function emptyActualUsage(model: string): ActualTokenUsage {
@@ -200,7 +177,8 @@ export function cacheHitRate(usage: Pick<ActualTokenUsage, 'inputTokens' | 'cach
 
 /** Prices estimated input/output tokens at a model's list rates. */
 export function priceEstimate(model: string, inputEstimated: number, outputEstimated: number): number {
-  const p = resolveModelPricing(model);
+  const p = findModelPricing(model);
+  if (!p) return 0;
   const cost = (inputEstimated / 1_000_000) * p.inputPerM + (outputEstimated / 1_000_000) * p.outputPerM;
   return Math.round(cost * 10000) / 10000;
 }
