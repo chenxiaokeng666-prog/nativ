@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 // Run with `npx tsx tests/test-studio-queue-api.mjs`. The queue holder is faked with a
 // queue.json and queue.lock written by hand, so no runner starts.
 import { startStudioServer } from '../src/server/studio-server.ts';
+import { createStudioSession } from '../src/server/studio-session.ts';
 
 setTimeout(() => {
   console.error('Studio queue suite exceeded 60s.');
@@ -45,12 +46,12 @@ function holderState(state) {
   };
 }
 
-function request(base, method, route, body) {
+function request(base, method, route, body, cookie) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? undefined : JSON.stringify(body);
-    const req = http.request(base + route, {
-      method, headers: payload ? { 'Content-Type': 'application/json' } : {},
-    }, (res) => {
+    const headers = payload ? { 'Content-Type': 'application/json' } : {};
+    if (cookie) headers.Cookie = cookie;
+    const req = http.request(base + route, { method, headers }, (res) => {
       let text = '';
       res.on('data', (c) => (text += c));
       res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(text) }));
@@ -79,7 +80,9 @@ function waitForEvent(base, name) {
   });
 }
 
-const handle = await startStudioServer({ cwd: dir, port: 0, connections: {} });
+const human = createStudioSession();
+const ownerCookie = human.cookie().split(';')[0];
+const handle = await startStudioServer({ cwd: dir, port: 0, connections: {}, human });
 const base = handle.url;
 
 try {
@@ -90,11 +93,16 @@ try {
   console.log('ok: idle queue status');
 
   r = await request(base, 'POST', '/api/pipeline/queue/stop', {});
+  assert.equal(r.status, 403);
+  assert.equal(r.body.code, 'HUMAN_KEY_REQUIRED');
+  console.log('ok: stop without the owner key is HUMAN_KEY_REQUIRED');
+
+  r = await request(base, 'POST', '/api/pipeline/queue/stop', {}, ownerCookie);
   assert.equal(r.status, 400);
   assert.equal(r.body.code, 'QUEUE_NOT_RUNNING');
   console.log('ok: stop when idle is QUEUE_NOT_RUNNING');
 
-  r = await request(base, 'POST', '/api/pipeline/queue/start', { concurrency: 9 });
+  r = await request(base, 'POST', '/api/pipeline/queue/start', { concurrency: 9 }, ownerCookie);
   assert.equal(r.status, 400);
   assert.equal(r.body.code, 'VALIDATION_ERROR');
   console.log('ok: start validates concurrency');
@@ -115,7 +123,7 @@ try {
   assert.equal(r.body.queue.concurrency, 2);
   console.log('ok: running queue status');
 
-  r = await request(base, 'POST', '/api/pipeline/queue/start', {});
+  r = await request(base, 'POST', '/api/pipeline/queue/start', {}, ownerCookie);
   assert.equal(r.status, 409);
   assert.equal(r.body.code, 'QUEUE_RUNNING');
 
@@ -128,7 +136,7 @@ try {
   assert.equal(r.body.code, 'QUEUE_RUNNING');
   console.log('ok: start, dispatch and task start answer 409 while the queue runs');
 
-  r = await request(base, 'POST', '/api/pipeline/queue/stop', { now: true });
+  r = await request(base, 'POST', '/api/pipeline/queue/stop', { now: true }, ownerCookie);
   assert.equal(r.status, 200);
   assert.ok(r.body.message);
   const saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));

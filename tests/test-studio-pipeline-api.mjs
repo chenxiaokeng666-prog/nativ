@@ -897,6 +897,7 @@ try {
 
   // 14. POST /api/pipeline/tasks/abort — killswitch on a long-running agent
   {
+    const keyCookie = { Cookie: `nativ_studio_key=${humanKey}` };
     await settle();
     const mark = alpha.events.length;
     const started = await dispatch({
@@ -918,10 +919,17 @@ try {
       await dispatch({ taskId: 'task-g', runnerCommand: mockRunner('runner-ok.mjs'), useWorktree: false }),
     );
 
-    const aborted = await requestJson(studio.url, 'POST', '/api/pipeline/tasks/abort', {
-      taskId: 'task-g',
-      reason: 'operator cancelled',
-    });
+    const anonAbort = await requestJson(studio.url, 'POST', '/api/pipeline/tasks/abort', { taskId: 'task-g' });
+    assert.equal(anonAbort.status, 403, 'abort without the owner key must be refused');
+    assert.equal(anonAbort.body.code, 'HUMAN_KEY_REQUIRED');
+
+    const aborted = await requestJson(
+      studio.url,
+      'POST',
+      '/api/pipeline/tasks/abort',
+      { taskId: 'task-g', reason: 'operator cancelled' },
+      keyCookie,
+    );
     assert.equal(aborted.status, 200, `abort task-g → HTTP ${aborted.status}: ${JSON.stringify(aborted.body)}`);
     assert.equal(aborted.body.ok, true);
     assert.equal(aborted.body.taskId, 'task-g');
@@ -943,9 +951,7 @@ try {
     );
     assertContractError(
       'abort without a running task',
-      await requestJson(studio.url, 'POST', '/api/pipeline/tasks/abort', {
-        taskId: 'task-g',
-      }),
+      await requestJson(studio.url, 'POST', '/api/pipeline/tasks/abort', { taskId: 'task-g' }, keyCookie),
     );
     console.log('✔ POST /api/pipeline/tasks/abort terminated the agent process tree and broadcast the aborted phase');
   }
