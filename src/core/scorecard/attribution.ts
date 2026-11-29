@@ -1,11 +1,14 @@
 // Who did it (lane) and whose work it is (doer); see design/scorecard.md#attribution.
 import type { ActivityEvent } from '../activity/event-types.js';
+import { isNativRole } from '../activity/nativ-roles.js';
 import { matchesTarget } from '../enforcement.js';
 import type { Doer, ScoreTask } from './types.js';
 
 export interface LaneInfo {
   role: string | null;
   model: string | null;
+  /** Lane this helper lane inherited from, when it is not a nativ role. */
+  parent?: string;
 }
 
 export interface Culprit {
@@ -42,7 +45,36 @@ export function laneInfos(events: ActivityEvent[]): Map<string, LaneInfo> {
     const model = set.size === 0 ? null : set.size === 1 ? [...set][0] : 'mixed';
     infos.set(id, { role: roles.get(id) ?? null, model });
   }
+  inheritHelpers(events, infos);
   return infos;
+}
+
+/** Lane that spawned a helper: latest matching spawn event before it, else the session main. */
+function spawnerOf(events: ActivityEvent[], helper: ActivityEvent): string | null {
+  let found: string | null = null;
+  for (const e of events) {
+    if (e.at > helper.at) break;
+    if (e.kind !== 'tool' || !e.data.spawn) continue;
+    if (e.lane.session !== helper.lane.session || e.lane.id === helper.lane.id) continue;
+    if (e.data.spawn.agentType === helper.lane.agentType) found = e.lane.id;
+  }
+  if (found) return found;
+  return helper.lane.session ? `s:${helper.lane.session}` : null;
+}
+
+// A helper lane (not a nativ role) is scored as the lane that spawned it.
+function inheritHelpers(events: ActivityEvent[], infos: Map<string, LaneInfo>): void {
+  const seen = new Set<string>();
+  for (const e of events) {
+    if (!e.lane.agent || seen.has(e.lane.id)) continue;
+    seen.add(e.lane.id);
+    const own = infos.get(e.lane.id);
+    if (!own || isNativRole(own.role)) continue;
+    const parent = spawnerOf(events, e);
+    const from = parent ? infos.get(parent) : undefined;
+    if (!parent || !from) continue;
+    infos.set(e.lane.id, { role: from.role, model: from.model ?? own.model, parent });
+  }
 }
 
 const HOLD_VIA = new Set(['command', 'worktree', 'env']);
@@ -95,9 +127,15 @@ function taskState(events: ActivityEvent[], taskId: string, at: string): boolean
   return completed;
 }
 
-function holderTask(events: ActivityEvent[], laneId: string): string | null {
+function holderTask(
+  events: ActivityEvent[],
+  laneId: string,
+  infos: Map<string, LaneInfo>,
+): string | null {
   const own = events.find((e) => e.lane.id === laneId && e.task && HOLD_VIA.has(e.task.via));
-  return own?.task?.id ?? null;
+  if (own?.task) return own.task.id;
+  const parent = infos.get(laneId)?.parent;
+  return parent ? holderTask(events, parent, infos) : null;
 }
 
 /** Violation culprit by the five rules, stopping at the first that applies. */
@@ -124,7 +162,7 @@ export function attributeViolation(
   const info = infos.get(lane) ?? infos.get(v.lane.id);
   const laneKey = match?.lane.id ?? v.lane.id;
   // The main session is charged to its own lane, never to a task it merely touched.
-  const heldTask = role === 'main' ? null : holderTask(events, laneKey);
+  const heldTask = role === 'main' ? null : holderTask(events, laneKey, infos);
   const taskId = v.task?.id ?? heldTask;
   const late = taskId ? taskState(events, taskId, v.at) : false;
   const model = info?.model ?? null;
