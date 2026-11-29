@@ -40,6 +40,8 @@ const NODE_SUITES = [
   'studio-scorecard-api', 'supervisor-pause', 'task-fixes', 'telemetry-attempts', 'triage-calibration',
   'undo-combined', 'verify-attempt-facts', 'verify-timeout-wiring', 'verify-timeout',
   'violation-attribution', 'worktree-escape',
+  'usage-window', 'scorecard-unstarted', 'scorecard-not-recorded', 'helper-attribution',
+  'helper-lanes', 'score-tasks-completed', 'queue-owner-controls',
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
