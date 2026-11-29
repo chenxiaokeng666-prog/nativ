@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type http from 'node:http';
+import { readQueueState } from '../runner/orchestrator.js';
 import { sendPipelineError } from './http-utils.js';
 
 export const DEFAULT_HEARTBEAT_MS = 15_000;
 export const EVENT_DEBOUNCE_MS = 100;
 export const WATCH_POLL_INTERVAL_MS = 1000;
 
-export type PipelineEventName = 'plan_change' | 'telemetry_change' | 'activity_change';
+export type PipelineEventName = 'plan_change' | 'telemetry_change' | 'activity_change' | 'queue_change';
 
 /** Files in .ai/ that drive /api/events, mapped to the event a change emits. Anything else (tmp/lock files) is ignored. */
 export const WATCHED_FILES = new Map<string, PipelineEventName>([
@@ -42,6 +43,7 @@ export class PipelineEventHub {
   private heartbeat: NodeJS.Timeout | null = null;
   private flushTimer: NodeJS.Timeout | null = null;
   private closed = false;
+  private queueFile: string | null = null;
 
   constructor(
     private readonly aiDir: string,
@@ -79,6 +81,7 @@ export class PipelineEventHub {
       this.heartbeat.unref();
     }
     this.startWatcher();
+    this.watchQueue();
   }
 
   /** Pushes an agent-supervisor event (`runner_status`, `runner_log`, `runner_token_usage`) to every connected client. */
@@ -126,6 +129,25 @@ export class PipelineEventHub {
     }
   }
 
+  /** queue.json lives in .nativ/ next to .ai/; poll it while the hub is open. */
+  private watchQueue(): void {
+    if (this.queueFile) return;
+    const file = path.join(this.aiDir, '..', '.nativ', 'queue.json');
+    this.queueFile = file;
+    fs.watchFile(file, { interval: 500, persistent: false }, (curr, prev) => {
+      if (curr.mtimeMs === prev.mtimeMs) return;
+      this.broadcast('queue_change', { at: new Date().toISOString(), state: this.queueState() });
+    });
+  }
+
+  private queueState(): string | null {
+    try {
+      return readQueueState(path.join(this.aiDir, '..'))?.state ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   private startPolling(): void {
     if (this.pollers.length) return;
     for (const file of WATCHED_FILES.keys()) {
@@ -144,6 +166,8 @@ export class PipelineEventHub {
     this.heartbeat = this.flushTimer = null;
     this.pending.clear();
     this.closeWatcher();
+    if (this.queueFile) fs.unwatchFile(this.queueFile);
+    this.queueFile = null;
     for (const { file, listener } of this.pollers) fs.unwatchFile(path.join(this.aiDir, file), listener);
     this.pollers = [];
   }

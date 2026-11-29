@@ -16,6 +16,7 @@ import { countedTasks, doneTaskIds, isSettled } from '../../core/plan-status.js'
 import { loadCodeStyle } from '../../core/style/style-store.js';
 import { STYLE_RULES } from '../../core/style/style-types.js';
 import { HttpError } from '../http-utils.js';
+import { assertQueueIdle } from './queue-routes.js';
 import { AI_DIR, findTask, parseTaskId, planMilestones, readPlan } from '../plan-utils.js';
 import { runCaptured, truncateOutput } from '../cli-runner.js';
 import {
@@ -182,6 +183,7 @@ export async function handleTaskAction(root: string, body: Record<string, unknow
   }
   if (taskAction === 'block' && !reason) throw new HttpError(400, 'VALIDATION_ERROR', '"reason" is required when blocking a task');
 
+  if (taskAction === 'start') assertQueueIdle(root);
   const task = findTask(readPlan(root), taskId);
   if (!task) throw new HttpError(400, 'TASK_NOT_FOUND', `Task "${taskId}" not found in .ai/master_plan.json`);
   if (task.status === TASK_ACTION_STATUS[taskAction]) {
@@ -279,6 +281,7 @@ export function runView(run: RunnerRecord) {
 export async function handleTaskDispatch(
   supervisor: AgentSupervisor, body: Record<string, unknown>, root: string,
 ) {
+  assertQueueIdle(root);
   const taskId = parseTaskId(body.taskId);
   const live = findTask(readPlan(root), taskId);
   if (live && isSettled(live)) {

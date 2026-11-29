@@ -70,6 +70,10 @@ import {
 import {
   createAutoReview, handleDigest, handleDigestSeen, handleDigestUndo, handleReviewRun,
 } from './routes/digest-routes.js';
+import {
+  handleQueueStart, handleQueueStatus, handleQueueStop, handleStop, stopStudioQueue,
+} from './routes/queue-routes.js';
+import { queueOwnsLoop } from '../runner/orchestrator.js';
 import { handleScorecard, handleScorecardTask } from './routes/scorecard-routes.js';
 import {
   handleLearningDecide, handleLearnings, handleStyleDecide, handleTaskRelease,
@@ -192,7 +196,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
     if (file === 'escalation.json') {
       scheduleAutoTriage();
     }
-    if (REVIEW_TRIGGERS.includes(file)) scheduleAutoReview();
+    if (REVIEW_TRIGGERS.includes(file) && !queueOwnsLoop(root)) scheduleAutoReview();
   });
 
   const feed = new ActivityFeed(root, (count) => {
@@ -341,6 +345,14 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'POST /api/pipeline/triage/config':
           requireHuman(req, human);
           return sendJson(res, 200, handleTriageConfig(liaison, await readJsonBody(req), scheduleAutoTriage));
+        case 'GET /api/pipeline/queue':
+          return sendJson(res, 200, handleQueueStatus(root));
+        case 'POST /api/pipeline/queue/start':
+          return sendJson(res, 200, handleQueueStart(root, supervisor, await readJsonBody(req)));
+        case 'POST /api/pipeline/queue/stop':
+          return sendJson(res, 200, handleQueueStop(root, await readJsonBody(req)));
+        case 'POST /api/pipeline/stop':
+          return sendJson(res, 200, handleStop(root, await readJsonBody(req)));
         case 'GET /favicon.ico':
           res.writeHead(204).end();
           return;
@@ -360,6 +372,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/review/run', '/api/pipeline/learnings', '/api/pipeline/learnings/decide',
           '/api/pipeline/style/decide', '/api/pipeline/tasks/release',
           '/api/pipeline/scorecard', '/api/pipeline/scorecard/task',
+          '/api/pipeline/queue', '/api/pipeline/queue/start', '/api/pipeline/queue/stop', '/api/pipeline/stop',
         ];
         if (known.includes(url.pathname.replace(/\/+$/, ''))) throw new HttpError(405, 'METHOD_NOT_ALLOWED', `${req.method} not allowed on ${url.pathname}`);
         throw new HttpError(404, 'NOT_FOUND', `No route for ${url.pathname}`);
@@ -377,6 +390,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
   // Open SSE streams and in-flight agent runners would otherwise keep close() waiting forever.
   const closeServer = server.close.bind(server);
   server.close = ((callback?: (err?: Error) => void) => {
+    stopStudioQueue(root);
     supervisor.shutdown('Studio server shutting down');
     feed.close();
     events.close();
