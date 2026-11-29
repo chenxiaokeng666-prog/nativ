@@ -1,0 +1,283 @@
+# Provider CLIs and APIs
+
+A general reference for the three agent CLIs nativ can drive (Claude Code, Codex CLI, Gemini CLI) and their APIs. Facts were gathered from official docs on 2026-11-30. Each fact carries a source key; `UNCONFIRMED` marks a fact the docs did not state or that was not verified.
+
+## Source key
+
+| Key | Source |
+| :--- | :--- |
+| G-HOOKS | https://geminicli.com/docs/hooks/reference/ |
+| G-HOOKS-OV | https://geminicli.com/docs/hooks/ |
+| G-HEAD | https://geminicli.com/docs/cli/headless/ |
+| G-REF | https://geminicli.com/docs/cli/cli-reference/ |
+| G-AUTH | https://geminicli.com/docs/get-started/authentication/ |
+| G-SESS | https://geminicli.com/docs/cli/session-management/ |
+| G-GEN | https://geminicli.com/docs/cli/generation-settings/ |
+| G-SUB | https://geminicli.com/docs/core/subagents/ |
+| G-TOOLS | https://geminicli.com/docs/reference/tools/ |
+| C-HOOKS | https://developers.openai.com/codex/hooks (redirects to https://learn.chatgpt.com/docs/hooks) |
+| C-EXEC | https://learn.chatgpt.com/docs/non-interactive-mode |
+| C-REF | https://learn.chatgpt.com/docs/cli/reference |
+| C-AUTH | https://learn.chatgpt.com/docs/auth |
+| C-SUB | https://learn.chatgpt.com/docs/agent-configuration/subagents.md |
+| C-CFG | https://learn.chatgpt.com/docs/config-file/config-reference |
+| CC-HOOKS | https://code.claude.com/docs/en/hooks |
+| CC-HEAD | https://code.claude.com/docs/en/headless |
+| CC-CLI | https://code.claude.com/docs/en/cli-reference |
+| CC-AUTH | https://code.claude.com/docs/en/authentication |
+| CC-ERR | https://code.claude.com/docs/en/errors |
+| CC-SESS | https://code.claude.com/docs/en/sessions |
+| CC-MODEL | https://code.claude.com/docs/en/model-config |
+| API-MODELS | https://platform.claude.com/docs/en/api/models-list |
+
+**Notice:** Google's docs state that Gemini CLI was replaced by the Antigravity CLI on 2026-06-18 for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). Treat Gemini CLI as a shrinking target.
+
+## Claude Code
+
+### Install and sign-in check
+
+- Check the install with `claude --version` (UNCONFIRMED flag, standard in the CLI reference: CC-CLI).
+- `claude auth status` prints JSON; `--text` prints a human line. Exit code 0 means signed in, 1 means not (CC-CLI).
+- JSON field `authMethod` is one of `none`, `claude.ai`, `oauth_token`, `api_key`, `api_key_helper`, `third_party` (CC-CLI).
+- JSON field `loginExpiresAt` is present from v2.1.318 and is `null` otherwise (CC-CLI).
+- `--text` shows `Sign-in ends: between <d1> and <d2> (<iso>)`. It is a range, and the line is absent for other credential types (CC-AUTH).
+- Credential storage (names only): macOS Keychain or ~/.claude/.credentials.json. Env vars `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` (CC-AUTH).
+
+### Models and effort
+
+- Set the model with `--model <alias|name>`, for example `sonnet`, `opus`, `haiku` (CC-CLI, CC-MODEL).
+- Set effort with `--effort low|medium|high|xhigh|max`, or env `CLAUDE_CODE_EFFORT_LEVEL` (CC-MODEL).
+- `MAX_THINKING_TOKENS` applies only to older models; newer models use adaptive thinking (CC-MODEL).
+- No CLI command lists models. The `/model` picker is interactive. Admins can restrict with `availableModels` (CC-MODEL).
+
+### Headless run
+
+- Run: `claude -p "<prompt>"`. Piped stdin is accepted, with a 10 MB cap (CC-HEAD).
+- Stream: `--output-format stream-json --verbose`, optionally `--include-partial-messages`. Events:
+  - `system` with subtype `init` first (fields: `model`, `tools`, `session_id`).
+  - `assistant` and `user` messages.
+  - `system` with subtype `api_retry` (field `error`, for example `authentication_failed`).
+  - `result` last.
+  - Subagent messages carry `parent_tool_use_id` (CC-HEAD).
+- `--forward-subagent-text` forwards subagent text (CC-HEAD).
+- `--input-format stream-json` keeps stdin open for more user messages (CC-CLI).
+- Resume: `claude -p --resume <session-id|name|transcript.jsonl path> "<prompt>"`, or `--continue`. Use `--session-id <uuid>` to pre-assign an id, `--fork-session` to branch, and `--no-session-persistence` to skip saving (CC-HEAD, CC-SESS, CC-CLI).
+- Exit codes: 0 on success, non-zero on failure. SIGTERM gives 143. An auth failure is printed as the result on stdout (CC-HEAD).
+
+### Auth and usage-limit error texts
+
+- `Not logged in · Please run /login`
+- `Login expired · Please run /login`
+- `Login reached its time limit · Please run /login`
+- `Failed to authenticate: OAuth session expired and could not be refreshed`
+- `API Error: 401 Invalid authentication credentials`
+- `Invalid API key`
+- `OAuth token has expired`
+
+Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
+
+### Hooks
+
+- Config file: JSON in ~/.claude/settings.json, `.claude/settings.json`, `.claude/settings.local.json`, managed policy, plugin hooks/hooks.json, and skill or subagent frontmatter (CC-HOOKS).
+- Shape: event, then matcher group, then handlers. Handler types: `command`, `http`, `mcp_tool`, `prompt`, `agent` (CC-HOOKS).
+- Events: SessionStart, SessionEnd, Setup, UserPromptSubmit, Stop, StopFailure, PreToolUse, PermissionRequest, PermissionDenied, PostToolUse, PostToolUseFailure, PostToolBatch, SubagentStart, SubagentStop, TaskCreated, TaskCompleted, PreCompact, PostCompact, Notification, FileChanged, WorktreeCreate, WorktreeRemove, and others (CC-HOOKS).
+- Common stdin fields: `session_id`, `prompt_id`, `transcript_path`, `cwd`, `permission_mode`, `effort.level`, `hook_event_name`. Inside a subagent, also `agent_id` and `agent_type` (CC-HOOKS).
+- Tool fields: `tool_name`, `tool_input`, `tool_use_id`. PostToolUse adds `tool_response` (CC-HOOKS).
+- Tool names for matchers: `Bash`, `PowerShell`, `Edit`, `Write`, `NotebookEdit`, `Monitor`, and MCP `mcp__<server>__<tool>`. Exact names can be joined with `|`; other strings are treated as JS regex (CC-HOOKS).
+- Block: PreToolUse returns `hookSpecificOutput.permissionDecision` (for example `deny`) with `permissionDecisionReason`. Exit code 2 also blocks. Post and Stop events use top-level `decision: "block"` with `reason` (CC-HOOKS).
+- Context injection: SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, SubagentStop, and PostModelSwitch can add `additionalContext` (CC-HOOKS).
+- Universal output: `continue`, `stopReason`, `systemMessage` (CC-HOOKS).
+- Enable and trust: `-p` runs project hooks even in untrusted folders unless `--bare` is used. `--bare` skips all hooks, including those from `--settings`. The `disableAllHooks` setting turns hooks off (CC-HEAD, CC-HOOKS).
+- Hooks run in parallel. Context over 10,000 characters is saved to a file (CC-HOOKS).
+
+### Subagents
+
+- Frontmatter `model` and `effort` set a subagent's model. Without `model`, the subagent inherits the main model (CC-MODEL).
+
+### Transcripts
+
+- Location: `~/.claude/projects/<project>/<session-id>.jsonl`. `<project>` is the working directory with non-alphanumeric characters replaced by `-`. Override the root with `CLAUDE_CONFIG_DIR` (CC-SESS).
+- Retention: 30 days by default, set by `cleanupPeriodDays` (CC-SESS).
+- Format: JSONL. The docs say the entry format is internal and changes between versions (CC-HOOKS). `transcript_path` may lag memory (CC-HOOKS).
+
+## Codex CLI
+
+### Install and sign-in check
+
+- `codex login status` prints the active auth mode. Exit 0 means credentials are present. The exit code for logged out is not documented (C-REF, C-AUTH).
+- Tokens are refreshed automatically. No expiry time is documented (C-AUTH).
+- Credential storage (names only): ~/.codex/auth.json or the OS keyring. `CODEX_API_KEY` is used by `exec` (C-AUTH, C-EXEC).
+- Expired-auth error text: not documented (C-AUTH, UNCONFIRMED).
+
+### Models and reasoning effort
+
+- Set the model with `-m` or `--model` (C-REF).
+- Inline config override: `-c key=value`, for example `-c model_reasoning_effort=high`. Advertised effort values include low, medium, high, xhigh, max, and ultra. No dedicated effort flag is documented (C-REF, C-CFG).
+- Model catalog: `codex debug models` prints the raw catalog the CLI sees. `--bundled` prints only the bundled catalog (C-REF).
+- Config keys: `model_catalog_json`, and `model_providers.<id>.model_catalog_url` (C-CFG).
+
+### Headless run
+
+- Run: `codex exec "<task>"`. Use `-` or no argument to read the prompt from stdin. Piped content is added as context (C-EXEC).
+- Progress goes to stderr. The final message goes to stdout. `-o <file>` writes the last message to a file. `--output-schema` constrains the output (C-EXEC).
+- Stream: `--json` prints JSONL events:
+  - `thread.started` (field `thread_id`), `turn.started`, `turn.completed` (field `usage`), `turn.failed`.
+  - `item.started` and `item.completed`, for items such as agent message, reasoning, command execution, file change, MCP call, web search, and plan.
+  - `error` (C-EXEC).
+- Resume: `codex exec resume <SESSION_ID>` or `codex exec resume --last "<follow-up prompt>"`. Fork with `codex exec fork <id> [prompt]`. `--ephemeral` skips saving (C-EXEC, C-REF).
+- A running session cannot take new input. The documented path is to resume after exit (C-EXEC). Live injection: UNCONFIRMED.
+- Exit codes: 0 on success. Other codes: UNCONFIRMED.
+
+### Hooks
+
+- Config file: hooks.json at system level (`/etc/codex/hooks.json`, or `%ProgramData%\OpenAI\Codex\hooks.json` on Windows), user level (~/.codex/hooks.json), or project level (.codex/hooks.json, trusted projects only). Inline `[hooks]` tables in config.toml also work. Managed requirements.toml can set hooks too (C-HOOKS, C-CFG).
+- Handler types: `command` (with `commandWindows`, `timeout` in seconds with a 600 default, `async`, `additionalContextLimit`), and `mcp_tool`. `prompt` and `agent` are parsed but skipped (C-HOOKS, C-CFG).
+- Events: SessionStart, SessionEnd, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse, PreModelRequest, PostModelRequest, PreCompact, PostCompact, SubagentStart, SubagentStop, Stop, Interrupt (C-HOOKS).
+- Common stdin fields: `session_id`, `transcript_path` (string or null), `cwd`, `hook_event_name`, `model`. `turn_id` on turn-scoped events. `permission_mode` on most (C-HOOKS).
+- Tool fields: `tool_name`, `tool_use_id`, `tool_input`. PostToolUse adds `tool_response` (C-HOOKS).
+- Agent fields: SubagentStart and SubagentStop carry `agent_id` and `agent_type`. SubagentStop also carries `agent_transcript_path`. The PreToolUse payload does not list agent fields (UNCONFIRMED whether they are present).
+- Tool names for matchers: `Bash` (also unified `exec_command`), `apply_patch` (also matchable as `Edit` or `Write`; `tool_name` stays `apply_patch`), MCP `mcp__<server>__<tool>`, `update_plan`, `spawn_agent` (matches `Agent`). `write_stdin` does not rerun PreToolUse. Hosted tools such as WebSearch are not covered (C-HOOKS). Names changed across versions, so check the generated schema.
+- Authoritative schema: codex-rs/hooks/schema/generated in the openai/codex repository (C-HOOKS). Exact `apply_patch` input field names: UNCONFIRMED, check that schema.
+- Block: PreToolUse returns `hookSpecificOutput.permissionDecision: "deny"`, or the legacy `decision: "block"`. Exit code 2 blocks and sends stderr as the reason. PostToolUse block only replaces the result with feedback; side effects remain (C-HOOKS).
+- Context injection: SessionStart, SubagentStart, PreToolUse, PostToolUse, and UserPromptSubmit can add `additionalContext`. Stop cannot. A Stop with `decision: "block"` and `reason` becomes a new user-style prompt (C-HOOKS).
+- Output over about 2,500 tokens is saved to a file with a preview. Raise the limit with `additionalContextLimit` (C-HOOKS).
+- Enable and trust: hooks are on by default. `[features] hooks = false` disables them (`codex_hooks` is a deprecated alias). Non-managed hooks must be reviewed and trusted with `/hooks`. Trust is bound to the hook hash. `--dangerously-bypass-hook-trust` skips trust for one run (C-HOOKS, C-CFG). Managed hooks are trusted automatically (C-CFG, UNCONFIRMED in this pass).
+- Matching hooks run concurrently (C-HOOKS).
+
+### Subagents
+
+- Definitions are TOML files in ~/.codex/agents/ or .codex/agents/. Fields: `name`, `description`, `developer_instructions`, and optional `model` and `model_reasoning_effort` (C-SUB).
+- `agents.enabled` defaults to true (C-SUB).
+- Model precedence: agent file, then explicit spawn value, then `[agents].default_subagent_model` and `default_subagent_reasoning_effort`, then the parent (C-SUB).
+- Sandbox, approval, provider, and MCP settings are inherited and cannot be overridden (C-SUB).
+
+### Transcripts
+
+- `transcript_path` is passed to hooks, as a string or null (C-HOOKS).
+- `history.persistence` writes `history.jsonl` (C-CFG). Format: JSONL.
+- Rollout files under ~/.codex/sessions/ are commonly reported, but the layout is UNCONFIRMED from the docs read.
+- Subagent transcript: `agent_transcript_path` on SubagentStop (C-HOOKS).
+
+## Gemini CLI
+
+### Install and sign-in check
+
+- Sign-in status command: none documented (G-AUTH, UNCONFIRMED).
+- Expiry time: not documented (UNCONFIRMED).
+- Credentials are cached locally, path unspecified (G-AUTH).
+- Env vars: `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_APPLICATION_CREDENTIALS`. A .gemini/.env file is also read (G-AUTH).
+- Probe sign-in by running a trivial headless call and reading the exit code (see below).
+- Expired-auth error text: not documented (G-AUTH).
+
+### Models and thinking
+
+- Set the model with `-m` or `--model`. Default is `auto`. Aliases: `auto`, `pro`, `flash`, `flash-lite` (G-REF).
+- Thinking is set in settings: `modelConfigs` maps to `generateContentConfig.thinkingConfig.{thinkingBudget, includeThoughts}`. No CLI flag is documented. `thinkingLevel` is not confirmed (G-GEN, UNCONFIRMED).
+- No CLI command lists models (G-REF).
+
+### Headless run
+
+- Run: `gemini -p "<prompt>"`. Piped stdin is appended to the prompt (G-REF).
+- Output: `-o json` prints one object `{response, stats, error}`. `-o stream-json` prints JSONL events: `init`, `message`, `tool_use`, `tool_result`, `error`, `result`. Field schemas for the events are not on the docs page (G-HEAD).
+- Exit codes: 0 success, 1 error or API failure, 42 input error, 53 turn limit (G-HEAD).
+- Resume: `--resume latest`, `--resume <index>`, or `--resume <uuid>`. `--list-sessions` lists them (G-REF, G-SESS). Combining resume with `-p` for a follow-up: UNCONFIRMED.
+- Extra message to a running session: not documented (UNCONFIRMED). Use a hook's `additionalContext` instead.
+
+### Hooks
+
+- Config file: settings.json with a `hooks` object. Precedence: project .gemini/settings.json, then user ~/.gemini/settings.json, then system `/etc/gemini-cli/settings.json`, then extensions (G-HOOKS-OV).
+- Entry shape: `{matcher, sequential, hooks: [{type: "command", command, name, timeout, description}]}`. `timeout` is in milliseconds, default 60000 (G-HOOKS).
+- Events: BeforeTool, AfterTool, BeforeAgent, AfterAgent, BeforeModel, BeforeToolSelection, AfterModel, SessionStart, SessionEnd, Notification, PreCompress (G-HOOKS).
+- Common stdin fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `timestamp` (G-HOOKS).
+- Env vars: `GEMINI_SESSION_ID`, `GEMINI_PROJECT_DIR`, `GEMINI_CWD`. `CLAUDE_PROJECT_DIR` is an alias (G-HOOKS-OV).
+- Tool fields: BeforeTool has `tool_name`, `tool_input`, `mcp_context`, `original_request_name`. AfterTool adds `tool_response` with `llmContent`, `returnDisplay`, `error` (G-HOOKS).
+- Tool names for matchers: `run_shell_command`, `write_file`, `replace`, `read_file`, `read_many_files`, `glob`, `grep_search`, `list_directory`, `web_fetch`, `google_web_search`. MCP tools are `mcp_<server>_<tool>`. Matchers are regex (G-TOOLS, G-HOOKS).
+- Block: BeforeTool returns `decision: "deny"` (alias `block`) with `reason`, or exits 2 with the reason on stderr. Other exit codes are warnings (G-HOOKS).
+- AfterTool can hide the result (G-HOOKS).
+- Context injection: AfterTool (appended to the tool result), BeforeAgent (appended to the prompt for that turn only), and SessionStart (first history turn), via `hookSpecificOutput.additionalContext` (G-HOOKS). BeforeTool is not listed as a context path.
+- Output when exit 0: JSON with `decision`, `reason`, `continue`, `stopReason`, `systemMessage`, `suppressOutput`, and `hookSpecificOutput`. `hookSpecificOutput` can carry `tool_input`, `additionalContext`, `tailToolCallRequest` (G-HOOKS).
+- Enable and trust: no enable flag is documented (UNCONFIRMED). The `/hooks enable-all`, `/hooks disable-all`, and `/hooks enable <name>` commands toggle hooks. Project hooks are fingerprinted. A changed name or command counts as a new untrusted hook and is warned before it runs (G-HOOKS-OV).
+- Hooks needing enablement in headless runs: UNCONFIRMED.
+
+### Subagents
+
+- Definitions are Markdown with YAML frontmatter in `.gemini/agents/*.md` or `~/.gemini/agents/*.md`. Enabled by default. Set `experimental.enableAgents: false` to disable (G-SUB).
+- Frontmatter `model` defaults to `inherit`, which uses the main session model. Override per agent with `agents.overrides.<name>.modelConfig.model` in settings (G-SUB).
+- Subagent identity in hook payloads: not documented (UNCONFIRMED). The policy engine has a `subagent` property (G-SUB).
+
+### Transcripts
+
+- Location: `~/.gemini/tmp/<project_hash>/chats/` (G-SESS). `transcript_path` is also passed to hooks (G-HOOKS).
+- File format: not stated (UNCONFIRMED). Contents include prompts, responses, tool I/O, token usage, and reasoning summaries.
+
+## Claude API
+
+- Model list: `GET https://api.anthropic.com/v1/models` with the `anthropic-version` header and an API key (API-MODELS). The exact key header is UNCONFIRMED in this pass.
+- Needs an API key. Subscription OAuth sign-in is not expected to work (inference, UNCONFIRMED).
+- Each model returns `id`, `display_name`, `lifecycle`, `line`, `max_input_tokens`, `capabilities.effort.{low, medium, high, xhigh, max}`, and `capabilities.thinking` (API-MODELS).
+- Auth errors: `API Error: 401 Invalid authentication credentials` and `Invalid API key` (CC-ERR).
+
+## OpenAI API
+
+- Model list: `GET /v1/models` (UNCONFIRMED; the redirect was not followed in this pass).
+- Codex-specific model catalog: see the Codex CLI section (`codex debug models`).
+- Codex `exec` reads `CODEX_API_KEY` (C-AUTH).
+
+## Gemini API
+
+- Model list: `models.list`, documented at https://aistudio.google.com/api-reference/models (UNCONFIRMED; the page was not read in this pass).
+- Keys: `GEMINI_API_KEY` or `GOOGLE_API_KEY`, read by the CLI (G-AUTH).
+
+## How to get access
+
+### Claude access
+
+- Sign in with `claude` then `/login`, or set `ANTHROPIC_API_KEY` for API-key use (CC-AUTH).
+- Check with `claude auth status`.
+
+### OpenAI access
+
+- Sign in with `codex login`, or set `CODEX_API_KEY` for `exec` (C-AUTH).
+- Check with `codex login status`.
+
+### Gemini access
+
+- nativ supports Gemini CLI for paid users, and the Gemini API key route for everyone. Owner decision.
+- Gemini CLI sign-in: follow G-AUTH. Set `GEMINI_API_KEY` for the API key route.
+- Antigravity CLI replaced Gemini CLI for free-tier and Google One users on 2026-06-18 (G-HEAD, G-REF, G-AUTH). It may be added later as its own provider. Owner decision, not yet scheduled.
+
+## Implications for nativ
+
+### Inbox events (extra context to a running agent)
+
+- Claude Code: `PostToolUse` or `PreToolUse` returns `hookSpecificOutput.additionalContext`. `UserPromptSubmit` covers the next turn. `Stop` with `decision: "block"` and `reason` keeps the agent going (CC-HOOKS).
+- Codex: `PostToolUse` or `PreToolUse` returns `hookSpecificOutput.additionalContext`. Cap it with `additionalContextLimit` (default about 2,500 tokens). At a turn boundary use `UserPromptSubmit`, or `Stop` with `decision: "block"` and `reason` (C-HOOKS).
+- Gemini CLI: `AfterTool` returns `hookSpecificOutput.additionalContext`, appended to the tool result. `BeforeAgent` appends to the prompt for that turn only (G-HOOKS).
+
+### Scope check (block out-of-scope writes)
+
+- Claude Code: `PreToolUse` with matcher `Edit|Write|NotebookEdit|Bash`. Read `tool_input.file_path`. Deny with `permissionDecision` or exit 2. Use `agent_id` and `agent_type` to identify workers (CC-HOOKS).
+- Codex CLI: `PreToolUse` with matcher `apply_patch|Bash`. `apply_patch` is matchable as `Edit` or `Write`. Paths are inside the patch text, so parse the patch. Exact field names: UNCONFIRMED, check the generated schema. Project hooks need `/hooks` trust or `--dangerously-bypass-hook-trust`. The PreToolUse payload does not document agent identity, so map by `session_id` (UNCONFIRMED) (C-HOOKS).
+- Gemini CLI: `BeforeTool` with matcher `write_file|replace|run_shell_command`. Deny with `decision: "deny"` or exit 2. Subagent identity is not in the payload (G-HOOKS, G-SUB).
+
+### Activity events
+
+- Claude Code: `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`, `Stop` (CC-HOOKS).
+- Codex CLI: `PostToolUse`, `SubagentStart`, `SubagentStop`, `Stop`, `UserPromptSubmit`. Use `async: true` for non-blocking logging (C-HOOKS).
+- Gemini CLI: `AfterTool`, `AfterAgent`, `SessionEnd` (G-HOOKS).
+
+### Gotchas
+
+- Never pass `--bare` to Claude Code when hooks matter. It silently disables all hooks (CC-HEAD).
+- Codex hooks need user trust. Headless runs need `--dangerously-bypass-hook-trust` or a pre-trusted hash. Managed requirements.toml hooks are trusted automatically (C-HOOKS, C-CFG).
+- Codex `apply_patch` paths must be parsed from the patch text. Do not assume a `file_path` field (C-HOOKS).
+- Do not hardcode transcript paths. Use `transcript_path` from the hook payload. Claude's JSONL entry format is unstable. Gemini and Codex rollout formats are UNCONFIRMED (CC-HOOKS, G-HOOKS, C-HOOKS).
+- Prefer each CLI's streaming JSON (`--output-format stream-json`, `--json`) for activity views (CC-HEAD, C-EXEC).
+- Gemini CLI may be replaced by Antigravity CLI for some users. Keep the provider adapter separate so it can be added later (G-HEAD).
+
+### Auth and model discovery
+
+- Claude Code: `claude auth status` (JSON, exit code, `loginExpiresAt`). It is the only CLI with a documented expiry (CC-CLI, CC-AUTH).
+- Codex CLI: `codex login status` exit code. Logged-out code not documented (C-REF).
+- Gemini CLI: no status command. Probe with a trivial headless call. Exit codes 1 and 42 are documented (G-HEAD).
+- Model discovery: Claude via `GET /v1/models` (API key). Codex via `codex debug models`. Gemini: API `models.list` is UNCONFIRMED (API-MODELS, C-REF, G-REF).
