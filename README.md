@@ -185,6 +185,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`worktree create` / `list` / `merge` / `remove`](#nativ-worktree) | Isolated worktrees for parallel tasks | You, Agent |
 | [`queue start` / `stop` / `status`](#nativ-queue) | Run the plan in the background, merging into milestone branches | You, Agent |
 | [`stop`](#nativ-queue) | Ask chat-run agents to stop writing | You, Agent |
+| [`scorecard`](#nativ-scorecard) | First try, scope, cost and quality per role and model | You, Agent |
 | [`studio`](#nativ-studio) / `db ui` | Local dashboard at <http://localhost:4983> | You |
 | [`runs list` / `show`](#nativ-runs) | List recorded agent runs and replay one turn by turn | You, Agent |
 | [`test gen`](#nativ-test-gen) | Generate contract and database tests | You, Agent |
@@ -398,6 +399,7 @@ nativ task add <title> [targetDir] [options]
 | `--kind <kind>` | Verification kind: `unit`, `integration`, `static-config`, `docs`, `probe` or `manual`. `docs` defaults the check to `nativ check docs` |
 | `--notes <text>` | Task notes; required with `--kind manual` |
 | `--new-milestone <name>` | Create the next milestone with this name and add the task to it. Refused while another planned milestone is open, unless `--force` |
+| `--verify-timeout <ms>` | Gate time limit for this task, 1000 to 3600000. Overrides `verify.timeoutMs` in config |
 | `--json` | Output the created task as JSON |
 
 ```bash
@@ -457,7 +459,7 @@ Human-only actions (`task complete --no-verify`, `task start --force`, `task rec
 
 #### `nativ task complete`
 
-Runs the [verification gatekeeper](#verification) and completes the task only if it passes. A change that deletes or weakens tests is refused. The gate counts failures: after the third failed check in a row it blocks the task itself, with the reason "Verification failed after 3 attempts (gate)". Only you release it, with `nativ plan propose --release` and `plan approve`, or from the Studio. An agent that sees the block undoes its edits to the target files and reports.
+Runs the [verification gatekeeper](#verification) and completes the task only if it passes. A change that deletes or weakens tests is refused. The gate counts failures: after the third failed check in a row it blocks the task itself, with the reason "Verification failed after 3 attempts (gate)". Only you release it, with `nativ plan propose --release` and `plan approve`, or from the Studio. An agent that sees the block undoes its edits to the target files and reports. A check that runs past its time limit is not a failed attempt, so the counter does not move.
 
 ```bash
 nativ task complete <taskId> [targetDir] [options]
@@ -809,6 +811,16 @@ nativ stop [targetDir] [--task <id>] [--clear] # asks chat-run agents to stop; q
 
 Merge a finished milestone yourself with `git merge nativ/<milestoneId>`; the queue never changes your checked-out branch. Settings live under `queue` in `.nativ/config.json`. See [docs/queue.md](docs/queue.md) for the milestone flow, holds and the usage-limit pause.
 
+#### `nativ scorecard`
+
+Shows, per role and model, how often a task passed on its first try, how far its changes stayed in scope, and what it cost. It reads the activity log and never changes the plan.
+
+```bash
+nativ scorecard [targetDir] [--by role|model|both] [--milestone <id>] [--since <YYYY-MM-DD>] [--task <id>] [--json]
+```
+
+`--task <id>` lists every attempt for one task. The Studio Scorecard page shows the same numbers.
+
 [Back to contents](#contents)
 
 ---
@@ -965,6 +977,7 @@ Written by `setup`; every key is optional.
 | `notify` | off | `webhook`, `command` and `events` for human notifications. See [`nativ notify test`](#nativ-notify-test) |
 | `transcripts` | `true` | Set `false` to stop recording agent runs. See [`nativ runs`](#nativ-runs) |
 | `queue` | defaults | Queue settings: `concurrency`, `branchPrefix`, `checkModel`, `fixModel`, `maxFixRounds`, `docFiles`, `regressionCommand`, `pauseBetweenMilestones`. See [docs/queue.md](docs/queue.md#configuration) |
+| `verify.timeoutMs` | none | Gate time limit in ms (1000 to 3600000) for every task without its own `--verify-timeout`. Without it, a full-suite command gets 15 minutes and other checks 2 minutes |
 
 ### Environment variables
 
