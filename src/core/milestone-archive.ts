@@ -36,6 +36,8 @@ export interface ArchiveRequest {
   summaries: Record<string, string>;
   check?: string;
   timeout?: number;
+  /** Directory the regression suite runs in; defaults to the project root. */
+  cwd?: string;
 }
 
 export interface ArchiveResult {
@@ -331,7 +333,7 @@ export async function archiveMilestones(
 
   // The lock stays free during the long suite, so everything is checked again once it is held.
   const limit = suiteLimit(targetDir, suite, request.timeout);
-  if (await runSuite(suite, targetDir, limit)) {
+  if (await runSuite(suite, request.cwd ?? targetDir, limit)) {
     return { archived: [], activeMilestoneId: before.activeMilestoneId, commit, warnings: [], timedOut: limit };
   }
   const result = await withFileLock(planPath, () => {
