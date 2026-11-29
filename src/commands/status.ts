@@ -4,6 +4,8 @@ import pc from 'picocolors';
 import { countedTasks } from '../core/plan-status.js';
 import { MasterPlan } from '../scanner/types.js';
 import { loadCodeStyle, styleStaleness } from '../core/style/style-store.js';
+import { buildScorecard } from './scorecard.js';
+import type { Scorecard } from '../core/scorecard/types.js';
 import { loadTelemetry, formatTelemetrySummary, recomputeTelemetrySummary } from '../core/telemetry.js';
 
 export interface StatusOptions {
@@ -164,4 +166,19 @@ function styleLine(s: StyleSummary): string {
   const n = s.pending.length;
   const pending = n ? `; ${n} pending decisions (nativ style decide <rule> --follow nativ|codebase)` : '';
   return `Code style: ${at}${behind}${pending}`;
+}
+
+/** One summary line over all groups; null when no task has an attempt. */
+export function scorecardLine(card: Scorecard): string | null {
+  const groups = card.groups.filter((g) => g.firstTry.of > 0);
+  if (groups.length === 0) return null;
+  const sum = (pick: (g: Scorecard['groups'][number]) => number) =>
+    groups.reduce((n, g) => n + pick(g), 0);
+  const passed = sum((g) => g.firstTry.passed);
+  const of = sum((g) => g.firstTry.of);
+  const gate = sum((g) => g.gate);
+  const violations = sum((g) => g.violations.tasksWithAny);
+  const findings = sum((g) => g.findings.high + g.findings.medium + g.findings.low);
+  return `Scorecard: first try ${passed} of ${of}, gate problems ${gate}, ` +
+    `violations ${violations}, findings ${findings}`;
 }
