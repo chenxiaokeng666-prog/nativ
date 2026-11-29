@@ -2,7 +2,7 @@ import pc from 'picocolors';
 import path from 'node:path';
 import { loadPlan, withPlanLock } from '../../core/lock-manager.js';
 import { resolveSpecSlices } from '../../core/spec-slices.js';
-import { resolveWorkerModel } from '../../core/model-routing.js';
+import { resolveTaskRole } from '../../core/model-routing.js';
 import { learningsForTask, type Learning } from '../../core/learnings.js';
 import { taskEscalationHistory } from '../../governor/index.js';
 import { buildStyleSlice } from '../../core/style/style-slice.js';
@@ -284,7 +284,7 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
     const specResult = targetTask.specRefs?.length
       ? resolveSpecSlices(projectRoot, targetTask.specRefs)
       : null;
-    const recommendedModel = resolveWorkerModel(projectRoot, targetTask);
+    const recommendedModel = (await resolveTaskRole(projectRoot, targetTask)).model;
     console.log(JSON.stringify({
       status: 'ready',
       milestoneId: activeMilestone.id,
