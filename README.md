@@ -183,6 +183,8 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`db status` / `inspect` / `diff`](#nativ-db-status--inspect--diff) | Masked, structure-only database checks | You, Agent |
 | [`db sync`](#nativ-db-sync) | Copy a live schema into `.ai/db_schema.json` | *You only* |
 | [`worktree create` / `list` / `merge` / `remove`](#nativ-worktree) | Isolated worktrees for parallel tasks | You, Agent |
+| [`queue start` / `stop` / `status`](#nativ-queue) | Run the plan in the background, merging into milestone branches | You, Agent |
+| [`stop`](#nativ-queue) | Ask chat-run agents to stop writing | You, Agent |
 | [`studio`](#nativ-studio) / `db ui` | Local dashboard at <http://localhost:4983> | You |
 | [`runs list` / `show`](#nativ-runs) | List recorded agent runs and replay one turn by turn | You, Agent |
 | [`test gen`](#nativ-test-gen) | Generate contract and database tests | You, Agent |
@@ -792,6 +794,25 @@ Parallel agents share your Claude usage limit; two or three at a time is a sensi
 
 ---
 
+### Queue
+
+#### `nativ queue`
+
+Runs the plan in the background with no chat open: parallel workers, each finished task merged into a milestone branch `nativ/<milestoneId>`, then the milestone check, documenter and archive. It pauses at a usage limit and resumes at the reset; a pause is not a failed attempt.
+
+```bash
+nativ queue start [targetDir] [--concurrency <n>] [--engine <engine>] [--detach]
+nativ queue stop [targetDir] [--now]          # --now aborts the active runs
+nativ queue status [targetDir] [--json]
+nativ stop [targetDir] [--task <id>] [--clear] # asks chat-run agents to stop; queue workers ignore it
+```
+
+Merge a finished milestone yourself with `git merge nativ/<milestoneId>`; the queue never changes your checked-out branch. Settings live under `queue` in `.nativ/config.json`. See [docs/queue.md](docs/queue.md) for the milestone flow, holds and the usage-limit pause.
+
+[Back to contents](#contents)
+
+---
+
 ### Studio, tests and benchmarks
 
 #### `nativ studio`
@@ -943,6 +964,7 @@ Written by `setup`; every key is optional.
 | `models` | provider default | Model per provider |
 | `notify` | off | `webhook`, `command` and `events` for human notifications. See [`nativ notify test`](#nativ-notify-test) |
 | `transcripts` | `true` | Set `false` to stop recording agent runs. See [`nativ runs`](#nativ-runs) |
+| `queue` | defaults | Queue settings: `concurrency`, `branchPrefix`, `checkModel`, `fixModel`, `maxFixRounds`, `docFiles`, `regressionCommand`, `pauseBetweenMilestones`. See [docs/queue.md](docs/queue.md#configuration) |
 
 ### Environment variables
 
