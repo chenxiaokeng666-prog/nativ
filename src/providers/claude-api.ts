@@ -1,0 +1,114 @@
+import { checkAccess, type AccessResult } from './access.js';
+import { resolveAnthropicApiKey } from './anthropic-key.js';
+import { ProviderError, stripJsonFence, type CompleteRequest, type Provider, type ProviderDeps } from './types.js';
+
+const API = 'https://api.anthropic.com/v1';
+const API_VERSION = '2023-06-01';
+const DEFAULT_TIMEOUT_MS = 60_000;
+const MAX_TOKENS = 4096;
+
+interface MessagesBody {
+  content?: Array<{ type?: string; text?: string }>;
+}
+
+function requireKey(root: string, env: NodeJS.ProcessEnv): string {
+  const key = resolveAnthropicApiKey(root, env);
+  if (!key) throw new ProviderError('NO_CREDENTIALS', 'ANTHROPIC_API_KEY is not set.');
+  return key;
+}
+
+async function send(
+  doFetch: typeof fetch, url: string, init: RequestInit, timeout: number,
+): Promise<Response> {
+  let res: Response;
+  try {
+    res = await doFetch(url, { ...init, signal: AbortSignal.timeout(timeout) });
+  } catch (err) {
+    const name = (err as { name?: string } | null)?.name ?? '';
+    if (name === 'TimeoutError' || name === 'AbortError') {
+      throw new ProviderError('TIMEOUT', `Claude API did not answer within ${timeout}ms.`);
+    }
+    throw new ProviderError('TRANSIENT', err instanceof Error ? err.message : String(err));
+  }
+  if (res.status === 429) {
+    const seconds = Number(res.headers.get('retry-after'));
+    const wait = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
+    throw new ProviderError('RATE_LIMITED', 'Claude API rate limit reached.', wait);
+  }
+  if (res.status === 401 || res.status === 403) {
+    throw new ProviderError('NO_CREDENTIALS', 'The Anthropic API key was rejected.');
+  }
+  if (res.status >= 500) throw new ProviderError('TRANSIENT', `Claude API responded with HTTP ${res.status}.`);
+  if (!res.ok) throw new ProviderError('BAD_RESPONSE', `Claude API responded with HTTP ${res.status}.`);
+  return res;
+}
+
+function headers(key: string): Record<string, string> {
+  return { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': API_VERSION };
+}
+
+export function createClaudeApiProvider(deps: ProviderDeps = {}): Provider {
+  const env = deps.env ?? process.env;
+  const doFetch = deps.fetch ?? globalThis.fetch;
+
+  return {
+    id: 'claude-api',
+    // No built-in model: the role's model setting must name one.
+    defaultModel: '',
+
+    hasCredentials(root: string): boolean {
+      return resolveAnthropicApiKey(root, env) !== null;
+    },
+
+    async complete(request: CompleteRequest, root: string): Promise<string> {
+      const key = requireKey(root, env);
+      if (!request.model) {
+        throw new ProviderError('BAD_RESPONSE', 'No model set for claude-api. Choose one in the role model setting.');
+      }
+      const body = {
+        model: request.model,
+        max_tokens: MAX_TOKENS,
+        ...(request.system ? { system: request.system } : {}),
+        messages: [{ role: 'user', content: request.prompt }],
+      };
+      const res = await send(
+        doFetch,
+        `${API}/messages`,
+        { method: 'POST', headers: headers(key), body: JSON.stringify(body) },
+        request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      );
+      let parsed: MessagesBody;
+      try {
+        parsed = (await res.json()) as MessagesBody;
+      } catch {
+        throw new ProviderError('BAD_RESPONSE', 'Claude API returned a body that is not JSON.');
+      }
+      const text = parsed.content?.find((part) => part.type === 'text')?.text;
+      if (!text) throw new ProviderError('BAD_RESPONSE', 'Claude API returned no text.');
+      return request.json ? stripJsonFence(text) : text;
+    },
+  };
+}
+
+/** Key presence only; the key itself is never reported. */
+export function claudeApiAccess(root: string, deps: ProviderDeps = {}): Promise<AccessResult> {
+  return checkAccess(root, 'claude-api', deps);
+}
+
+/** Model ids from GET /v1/models. */
+export async function listClaudeApiModels(root: string, deps: ProviderDeps = {}): Promise<string[]> {
+  const key = requireKey(root, deps.env ?? process.env);
+  const res = await send(
+    deps.fetch ?? globalThis.fetch,
+    `${API}/models?limit=100`,
+    { method: 'GET', headers: headers(key) },
+    DEFAULT_TIMEOUT_MS,
+  );
+  let parsed: { data?: Array<{ id?: string }> };
+  try {
+    parsed = (await res.json()) as typeof parsed;
+  } catch {
+    throw new ProviderError('BAD_RESPONSE', 'Claude API returned a body that is not JSON.');
+  }
+  return (parsed.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string');
+}
