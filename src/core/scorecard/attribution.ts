@@ -123,7 +123,9 @@ export function attributeViolation(
   }
   const info = infos.get(lane) ?? infos.get(v.lane.id);
   const laneKey = match?.lane.id ?? v.lane.id;
-  const taskId = v.task?.id ?? holderTask(events, laneKey);
+  // The main session is charged to its own lane, never to a task it merely touched.
+  const heldTask = role === 'main' ? null : holderTask(events, laneKey);
+  const taskId = v.task?.id ?? heldTask;
   const late = taskId ? taskState(events, taskId, v.at) : false;
   const model = info?.model ?? null;
   return { lane, role: role ?? info?.role ?? null, model, taskId, late, unattributed: false };

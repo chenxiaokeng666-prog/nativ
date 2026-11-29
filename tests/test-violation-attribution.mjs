@@ -67,6 +67,16 @@ try {
   );
   assert.equal('useId' in read.data, false);
   console.log('  ok write tool events carry the same useId; reads do not');
+
+  const { attributeViolation, laneInfos } = await import('../dist/core/scorecard/attribution.js');
+  const lane = { id: 's:s2', session: 's2' };
+  const cmd = { at: '2026-01-01T00:00:01Z', kind: 'tool', src: 'hook', lane,
+    task: { id: 'task-5', via: 'command' }, data: { tool: 'Bash' } };
+  const viol = { at: '2026-01-01T00:00:02Z', kind: 'violation', src: 'hook', lane, data: {} };
+  const evs = [cmd, viol];
+  const culprit = attributeViolation(evs, viol, laneInfos(evs));
+  assert.equal(culprit.taskId, null, 'main-session write is not charged to a touched task');
+  console.log('  ok main-lane violation is not charged to a task the session touched');
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }
