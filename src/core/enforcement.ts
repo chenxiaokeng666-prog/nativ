@@ -265,8 +265,10 @@ function holdsWorktree(mainRoot: string, taskId: string): boolean {
   return fs.existsSync(path.join(mainRoot, '.worktrees', `task-${taskId}`));
 }
 
-/** A task agent runs in a worktree or has the worktree env; the main session is left alone. */
-function isTaskWriter(cwd: string, mainRoot: string): boolean {
+/** A task agent is a non-architect subagent, or runs in a worktree or has the worktree env. */
+function isTaskWriter(cwd: string, mainRoot: string, role?: string): boolean {
+  const agent = (role ?? '').toLowerCase();
+  if (agent && !ARCHITECT_ROLES.has(agent)) return true;
   if (process.env.NATIV_TASK_ID && process.env.NATIV_WORKTREE) return true;
   return worktreeTaskId(mainRoot, cwd) !== null;
 }
@@ -276,7 +278,7 @@ function isTaskWriter(cwd: string, mainRoot: string): boolean {
  * Raw paths are compared, so a write inside `.worktrees/` is never taken for a main-checkout write.
  */
 function checkWorktreeEscape(input: WriteCheckInput, mainRoot: string): WriteCheckResult | null {
-  if (!isTaskWriter(input.cwd, mainRoot)) return null;
+  if (!isTaskWriter(input.cwd, mainRoot, input.role)) return null;
   const rel = path.relative(path.resolve(mainRoot), path.resolve(input.cwd, input.filePath));
   if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
   const relPath = normalizeSlashes(rel);
