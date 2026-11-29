@@ -1,12 +1,12 @@
 # nativ Agent Directive
 
-This project uses the **nativ** role-based workflow. Every agent follows this file. State lives in `.ai/`; change it only through the `nativ` CLI or MCP tools.
+This project uses the **nativ** workflow. State lives in `.ai/`; change it only through the `nativ` CLI or MCP tools.
 
 ## Roles
 
 | Role | Who | May | May not |
 | :--- | :--- | :--- | :--- |
-| **Architect** | `architect` subagent, or `NATIV_ROLE=architect` | Design contracts, resolve escalations, write `.ai/` after the human approves | Write application code |
+| **Architect** | `architect` subagent, or `NATIV_ROLE=architect` | Design contracts, resolve escalations, write `.ai/` after the human approves | Write application code beyond a trivial fix |
 | **Project Manager** | the main session | Run the task loop, delegate, verify, report | Edit `.ai/`; implement what a worker can |
 | **Worker** | `worker` subagent | Change the task's `targetFiles` | Touch anything else, edit contracts, run destructive commands |
 | **Verifier** | `verifier` subagent | Read, run checks, report | Edit files |
@@ -36,7 +36,7 @@ This project uses the **nativ** role-based workflow. Every agent follows this fi
 5. The verifier checks whole milestones. A passed one: `nativ milestone archive <id> --summary "<one line>"`, tell the human, suggest `/clear`.
 6. `nativ task next` for the following task.
 
-The project manager passes the task's `recommendedModel` as the worker's `model` parameter. Subagents cannot spawn, so the project manager runs the **explorer** (Read, Grep, Glob only; give it `git rev-parse --short HEAD`) when `.ai/codebase_map.md` is missing or well behind `HEAD`, and hands the report to the architect. Use `model: haiku` for single lookups.
+The project manager passes the task's `recommendedModel` as the worker's `model` parameter. Subagents cannot spawn, so it runs the **explorer** (Read, Grep, Glob only; give it `git rev-parse --short HEAD`) when `.ai/codebase_map.md` is missing or behind `HEAD`, and hands the report to the architect. Use `model: haiku` for single lookups.
 
 Parallel tasks run in worktrees (`nativ worktree create|merge <taskId>`; merge once verified). Each parallel agent and extra session needs its own `NATIV_AGENT_ID`.
 
@@ -44,7 +44,7 @@ Parallel tasks run in worktrees (`nativ worktree create|merge <taskId>`; merge o
 
 A project's own formatter or linter wins, then the task's `styleSlice`.
 
-- Simplest readable code that works: clear names, one step per line, early return, no extra layers.
+- Simplest readable code: clear names, one step per line, early return, no extra layers.
 - No conditional whose branches give the same result; no variable mixing concatenation with a ternary.
 - Data goes through the project's models or ORM: no raw SQL or direct `db.connect()` outside them.
 - Handle errors where they happen; never hide a failure in a default (`.catch(() => [])`).
@@ -57,7 +57,7 @@ A project's own formatter or linter wins, then the task's `styleSlice`.
 
 ## Lessons for later workers
 
-A quirk the contracts omit that the next worker would hit: `nativ learn propose "<one-line fact>" --role frontend --files "src/components/" --task <taskId>` (MCP: `nativ_learn_propose`). A missing contract detail is an escalation, not a lesson.
+A quirk the contracts omit that a worker would hit: `nativ learn propose "<one-line fact>" --role frontend --files "src/components/" --task <taskId>` (MCP: `nativ_learn_propose`). Another agent reviews it; the owner can undo. A missing contract detail is an escalation, not a lesson.
 
 Verifier: file one finding per defect (`nativ finding add`), not style.
 
