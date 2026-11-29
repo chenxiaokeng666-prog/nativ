@@ -7,11 +7,12 @@ import {
   releaseOrchestrator,
   requestStop,
 } from '../../runner/orchestrator.js';
-import { QueueRunner } from '../../runner/queue-runner.js';
+import { QueueRunner, setOwnerPause } from '../../runner/queue-runner.js';
 import type { AgentSupervisor } from '../../runner/agent-supervisor.js';
 import {
   defaultQueueDeps,
   loadQueueConfig,
+  pauseMessage,
   queueStatus,
   stopMessage,
 } from '../../commands/queue.js';
@@ -99,6 +100,16 @@ export function handleQueueStop(root: string, body: Record<string, unknown>) {
   const now = body.now === true;
   const next = requestStop(root, { stopNow: now });
   return { ok: true, queue: queueView(root), message: stopMessage(next, now) };
+}
+
+export function handleQueuePause(root: string, body: Record<string, unknown>) {
+  if (body.resume !== undefined && typeof body.resume !== 'boolean') {
+    throw new HttpError(400, 'VALIDATION_ERROR', '"resume" must be a boolean');
+  }
+  if (!queueOwnsLoop(root)) throw new HttpError(400, 'QUEUE_NOT_RUNNING', NOT_RUNNING);
+  const resume = body.resume === true;
+  setOwnerPause(root, !resume);
+  return { ok: true, queue: queueView(root), message: pauseMessage(resume) };
 }
 
 /** Asks a Studio-hosted queue to stop when the Studio closes. */
