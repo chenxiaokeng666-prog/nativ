@@ -1,5 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { refuseHeadless } from '../core/human-gate.js';
-import { writeApiKey } from '../core/env-key-writer.js';
+import { writeApiKeyUndoable } from '../core/env-key-writer.js';
 import { checkAccess, type AccessResult } from './access.js';
 import { listModels, type DiscoveredModel, type DiscoveryDeps } from './discovery.js';
 import { startLogin, type LoginDeps, type LoginState } from './login.js';
@@ -46,7 +48,13 @@ async function connectApi(
   const refuse = deps.refuse ?? ((c: string) => refuseHeadless(c));
   if (refuse(`connect ${id}`)) return 'failed';
   if (typeof input.apiKey !== 'string') return 'failed';
-  writeApiKey(root, id, input.apiKey);
+  const { undo } = writeApiKeyUndoable(root, id, input.apiKey);
+  const cacheFile = path.join(root, '.nativ', 'provider-state.json');
+  const cacheBefore = fs.existsSync(cacheFile) ? fs.readFileSync(cacheFile) : null;
   const access = await checkAccess(root, id, { ...deps, fresh: true });
-  return access.state === 'connected' ? 'connected' : 'failed';
+  if (access.state === 'connected') return 'connected';
+  undo();
+  if (cacheBefore === null) fs.rmSync(cacheFile, { force: true });
+  else fs.writeFileSync(cacheFile, cacheBefore);
+  return 'failed';
 }
