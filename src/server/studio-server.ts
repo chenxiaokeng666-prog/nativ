@@ -70,6 +70,7 @@ import {
 import {
   createAutoReview, handleDigest, handleDigestSeen, handleDigestUndo, handleReviewRun,
 } from './routes/digest-routes.js';
+import { handleScorecard, handleScorecardTask } from './routes/scorecard-routes.js';
 import {
   handleLearningDecide, handleLearnings, handleStyleDecide, handleTaskRelease,
 } from './routes/decide-routes.js';
@@ -305,6 +306,10 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'POST /api/pipeline/plan-changes/decide':
           requireHuman(req, human);
           return sendJson(res, 200, handlePlanChangeDecide(root, await readJsonBody(req)));
+        case 'GET /api/pipeline/scorecard':
+          return sendJson(res, 200, handleScorecard(root, url.searchParams));
+        case 'GET /api/pipeline/scorecard/task':
+          return sendJson(res, 200, handleScorecardTask(root, url.searchParams));
         case 'GET /api/pipeline/digest':
           return sendJson(res, 200, handleDigest(root, url.searchParams));
         case 'POST /api/pipeline/digest/undo':
@@ -354,6 +359,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/digest', '/api/pipeline/digest/undo', '/api/pipeline/digest/seen',
           '/api/pipeline/review/run', '/api/pipeline/learnings', '/api/pipeline/learnings/decide',
           '/api/pipeline/style/decide', '/api/pipeline/tasks/release',
+          '/api/pipeline/scorecard', '/api/pipeline/scorecard/task',
         ];
         if (known.includes(url.pathname.replace(/\/+$/, ''))) throw new HttpError(405, 'METHOD_NOT_ALLOWED', `${req.method} not allowed on ${url.pathname}`);
         throw new HttpError(404, 'NOT_FOUND', `No route for ${url.pathname}`);
