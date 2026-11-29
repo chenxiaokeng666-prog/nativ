@@ -41,3 +41,21 @@ const missing = path.join(root, 'nope');
 assert.throws(() => writeApiKey(missing, 'claude-api', FAKE), (e) => !e.message.includes(FAKE));
 fs.rmSync(root, { recursive: true, force: true });
 console.log('env-key-writer tests passed');
+
+{
+  const { writeApiKeyUndoable } = await import(
+    pathToFileURL(path.join(repoRoot, 'dist', 'core', 'env-key-writer.js')).href
+  );
+  const r2 = fs.mkdtempSync(path.join(os.tmpdir(), 'envkey-undo-'));
+  const f2 = path.join(r2, '.env');
+  const prev = 'X=1\r\nOPENAI_API_KEY=old-fake\r\nZ=2';
+  fs.writeFileSync(f2, prev);
+  const { result, undo } = writeApiKeyUndoable(r2, 'openai-api', FAKE);
+  assert.ok(!JSON.stringify(result).includes(FAKE));
+  undo();
+  assert.equal(fs.readFileSync(f2, 'utf8'), prev);
+  fs.rmSync(f2);
+  const again = writeApiKeyUndoable(r2, 'openai-api', FAKE);
+  again.undo();
+  assert.ok(!fs.existsSync(f2));
+}

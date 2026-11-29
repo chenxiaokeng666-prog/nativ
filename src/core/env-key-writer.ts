@@ -40,6 +40,23 @@ function upsert(text: string, variable: string, value: string): string {
   return lines.join('');
 }
 
+/** Writes the key and returns an undo that puts .env back exactly as it was. */
+export function writeApiKeyUndoable(
+  root: string,
+  provider: string,
+  value: string,
+): { result: ApiKeyResult; undo: () => void } {
+  const file = path.join(root, '.env');
+  const existed = fs.existsSync(file);
+  const before = existed ? fs.readFileSync(file) : null;
+  const result = writeApiKey(root, provider, value);
+  const undo = () => {
+    if (before === null) fs.rmSync(file, { force: true });
+    else fs.writeFileSync(file, before, { mode: 0o600 });
+  };
+  return { result, undo };
+}
+
 export function writeApiKey(root: string, provider: string, value: string): ApiKeyResult {
   const variable = Object.hasOwn(VARIABLES, provider) ? VARIABLES[provider] : undefined;
   if (!variable) throw new Error(`UNKNOWN_PROVIDER: ${String(provider).slice(0, 40)}`);
