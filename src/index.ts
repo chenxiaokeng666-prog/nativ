@@ -34,6 +34,7 @@ import { runBench } from './commands/bench.js';
 import { runTriage } from './commands/triage.js';
 import { runNotifyTest } from './commands/notify.js';
 import { runScorecard } from './commands/scorecard.js';
+import { runStop } from './commands/stop.js';
 import { runQueueStart, runQueueStatus, runQueueStop } from './commands/queue.js';
 import { runFindingAdd, runFindingList } from './commands/finding.js';
 import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.js';
@@ -408,6 +409,15 @@ export function createProgram(): Command {
     .option('--json', 'Output as JSON')
     .action((targetDir, options) => {
       runScorecard(targetDir, options);
+    });
+
+  program
+    .command('stop [targetDir]')
+    .description('Ask chat-run agents to stop writing (runner children ignore it)')
+    .option('--task <id>', 'Only the lane holding this task')
+    .option('--clear', 'Remove the stop flag')
+    .action((targetDir, options) => {
+      runStop(targetDir, options);
     });
 
   const queue = program
