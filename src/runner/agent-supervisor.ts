@@ -23,7 +23,7 @@ import {
   safeUnlinkWorktreeNodeModules,
 } from '../core/root-resolver.js';
 import type { MasterPlanTask } from '../scanner/types.js';
-import { resolveWorkerModel, toNativeModelId } from '../core/model-routing.js';
+import { resolveWorkerModel } from '../core/model-routing.js';
 import { resolveAnthropicApiKey, resolveGeminiApiKey } from '../providers/index.js';
 
 import {
@@ -231,7 +231,7 @@ export class AgentSupervisor extends EventEmitter {
       }
       const model =
         requestedModel ??
-        (routedModel ? toNativeModelId(routedModel, DEFAULT_NATIVE_MODEL) : this.defaultNativeModel);
+        (routedModel ?? this.defaultNativeModel);
       thinking = resolveNativeThinking(model, thinkingBudget);
       native = {
         client: this.createAnthropicClient(),
