@@ -10,6 +10,7 @@ import path from 'node:path';
 import { escalationPath, loadEscalationFile } from '../governor/store.js';
 import { applySelfHealingProposal } from '../governor/index.js';
 import { notifyHuman } from './notify.js';
+import { humanOnlyRelease } from './attempts.js';
 import { redactSecrets } from './redact.js';
 import { mutateJsonFileSync } from './lock-manager.js';
 import { childOf } from './review/undo.js';
@@ -55,6 +56,8 @@ export interface TriageResolution {
 
 export interface TriageEvaluation {
   ok: true;
+  /** True when the provider said human but no owner signal held, so review decides. */
+  providerSaidHuman?: boolean;
   escalationId: string;
   taskId: string;
   /** Provider that answered (`claude-cli`, `gemini`), or `deterministic` when none did. */
@@ -122,6 +125,16 @@ export const DEFAULT_MODEL = CLAUDE_CLI_DEFAULT_MODEL;
 
 /** A stalled provider aborts here and the chain moves on, so triage never hangs on one vendor. */
 const TRIAGE_TIMEOUT_MS = 20_000;
+
+/** Owner signals checked in code; a provider verdict of human stands only with one of them. */
+function hasOwnerSignal(root: string, taskId: string, record: SelfHealingEscalationRecord): boolean {
+  if (record.type === 'missing_credential') return true;
+  if (humanOnlyRelease(root, taskId)) return true;
+  const proposal = record.proposedPatch;
+  if (proposal?.kind !== 'contract_patch') return false;
+  const patch = proposal.candidate;
+  return patch.target === 'db_schema' && patch.operation !== 'ADD';
+}
 
 const TRIAGE_SYSTEM =
   'You are Tier 1 Macro-Architect in a 3-Tier Multi-Agent Software Development Pipeline. Respond with strictly valid JSON only.';
@@ -374,6 +387,8 @@ export class Tier1Liaison {
       ? 'Destructive operation detected. Paused for human authorization under zero-data-loss guardrails.'
       : 'Contract alignment evaluated. Safe additive resolution approved.';
     let humanCard: HumanDecisionCard | undefined;
+    let providerSaidHuman = false;
+    const ownerSignal = isDestructive || hasOwnerSignal(this.root, taskId, record);
     let source: TriageSource = 'deterministic';
     let provider = 'deterministic';
     let model = this.options.model ?? this.config.model;
@@ -393,6 +408,10 @@ ${masked(record)}
 SPECIFICATION CONTRACTS:
 - API Contracts: ${masked(contracts.apiContracts || {})}
 - Database Schema: ${masked(contracts.dbSchema || {})}
+
+Owner policy: answer REQUIRE_HUMAN_DECISION only for a destructive data change, a missing credential,
+a task blocked after repeated failed checks, or a non-additive database schema change. A scope gap, such as
+a file missing from the task's target files, is for architect review: answer AUTO_RESOLVE.
 
 Respond with strictly valid JSON:
 {
@@ -424,9 +443,13 @@ Respond with strictly valid JSON:
           humanCard?: HumanDecisionCard;
         };
         if (parsed.classification) classification = parsed.classification;
+        if (classification === 'REQUIRE_HUMAN_DECISION' && !ownerSignal) {
+          classification = 'AUTO_RESOLVE';
+          providerSaidHuman = true;
+        }
         if (parsed.riskLevel) riskLevel = parsed.riskLevel;
         if (parsed.reasoning) reasoning = parsed.reasoning;
-        if (parsed.humanCard) humanCard = parsed.humanCard;
+        if (parsed.humanCard && !providerSaidHuman) humanCard = parsed.humanCard;
         provider = answer.provider;
         model = answer.model;
         source = answer.provider === 'gemini' ? 'gemini' : 'claude';
@@ -519,6 +542,7 @@ Respond with strictly valid JSON:
       riskLevel,
       reasoning,
       autoPatchApplied,
+      ...(providerSaidHuman ? { providerSaidHuman } : {}),
       guardrails: [
         'Zero-credential air-gap enforced',
         'Human confirmation required for destructive operations',

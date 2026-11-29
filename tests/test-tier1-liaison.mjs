@@ -162,6 +162,7 @@ const GOOGLE_KEY = `AIza${'x'.repeat(35)}`;
       escalations: [
         {
           id: 'esc-07',
+          type: 'missing_credential',
           taskId: 'task-sync',
           status: 'pending_review',
           summary: 'Sync job cannot reach the reporting database',
@@ -331,7 +332,7 @@ function escalationFixture(id, details = '') {
   const dir = createFixture();
   fs.writeFileSync(
     path.join(dir, '.ai', 'escalation.json'),
-    JSON.stringify({ version: '1.0.0', escalations: [{ id, taskId: 'task-x', status: 'pending_review', summary: 'Sync job cannot reach the reporting database', details }] }, null, 2),
+    JSON.stringify({ version: '1.0.0', escalations: [{ id, taskId: 'task-x', type: 'missing_credential', status: 'pending_review', summary: 'Sync job cannot reach the reporting database', details }] }, null, 2),
     'utf8',
   );
   return dir;
