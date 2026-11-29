@@ -3,6 +3,9 @@ import { loadMasterPlan, runTaskVerification, type VerificationResult } from '..
 import { formatCodeShapeReport } from '../core/code-shape.js';
 import { mergeAgentWorktree } from '../core/worktree-merge.js';
 import { formatDuration, isTimeout, resolveVerifyTimeout } from '../core/verify-timeout.js';
+import { appendEvent } from '../core/activity/event-log.js';
+import { attemptFacts } from '../core/activity/attempt-facts.js';
+import type { VerifyData } from '../core/activity/event-types.js';
 import type { MasterPlanTask } from '../scanner/types.js';
 import type { ActiveRun, RunnerRecord } from './types.js';
 
@@ -42,11 +45,45 @@ export async function runTaskVerificationStep(
     ...(phases ? { phases } : {}),
   };
 
+  await emitRunnerVerifyEvent(rootDir, run, result);
+
   const shape = result.codeShape ? formatCodeShapeReport(result.codeShape) : '';
   const output = [result.stdout, result.stderr, shape, result.error].filter(Boolean).join('\n');
   if (output) appendLog(run, 'stdout', `\n[supervisor] verification output:\n${output}\n`);
   if (result.success) return 'pass';
   return timedOut ? 'timeout' : 'fail';
+}
+
+/** One verify event per gate run, on the run lane. Counts and a hash only. Best effort. */
+async function emitRunnerVerifyEvent(
+  rootDir: string,
+  run: ActiveRun,
+  result: VerificationResult
+): Promise<void> {
+  try {
+    const { runId, taskId, model } = run.record;
+    const data: Omit<VerifyData, 'cause'> & { cause?: 'timeout' | 'spawn' } = {
+      pass: result.success, durationMs: result.durationMs,
+    };
+    if (result.exitCode !== undefined) data.exitCode = result.exitCode;
+    if (!result.success && result.cause) data.cause = result.cause;
+    if (result.skipped) data.skipped = true;
+    const facts = result.skipped ? null : await attemptFacts(rootDir, taskId);
+    if (facts) Object.assign(data, facts);
+    const failed = result.phases?.find((p) => !p.success);
+    if (failed) data.failedPhase = failed.name;
+    appendEvent(rootDir, {
+      v: 1,
+      at: new Date().toISOString(),
+      src: 'runner',
+      lane: { id: `run:${runId}`, runId, ...(model ? { model } : {}) },
+      task: { id: taskId, via: 'env' },
+      kind: 'verify',
+      data: data as VerifyData,
+    });
+  } catch {
+    // Activity logging is best effort.
+  }
 }
 
 /** Quiet counterpart to `nativ worktree merge`: same safe merge, no stdout noise inside a server. */
