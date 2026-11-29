@@ -7,7 +7,12 @@ import type { CurrentProviderId, ProviderDeps } from './types.js';
 
 export { findOnPath };
 
-export type AccessState = 'connected' | 'signed-out' | 'expired' | 'not-installed';
+export type AccessState =
+  | 'connected'
+  | 'signed-out'
+  | 'expired'
+  | 'not-installed'
+  | 'unreachable';
 export type AccessVia = 'subscription' | 'api-key' | null;
 
 export interface AccessResult {
@@ -48,6 +53,7 @@ const CLI_BINARY: Partial<Record<CurrentProviderId, string>> = {
   'antigravity-cli': 'agy',
 };
 const NOT_INSTALLED: Probe = { state: 'not-installed', via: null, expiresAt: null };
+const UNREACHABLE: Probe = { state: 'unreachable', via: null, expiresAt: null };
 
 function defaultEnvFileNames(root: string): string[] {
   try {
@@ -105,8 +111,10 @@ async function checkCodex(root: string, deps: AccessDeps): Promise<Probe> {
 
 // agy has no status command: a model list means signed in. The keyring is never read.
 async function checkAntigravity(root: string, deps: AccessDeps): Promise<Probe> {
-  const run = await runStatus(root, 'agy', ['models'], deps, 5_000);
+  // Real runs take 2-4 s; a timeout or spawn failure says nothing about sign-in.
+  const run = await runStatus(root, 'agy', ['models'], deps, 20_000);
   if (run.notFound) return NOT_INSTALLED;
+  if (run.timedOut || run.code === null) return UNREACHABLE;
   const lines = run.stdout.split(/\r?\n/);
   const start = lines.findIndex((l) => /fetching available models/i.test(l));
   const models = lines.slice(start + 1).filter((l) => /^\S+\t\S/.test(l));
@@ -164,6 +172,7 @@ export async function checkAccess(
   const hit = cache[id];
   if (hit && now - Date.parse(hit.checkedAt) < TTL_MS) return hit;
   const found = await probe(root, id, deps, now);
+  if (found.state === 'unreachable' && hit) return hit;
   const result: AccessResult = { id, ...found, checkedAt: new Date(now).toISOString() };
   cache[id] = result;
   writeCache(root, cache);
