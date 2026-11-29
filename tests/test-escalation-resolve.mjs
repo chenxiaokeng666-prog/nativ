@@ -49,6 +49,16 @@ try {
   refused({ escalationId: 'esc-1', notes: 'n', release: true }, /not blocked/);
   fs.writeFileSync(planFile, plan);
 
+  // A corrupt plan_changes.json passes every pre-check but refuses the apply.
+  const changesFile = path.join(root, '.ai', 'plan_changes.json');
+  fs.writeFileSync(changesFile, '{ not json');
+  const b = snap();
+  const late = resolveEscalation(root, { escalationId: 'esc-1', notes: 'n', release: true });
+  assert.equal(late.ok, false);
+  assert.match(late.message, /^Not resolved:/);
+  assert.deepEqual(snap(), b);
+  fs.rmSync(changesFile);
+
   const done = resolveEscalation(root, { escalationId: 'esc-1', notes: 'fixed', release: true });
   assert.equal(done.ok, true);
   assert.equal(escStatus('esc-1'), 'resolved');
