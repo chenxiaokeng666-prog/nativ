@@ -118,6 +118,13 @@ function buildTasks(events: ActivityEvent[], tasks: ScoreTask[], infos: Map<stri
   return out;
 }
 
+/** Completed tasks with no events at all; they count toward no role or model. */
+function notRecordedIds(events: ActivityEvent[], tasks: ScoreTask[]): string[] {
+  const seen = new Set<string>();
+  for (const e of events) if (e.task) seen.add(e.task.id);
+  return tasks.filter((t) => t.completed && !seen.has(t.id)).map((t) => t.id);
+}
+
 function laneTask(events: ActivityEvent[], laneId: string): string | null {
   return events.find((e) => e.lane.id === laneId && e.task)?.task?.id ?? null;
 }
@@ -207,7 +214,12 @@ function foldTasks(groups: Groups, ctxs: Map<string, TaskCtx>): Map<ScorecardGro
   return shape;
 }
 
-function foldViolations(groups: Groups, events: ActivityEvent[], ctxs: Map<string, TaskCtx>, infos: Map<string, LaneInfo>): number {
+function foldViolations(
+  groups: Groups,
+  events: ActivityEvent[],
+  ctxs: Map<string, TaskCtx>,
+  infos: Map<string, LaneInfo>,
+): number {
   let unattributed = 0;
   const seen = new Set<string>();
   for (const e of events) {
@@ -308,10 +320,12 @@ export function foldScorecard(
   const unattributed = foldViolations(groups, events, ctxs, infos);
   foldCost(groups, slices, infos);
   foldDecisions(groups, events);
+  const missing = notRecordedIds(events, tasks);
   const list = groups.all();
   finishGroups(list, shape);
   const scorecard: Scorecard = {
     by, groups: list, unattributedViolations: unattributed,
+    notRecorded: { count: missing.length, taskIds: missing },
     limits: foldLimits(events, slices), notMeasured: ['main session tokens'],
   };
   return { scorecard, tasks: [...ctxs.values()].map((c) => c.score) };

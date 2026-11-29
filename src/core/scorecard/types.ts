@@ -7,6 +7,7 @@ export interface ScoreTask {
   id: string;
   milestoneId: string;
   targetFiles: string[];
+  completed?: boolean;
   fixes?: { taskId: string; reason: FixReason };
 }
 
@@ -61,6 +62,7 @@ export interface Scorecard {
   by: ScorecardBy;
   groups: ScorecardGroup[];
   unattributedViolations: number;
+  notRecorded: { count: number; taskIds: string[] };
   limits: {
     hitsByDay: Array<{ day: string; hits: number }>;
     tokensBeforeHit: Array<{ at: string; fresh: number }>;
