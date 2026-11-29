@@ -81,7 +81,7 @@ function gitConfigText(root: string): string {
 }
 
 function configValue(text: string, key: string): string {
-  const match = text.match(new RegExp(`^\s*${key}\s*=\s*(.+?)\s*$`, 'mi'));
+  const match = text.match(new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*$`, 'mi'));
   return match ? match[1] : '';
 }
 
