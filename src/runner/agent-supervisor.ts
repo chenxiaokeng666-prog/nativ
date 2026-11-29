@@ -500,6 +500,7 @@ export class AgentSupervisor extends EventEmitter {
         NATIV_RUN_ID: record.runId,
         NATIV_TASK_ID: record.taskId,
         NATIV_PROJECT_ROOT: this.rootDir,
+        ...(record.worktreeDir !== this.rootDir ? { NATIV_WORKTREE: record.worktreeDir } : {}),
       },
     });
 

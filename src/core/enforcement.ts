@@ -18,7 +18,8 @@ import { isDocPath } from './doc-paths.js';
 import { mutateJsonFileSync } from './lock-manager.js';
 
 export type EnforcementMode = 'off' | 'warn' | 'block';
-export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak';
+export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
+  | 'worktree_escape';
 export type EnforcementDecision = 'allow' | 'warn' | 'deny';
 
 export const DEFAULT_ENFORCEMENT_MODE: EnforcementMode = 'warn';
@@ -258,6 +259,41 @@ function loadInProgressTasks(root: string): PlanTaskLite[] {
   }
 }
 
+/** Whether a task works in its own worktree: the folder exists, or the writer's env says so. */
+function holdsWorktree(mainRoot: string, taskId: string): boolean {
+  if (process.env.NATIV_TASK_ID === taskId && process.env.NATIV_WORKTREE) return true;
+  return fs.existsSync(path.join(mainRoot, '.worktrees', `task-${taskId}`));
+}
+
+/** A task agent is a non-architect subagent, or runs in a worktree or has the worktree env. */
+function isTaskWriter(cwd: string, mainRoot: string, role?: string): boolean {
+  const agent = (role ?? '').toLowerCase();
+  if (agent && !ARCHITECT_ROLES.has(agent)) return true;
+  if (process.env.NATIV_TASK_ID && process.env.NATIV_WORKTREE) return true;
+  return worktreeTaskId(mainRoot, cwd) !== null;
+}
+
+/**
+ * Denies, in every mode, a write to the main-checkout copy of a file a worktree task targets.
+ * Raw paths are compared, so a write inside `.worktrees/` is never taken for a main-checkout write.
+ */
+function checkWorktreeEscape(input: WriteCheckInput, mainRoot: string): WriteCheckResult | null {
+  if (!isTaskWriter(input.cwd, mainRoot, input.role)) return null;
+  const rel = path.relative(path.resolve(mainRoot), path.resolve(input.cwd, input.filePath));
+  if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  const relPath = normalizeSlashes(rel);
+  if (/^\.worktrees(\/|$)/i.test(relPath)) return null;
+  const held = loadInProgressTasks(mainRoot).filter(
+    (t) => holdsWorktree(mainRoot, t.id) && t.targetFiles.some((target) => matchesTarget(relPath, target)),
+  );
+  if (!held.length) return null;
+  const dirs = held.map((t) => path.join(mainRoot, '.worktrees', `task-${t.id}`, relPath));
+  const reason = `${relPath} is the main-checkout copy of a file a worktree task owns. ` +
+    `Write ${dirs.join(' or ')} instead.`;
+  const taskIds = held.map((t) => t.id);
+  return { decision: 'deny', mode: 'block', rule: 'worktree_escape', reason, root: mainRoot, relPath, taskIds };
+}
+
 function verdict(mode: EnforcementMode, root: string, relPath: string | null, taskIds: string[], rule: ViolationRule, reason: string): WriteCheckResult {
   return { decision: mode === 'block' ? 'deny' : 'warn', mode, rule, reason, root, relPath, taskIds };
 }
@@ -281,6 +317,9 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
     }
   }
   const allow: WriteCheckResult = { decision: 'allow', mode, root, relPath, taskIds: [] };
+
+  const escape = checkWorktreeEscape(input, mainRoot);
+  if (escape) return escape;
 
   if (mode === 'off' || relPath === null) return allow;
 
