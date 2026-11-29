@@ -21,10 +21,18 @@ fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), JSON.stringify(plan
 const dir = eventsDir(root);
 fs.mkdirSync(dir, { recursive: true });
 const verify = (id, at, pass) => ({
-  v: 1, at, kind: 'verify', src: 'cli', lane: { id: 'main' }, task: { id },
+  v: 1, at, kind: 'verify', src: 'cli', lane: { id: 'main', role: 'backend' }, task: { id },
   data: { pass, durationMs: 5 },
 });
+// A worktree hold by the backend lane gives each task a doer.
+const hold = (id, at) => ({
+  v: 1, at, kind: 'agent', src: 'hook', lane: { id: 'main', role: 'backend' },
+  task: { id, via: 'worktree' }, data: { phase: 'start' },
+});
 const events = [
+  hold('t1', '2026-01-01T00:00:00.000Z'),
+  hold('t2', '2026-01-02T00:00:00.000Z'),
+  hold('t3', '2026-01-03T00:00:00.000Z'),
   verify('t1', '2026-01-01T01:00:00.000Z', true),
   verify('t2', '2026-01-02T01:00:00.000Z', false),
   verify('t3', '2026-01-03T01:00:00.000Z', true),

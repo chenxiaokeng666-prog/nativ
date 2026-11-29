@@ -56,10 +56,17 @@ export const scorecardScript = String.raw`  var esc = Studio.ui.esc;
     return d.made + (d.undone ? ', ' + d.undone + ' undone' : '');
   }
 
+  // Role-only groups have no model key; a null or unknown model is not recorded.
+  function modelLabel(m) {
+    if (m === undefined) return '';
+    if (m === null || m === 'unknown model') return 'model not recorded';
+    return m;
+  }
+
   function groupLabel(g) {
     var parts = [];
     if (g.key.role) parts.push(g.key.role);
-    if (g.key.model) parts.push(g.key.model);
+    if (modelLabel(g.key.model)) parts.push(modelLabel(g.key.model));
     return parts.join(' / ') || 'unknown';
   }
 
