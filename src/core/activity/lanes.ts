@@ -29,6 +29,8 @@ export interface Lane {
   tokens: (TokenCounts & { total: number }) | null;
   runId: string | null;
   sessionId: string | null;
+  /** When a paused lane may resume, from its latest limit event. */
+  resumeAt?: string;
 }
 
 export interface FoldOptions {
@@ -146,11 +148,18 @@ function runStatus(events: ActivityEvent[]): string | null {
 function laneStatus(g: Group, now: number): LaneStatus {
   const run = runStatus(g.events);
   if (run === 'failed') return 'failed';
+  if (run === 'paused') return 'paused';
   const stopped = g.events.some((e) => e.kind === 'agent' && e.data.phase === 'stop');
   if (stopped || run === 'completed' || run === 'aborted') return 'stopped';
   const last = ms(g.events[g.events.length - 1].at);
   if (now - last < ACTIVE_MS || (run !== null && ACTIVE_RUN.includes(run))) return 'active';
   return 'idle';
+}
+
+function resumeAt(events: ActivityEvent[]): string | undefined {
+  let at: string | undefined;
+  for (const e of events) if (e.kind === 'limit' && e.data.resumeAt) at = e.data.resumeAt;
+  return at;
 }
 
 function withTotal(t: TokenCounts): TokenCounts & { total: number } {
@@ -253,6 +262,7 @@ function buildLane(g: Group, ctx: { now: number; titles: Map<string, string>; mo
     tokens: laneTokens(g),
     runId,
     sessionId: firstOf(g.events, (e) => e.lane.session),
+    ...(status === 'paused' ? { resumeAt: resumeAt(g.events) } : {}),
   };
 }
 

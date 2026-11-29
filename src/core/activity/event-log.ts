@@ -21,6 +21,8 @@ const REQUIRED_DATA: Record<EventKind, string[]> = {
   violation: ['rule', 'mode', 'tool', 'path'],
   usage: ['model', 'turns', 'input', 'output', 'cacheRead', 'cacheCreation'],
   decision: ['action', 'kind', 'ref', 'deciderKind'],
+  queue: ['action'],
+  limit: ['from', 'parsed'],
 };
 
 export function eventsDir(root: string): string {
