@@ -34,6 +34,7 @@ import { runBench } from './commands/bench.js';
 import { runTriage } from './commands/triage.js';
 import { runNotifyTest } from './commands/notify.js';
 import { runScorecard } from './commands/scorecard.js';
+import { runQueueStart, runQueueStatus, runQueueStop } from './commands/queue.js';
 import { runFindingAdd, runFindingList } from './commands/finding.js';
 import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.js';
 import { runEscalationResolve } from './commands/escalation.js';
@@ -407,6 +408,36 @@ export function createProgram(): Command {
     .option('--json', 'Output as JSON')
     .action((targetDir, options) => {
       runScorecard(targetDir, options);
+    });
+
+  const queue = program
+    .command('queue')
+    .description('Run the plan in the background: parallel workers, merges, milestone checks');
+
+  queue
+    .command('start [targetDir]')
+    .description('Start the queue (holds the orchestrator lock until it stops)')
+    .option('--concurrency <n>', 'Workers at once, 1 to 4')
+    .option('--engine <engine>', 'cli or native')
+    .option('--detach', 'Run as a background process and return its pid')
+    .action(async (targetDir, options) => {
+      await runQueueStart(targetDir, options);
+    });
+
+  queue
+    .command('stop [targetDir]')
+    .description('Ask the running queue to stop')
+    .option('--now', 'Abort the active runs instead of waiting')
+    .action((targetDir, options) => {
+      runQueueStop(targetDir, options);
+    });
+
+  queue
+    .command('status [targetDir]')
+    .description('Show the running queue')
+    .option('--json', 'Output as JSON')
+    .action((targetDir, options) => {
+      runQueueStatus(targetDir, options);
     });
 
   const learn = program

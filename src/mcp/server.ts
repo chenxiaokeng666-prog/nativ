@@ -34,6 +34,7 @@ import { runDbStatus, runDbInspect, runDbDiff } from '../commands/db.js';
 import { runVerify } from '../commands/verify.js';
 import { runLearnPropose } from '../commands/learn.js';
 import { runScorecard } from '../commands/scorecard.js';
+import { runQueueStatus, runQueueStop } from '../commands/queue.js';
 import { runFindingAdd, FINDING_KINDS, FINDING_SEVERITIES } from '../commands/finding.js';
 import { isRefusal, proposePlanChange } from '../core/plan-changes.js';
 import { runTestGen } from '../commands/test-gen.js';
@@ -363,6 +364,26 @@ export function createMcpServer(targetDirArg?: string): McpServer {
     },
     ({ by, milestone, since, task }) =>
       captureOutput(async () => runScorecard(targetDir, { by, milestone, since, task, json: true })),
+  );
+
+  registerNativTool(
+    'queue_status',
+    {
+      description: 'Read-only state of the background queue: milestone, runs, pauses and holds.',
+      inputSchema: {},
+    },
+    () => captureOutput(async () => runQueueStatus(targetDir, { json: true })),
+  );
+
+  registerNativTool(
+    'queue_stop',
+    {
+      description: 'Ask the running queue to stop. There is no start tool: run nativ queue start --detach.',
+      inputSchema: {
+        now: z.boolean().optional().describe('Abort the active runs instead of waiting for them'),
+      },
+    },
+    ({ now }) => captureOutput(async () => runQueueStop(targetDir, { now, json: true })),
   );
 
   registerNativTool(
