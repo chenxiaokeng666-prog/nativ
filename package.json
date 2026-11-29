@@ -10,6 +10,7 @@
   },
   "files": [
     "dist",
+    "data",
     "bin",
     "templates",
     "plugin",
