@@ -18,6 +18,19 @@ const bypasses = [
   'ls; nativ escalation resolve 2',
   'cat x | nativ plan edit',
   'FOO=1 BAR=2 nativ plan edit',
+  'nativ --json plan edit',
+  'nativ -C . escalation resolve 1',
+  'env FOO=x nativ plan edit',
+  'env nativ plan edit',
+  'npx nativ plan edit',
+  'npx -y nativ escalation resolve 1',
+  '(nativ plan edit)',
+  'echo $(nativ plan edit)',
+  'echo `nativ escalation resolve 1`',
+  'C:\\x\\nativ.exe plan edit',
+  'C:\\x\\nativ.cmd escalation resolve 1',
+  'node C:\\x\\dist\\cli.js plan edit',
+  "bash -c 'nativ plan edit'",
 ];
 for (const c of bypasses) assert.ok(denied(run(c, 'worker')), c);
 const msg = run('nativ plan edit', 'worker').hookSpecificOutput.permissionDecisionReason;
@@ -30,7 +43,8 @@ assert.equal(run('nativ plan edit'), null);
 assert.ok(denied(run('nativ plan edit', 'worker')));
 delete process.env.NATIV_ROLE;
 
-for (const c of ['nativ plan propose', 'nativ task next', 'ls -la', 'echo nativ plan edit', 'git status']) {
+for (const c of ['nativ plan propose', 'nativ task next', 'ls -la', 'echo nativ plan edit', 'git status',
+  'git commit -m "plan edit notes"', 'echo plan edit']) {
   assert.equal(run(c, 'worker'), null, c);
 }
 console.log('architect verbs guard ok');
