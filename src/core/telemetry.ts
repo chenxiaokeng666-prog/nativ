@@ -124,9 +124,11 @@ export const MODEL_PRICING: Readonly<Record<string, ModelPricing>> = {
   'claude-opus-4-8': standardPricing(5, 25),
   'claude-opus-4-7': standardPricing(5, 25),
   'claude-opus-4-6': standardPricing(5, 25),
+  'claude-sonnet-5-5': standardPricing(2, 10, 0.1),
   'claude-sonnet-5': standardPricing(2, 10),
   'claude-sonnet-4-6': standardPricing(3, 15),
   'claude-haiku-4-5': standardPricing(1, 5),
+  'claude-haiku-5-5': standardPricing(0.1, 0.5),
 };
 
 /** Unknown models fall back to the heuristic estimate rates so spend is never silently zero. */
