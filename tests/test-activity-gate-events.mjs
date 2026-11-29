@@ -186,7 +186,7 @@ try {
 assert.ok(kinds(dir, 'violation').length >= 1, 'the violation is still recorded');
     assert.ok(!JSON.stringify(events(dir)).includes(KEY), 'secrets in the payload are not logged');
 
-    // A runner run writes no violation event, and the hook output is unchanged.
+    // A runner run records a violation event on lane run:<runId>; hook output is unchanged.
     const before = events(dir).length;
     process.env.NATIV_RUN_ID = 'run-1';
     let skipped;
@@ -195,9 +195,11 @@ assert.ok(kinds(dir, 'violation').length >= 1, 'the violation is still recorded'
     } finally {
       delete process.env.NATIV_RUN_ID;
     }
-    assert.equal(events(dir).length, before, 'NATIV_RUN_ID appends no violation event');
+    assert.ok(events(dir).length > before, 'NATIV_RUN_ID appends a violation event');
+    const last = kinds(dir, 'violation').at(-1);
+    assert.equal(last.lane.id, 'run:run-1', 'the event lane is run:<runId>');
     assert.equal(skipped, withEvent, 'the hook output does not change');
-    console.log('  ✔ secrets are dropped from events; a runner run appends no violation event');
+    console.log('  ✔ secrets are dropped from events; a runner run records a run: lane violation');
   }
 
   console.log('\n✔ All task, gate and violation event tests passed');
