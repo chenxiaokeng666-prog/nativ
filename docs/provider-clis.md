@@ -1,6 +1,6 @@
 # Provider CLIs and APIs
 
-A general reference for the three agent CLIs nativ can drive (Claude Code, Codex CLI, Gemini CLI) and their APIs. Facts were gathered from official docs on 2026-11-30. Each fact carries a source key; `UNCONFIRMED` marks a fact the docs did not state or that was not verified.
+A general reference for the agent CLIs nativ can drive (Claude Code, Codex CLI, Gemini CLI), the Antigravity CLI (no nativ adapter yet), and their APIs. Facts were gathered from official docs on 2026-11-30. Each fact carries a source key; `UNCONFIRMED` marks a fact the docs did not state or that was not verified.
 
 ## Source key
 
@@ -29,6 +29,11 @@ A general reference for the three agent CLIs nativ can drive (Claude Code, Codex
 | CC-SESS | https://code.claude.com/docs/en/sessions |
 | CC-MODEL | https://code.claude.com/docs/en/model-config |
 | API-MODELS | https://platform.claude.com/docs/en/api/models-list |
+| AG-HOOKS | https://antigravity.google/docs/hooks.md |
+| AG-HEAD | https://antigravity.google/docs/cli/headless.md |
+| AG-SUB | https://antigravity.google/docs/subagents?tab=cli |
+| AG-LOCAL | Local check: `agy --help` and `agy models` on agy 1.3.1 (2026-11-30). Not a web source. |
+| AG-COMM | Community report, not official. UNCONFIRMED unless stated otherwise. |
 
 **Notice:** Google's docs state that Gemini CLI was replaced by the Antigravity CLI on 2026-06-18 for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). Treat Gemini CLI as a shrinking target.
 
@@ -210,6 +215,128 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
 - Location: `~/.gemini/tmp/<project_hash>/chats/` (G-SESS). `transcript_path` is also passed to hooks (G-HOOKS).
 - File format: not stated (UNCONFIRMED). Contents include prompts, responses, tool I/O, token usage, and reasoning summaries.
 
+## Antigravity CLI
+
+The Antigravity CLI (`agy`) is its own provider family, `antigravity`. One sign-in serves the Gemini,
+Claude and GPT-OSS model families (AG-LOCAL). Google's docs say it replaced Gemini CLI on 2026-06-18
+for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has no Antigravity adapter yet.
+
+### Install and version
+
+- The local version was 1.3.1 (AG-LOCAL). The version flag is UNCONFIRMED.
+- Subcommands from `agy --help`: agent(s), changelog, install, mcp, mic-serve, models, plugin(s),
+  remote-control, update (AG-LOCAL).
+
+### Models and effort
+
+- Set the model with `--model <id>` (AG-LOCAL).
+- Set effort with `--effort low|medium|high|xhigh|max` (AG-LOCAL). Effort is part of the model id, as a
+  suffix on a variant. How `--effort` and the suffix interact is UNCONFIRMED.
+- `agy models` prints one model per line as `<id><TAB><label>`, after a "Fetching available models..."
+  line (AG-LOCAL). Split on the tab and skip the header line. Whether the list depends on the signed-in
+  account is UNCONFIRMED.
+- Model families seen: Gemini, Claude and GPT-OSS (AG-LOCAL). Do not hardcode model ids.
+
+### Headless run
+
+- Print mode: `-p` / `--print` (AG-LOCAL).
+- Output: `--output-format text|json|stream-json` (AG-LOCAL). `stream-json` is NDJSON, one object per
+  line, with an `event` field (AG-HEAD):
+  - `init` (fields `cwd`, `tools`, `permission_mode`, `model`, `agent`).
+  - `step_update` (fields `conversation_id`, `step_index`, `state`, `step_type`, `text_delta`,
+    `tool_name`, `usage`, `tool_info`, `subagent_info`).
+  - `result` last (fields `status`, `error`, `response`, `structured_output`, `num_turns`, `usage`,
+    `duration_seconds`). `status` is one of SUCCESS, ERROR, CANCELED, INTERRUPTED, INVALID, WAITING,
+    RUNNING.
+- Input: `--input-format stream-json`, which needs stream-json output (AG-LOCAL). Send one line per
+  turn: `{"event":"user","message":{"content":"..."}}`. Closing stdin ends the run with exit 0 (AG-HEAD).
+  Sending a message while a turn runs is UNCONFIRMED.
+- Resume: `--conversation <id>`, with the id from `conversation_id`. Pass it explicitly, because `-p` can
+  silently continue the prior conversation (AG-HEAD). `--continue` exists (AG-LOCAL); which conversation
+  it picks is UNCONFIRMED.
+- Known bug: `-p` dropped stdout with non-TTY stdin, fixed in 1.1.1 (AG-COMM).
+- Exit codes other than 0 are UNCONFIRMED.
+- Other flags in `--help`: `--agent`, `--mode accept-edits|plan`, `--dangerously-skip-permissions`,
+  `--sandbox`, `--json-schema`, `--print-timeout`, `--add-dir`, `--project`, `--new-project`
+  (AG-LOCAL).
+
+### Hooks
+
+- Files: `<project>/.agents/hooks.json` (workspace), ~/.gemini/config/hooks.json (global), and
+  `<ws>/.agents/plugins/<name>/hooks.json` (plugins) (AG-HOOKS). The `hooks` key in
+  ~/.gemini/antigravity-cli/settings.json is not loaded (AG-HOOKS). `/hooks` lists the loaded hooks.
+- Shape: a hook name maps to `{ enabled?, <Event>: ... }`. PreToolUse and PostToolUse take a list of
+  `{matcher, hooks: [{type: "command", command, timeout}]}`. SessionStart, PreInvocation,
+  PostInvocation and Stop take a list of `{type: "command", command, timeout}`. Timeout is in seconds,
+  default 30 (AG-HOOKS).
+- Matcher: a regex on the tool name (AG-HOOKS). Absolute command paths are advised by community
+  reports, UNCONFIRMED officially (AG-COMM).
+- Events: SessionStart, PreToolUse, PostToolUse, PreInvocation (before each model call), PostInvocation,
+  Stop (AG-HOOKS).
+- Common stdin fields, camelCase: `conversationId`, `workspacePaths`, `transcriptPath`,
+  `artifactDirectoryPath`, `modelName`, `lastUserInput` (AG-HOOKS).
+- Event fields:
+  - PreToolUse and PostToolUse add `toolCall` (`name`, `args`) and `stepIdx`. PostToolUse adds `error`.
+  - PreInvocation and PostInvocation add `invocationNum` and `initialNumSteps`.
+  - Stop adds `executionNum`, `terminationReason`, `error` and `fullyIdle`.
+  - No agent-identity field. Whether sub-agent calls fire hooks is UNCONFIRMED (AG-HOOKS).
+- Answers, written to stdout as JSON:
+  - PreToolUse: `decision` is one of `allow`, `auto_approve`, `deny`, `ask`, `force_ask`,
+    `deny_unless_prior_grant`. Optional `reason`, `overwrite`, `permissionOverrides`. `deny` is a hard
+    block (AG-HOOKS).
+  - PostToolUse: `{}`. It cannot block (AG-HOOKS).
+  - SessionStart: `{injectSteps?}`.
+  - PreInvocation and PostInvocation: `{injectSteps?, terminationBehavior?}`, where
+    `terminationBehavior` can be `"terminate"`.
+  - Stop: `{decision: "continue", reason?}` re-enters the loop, with `reason` as a system message.
+  - `injectSteps` items: `{systemMessage: {systemMessage}}`, `{userMessage}` or `{errorMessage}`.
+    Injected steps stay in history (AG-HOOKS).
+- Tool names for matchers, partial list: `view_file`, `write_to_file`, `replace_file_content`,
+  `multi_replace_file_content`, `list_dir`, `find_by_name`, `grep_search`, `search_web`,
+  `read_url_content`, `run_command` (fields `CommandLine`, `Cwd`), `manage_task`, `schedule`,
+  `invoke_subagent`, `define_subagent`, `send_message`, `manage_subagents`, `ask_question` (AG-HOOKS).
+  The path argument names for file tools are UNCONFIRMED. Check the docs tool table.
+
+### Sub-agents
+
+- Definitions are Markdown with YAML frontmatter in `.agents/agents/<name>.md`, or in the global or
+  plugin locations (AG-SUB). Frontmatter keys: `name`, `description`, `tools`, `mainAgent`, `subagent`,
+  `model`, `commandExecutionPolicy`, `mcpServers`, `skills`, `plugins` (AG-SUB).
+- `model` takes `inherit` (the default), `flash` or `pro`. These are tiers, not model ids (AG-SUB).
+  nativ uses `inherit`.
+
+### Transcripts
+
+- The hook payload gives `transcriptPath` (AG-HOOKS). Community reports place files under
+  ~/.gemini/antigravity-cli/: `brain/<conversation id>/.system_generated/logs/transcript.jsonl`, a
+  full variant, a conversations database and cache/last_conversations.json (AG-COMM). The line schema
+  is undocumented. Do not hardcode these paths.
+
+### Project config
+
+- User settings file ~/.gemini/antigravity-cli/settings.json holds `model`, `modelProvider`,
+  `permissions`, `trustedWorkspaces` and `queuedMessages` (research pass, UNCONFIRMED in the primary docs).
+- MCP config: `<ws>/.agents/mcp_config.json` (research pass, UNCONFIRMED in the primary docs).
+- Instructions file: AGENTS.md, with GEMINI.md as the legacy name (UNCONFIRMED in the primary docs).
+
+### Planned uses in nativ
+
+These are planned uses. None is shipped.
+
+- Scope check: a `PreToolUse` hook in `<project>/.agents/hooks.json` with matcher
+  `write_to_file|replace_file_content|multi_replace_file_content|run_command`. Return
+  `{"decision":"deny","reason":...}`. Shell writes through `run_command` need a pattern check or a
+  post-run git diff.
+- Activity log: `PostToolUse` with a matcher that covers all tools. The research used `*`, but the regex
+  form is UNCONFIRMED. Headless runs can also parse `step_update`.
+- Session briefing: `SessionStart` returns `injectSteps` with a `systemMessage`.
+- Inbox: `PreInvocation` returns `injectSteps` only when there are new messages. `Stop` with `continue`
+  handles late messages. Headless: the next stream-json `user` line between turns.
+- Install: merge a uniquely named hook key into .agents/hooks.json, using an absolute command path.
+- Sub-agents: `model: inherit`. Map `conversationId` to the nativ task at session start, because the
+  payloads carry no agent identity.
+- Models: parse `agy models`. The nativ effort setting maps to the id suffix where a variant exists.
+
 ## Claude API
 
 - Model list: `GET https://api.anthropic.com/v1/models` with the `anthropic-version` header and an API key (API-MODELS). The exact key header is UNCONFIRMED in this pass.
@@ -245,6 +372,20 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
 - nativ supports Gemini CLI for paid users, and the Gemini API key route for everyone. Owner decision.
 - Gemini CLI sign-in: follow G-AUTH. Set `GEMINI_API_KEY` for the API key route.
 - Antigravity CLI replaced Gemini CLI for free-tier and Google One users on 2026-06-18 (G-HEAD, G-REF, G-AUTH). It may be added later as its own provider. Owner decision, not yet scheduled.
+
+## Antigravity access
+
+- Browser OAuth sign-in. The token is kept in the OS keyring (UNCONFIRMED in the primary docs).
+- Gemini API key: set `"modelProvider":"gemini"` in ~/.gemini/antigravity-cli/settings.json and set
+  the `GEMINI_API_KEY` environment variable (UNCONFIRMED in the primary docs). Keep the key out of the
+  repository.
+- Application default credentials (ADC): set AGY_ADC_AUTH=true (UNCONFIRMED in the primary docs).
+- Check: there is no documented status command, exit code or expiry field. An unauthenticated headless
+  run fails with an "authentication required" error (UNCONFIRMED in the primary docs).
+- Probe ideas, to verify before use: `agy models` may list models only when signed in, or a short
+  `-p` run with `--output-format json` (UNCONFIRMED).
+- Antigravity is a separate provider from the Gemini CLI and Gemini API routes above. One sign-in
+  serves the Gemini, Claude and GPT-OSS model families (AG-LOCAL).
 
 ## Implications for nativ
 
