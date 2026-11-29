@@ -38,6 +38,7 @@ export async function executeVerification(
 
   return new Promise<VerificationResult>((resolve) => {
     let timedOut = false;
+    let spawnFailed = false;
     let out = '';
     let errOut = '';
     const child = spawn(finalCommand, {
@@ -56,6 +57,7 @@ export async function executeVerification(
       killTree(child.pid);
     }, timeoutMs);
     const finish = (code: number | null, message?: string) => {
+      const missing = spawnFailed || (code === 127 && !timedOut);
       clearTimeout(timer);
       const durationMs = Date.now() - start;
       if (code === 0 && !message && !timedOut) {
@@ -73,9 +75,14 @@ export async function executeVerification(
         stderr: errOut || error,
         durationMs,
         error,
+        ...(timedOut ? { cause: 'timeout' as const } : {}),
+        ...(!timedOut && missing ? { cause: 'spawn' as const } : {}),
       });
     };
-    child.on('error', (e) => finish(null, e.message));
+    child.on('error', (e) => {
+      spawnFailed = true;
+      finish(null, e.message);
+    });
     child.on('close', (code) => finish(code));
   });
 }
