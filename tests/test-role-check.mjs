@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { checkRoleModels } from '../dist/core/settings/role-check.js';
-import { SETTINGS_DEFAULTS } from '../dist/core/settings/schema.js';
+import { ROLES, SETTINGS_DEFAULTS } from '../dist/core/settings/schema.js';
 
 const settings = structuredClone(SETTINGS_DEFAULTS);
+for (const role of ROLES) settings.roles[role] = { provider: 'codex-cli', model: 'm-ok', effort: null };
 settings.roles.worker = { provider: 'claude-cli', model: 'm-locked', effort: null };
 settings.roles.pm = { provider: 'codex-cli', model: 'm-ok', effort: null };
 const acc = (state) => ({ state });
@@ -32,4 +33,27 @@ const only = { 'claude-cli': acc('expired'), 'gemini-cli': acc('connected') };
 const catalog = { 'gemini-cli': { models: [{ id: 'g1', locked: true }, { id: 'g2' }] } };
 assert.deepEqual(checkRoleModels(solo, only, catalog)[0].fallback, { provider: 'gemini-cli', model: 'g2' });
 assert.equal(checkRoleModels(solo, { 'claude-cli': acc('expired') }, {})[0].fallback, null);
+// A role with no model on a locked provider still gets an issue, without a model name.
+const noModel = structuredClone(settings);
+noModel.roles.worker = { provider: 'claude-cli', model: null, effort: null };
+const noModelIssues = checkRoleModels(noModel, { 'claude-cli': acc('signed-out') }, {});
+assert.equal(noModelIssues.length, 1);
+assert.equal(
+  noModelIssues[0].message,
+  "The worker can't run: nativ found no Claude subscription or API key on this machine, "
+    + "so the worker can't run on it.",
+);
+
+// Expired and not-installed have their own wording.
+const expired = checkRoleModels(settings, { 'claude-cli': acc('expired') }, {});
+assert.equal(
+  expired[0].message,
+  "You can't use m-locked. Your Claude sign-in expired, so the worker can't run on it.",
+);
+const missing = checkRoleModels(settings, { 'claude-cli': acc('not-installed') }, {});
+assert.equal(
+  missing[0].message,
+  "You can't use m-locked. The Claude CLI isn't installed on this machine, "
+    + "so the worker can't run on it.",
+);
 console.log('role-check ok');
