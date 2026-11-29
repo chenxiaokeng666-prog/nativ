@@ -375,14 +375,31 @@ const ARCHITECT_FAST_RE = /plan|escalation/;
 
 /** Returns the architect-only verb a single shell segment runs, if any. */
 function architectVerb(segment: string): string | null {
-  const words = segment.trim().split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, ''));
+  const words = segment.trim().split(/\s+/).map((w) => w.replace(/^['"$]+|['"]+$/g, ''));
   while (words.length && /^[A-Za-z_]\w*=/.test(words[0])) words.shift();
-  const program = (words.shift() ?? '').split(/[\/]/).pop()!.replace(/\.(cmd|exe|ps1)$/i, '').toLowerCase();
-  const viaNode = program === 'node' && /(^|[\/])cli\.js$/.test(words[0] ?? '');
+  const program = (words.shift() ?? '').split(/[\\/]/).pop()!.replace(/\.(cmd|exe|ps1)$/i, '').toLowerCase();
+  if (program === 'env' || program === 'npx') return architectVerb(skipWrapperArgs(words, program));
+  if ((program === 'bash' || program === 'sh') && words[0] === '-c') {
+    return architectVerb(words.slice(1).join(' '));
+  }
+  const viaNode = program === 'node' && /(^|[\\/])cli\.js$/.test(words[0] ?? '');
   if (program !== 'nativ' && !viaNode) return null;
   if (viaNode) words.shift();
-  const verb = `${words[0] ?? ''} ${words[1] ?? ''}`.toLowerCase();
-  return ARCHITECT_VERBS.has(verb) ? verb : null;
+  // A leading flag may take one value, so the verb starts at the first or second plain word.
+  const plain = words.filter((w) => !w.startsWith('-'));
+  for (const start of [0, 1]) {
+    const verb = `${plain[start] ?? ''} ${plain[start + 1] ?? ''}`.toLowerCase();
+    if (ARCHITECT_VERBS.has(verb)) return verb;
+  }
+  return null;
+}
+
+/** Drops env assignments and flags after env or npx so the wrapped command leads. */
+function skipWrapperArgs(words: string[], program: string): string {
+  const rest = [...words];
+  const isSkippable = (w: string) => w.startsWith('-') || (program === 'env' && /^\w+=/.test(w));
+  while (rest.length && isSkippable(rest[0])) rest.shift();
+  return rest.join(' ');
 }
 
 /** Denies plan edit and escalation resolve from anyone but the architect, in every mode. */
@@ -390,7 +407,7 @@ function checkArchitectVerbs(p: Record<string, unknown>): Record<string, unknown
   const input = p.tool_input as { command?: unknown } | null;
   const command = input && typeof input.command === 'string' ? input.command : '';
   if (!ARCHITECT_FAST_RE.test(command)) return null;
-  const verb = command.split(/&&|\|\||[;|&\n]/).map(architectVerb).find(Boolean);
+  const verb = command.split(/&&|\|\||[;|&\n()`]/).map(architectVerb).find(Boolean);
   if (!verb) return null;
   const agentType = typeof p.agent_type === 'string' ? p.agent_type.trim() : '';
   const role = agentType || process.env[ROLE_ENV]?.trim() || '';
