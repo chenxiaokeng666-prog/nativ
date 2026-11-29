@@ -73,10 +73,59 @@ export const teamScript = String.raw`  var esc = Studio.ui.esc;
     return r.last ? Studio.ui.when(r.last) : DASH;
   }
 
+  var score = { byRole: null, started: false };
+
+  function loadScore() {
+    if (score.started || typeof Studio.api !== 'function') return;
+    score.started = true;
+    Studio.api('/api/pipeline/scorecard?by=role').then(function (body) {
+      var map = {};
+      ((body.scorecard && body.scorecard.groups) || []).forEach(function (g) {
+        if (g.key && g.key.role) map[g.key.role] = g;
+      });
+      score.byRole = map;
+      Studio.repaint('team');
+    }, function () {
+      score.started = false;
+    });
+  }
+
+  function roleGroup(r) {
+    var role = String(r.agent || '').replace(/-agent$/, '');
+    return score.byRole && role ? score.byRole[role] || null : null;
+  }
+
+  function scoreLink(text) {
+    return '<a href="#scorecard" title="Open the Scorecard">' + text + '</a>';
+  }
+
+  function firstTryCell(r) {
+    var g = roleGroup(r);
+    if (!g) return DASH;
+    var ft = g.firstTry;
+    var pct = ft.percent == null ? '' : ' (' + Math.round(ft.percent) + '%)';
+    return scoreLink(ft.passed + ' of ' + ft.of + pct);
+  }
+
+  function findingsCell(r) {
+    var g = roleGroup(r);
+    if (!g) return DASH;
+    var f = g.findings || { high: 0, medium: 0, low: 0 };
+    return scoreLink(String(f.high + f.medium + f.low));
+  }
+
+  // The two columns appear only once the scorecard has loaded.
+  function scoreCells(r) {
+    if (!score.byRole) return '';
+    return '<td class="mono r hide-sm">' + firstTryCell(r) + '</td>' +
+      '<td class="mono r hide-sm">' + findingsCell(r) + '</td>';
+  }
+
   function row(r) {
     return '<tr data-agent="' + esc(r.agent || 'unassigned') + '"><td class="who">' + esc(r.label) + '</td>' +
       '<td>' + currentTask(r) + '</td>' +
       '<td class="mono r">' + r.done + '</td>' +
+      scoreCells(r) +
       '<td class="mono r hide-sm">' + (r.work == null ? DASH : esc(Studio.fmt.dur(r.work))) + '</td>' +
       '<td class="mono r hide-sm">' + (r.cost == null ? DASH : esc(Studio.fmt.money(r.cost))) + '</td>' +
       '<td class="mono r hide-sm">' + rate(r) + '</td>' +
@@ -86,6 +135,7 @@ export const teamScript = String.raw`  var esc = Studio.ui.esc;
   function table(rows) {
     var cols = [['Agent', ''], ['Current task', ''], ['Tasks done', 'r'],
       ['Time', 'r hide-sm'], ['Cost', 'r hide-sm'], ['Success rate', 'r hide-sm'], ['Last active', 'r hide-sm']];
+    if (score.byRole) cols.splice(3, 0, ['First try', 'r hide-sm'], ['Findings', 'r hide-sm']);
     var th = cols.map(function (c) {
       var tip = c[0] === 'Success rate' ? ' title="Completed / (completed + blocked)"' : '';
       return '<th' + tip + (c[1] ? ' class="' + c[1] + '"' : '') + '>' + c[0] + '</th>';
@@ -115,6 +165,7 @@ export const teamScript = String.raw`  var esc = Studio.ui.esc;
 
   function render(ctx) {
     var rows = buildRows(ctx.model);
+    loadScore();
     if (!rows.length) return head() + '<p class="empty">No agents have worked on this project yet.</p>';
     return head() + table(rows);
   }
