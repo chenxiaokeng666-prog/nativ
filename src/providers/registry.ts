@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { writeJsonAtomicSync } from '../core/lock-manager.js';
 import { createClaudeCliProvider, DEFAULT_LIMIT_COOLDOWN_MS } from './claude-cli.js';
-import { createGeminiProvider } from './gemini.js';
+import { createClaudeApiProvider } from './claude-api.js';
+import { createCodexCliProvider } from './codex-cli.js';
+import { createGeminiApiProvider } from './gemini.js';
+import { createGeminiCliProvider } from './gemini-cli.js';
+import { createOpenAiApiProvider } from './openai-api.js';
 import {
   ProviderError,
   type CompleteRequest,
@@ -16,12 +20,6 @@ import {
 
 /** The settings default for every role's provider (core/settings/schema). */
 const DEFAULT_ROLE_PROVIDER: CurrentProviderId = 'claude-cli';
-
-const LEGACY_FALLBACK: CurrentProviderId[] = ['gemini-api'];
-
-/** Ids with an adapter in this directory; the others join as their modules land. */
-const ADAPTER_IDS: readonly CurrentProviderId[] = ['claude-cli', 'gemini-api'];
-const hasAdapter = (id: CurrentProviderId) => ADAPTER_IDS.includes(id);
 
 const CONFIG_FILE = path.join('.nativ', 'config.json');
 const STATE_FILE = path.join('.nativ', 'provider-state.json');
@@ -50,7 +48,11 @@ export interface ChainResult {
 export function createProviders(deps: ProviderDeps = {}): Record<ProviderId, Provider> {
   return {
     'claude-cli': createClaudeCliProvider(deps),
-    gemini: createGeminiProvider(deps),
+    'claude-api': createClaudeApiProvider(deps),
+    'codex-cli': createCodexCliProvider(deps),
+    'openai-api': createOpenAiApiProvider(deps),
+    'gemini-cli': createGeminiCliProvider(deps),
+    'gemini-api': createGeminiApiProvider(deps),
   } as Record<ProviderId, Provider>;
 }
 
@@ -121,12 +123,11 @@ export function orderedIds(role: ProviderRole, root: string, options: RegistryOp
   const explicit = toIds(options.provider);
   if (explicit.length) return explicit;
   const providers = (options.config ?? loadProviderConfig(root)).providers;
-  const primary = toIds(providers?.[role]).filter(hasAdapter);
+  const primary = toIds(providers?.[role]);
   const fallback = toIds(providers?.fallback);
   if (primary.length) return toIds([...primary, ...fallback]);
-  // Nothing configured: the old Claude-then-Gemini order, until a fallback is set.
-  const legacy = providers?.fallback === undefined ? LEGACY_FALLBACK : fallback;
-  return toIds([DEFAULT_ROLE_PROVIDER, ...legacy]);
+  // Providers never switch on their own: only an explicit fallback extends the chain.
+  return toIds([DEFAULT_ROLE_PROVIDER, ...fallback]);
 }
 
 /**
@@ -176,7 +177,7 @@ export async function completeWithChain(
   const sleep = options.deps?.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   for (const provider of chain) {
-    const model = request.model ?? models[provider.id] ?? (provider.id === "gemini" ? models["gemini-api"] : undefined) ?? provider.defaultModel;
+    const model = request.model ?? models[provider.id] ?? provider.defaultModel;
     for (let attempt = 0; ; attempt++) {
       try {
         const text = await provider.complete({ ...request, model }, root);

@@ -67,7 +67,7 @@ const REJECTS = async (promise, code) => {
   const { command, args, request } = calls[0];
   assert.equal(command, 'claude');
   assert.ok(args.includes('-p') && args.includes('--output-format') && args[args.indexOf('--output-format') + 1] === 'json');
-  assert.equal(args[args.indexOf('--model') + 1], 'haiku', 'defaults to the cheap model');
+  assert.ok(!args.includes('--model'), 'no model set: no model flag, the CLI picks its own');
   assert.equal(args[args.indexOf('--tools') + 1], '', 'all tools disabled');
   assert.ok(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence'));
   assert.equal(args[args.indexOf('--system-prompt') + 1], 'JSON only.');
@@ -81,6 +81,10 @@ const REJECTS = async (promise, code) => {
 
   const plain = await createClaudeCliProvider({ spawn: okSpawn(cliJson({ result: 'plain text' })).spawn, hasBinary: () => true }).complete({ prompt: 'x', model: 'sonnet' }, root);
   assert.equal(plain, 'plain text');
+  const pinnedSpawn = okSpawn(cliJson({ result: 'x' }));
+  await createClaudeCliProvider({ spawn: pinnedSpawn.spawn, hasBinary: () => true }).complete({ prompt: 'x', model: 'sonnet' }, root);
+  const pinnedArgs = pinnedSpawn.calls[0].args;
+  assert.equal(pinnedArgs[pinnedArgs.indexOf('--model') + 1], 'sonnet', 'a model from settings is passed');
   fs.rmSync(root, { recursive: true, force: true });
   console.log('✔ Test 2: claude-cli is headless, tool-less, off-project, and never bypasses permissions');
 }
@@ -132,16 +136,16 @@ const NOW_MS = 1_760_000_000_000;
   console.log('✔ Test 4: claude-cli refuses to nest and reports availability from the binary');
 }
 
-// Test 5: the claude-api provider is gone; an Anthropic key adds no provider but is still found for redaction
+// Test 5: every provider is registered; the Anthropic key is still found for redaction
 {
   const root = tempRoot();
-  assert.deepEqual(Object.keys(createProviders({})).sort(), ['claude-cli', 'gemini'], 'only the Claude login and Gemini remain');
+  assert.deepEqual(Object.keys(createProviders({})).sort(), ['claude-api', 'claude-cli', 'codex-cli', 'gemini-api', 'gemini-cli', 'openai-api'], 'all six providers');
   assert.equal(resolveAnthropicApiKey(root, {}), null, 'no key, no value');
   assert.equal(resolveAnthropicApiKey(root, { ANTHROPIC_API_KEY: '  sk-ant-env-1234567890 ' }), 'sk-ant-env-1234567890', 'key read from the environment, trimmed');
   fs.writeFileSync(path.join(root, '.env'), 'ANTHROPIC_API_KEY="sk-ant-file-1234567890"\n', 'utf8');
   assert.equal(resolveAnthropicApiKey(root, {}), 'sk-ant-file-1234567890', 'key read from .env');
   fs.rmSync(root, { recursive: true, force: true });
-  console.log('✔ Test 5: no claude-api provider; the Anthropic key is still resolved so it can be redacted');
+  console.log('✔ Test 5: all six providers exist; the Anthropic key is still resolved so it can be redacted');
 }
 
 // Test 6: gemini keeps the header-only key and typed errors
@@ -199,19 +203,21 @@ const registryDeps = (over = {}) => ({
   assert.deepEqual(only.map((p) => p.id), ['claude-cli'], 'with just a Claude login, only claude-cli is available');
 
   fs.writeFileSync(path.join(root, '.env'), 'ANTHROPIC_API_KEY="sk-ant-x-1234567890"\nGEMINI_API_KEY="g-key-1234"\n', 'utf8');
-  assert.deepEqual(resolveProviderChain('triage', root, { deps: registryDeps() }).map((p) => p.id), ['claude-cli', 'gemini'], 'default order is Claude first, and an Anthropic key adds no provider');
+  assert.deepEqual(resolveProviderChain('triage', root, { deps: registryDeps() }).map((p) => p.id), ['claude-cli'], 'no automatic fallback: only the role provider');
+  const withFallback = { providers: { fallback: 'gemini-api' } };
+  assert.deepEqual(resolveProviderChain('triage', root, { config: withFallback, deps: registryDeps() }).map((p) => p.id), ['claude-cli', 'gemini-api'], 'an explicit fallback extends the chain');
   assert.equal(resolveProvider('architect', root, { deps: registryDeps() }).id, 'claude-cli');
-  assert.deepEqual(resolveProviderChain('triage', root, { provider: 'gemini', deps: registryDeps() }).map((p) => p.id), ['gemini'], 'explicit choice wins');
+  assert.deepEqual(resolveProviderChain('triage', root, { provider: 'gemini', deps: registryDeps() }).map((p) => p.id), ['gemini-api'], 'explicit choice wins; gemini reads as gemini-api');
 
   fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
   fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify({ providers: { triage: ['gemini', 'claude-cli'], worker: 'gemini', verifier: 'claude-api', pm: ['nope'] } }), 'utf8');
-  assert.deepEqual(resolveProviderChain('triage', root, { deps: registryDeps() }).map((p) => p.id), ['gemini', 'claude-cli'], 'per-role config order');
-  assert.deepEqual(resolveProviderChain('worker', root, { deps: registryDeps() }).map((p) => p.id), ['gemini']);
-  assert.deepEqual(resolveProviderChain('pm', root, { deps: registryDeps() }).map((p) => p.id), ['claude-cli', 'gemini'], 'unknown ids fall back to the default chain');
-  assert.deepEqual(resolveProviderChain('verifier', root, { deps: registryDeps() }).map((p) => p.id), ['claude-cli', 'gemini'], 'a config that still names the removed claude-api falls back to the default chain');
+  assert.deepEqual(resolveProviderChain('triage', root, { deps: registryDeps() }).map((p) => p.id), ['gemini-api', 'claude-cli'], 'per-role config order');
+  assert.deepEqual(resolveProviderChain('worker', root, { deps: registryDeps() }).map((p) => p.id), ['gemini-api']);
+  assert.deepEqual(resolveProviderChain('pm', root, { deps: registryDeps() }).map((p) => p.id), ['claude-cli'], 'unknown ids fall back to the default provider only');
+  assert.deepEqual(resolveProviderChain('verifier', root, { deps: registryDeps() }).map((p) => p.id), ['claude-api'], 'claude-api is a real provider with its key');
 
   fs.writeFileSync(path.join(root, '.nativ', 'config.json'), '{not json', 'utf8');
-  assert.equal(resolveProviderChain('triage', root, { deps: registryDeps() }).length, 2, 'a corrupt config never breaks resolution');
+  assert.equal(resolveProviderChain('triage', root, { deps: registryDeps() }).length, 1, 'a corrupt config never breaks resolution');
 
   assert.equal(resolveProvider('triage', tempRoot(), { deps: registryDeps({ hasBinary: () => false }) }), null, 'nothing available resolves to null');
   fs.rmSync(root, { recursive: true, force: true });
@@ -223,18 +229,19 @@ const registryDeps = (over = {}) => ({
   const root = tempRoot();
   let clock = 5_000_000;
   const deps = registryDeps({ now: () => clock });
+  const config = { providers: { fallback: 'gemini-api' } };
   fs.writeFileSync(path.join(root, '.env'), 'GEMINI_API_KEY="g-key-1234"\n', 'utf8');
 
   assert.equal(providerCooldownRemaining(root, 'claude-cli', clock), 0);
   setProviderCooldown(root, 'claude-cli', 60_000, clock);
   assert.equal(providerCooldownRemaining(root, 'claude-cli', clock), 60_000);
-  assert.deepEqual(resolveProviderChain('triage', root, { deps }).map((p) => p.id), ['gemini'], 'a cooling provider is skipped');
+  assert.deepEqual(resolveProviderChain('triage', root, { config, deps }).map((p) => p.id), ['gemini-api'], 'a cooling provider is skipped');
   assert.ok(fs.existsSync(path.join(root, '.nativ', 'provider-state.json')), 'cooldown is persisted');
 
   clock += 59_000;
-  assert.deepEqual(resolveProviderChain('triage', root, { deps }).map((p) => p.id), ['gemini'], 'still cooling at 59s');
+  assert.deepEqual(resolveProviderChain('triage', root, { config, deps }).map((p) => p.id), ['gemini-api'], 'still cooling at 59s');
   clock += 2_000;
-  assert.deepEqual(resolveProviderChain('triage', root, { deps }).map((p) => p.id), ['claude-cli', 'gemini'], 'available again after expiry');
+  assert.deepEqual(resolveProviderChain('triage', root, { config, deps }).map((p) => p.id), ['claude-cli', 'gemini-api'], 'available again after expiry');
   assert.equal(providerCooldownRemaining(root, 'claude-cli', clock), 0);
   fs.rmSync(root, { recursive: true, force: true });
   console.log('✔ Test 8: cooldown skips a limited provider and clears on expiry');
@@ -255,21 +262,22 @@ const registryDeps = (over = {}) => ({
   };
   const deps = registryDeps({ spawn, fetch: geminiOk, now: () => clock });
 
-  const first = await completeWithChain('triage', root, { prompt: 'p', json: true }, { deps });
-  assert.equal(first.provider, 'gemini', 'falls through to the next provider on a limit');
-  assert.equal(first.model, 'gemini-3.8-flash', 'reports the model actually called');
+  const config = { providers: { fallback: 'gemini-api' }, models: { 'gemini-api': 'model-a' } };
+  const first = await completeWithChain('triage', root, { prompt: 'p', json: true }, { config, deps });
+  assert.equal(first.provider, 'gemini-api', 'falls through to the explicit fallback on a limit');
+  assert.equal(first.model, 'model-a', 'reports the model actually called');
   assert.equal(first.text, '{"from":"gemini"}');
   assert.equal(cliCalls, 1);
   assert.ok(providerCooldownRemaining(root, 'claude-cli', clock) > 0, 'the limit put claude-cli on cooldown');
 
-  const second = await completeWithChain('triage', root, { prompt: 'p' }, { deps });
-  assert.equal(second.provider, 'gemini');
+  const second = await completeWithChain('triage', root, { prompt: 'p' }, { config, deps });
+  assert.equal(second.provider, 'gemini-api');
   assert.equal(cliCalls, 1, 'the second call does not retry the limited provider');
 
   // Per-provider model override from config
   const seenModels = [];
   const model = await completeWithChain('triage', root, { prompt: 'p' }, {
-    config: { models: { gemini: 'gemini-pinned' } },
+    config: { providers: { fallback: 'gemini-api' }, models: { 'gemini-api': 'gemini-pinned' } },
     deps: { ...deps, fetch: async (url) => { seenModels.push(String(url)); return geminiOk(); } },
   });
   assert.equal(model.model, 'gemini-pinned');
@@ -277,7 +285,7 @@ const registryDeps = (over = {}) => ({
 
   // Everything failing surfaces the last typed error; nothing available says NO_CREDENTIALS
   const failing = registryDeps({ fetch: async () => new Response('{}', { status: 400 }), spawn: async () => ({ code: 1, stdout: cliJson({ is_error: true, result: 'boom' }), stderr: '', timedOut: false }) });
-  await REJECTS(completeWithChain('triage', root, { prompt: 'p' }, { deps: { ...failing, now: () => clock + 10 * 3_600_000 } }), 'BAD_RESPONSE');
+  await REJECTS(completeWithChain('triage', root, { prompt: 'p' }, { config, deps: { ...failing, now: () => clock + 10 * 3_600_000 } }), 'BAD_RESPONSE');
   await REJECTS(completeWithChain('triage', tempRoot(), { prompt: 'p' }, { deps: registryDeps({ hasBinary: () => false }) }), 'NO_CREDENTIALS');
 
   fs.rmSync(root, { recursive: true, force: true });
@@ -288,13 +296,14 @@ const registryDeps = (over = {}) => ({
 {
   const root = tempRoot();
   fs.writeFileSync(path.join(root, '.env'), 'GEMINI_API_KEY="g-key-1234"\n', 'utf8');
+  const config = { providers: { triage: 'gemini-api' }, models: { 'gemini-api': 'model-a' } };
   const waits = [];
   const sleep = async (ms) => { waits.push(ms); };
   const ok = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'fine' }] } }] }), { status: 200 });
   let calls = 0;
   const flaky = async () => (++calls < 3 ? new Response('{}', { status: 502 }) : ok());
   const deps = { ...registryDeps({ hasBinary: () => false, fetch: flaky }), sleep };
-  const recovered = await completeWithChain('triage', root, { prompt: 'p' }, { deps });
+  const recovered = await completeWithChain('triage', root, { prompt: 'p' }, { config, deps });
   assert.equal(recovered.text, 'fine', 'two 502s then success: the call recovers');
   assert.equal(calls, 3);
   assert.equal(waits.length, 2, 'it waited before each retry');
@@ -302,12 +311,12 @@ const registryDeps = (over = {}) => ({
 
   calls = 0;
   const down = { ...registryDeps({ hasBinary: () => false, fetch: async () => { calls++; return new Response('{}', { status: 503 }); } }), sleep };
-  await REJECTS(completeWithChain('triage', root, { prompt: 'p' }, { deps: down }), 'TRANSIENT');
+  await REJECTS(completeWithChain('triage', root, { prompt: 'p' }, { config, deps: down }), 'TRANSIENT');
   assert.equal(calls, 1 + MAX_TRANSIENT_RETRIES, 'retries are bounded');
 
   calls = 0;
   const fatal = { ...registryDeps({ hasBinary: () => false, fetch: async () => { calls++; return new Response('{}', { status: 400 }); } }), sleep };
-  await REJECTS(completeWithChain('triage', root, { prompt: 'p' }, { deps: fatal }), 'BAD_RESPONSE');
+  await REJECTS(completeWithChain('triage', root, { prompt: 'p' }, { config, deps: fatal }), 'BAD_RESPONSE');
   assert.equal(calls, 1, 'a request the provider rejected is not retried');
   assert.equal(transientBackoffMs(0, () => 0), 500);
   assert.equal(transientBackoffMs(1, () => 1), 1500);

@@ -8,7 +8,6 @@ import {
   evaluateEscalation,
   redactSecrets,
   Tier1Liaison,
-  DEFAULT_MODEL,
 } from '../dist/core/tier1-liaison.js';
 
 console.log('--- Starting Tier 1 AI Strategist (provider chain) Liaison Tests ---');
@@ -197,7 +196,7 @@ const GOOGLE_KEY = `AIza${'x'.repeat(35)}`;
     });
   };
   try {
-    const result = await evaluateEscalation(dir, 'esc-07', { apiKey: API_KEY });
+    const result = await evaluateEscalation(dir, 'esc-07', { apiKey: API_KEY, model: 'model-a' });
     assert.equal(calls.length, 1, 'exactly one Gemini request');
     const { url, init } = calls[0];
     assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/[^/?]+:generateContent$/, 'URL carries no query string');
@@ -209,9 +208,9 @@ const GOOGLE_KEY = `AIza${'x'.repeat(35)}`;
     assert.ok(init.body.includes('esc-07') && init.body.includes('postgres://admin:'), 'escalation context is still sent, minus secrets');
     assert.equal(result.ok, true);
     assert.equal(result.source, 'gemini');
-    assert.equal(result.provider, 'gemini', 'reports the provider that answered');
+    assert.equal(result.provider, 'gemini-api', 'reports the provider that answered');
     assert.equal(result.classification, 'REQUIRE_HUMAN_DECISION');
-    assert.equal(result.model, 'gemini-3.8-flash', 'reports the Gemini default model');
+    assert.equal(result.model, 'model-a', 'reports the model called');
     assert.ok(url.endsWith(`/models/${result.model}:generateContent`), 'the model called is the model reported');
   } finally {
     globalThis.fetch = realFetch;
@@ -280,7 +279,7 @@ const GOOGLE_KEY = `AIza${'x'.repeat(35)}`;
 
 // Test 9: one model identifier — the Claude triage default, or an override — is both called and reported
 {
-  assert.equal(DEFAULT_MODEL, 'haiku', 'triage defaults to the cheapest Claude tier');
+  assert.equal(new Tier1Liaison(createFixture()).getStatus().model, '', 'no model set: none is invented');
   const dir = createFixture();
   fs.writeFileSync(
     path.join(dir, '.ai', 'escalation.json'),
@@ -366,13 +365,13 @@ function fakeDeps({ cli, gemini, binary = true, env = {} }) {
   assert.equal(result.ok, true);
   assert.equal(result.provider, 'claude-cli', 'a Claude login is the first choice');
   assert.equal(result.source, 'claude');
-  assert.equal(result.model, 'haiku', 'the model reported is the model called');
+  assert.equal(result.model, '', 'no model set: none is reported');
   assert.equal(result.classification, 'REQUIRE_HUMAN_DECISION');
   assert.ok(result.humanCard.options.length >= 2);
   assert.equal(calls.spawn.length, 1, 'exactly one Claude call');
   assert.equal(calls.fetch.length, 0, 'no other vendor is contacted');
   const { args, request } = calls.spawn[0];
-  assert.equal(args[args.indexOf('--model') + 1], 'haiku');
+  assert.ok(!args.includes('--model'), 'no model set: no model flag');
   assert.ok(!args.includes('--bare') && !args.some((a) => /dangerously/.test(a)));
   assert.ok(request.input.includes('esc-10') && request.input.includes('postgres://admin:'), 'escalation context is sent');
   for (const secret of [DB_PASSWORD, INLINE_KEY, 'sk-ant-should-never-be-sent-1234567890']) {
@@ -389,21 +388,22 @@ function fakeDeps({ cli, gemini, binary = true, env = {} }) {
   const limit = () => ({ code: 1, stdout: cliReply({ is_error: true, result: 'Claude usage limit reached' }), stderr: '', timedOut: false });
   const { deps, calls } = fakeDeps({ cli: limit, gemini: geminiReply, env: { GEMINI_API_KEY: API_KEY } });
 
-  const first = await evaluateEscalation(dir, 'esc-11', { deps });
-  assert.equal(first.provider, 'gemini', 'Gemini takes over when Claude is limited');
+  const config = { providers: { fallback: 'gemini-api' }, models: { 'gemini-api': 'model-a' } };
+  const first = await evaluateEscalation(dir, 'esc-11', { deps, providerConfig: config });
+  assert.equal(first.provider, 'gemini-api', 'the explicit fallback takes over when Claude is limited');
   assert.equal(first.source, 'gemini');
-  assert.equal(first.model, 'gemini-3.8-flash');
+  assert.equal(first.model, 'model-a');
   assert.equal(calls.spawn.length, 1);
   assert.equal(calls.fetch.length, 1);
   assert.ok(fs.existsSync(path.join(dir, '.nativ', 'provider-state.json')), 'the limit is remembered on disk');
 
-  const second = await evaluateEscalation(dir, 'esc-11', { deps });
-  assert.equal(second.provider, 'gemini');
+  const second = await evaluateEscalation(dir, 'esc-11', { deps, providerConfig: config });
+  assert.equal(second.provider, 'gemini-api');
   assert.equal(calls.spawn.length, 1, 'the limited provider is skipped, not retried');
   assert.equal(calls.fetch.length, 2);
 
-  const status = new Tier1Liaison(dir, { deps }).getStatus();
-  assert.equal(status.provider, 'gemini', 'status reflects the provider a call would use now');
+  const status = new Tier1Liaison(dir, { deps, providerConfig: config }).getStatus();
+  assert.equal(status.provider, 'gemini-api', 'status reflects the provider a call would use now');
   assert.equal(status.hasApiKey, true);
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('✔ Test 11: A Claude limit falls through to Gemini and the limited provider is skipped afterwards');
@@ -433,32 +433,34 @@ function fakeDeps({ cli, gemini, binary = true, env = {} }) {
   console.log('✔ Test 12: Provider failure, garbage replies and no providers all end at the deterministic engine');
 }
 
-// Test 13: status reports the active provider and model, and model hints steer the chain
+// Test 13: status reports the active provider and model; a provider never switches on its own
 {
   const dir = createFixture();
   const offline = new Tier1Liaison(dir, { deps: fakeDeps({ binary: false }).deps }).getStatus();
   assert.equal(offline.provider, 'deterministic');
   assert.equal(offline.hasApiKey, false);
-  assert.equal(offline.model, DEFAULT_MODEL);
+  assert.equal(offline.model, '');
 
   const claude = new Tier1Liaison(dir, { deps: fakeDeps({}).deps }).getStatus();
   assert.equal(claude.provider, 'claude-cli');
-  assert.equal(claude.model, 'haiku');
   assert.equal(claude.hasApiKey, true, 'a Claude login counts as usable credentials');
 
-  const geminiOnly = new Tier1Liaison(dir, { deps: fakeDeps({ binary: false, env: { GEMINI_API_KEY: API_KEY } }).deps }).getStatus();
-  assert.equal(geminiOnly.provider, 'gemini');
-  assert.equal(geminiOnly.model, 'gemini-3.8-flash');
+  const noSwitch = new Tier1Liaison(dir, { deps: fakeDeps({ binary: false, env: { GEMINI_API_KEY: API_KEY } }).deps }).getStatus();
+  assert.equal(noSwitch.provider, 'deterministic', 'no automatic switch to Gemini when Claude is missing');
 
-  const pinned = new Tier1Liaison(dir, { model: 'gemini-pinned', deps: fakeDeps({ env: { GEMINI_API_KEY: API_KEY } }).deps }).getStatus();
-  assert.equal(pinned.provider, 'gemini', 'a gemini-* model pins Gemini even when Claude is available');
-  assert.equal(pinned.model, 'gemini-pinned');
-
-  const claudePinned = new Tier1Liaison(dir, { model: 'sonnet', deps: fakeDeps({ env: { GEMINI_API_KEY: API_KEY } }).deps }).getStatus();
-  assert.equal(claudePinned.provider, 'claude-cli', 'a Claude model keeps Gemini out of the chain');
-  assert.equal(claudePinned.model, 'sonnet');
+  const pinned = new Tier1Liaison(dir, { model: 'model-b', deps: fakeDeps({}).deps }).getStatus();
+  assert.equal(pinned.provider, 'claude-cli', 'a model never changes the provider');
+  assert.equal(pinned.model, 'model-b');
+  const fallback = { providers: { fallback: 'gemini-api' } };
+  const env = { GEMINI_API_KEY: API_KEY };
+  const withFallback = new Tier1Liaison(dir, { providerConfig: fallback, deps: fakeDeps({ binary: false, env }).deps }).getStatus();
+  assert.equal(withFallback.provider, 'gemini-api', 'only an explicit fallback reaches Gemini');
+  assert.equal(withFallback.hasApiKey, true);
+  assert.equal(withFallback.model, '', 'no model is invented for the fallback');
+  const keyed = new Tier1Liaison(dir, { apiKey: API_KEY, deps: fakeDeps({ binary: false }).deps }).getStatus();
+  assert.equal(keyed.provider, 'gemini-api', 'a legacy apiKey implies gemini-api');
   fs.rmSync(dir, { recursive: true, force: true });
-  console.log('✔ Test 13: Status reports the active provider and model; model hints steer the chain');
+  console.log('✔ Test 13: Status reports the active provider and model; providers never switch on their own');
 }
 
 console.log('\n🎉 ALL TIER 1 LIAISON TESTS PASSED!');

@@ -13,9 +13,6 @@ import {
   type SpawnResult,
 } from './types.js';
 
-/** Alias understood by `claude --model`; cheap and fast enough for background triage. */
-export const CLAUDE_CLI_DEFAULT_MODEL = 'haiku';
-
 const DEFAULT_TIMEOUT_MS = 60_000;
 
 /** Set on every child so a nested nativ hook, MCP server or provider never recurses into another call. */
@@ -42,7 +39,7 @@ function defaultHasBinary(name: string): boolean {
   }
 }
 
-function defaultSpawn(command: string, args: string[], request: SpawnRequest): Promise<SpawnResult> {
+export function defaultSpawn(command: string, args: string[], request: SpawnRequest): Promise<SpawnResult> {
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
@@ -90,7 +87,8 @@ export function createClaudeCliProvider(deps: ProviderDeps = {}): Provider {
 
   return {
     id: 'claude-cli',
-    defaultModel: CLAUDE_CLI_DEFAULT_MODEL,
+    // Empty on purpose: the model comes from settings or the request, never from this file.
+    defaultModel: '',
 
     // A Claude Code login lives in the CLI's own store; the binary being present is the best offline signal we have.
     hasCredentials(): boolean {
@@ -106,11 +104,12 @@ export function createClaudeCliProvider(deps: ProviderDeps = {}): Provider {
       const args = [
         '-p',
         '--output-format', 'json',
-        '--model', request.model ?? CLAUDE_CLI_DEFAULT_MODEL,
         '--tools', '',
         '--strict-mcp-config',
         '--no-session-persistence',
       ];
+      // No model set: the CLI uses its own default.
+      if (request.model) args.push('--model', request.model);
       if (request.system) args.push('--system-prompt', request.system);
 
       const result = await run('claude', args, {

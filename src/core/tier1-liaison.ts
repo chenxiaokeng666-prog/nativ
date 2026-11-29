@@ -12,16 +12,17 @@ import { applySelfHealingProposal } from '../governor/index.js';
 import { notifyHuman } from './notify.js';
 import { humanOnlyRelease } from './attempts.js';
 import { redactSecrets } from './redact.js';
+import { loadSettings } from './settings/load.js';
 import { mutateJsonFileSync } from './lock-manager.js';
 import { childOf } from './review/undo.js';
 import { appendDigest } from './review-digest.js';
 import type { Decider } from './decider.js';
 import type { CandidatePatch, SelfHealingEscalationRecord, SelfHealingProposal } from '../governor/circuit-breaker.js';
 import {
-  CLAUDE_CLI_DEFAULT_MODEL,
   completeWithChain,
   resolveAnthropicApiKey,
   resolveGeminiApiKey as resolveGeminiKey,
+  loadProviderConfig,
   resolveProviderChain,
   type ProviderConfig,
   type ProviderDeps,
@@ -89,7 +90,7 @@ export interface TriageConfig {
 }
 
 export interface Tier1LiaisonOptions {
-  /** Pins the model. A `gemini-*` model restricts the chain to Gemini; a Claude model or alias excludes it. */
+  /** Pins the model; unset uses roles.triage.model, and none means the provider's own default. */
   model?: string;
   /** Legacy Gemini key override: implies the Gemini provider unless `provider` says otherwise. */
   apiKey?: string;
@@ -119,9 +120,6 @@ export interface TriageStatusResponse {
     escalatedToHuman: number;
   };
 }
-
-/** Triage runs often and in the background, so it defaults to the cheapest Claude tier. */
-export const DEFAULT_MODEL = CLAUDE_CLI_DEFAULT_MODEL;
 
 /** A stalled provider aborts here and the chain moves on, so triage never hangs on one vendor. */
 const TRIAGE_TIMEOUT_MS = 20_000;
@@ -298,24 +296,27 @@ export class Tier1Liaison {
       // Off by default: even a fix classified as safe waits for confirmation unless auto-triage is enabled.
       autoTriageEnabled: options.config?.autoTriageEnabled ?? saved.autoTriageEnabled ?? false,
       riskThreshold: options.config?.riskThreshold ?? saved.riskThreshold ?? 'safe_contracts_only',
-      model: options.model ?? saved.model ?? DEFAULT_MODEL,
+      model: options.model ?? saved.model ?? loadSettings(root).roles.triage.model ?? '',
     };
   }
 
   /** Provider options after the legacy `apiKey` and `model` hints are folded in. */
   private providerOptions() {
-    const { apiKey, model } = this.options;
+    const { apiKey } = this.options;
     let provider = this.options.provider;
-    if (!provider && model) {
-      if (/^gemini/i.test(model)) provider = 'gemini';
-      else if (/^(claude|haiku|sonnet|opus)/i.test(model)) provider = 'claude-cli';
-    }
-    if (!provider && apiKey) provider = 'gemini';
+    if (!provider && apiKey) provider = 'gemini-api';
 
     const deps: ProviderDeps | undefined = apiKey
       ? { ...this.options.deps, env: { ...(this.options.deps?.env ?? process.env), GEMINI_API_KEY: apiKey } }
       : this.options.deps;
-    return { provider, deps, config: this.options.providerConfig };
+    return { provider, deps, config: this.triageConfig() };
+  }
+
+  /** Provider config whose triage entry comes from roles.triage.provider unless one is set. */
+  private triageConfig(): ProviderConfig {
+    const config = this.options.providerConfig ?? loadProviderConfig(this.root);
+    const triage = config.providers?.triage ?? loadSettings(this.root).roles.triage.provider;
+    return { ...config, providers: { ...config.providers, triage } };
   }
 
   /** Providers that could answer right now, in order. Empty means the deterministic engine handles it. */
@@ -332,7 +333,7 @@ export class Tier1Liaison {
     return {
       ok: true,
       provider: active?.id ?? 'deterministic',
-      model: this.options.model ?? active?.defaultModel ?? this.config.model,
+      model: this.config.model,
       autoTriageEnabled: this.config.autoTriageEnabled,
       hasApiKey: active !== undefined,
       stats: { ...this.stats },
@@ -391,11 +392,13 @@ export class Tier1Liaison {
     const ownerSignal = isDestructive || hasOwnerSignal(this.root, taskId, record);
     let source: TriageSource = 'deterministic';
     let provider = 'deterministic';
-    let model = this.options.model ?? this.config.model;
+    let model = this.config.model;
 
     // 1. If any provider is reachable, ask it for a contextual evaluation; otherwise keep the deterministic verdict.
     const providerOptions = this.providerOptions();
-    if (resolveProviderChain('triage', this.root, providerOptions).length > 0) {
+    if (resolveProviderChain('triage', this.root, providerOptions).length === 0) {
+      reasoning += ` Triage provider ${providerOptions.provider ?? providerOptions.config.providers?.triage} is unavailable; check roles.triage.provider in settings.`;
+    } else {
       try {
         const contracts = loadContracts(this.root);
         // Everything below leaves the machine: mask credentials (and every provider key) first.
@@ -433,7 +436,7 @@ Respond with strictly valid JSON:
         const answer = await completeWithChain(
           'triage',
           this.root,
-          { system: TRIAGE_SYSTEM, prompt, json: true, timeoutMs: TRIAGE_TIMEOUT_MS, model: this.options.model },
+          { system: TRIAGE_SYSTEM, prompt, json: true, timeoutMs: TRIAGE_TIMEOUT_MS, model: this.config.model || undefined },
           providerOptions,
         );
         const parsed = JSON.parse(answer.text) as {
@@ -452,7 +455,7 @@ Respond with strictly valid JSON:
         if (parsed.humanCard && !providerSaidHuman) humanCard = parsed.humanCard;
         provider = answer.provider;
         model = answer.model;
-        source = answer.provider === 'gemini' ? 'gemini' : 'claude';
+        source = answer.provider.startsWith('gemini') ? 'gemini' : 'claude';
       } catch {
         // Every provider failed or the reply was not JSON: keep the deterministic evaluation
       }
