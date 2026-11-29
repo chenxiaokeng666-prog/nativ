@@ -29,5 +29,7 @@ Thumbs.db
 /.claude/agents/worker.md
 /.claude/agents/verifier.md
 /.claude/agents/explorer.md
+/.claude/agents/researcher.md
+/.claude/agents/documenter.md
 /.mcp.json
 # <<< nativ (managed) <<<
