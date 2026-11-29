@@ -14,6 +14,11 @@ function decisionText(d: Extract<ActivityEvent, { kind: 'decision' }>['data']): 
   return `decision ${d.ref} ${d.verdict ?? d.action} (${who})`;
 }
 
+function queueText(d: Extract<ActivityEvent, { kind: 'queue' }>['data']): string {
+  const ref = d.taskId ?? d.milestoneId;
+  return ref ? `queue ${d.action} ${ref}` : `queue ${d.action}`;
+}
+
 function toolText(d: Extract<ActivityEvent, { kind: 'tool' }>['data']): string {
   let text: string;
   if (d.spawn) text = `Agent ${d.spawn.agentType}`;
@@ -38,6 +43,8 @@ export function eventText(e: ActivityEvent): string | null {
     case 'agent': return `agent ${e.data.phase}`;
     case 'violation': return `violation ${e.data.rule}`;
     case 'decision': return decisionText(e.data);
+    case 'queue': return queueText(e.data);
+    case 'limit': return `limit ${e.data.from}`;
     default: return null;
   }
 }

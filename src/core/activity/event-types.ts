@@ -1,7 +1,7 @@
 // v1 activity event schema; see .ai/design/studio-activity.md#event-schema.
 export const EVENT_LOG_VERSION = 1;
 
-export type EventSource = 'hook' | 'runner' | 'cli';
+export type EventSource = 'hook' | 'runner' | 'cli' | 'queue';
 
 export interface EventLane {
   id: string;
@@ -52,7 +52,9 @@ export type RunReason =
   | 'merge_failed'
   | 'aborted'
   | 'spawn_failed'
-  | 'worktree_failed';
+  | 'worktree_failed'
+  | 'usage_limit'
+  | 'host_exit';
 
 export interface RunData {
   runId: string;
@@ -74,6 +76,9 @@ export interface VerifyData {
   failedPhase?: string;
   exitCode?: number;
   skipped?: boolean;
+  cause?: 'timeout';
+  filesHash?: string;
+  lines?: number;
   shape?: { issues: number; byKind: Record<string, number> };
 }
 
@@ -92,6 +97,25 @@ export interface DecisionData {
   deciderKind: string;
   deciderRole?: string;
   model?: string;
+}
+
+export interface QueueData {
+  action: string;
+  milestoneId?: string;
+  taskId?: string;
+  runId?: string;
+  state?: string;
+  resumeAt?: string;
+  verdict?: string;
+  findings?: { high: number; medium: number; low: number };
+  count?: number;
+}
+
+export interface LimitData {
+  runId?: string;
+  from: 'run' | 'probe' | 'review' | 'check';
+  resumeAt?: string;
+  parsed: boolean;
 }
 
 export interface UsageData {
@@ -121,6 +145,8 @@ export type ActivityEvent =
   | (EventBase & { kind: 'verify'; data: VerifyData })
   | (EventBase & { kind: 'violation'; data: ViolationData })
   | (EventBase & { kind: 'usage'; data: UsageData })
-  | (EventBase & { kind: 'decision'; data: DecisionData });
+  | (EventBase & { kind: 'decision'; data: DecisionData })
+  | (EventBase & { kind: 'queue'; data: QueueData })
+  | (EventBase & { kind: 'limit'; data: LimitData });
 
 export type EventKind = ActivityEvent['kind'];
