@@ -163,23 +163,43 @@ function violationLane(payload: unknown): EventLane {
   return lane;
 }
 
+function runLane(runId: string): EventLane {
+  const lane: EventLane = { id: `run:${runId}`, runId };
+  const role = cleanText(process.env[ROLE_ENV]);
+  if (role) lane.role = role;
+  return lane;
+}
+
+// A runner run gets its run lane and env task; a chat call gets its payload lane.
+function violationOwner(root: string, payload: unknown) {
+  const runId = cleanText(process.env.NATIV_RUN_ID);
+  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  const cwd = text(p.cwd) ?? root;
+  const wtTask = cleanText(worktreeTaskId(root, cwd));
+  const envTask = runId ? cleanText(process.env.NATIV_TASK_ID) : undefined;
+  const id = wtTask ?? envTask;
+  const via = wtTask ? ('worktree' as const) : ('env' as const);
+  return { lane: runId ? runLane(runId) : violationLane(payload), task: id ? { id, via } : undefined };
+}
+
 function emitViolationEvent(
   root: string,
   payload: unknown,
   data: { rule: string; mode: string; tool: string; path: string },
 ): void {
-  // A runner run is recorded by the bridge, not here.
-  if (process.env.NATIV_RUN_ID) return;
   try {
     const tool = cleanText(data.tool) ?? 'unknown';
     const safePath = cleanPath(data.path);
+    const useId = cleanText((payload as { tool_use_id?: unknown }).tool_use_id);
+    const { lane, task } = violationOwner(root, payload);
     appendEvent(root, {
       v: 1,
       at: new Date().toISOString(),
-      src: 'hook',
-      lane: violationLane(payload),
+      src: process.env.NATIV_RUN_ID ? 'runner' : 'hook',
+      lane,
+      ...(task ? { task } : {}),
       kind: 'violation',
-      data: { rule: data.rule, mode: data.mode, tool, path: safePath ?? '' },
+      data: { rule: data.rule, mode: data.mode, tool, path: safePath ?? '', ...(useId ? { useId } : {}) },
     });
   } catch {
     // Activity logging must never change the hook decision.

@@ -149,8 +149,18 @@ function pathFacts(where: Where, input: Json): Pick<ToolData, 'path' | 'outside'
   return safe ? { path: safe } : {};
 }
 
-function toolData(name: string, input: Json, response: unknown, ok: boolean, where: Where) {
+const WRITE_TOOLS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'];
+
+function toolData(
+  name: string,
+  input: Json,
+  response: unknown,
+  ok: boolean,
+  where: Where,
+  useId?: string,
+) {
   const data: ToolData = { name: clean(name) ?? 'unknown', ok };
+  if (useId && WRITE_TOOLS.includes(name)) data.useId = useId;
   Object.assign(data, pathFacts(where, input), lineCounts(name, input, response));
   let commandTask: string | undefined;
   if (name === 'Bash') {
@@ -217,7 +227,15 @@ export function fromHookPayload(
   const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
   const input = isObj(payload.tool_input) ? payload.tool_input : {};
   const where = { root: resolveMainRoot(cwd), cwd };
-  const { data, commandTask } = toolData(payload.tool_name, input, payload.tool_response, true, where);
+  const useId = clean(payload.tool_use_id);
+  const { data, commandTask } = toolData(
+    payload.tool_name,
+    input,
+    payload.tool_response,
+    true,
+    where,
+    useId,
+  );
   const task = taskRef(worktreeTask(cwd), 'worktree') ?? taskRef(commandTask, 'command');
   return { ...base(now, 'hook', lane, task), kind: 'tool', data } as ActivityEvent;
 }
