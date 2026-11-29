@@ -32,6 +32,13 @@ const NODE_SUITES = [
   'escalation-resolve', 'milestone-activate', 'architect-verbs-guard', 'documenter-role',
   'documenter-validate', 'role-scopes', 'web-guard', 'playbook', 'review-split',
   'review-consistency', 'runner-prompt-delivery', 'style-slice',
+  'activity-queue-events', 'activity-scorecard-events', 'complete-blocked', 'documenter-tools',
+  'finding-command', 'h9-paths', 'mcp-complete-worktree', 'milestone-branch', 'milestone-check-findings',
+  'milestone-check', 'milestone-finish', 'module-split', 'orchestrator', 'queue-command',
+  'queue-pause-handoff', 'queue-runner', 'runner-limit', 'runner-verify-event', 'scorecard-command',
+  'scorecard-fold', 'scorecard-refresh', 'scorecard-rollup', 'status-scorecard', 'stop-flag',
+  'studio-scorecard-api', 'supervisor-pause', 'task-fixes', 'telemetry-attempts', 'triage-calibration',
+  'undo-combined', 'verify-attempt-facts', 'verify-timeout-wiring', 'verify-timeout', 'worktree-escape',
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
@@ -40,6 +47,7 @@ const TSX_SUITES = [
   'studio-activity-api', 'studio-activity-shell', 'studio-activity', 'studio-activity-inspector',
   'studio-review-shell', 'studio-review-ui', 'studio-home-review', 'studio-review-sidebar',
   'studio-db-bench', 'studio-status-words',
+  'studio-queue-api', 'studio-queue-ui', 'studio-scorecard-ui', 'studio-team-scorecard',
 ];
 
 const filter = process.argv[2];
