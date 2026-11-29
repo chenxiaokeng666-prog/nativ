@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Probe: does PreToolUse inside a subagent carry agent_id and agent_type?
-// Runs in a temp directory; records key names and agent fields only.
+// Probe: does PreToolUse in a subagent carry agent_id and agent_type? Temp dir only.
 // Usage: node scripts/probe-subagent-hooks.mjs [--dry-run]
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
