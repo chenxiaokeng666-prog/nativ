@@ -57,17 +57,20 @@ export const queuePureScript = String.raw`  // ─── Queue control: pure vie
 
   function queueIsRunning(q) { return !!q && q.running === true && q.state !== 'done'; }
 
-  Studio.queueClock = clockOf;
-  Studio.queueChipView = queueChipView;
-  Studio.queueChip = queueChipHtml;
-  Studio.queueLongPause = queueLongPause;
-  Studio.queueIsRunning = queueIsRunning;
+  if (typeof Studio !== 'undefined') {
+    Studio.queueClock = clockOf;
+    Studio.queueChipView = queueChipView;
+    Studio.queueChip = queueChipHtml;
+    Studio.queueLongPause = queueLongPause;
+    Studio.queueIsRunning = queueIsRunning;
+  }
 
 `;
 
 export const queueScript = String.raw`  // ─── Queue control: top-bar menu and mutations ─────────────────────────────
   var queueUi = { pending: null, open: false };
-  var queueBtn = $('queue-chip'), queueMenu = $('queue-menu');
+  var queueBtn = typeof $ === 'function' ? $('queue-chip') : null;
+  var queueMenu = queueBtn ? $('queue-menu') : null;
   var queueDispatchTitle = null;
 
   function queueSettled() {
@@ -147,6 +150,7 @@ export const queueScript = String.raw`  // ─── Queue control: top-bar menu
     }, function (e) { toast(e.message); });
   }
 
+  function wireQueue() {
   queueBtn.addEventListener('click', function () { setQueueMenu(queueMenu.hidden); });
   $('queue-start').addEventListener('click', function () { setQueueMenu(false); startQueue(); });
   $('queue-stop').addEventListener('click', function () { setQueueMenu(false); stopQueue(false); });
@@ -166,5 +170,10 @@ export const queueScript = String.raw`  // ─── Queue control: top-bar menu
   // Registered after dispatch.ts, so the disabled state wins over its own title update.
   Studio.onPaint(paintQueue);
   paintQueue();
+  }
+  // Older test pages have no queue top bar or Studio; a real page always does.
+  var queueReady = typeof Studio !== 'undefined' && queueBtn && queueMenu &&
+    typeof queueBtn.addEventListener === 'function';
+  if (queueReady) wireQueue();
 
 `;

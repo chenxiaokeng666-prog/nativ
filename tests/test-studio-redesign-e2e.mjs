@@ -157,15 +157,15 @@ try {
   // 1. Served page: sidebar entries, removed pages, no simulation, scripts parse, no emojis, same origin.
   {
     const order = JSON.parse(/Studio\.order = (\[.*?\]);/.exec(served)[1]);
-    same(order.map((p) => p.id), ['home', 'activity', 'review', 'tasks', 'flow', 'team', 'worktrees', 'benchmarks', 'database'],
-      'nine sidebar entries');
+    same(order.map((p) => p.id), ['home', 'activity', 'review', 'tasks', 'flow', 'team', 'worktrees', 'benchmarks', 'scorecard', 'database'],
+      'ten sidebar entries');
     same([...new Set(order.map((p) => p.group))].length, 3, 'three groups');
     const ctx = createStudio();
     loadModel(ctx, api);
     const side = run(ctx,
       'Studio.sidebarHtml({ model: Studio.model, view: "home", worktreeCount: 0, benchmarkText: "" })');
     same([...side.matchAll(/nav-glabel">([^<]+)</g)].map((m) => m[1]), ['Now', 'Project', 'System']);
-    eq((side.match(/data-go="/g) || []).length, 9, 'nine sidebar buttons');
+    eq((side.match(/data-go="/g) || []).length, 10, 'ten sidebar buttons');
     for (const gone of [
       'nav-pods', 'panel-pods', 'panel-canvas', 'nav-canvas', 'Play Simulation', '/api/pipeline/simulation/',
     ]) {
