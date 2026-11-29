@@ -3,6 +3,7 @@ import { scoreTasksOf } from '../../core/milestone-archive.js';
 import { foldScorecard } from '../../core/scorecard/fold.js';
 import { scoresWithRollup } from '../../core/scorecard/rollup.js';
 import type { ScorecardBy } from '../../core/scorecard/types.js';
+import { usageWindow } from '../../core/scorecard/usage-window.js';
 import { HttpError } from '../http-utils.js';
 import { readPlan } from '../plan-utils.js';
 
@@ -47,4 +48,9 @@ export function handleScorecardTask(root: string, params: URLSearchParams) {
   const task = scores.find((s) => s.taskId === id);
   if (!task) throw new HttpError(400, 'TASK_NOT_FOUND', `No scored task "${id}"`);
   return { ok: true, task };
+}
+
+/** GET /api/pipeline/usage: share of the limit window spent, read-only. */
+export function handleUsage(root: string) {
+  return { ok: true, usage: usageWindow(readEvents(root).events, new Date()) };
 }
