@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createCodexCliProvider, listCodexModels } from '../dist/providers/codex-cli.js';
+import { createOpenAiApiProvider, listOpenAiModels } from '../dist/providers/openai-api.js';
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-openai-test-'));
+const KEY = 'sk-test-key-123';
+const env = { OPENAI_API_KEY: KEY };
+const rejects = (p, code) =>
+  assert.rejects(p, (e) => e.name === 'ProviderError' && e.code === code, `expected ${code}`);
+const done = (stdout) => ({ code: 0, stdout, stderr: '', timedOut: false });
+const req = { prompt: 'x', model: 'm' };
+
+// codex: success, with args and stdin checked
+{
+  let seen;
+  const item = { type: 'agent_message', text: '```json\n{"a":1}\n```' };
+  const msg = JSON.stringify({ type: 'item.completed', item });
+  const spawn = async (cmd, args, r) => {
+    seen = { cmd, args, r };
+    return done(`{"type":"turn.started"}\n${msg}\n`);
+  };
+  const p = createCodexCliProvider({ env: {}, spawn, hasBinary: () => true });
+  const out = await p.complete({ prompt: 'hi', system: 'sys', model: 'm1', effort: 'high', json: true }, root);
+  assert.equal(out, '{"a":1}');
+  assert.equal(seen.cmd, 'codex');
+  assert.deepEqual(seen.args.slice(0, 2), ['exec', '--json']);
+  assert.ok(seen.args.includes('model_reasoning_effort=high'));
+  assert.equal(seen.args[seen.args.indexOf('-m') + 1], 'm1');
+  assert.equal(seen.r.input, 'sys\n\nhi');
+  assert.equal(seen.r.env.NATIV_PROVIDER_CHILD, '1');
+  assert.equal(p.hasCredentials(root), true);
+}
+// codex: failures
+{
+  const via = (r) => createCodexCliProvider({ env: {}, spawn: async () => r });
+  const bare = { code: null, stdout: '', stderr: '', timedOut: false };
+  await rejects(via(done('')).complete({ prompt: 'x' }, root), 'BAD_RESPONSE');
+  const child = createCodexCliProvider({ env: { NATIV_PROVIDER_CHILD: '1' } });
+  await rejects(child.complete(req, root), 'NO_CREDENTIALS');
+  await rejects(via({ ...bare, notFound: true }).complete(req, root), 'NO_CREDENTIALS');
+  await rejects(via({ ...bare, timedOut: true }).complete(req, root), 'TIMEOUT');
+  await rejects(via({ ...bare, code: 1, stderr: 'Not logged in' }).complete(req, root), 'NO_CREDENTIALS');
+  const limited = JSON.stringify({ type: 'turn.failed', error: { message: 'Usage limit reached' } });
+  await rejects(via({ ...bare, code: 1, stdout: limited }).complete(req, root), 'RATE_LIMITED');
+  const catalog = JSON.stringify({ models: [{ slug: 'a' }, { slug: 'b' }] });
+  assert.deepEqual(await listCodexModels({ spawn: async () => done(catalog) }), ['a', 'b']);
+}
+// openai: success, key only in header
+{
+  let seen;
+  const fetchOk = async (url, init) => {
+    seen = { url, init };
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'hello' } }] }), { status: 200 });
+  };
+  const p = createOpenAiApiProvider({ env, fetch: fetchOk });
+  assert.equal(p.hasCredentials(root), true);
+  assert.equal(await p.complete({ prompt: 'hi', system: 's', model: 'm1', effort: 'low' }, root), 'hello');
+  assert.equal(seen.init.headers.Authorization, `Bearer ${KEY}`);
+  assert.ok(!seen.url.includes(KEY));
+  assert.ok(!seen.init.body.includes(KEY));
+  assert.equal(JSON.parse(seen.init.body).reasoning_effort, 'low');
+}
+// openai: failures
+{
+  const withFetch = (f) => createOpenAiApiProvider({ env, fetch: f });
+  const status = (s, headers) => async () => new Response('{}', { status: s, headers });
+  const timeout = async () => {
+    const e = new Error('t');
+    e.name = 'TimeoutError';
+    throw e;
+  };
+  await rejects(withFetch(status(200)).complete({ prompt: 'x' }, root), 'BAD_RESPONSE');
+  await rejects(withFetch(status(200)).complete(req, root), 'BAD_RESPONSE');
+  await rejects(createOpenAiApiProvider({ env: {}, fetch: status(200) }).complete(req, root), 'NO_CREDENTIALS');
+  await rejects(withFetch(status(401)).complete(req, root), 'NO_CREDENTIALS');
+  await rejects(withFetch(status(503)).complete(req, root), 'TRANSIENT');
+  await rejects(withFetch(timeout).complete(req, root), 'TIMEOUT');
+  await assert.rejects(
+    withFetch(status(429, { 'retry-after': '7' })).complete(req, root),
+    (e) => e.code === 'RATE_LIMITED' && e.retryAfterMs === 7000,
+  );
+  const body = JSON.stringify({ data: [{ id: 'x' }, { id: 'y' }] });
+  const list = await listOpenAiModels(root, { env, fetch: async () => new Response(body) });
+  assert.deepEqual(list, ['x', 'y']);
+}
+fs.rmSync(root, { recursive: true, force: true });
+console.log('provider-openai ok');
