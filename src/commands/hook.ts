@@ -6,6 +6,8 @@ import {
   ROLE_ENV,
   evaluateHookPayload,
   isTaskUnlocked,
+  loadInProgressTasks,
+  worktreeTaskId,
   loadEnforcementMode,
   parseJsonLoose,
   type EnforcementMode,
@@ -14,6 +16,7 @@ import { resolveProjectRoot } from '../core/root-resolver.js';
 import { appendEvent } from '../core/activity/event-log.js';
 import { cleanPath, cleanText, spawnFacts } from '../core/activity/normalize.js';
 import type { EventLane } from '../core/activity/event-types.js';
+import { stopDenies, stopMessage } from '../core/stop-flag.js';
 import { checkWebCall } from '../core/web-guard.js';
 import { recordRoleViolation } from '../core/telemetry.js';
 
@@ -66,6 +69,7 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
     }
 
     const fallbackCwd = targetDirArg ? path.resolve(targetDirArg) : process.env.CLAUDE_PROJECT_DIR || process.cwd();
+    if (runStopFlag(payload, fallbackCwd, write)) return;
     if (runWebGuard(payload, fallbackCwd, write)) return;
     const { output, result } = evaluateHookPayload(payload, { mode: options.mode, role: options.role, fallbackCwd });
 
@@ -90,6 +94,28 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
   } catch (err) {
     process.stderr.write(`nativ hook check: ${err instanceof Error ? err.message : String(err)}; allowing.\n`);
   }
+}
+
+/** Denies writes while the owner's stop flag is fresh; returns true when it did. */
+function runStopFlag(payload: unknown, fallbackCwd: string, write: (t: string) => void): boolean {
+  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  if (typeof p.tool_name !== 'string') return false;
+  const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : fallbackCwd;
+  const root = resolveProjectRoot(cwd);
+  const worktreeTask = worktreeTaskId(root, cwd);
+  const laneTasks = worktreeTask ? [worktreeTask] : loadInProgressTasks(root).map((t) => t.id);
+  const flag = stopDenies(root, p.tool_name, laneTasks);
+  if (!flag) return false;
+  write(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: stopMessage(laneTasks[0]),
+      },
+    }),
+  );
+  return true;
 }
 
 /** Denies a leaking web call in every mode; returns true when it did. The query is never logged. */
