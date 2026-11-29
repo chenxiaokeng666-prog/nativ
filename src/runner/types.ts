@@ -13,6 +13,7 @@ export type RunnerStatus =
   | 'running'
   | 'verifying'
   | 'merging'
+  | 'paused'
   | 'completed'
   | 'failed'
   | 'aborted';
@@ -86,6 +87,13 @@ export interface RunnerRecord {
   logFile: string;
   error: string | null;
   abortReason: string | null;
+  /** Set while a usage limit holds the run; resumeAt is an epoch in ms, null when unknown. */
+  pausedAt?: string | null;
+  resumeAt?: number | null;
+  pauseReason?: 'usage_limit' | null;
+  /** Claude Code session id from the stream's init line, used to resume. */
+  sessionId?: string | null;
+  resumeCount?: number;
   verification: {
     command: string;
     success: boolean;

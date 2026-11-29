@@ -145,6 +145,9 @@ export function usesClaudeStreamJson(command: string): boolean {
 /** Final `result` event of a Claude Code stream: grounded usage for cli runs. */
 export interface ClaudeStreamResult {
   isError: boolean;
+  apiErrorStatus: number | null;
+  /** The result line's text, where a limit message appears. */
+  resultText: string;
   turns: number;
   costUsd: number | null;
   inputTokens: number;
@@ -157,6 +160,7 @@ export interface ClaudeStreamLine {
   /** Human-readable log text (newline-terminated), or null when the event is not worth showing. */
   text: string | null;
   model?: string;
+  sessionId?: string;
   result?: ClaudeStreamResult;
 }
 
@@ -195,7 +199,8 @@ export function formatClaudeStreamLine(line: string): ClaudeStreamLine {
       if (event.subtype !== 'init') return { text: null };
       const model = typeof event.model === 'string' ? event.model : undefined;
       const tools = Array.isArray(event.tools) ? ` · ${event.tools.length} tools` : '';
-      return { text: `[claude] session started · model ${model ?? 'default'}${tools}\n`, model };
+      const sessionId = typeof event.session_id === 'string' ? event.session_id : undefined;
+      return { text: `[claude] session started · model ${model ?? 'default'}${tools}\n`, model, sessionId };
     }
     case 'assistant': {
       const lines: string[] = [];
@@ -232,6 +237,8 @@ export function formatClaudeStreamLine(line: string): ClaudeStreamLine {
         text,
         result: {
           isError: Boolean(event.is_error),
+          apiErrorStatus: typeof event.api_error_status === 'number' ? event.api_error_status : null,
+          resultText: typeof event.result === 'string' ? event.result : '',
           turns,
           costUsd: cost,
           inputTokens: finiteCount(usage.input_tokens),

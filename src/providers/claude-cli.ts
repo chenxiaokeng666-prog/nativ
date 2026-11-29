@@ -1,3 +1,4 @@
+import { DEFAULT_LIMIT_COOLDOWN_MS, LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -72,21 +73,7 @@ function defaultSpawn(command: string, args: string[], request: SpawnRequest): P
   });
 }
 
-/** Default wait when the CLI reports a usage limit without saying when it resets. */
-export const DEFAULT_LIMIT_COOLDOWN_MS = 20 * 60_000;
-
-const LIMIT_PATTERN = /usage limit|rate.?limit|limit reached|too many requests|overloaded|quota/i;
-
-/**
- * Pulls a reset time out of a limit message when there is one: an epoch after a pipe
- * ("Claude usage limit reached|1760000000"), the format Claude Code has used for subscription limits.
- */
-export function parseLimitRetryAfter(text: string, now: number): number | undefined {
-  const epoch = /\|(\d{10})\b/.exec(text);
-  if (!epoch) return undefined;
-  const wait = Number(epoch[1]) * 1000 - now;
-  return wait > 0 ? wait : undefined;
-}
+export { DEFAULT_LIMIT_COOLDOWN_MS, LIMIT_PATTERN, parseLimitRetryAfter };
 
 interface CliResult {
   is_error?: boolean;
