@@ -1,4 +1,4 @@
-import type { AccessResult } from '../../providers/access.js';
+import type { AccessResult, AccessState } from '../../providers/access.js';
 import type { ModelList } from '../../providers/discovery.js';
 import { providerFamily, normalizeProviderId, type CurrentProviderId } from '../../providers/types.js';
 import { ROLES, type Settings, type SettingsRole } from './schema.js';
@@ -58,7 +58,20 @@ function pickFallback(
   return null;
 }
 
-/** One issue per role whose model sits on a provider without access. */
+function reasonFor(role: SettingsRole, label: string, state: AccessState | undefined): string {
+  const cantRun = `so the ${role} can't run on it.`;
+  if (state === 'expired') return `Your ${label} sign-in expired, ${cantRun}`;
+  if (state === 'not-installed') return `The ${label} CLI isn't installed on this machine, ${cantRun}`;
+  return `nativ found no ${label} subscription or API key on this machine, ${cantRun}`;
+}
+
+function messageFor(role: SettingsRole, model: string | null, label: string, state: AccessState | undefined): string {
+  const reason = reasonFor(role, label, state);
+  if (!model) return `The ${role} can't run: ${reason}`;
+  return `You can't use ${model}. ${reason}`;
+}
+
+/** One issue per role whose provider has no access, including roles with no model set. */
 export function checkRoleModels(
   settings: Settings,
   access: AccessMap,
@@ -68,15 +81,14 @@ export function checkRoleModels(
   for (const role of ROLES) {
     const { provider, model } = settings.roles[role];
     const id = normalizeProviderId(provider);
-    if (!model || !id || !isLocked(id, access)) continue;
+    if (!id || !isLocked(id, access)) continue;
     const family = providerFamily(id);
     const label = FAMILY_LABELS[family];
     issues.push({
       role,
-      model,
+      model: model ?? '',
       provider: id,
-      message: `You can't use ${model}. nativ found no ${label} subscription or API key on this `
-        + `machine, so the ${role} can't run on it.`,
+      message: messageFor(role, model, label, access[id]?.state),
       fallback: pickFallback(settings, access, catalog, family),
       helpUrl: `docs/provider-clis.md#${family}-access`,
     });
