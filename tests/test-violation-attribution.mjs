@@ -77,6 +77,17 @@ try {
   const culprit = attributeViolation(evs, viol, laneInfos(evs));
   assert.equal(culprit.taskId, null, 'main-session write is not charged to a touched task');
   console.log('  ok main-lane violation is not charged to a task the session touched');
+
+  const subLane = { id: 's:s2/a:ag2', session: 's2', agent: 'ag2' };
+  const subCmd = { at: '2026-01-01T00:00:03Z', kind: 'tool', src: 'hook', lane: subLane,
+    task: { id: 'task-6', via: 'command' }, data: { tool: 'Bash' } };
+  const subViol = { at: '2026-01-01T00:00:04Z', kind: 'violation', src: 'hook', lane: subLane,
+    data: {} };
+  const subEvs = [subCmd, subViol];
+  const subCulprit = attributeViolation(subEvs, subViol, laneInfos(subEvs));
+  assert.equal(subCulprit.lane, 's:s2/a:ag2');
+  assert.equal(subCulprit.taskId, 'task-6', 'subagent violation is charged to its held task');
+  console.log('  ok subagent-lane violation is charged to the task its lane held');
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }
