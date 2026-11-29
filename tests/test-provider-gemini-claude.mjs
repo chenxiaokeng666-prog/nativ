@@ -65,7 +65,7 @@ await rejects(apiWith(() => new Response('{}', { status: 400 })), 'BAD_RESPONSE'
 await rejects(apiWith(ok, {}), 'NO_CREDENTIALS');
 await assert.rejects(
   api.complete({ prompt: 'x' }, root),
-  (e) => e.code === 'BAD_RESPONSE' && /model/.test(e.message),
+  (e) => e.code === 'NO_MODEL' && /roles.<role>.model/.test(e.message),
 );
 const list = await listClaudeApiModels(root, {
   fetch: fetchWith(() => new Response(out({ data: [{ id: 'a' }, { id: 'b' }] }), { status: 200 })),
@@ -77,6 +77,6 @@ assert.deepEqual(list, ['a', 'b']);
 const g = createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}')), env: { GEMINI_API_KEY: KEY } });
 assert.equal(g.id, 'gemini-api');
 assert.equal(g.defaultModel, '');
-await assert.rejects(g.complete({ prompt: 'x' }, root), (e) => e.code === 'BAD_RESPONSE' && /model/.test(e.message));
+await assert.rejects(g.complete({ prompt: 'x' }, root), (e) => e.code === 'NO_MODEL' && /roles.<role>.model/.test(e.message));
 
 console.log('provider gemini/claude tests passed');
