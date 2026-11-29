@@ -107,16 +107,19 @@ export function asEscalation(e: Record<string, any>): EscalationReview {
 }
 
 /** H9: a plan change is held when H6 would send a pending escalation on its task to the owner. */
-function planOwnerRule(root: string, r: ReviewRecord): HardRuleResult | null {
-  if (r.kind !== 'plan_change') return null;
+export function ownerHoldsTask(root: string, taskId: string): boolean {
   const open = loadEscalationFile(root, path.basename(root)).escalations;
-  const owned = open.some(
-    (e) => e.taskId === r.record.taskId && e.status === 'pending_review' && sendsToOwner(asEscalation(e)),
+  return open.some(
+    (e) => e.taskId === taskId && e.status === 'pending_review' && sendsToOwner(asEscalation(e)),
   );
-  return owned ? { ...OWNER, rule: 'H9' } : null;
 }
 
-/** Runs H1 to H7 in order; the first that applies wins. */
+function planOwnerRule(root: string, r: ReviewRecord): HardRuleResult | null {
+  if (r.kind !== 'plan_change') return null;
+  return ownerHoldsTask(root, r.record.taskId) ? { ...OWNER, rule: 'H9' } : null;
+}
+
+/** Runs H1 to H9 in order; the first that applies wins. */
 export function runHardRules(root: string, plan: MasterPlan, r: ReviewRecord): HardRuleResult {
   if (alreadySettled(r)) return { result: 'skip', rule: 'H1' };
   if (r.kind === 'escalation' && r.record.hasPatch) return { result: 'skip', rule: 'H7' };

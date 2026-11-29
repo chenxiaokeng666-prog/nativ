@@ -10,7 +10,7 @@ import path from 'node:path';
 import { redactSecrets } from './redact.js';
 
 export type WebCheck = 'secret' | 'length' | 'identity' | 'path' | 'host';
-export type WebGuardResult = { allow: true } | { allow: false; check: WebCheck; message: string };
+export type WebGuardResult = { allow: true; note?: string } | { allow: false; check: WebCheck; message: string };
 
 export interface WebGuardDeps {
   /** Replaces the project terms (tests). */
@@ -32,6 +32,7 @@ interface WebGuardConfig {
   off: boolean;
   extraTerms: string[];
   allowTerms: string[];
+  defaulted: boolean;
 }
 
 function strings(value: unknown): string[] {
@@ -39,20 +40,26 @@ function strings(value: unknown): string[] {
   return value.filter((v): v is string => typeof v === 'string' && v.trim() !== '');
 }
 
-function readJson(file: string): Record<string, unknown> {
+type JsonRead = { ok: true; value: Record<string, unknown> } | { ok: false; missing: boolean };
+
+function readJson(file: string): JsonRead {
   try {
-    const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
-    return JSON.parse(text) as Record<string, unknown>;
+    const text = fs.readFileSync(file, 'utf8').replace(/^﻿/, '');
+    return { ok: true, value: JSON.parse(text) as Record<string, unknown> };
   } catch {
-    return {};
+    return { ok: false, missing: !fs.existsSync(file) };
   }
 }
 
+/** An unreadable config uses the default (guard on, no extra terms) and says so in `defaulted`. */
 function loadConfig(root: string): WebGuardConfig {
-  const raw = readJson(path.join(root, '.nativ', 'config.json')).webGuard;
-  if (raw === 'off') return { off: true, extraTerms: [], allowTerms: [] };
+  const read = readJson(path.join(root, '.nativ', 'config.json'));
+  if (!read.ok) return { off: false, extraTerms: [], allowTerms: [], defaulted: !read.missing };
+  const raw = read.value.webGuard;
+  if (raw === 'off') return { off: true, extraTerms: [], allowTerms: [], defaulted: false };
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  return { off: false, extraTerms: strings(obj.extraTerms), allowTerms: strings(obj.allowTerms) };
+  const extraTerms = strings(obj.extraTerms);
+  return { off: false, extraTerms, allowTerms: strings(obj.allowTerms), defaulted: false };
 }
 
 function gitOrNull(root: string, args: string[]): string | null {
@@ -64,8 +71,23 @@ function gitOrNull(root: string, args: string[]): string | null {
   }
 }
 
-function git(root: string, args: string[]): string {
-  return gitOrNull(root, args) ?? '';
+// Git failed: read the same values from .git/config so the terms are never silently empty.
+function gitConfigText(root: string): string {
+  try {
+    return fs.readFileSync(path.join(root, '.git', 'config'), 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function configValue(text: string, key: string): string {
+  const match = text.match(new RegExp(`^\s*${key}\s*=\s*(.+?)\s*$`, 'mi'));
+  return match ? match[1] : '';
+}
+
+function gitSetting(root: string, key: string, fsKey: string): string {
+  const out = gitOrNull(root, ['config', '--get', key]);
+  return out ?? configValue(gitConfigText(root), fsKey);
 }
 
 function remoteTerms(url: string): string[] {
@@ -74,10 +96,11 @@ function remoteTerms(url: string): string[] {
 }
 
 function projectTerms(root: string, config: WebGuardConfig): string[] {
-  const name = readJson(path.join(root, 'package.json')).name;
+  const pkgRead = readJson(path.join(root, 'package.json'));
+  const name = pkgRead.ok ? pkgRead.value.name : undefined;
   const pkg = typeof name === 'string' ? [name, name.replace(/^@[^/]+\//, '')] : [];
-  const remote = remoteTerms(git(root, ['config', '--get', 'remote.origin.url']));
-  const user = [git(root, ['config', 'user.name']), git(root, ['config', 'user.email'])];
+  const remote = remoteTerms(gitSetting(root, 'remote.origin.url', 'url'));
+  const user = [gitSetting(root, 'user.name', 'name'), gitSetting(root, 'user.email', 'email')];
   const all = [...pkg, ...remote, path.basename(root), ...user, ...config.extraTerms];
   const allowed = new Set(config.allowTerms.map((t) => t.toLowerCase()));
   const kept = all.filter((t) => t.length >= MIN_TERM && !allowed.has(t.toLowerCase()));
@@ -190,5 +213,6 @@ export function checkWebCall(
   const pathText = isUrl ? urlPathPart(raw) : decoded;
   if (leaksPath(pathText, files, root)) return deny('path');
   if (isUrl && badHost(raw)) return deny('host');
-  return { allow: true };
+  if (!config.defaulted) return { allow: true };
+  return { allow: true, note: 'config unreadable: default guard used' };
 }

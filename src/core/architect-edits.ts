@@ -3,7 +3,8 @@ import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { parseJsonLoose } from './enforcement.js';
 import { humanOnlyRelease } from './attempts.js';
-import { editPlanDirect, isRefusal } from './plan-changes.js';
+import { editPlanDirect, isRefusal, ownerHeld } from './plan-changes.js';
+import { ownerHoldsTask } from './review/hard-rules.js';
 import { indexPlan } from './plan-change-checks.js';
 import { appendDigest } from './review-digest.js';
 import type { Decider } from './decider.js';
@@ -40,6 +41,7 @@ function releaseGuard(root: string, taskId: string): string | null {
   const plan = readPlan(root);
   const task: MasterPlanTask | undefined = plan ? indexPlan(plan).live.get(taskId) : undefined;
   if (!task) return `No task ${taskId} in the plan.`;
+  if (ownerHoldsTask(root, taskId)) return ownerHeld(taskId);
   const me = process.env.NATIV_AGENT_ID;
   if (me && task.claimedBy === me) return `${taskId} is claimed by you, so you cannot release it.`;
   if (task.status !== 'blocked') return `${taskId} is ${task.status}, not blocked, so it cannot be released.`;

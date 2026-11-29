@@ -11,6 +11,7 @@ import {
 } from './decider.js';
 import { isSettled, settleMilestone } from './plan-status.js';
 import { checkPlanChange, indexPlan } from './plan-change-checks.js';
+import { ownerHoldsTask } from './review/hard-rules.js';
 import { appendDigest } from './review-digest.js';
 import { CircuitBreaker } from '../governor/circuit-breaker.js';
 import { closeEscalationsForTask } from '../governor/store.js';
@@ -416,12 +417,17 @@ const ARCHITECT_DECIDER: Decider = {
 };
 const ARCHITECT_PARTY: Proposer = { role: 'architect', direct: true };
 
+export const ownerHeld = (id: string): string =>
+  `${id} has an escalation only the owner can decide, so ask the owner.`;
+
 function editGuard(root: string, input: EditPlanInput, task?: MasterPlanTask): string | null {
   if (process.env.NATIV_RUN_ID) return 'A queue runner child is never the architect, so it cannot edit the plan.';
   if (!clean(input.reason, MAX_REASON)) return 'A plan edit needs a reason.';
   if (!task) return `No task ${input.taskId} in the plan.`;
   const me = process.env.NATIV_AGENT_ID;
   if (me && task.claimedBy === me) return `${task.id} is claimed by you, so you cannot edit it.`;
+  const widens = input.release || (input.addTargetFiles?.length ?? 0) > 0;
+  if (widens && ownerHoldsTask(root, task.id)) return ownerHeld(task.id);
   if (!input.release) return null;
   if (task.status !== 'blocked') return `${task.id} is ${task.status}, not blocked, so it cannot be released.`;
   if (humanOnlyRelease(root, task.id)) return `${task.id} used its attempts; only a person may release it.`;
