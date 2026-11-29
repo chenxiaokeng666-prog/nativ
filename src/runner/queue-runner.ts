@@ -2,7 +2,7 @@ import { matchesTarget } from '../core/enforcement.js';
 import type { NotifyEvent } from '../core/notify.js';
 import type { QueueData } from '../core/activity/event-types.js';
 import { MAX_PROBE_WAIT_MS, probeWaitMs, type LimitDetection } from './limit.js';
-import { LONG_PAUSE_MS, pauseNotice } from './pause-resume.js';
+import { LONG_PAUSE_MS, pauseNotice, resumePrompt } from './pause-resume.js';
 import type { CheckOutcome } from './milestone-check.js';
 import type { DocumenterOutcome, FinishOutcome } from './milestone-finish.js';
 import type { QueueState } from './orchestrator.js';
@@ -33,7 +33,7 @@ export interface MilestoneBranchRef { branch: string; worktreeDir: string }
 
 /** The supervisor calls the queue needs; tests pass a fake. */
 export interface QueueSupervisor {
-  dispatch(options: DispatchOptions & { runId?: string; baseRef?: string }): Promise<RunnerRecord>;
+  dispatch(options: DispatchOptions & { runId?: string; baseRef?: string; prompt?: string }): Promise<RunnerRecord>;
   resume(taskId: string): Promise<RunnerRecord>;
   listPaused(): RunnerRecord[];
   getRun(taskId: string): RunnerRecord | null;
@@ -85,6 +85,7 @@ export class QueueRunner {
   private lastReviewAt = -Infinity;
   private lastRefreshAt = -Infinity;
   private probing = false;
+  private pauseNoticed = false;
   private holdKey = '';
   private ticking = false;
 
@@ -185,7 +186,7 @@ export class QueueRunner {
     }
     this.save({ resumed: { ...state.resumed, [task.id]: count + 1 } });
     // A fresh dispatch in the same worktree: the work on disk stays.
-    await this.dispatch(task, state, false);
+    await this.dispatch(task, state, false, resumePrompt(task.id));
   }
 
   private mergeTask(taskId: string, state: QueueState): void {
@@ -219,7 +220,10 @@ export class QueueRunner {
     if (!parsed) this.probing = true;
     this.save({ state: 'paused_limit', resumeAt: iso(resumeAt), probeWaitMs: parsed ? state.probeWaitMs : wait });
     this.deps.event({ action: 'pause', state: 'paused_limit', resumeAt: iso(resumeAt) });
-    if (resumeAt - now > LONG_PAUSE_MS) this.deps.notify('queue_paused', iso(resumeAt), pauseNotice(resumeAt));
+    // One notice per pause, however many runs hit the same limit.
+    if (this.pauseNoticed || resumeAt - now <= LONG_PAUSE_MS) return;
+    this.pauseNoticed = true;
+    this.deps.notify('queue_paused', iso(resumeAt), pauseNotice(resumeAt));
   }
 
   private async whilePaused(state: QueueState): Promise<boolean> {
@@ -228,6 +232,7 @@ export class QueueRunner {
     if (now < Date.parse(state.resumeAt ?? '')) return true;
     if (this.probing && !(await this.probeOk(state))) return true;
     this.probing = false;
+    this.pauseNoticed = false;
     this.save({ state: 'running', resumeAt: undefined, probeWaitMs: undefined });
     await this.resumePaused(state);
     this.deps.event({ action: 'resume', state: 'running' });
@@ -306,7 +311,9 @@ export class QueueRunner {
     }
   }
 
-  private async dispatch(task: QueueTask, state: QueueState, claim: boolean): Promise<void> {
+  private async dispatch(
+    task: QueueTask, state: QueueState, claim: boolean, prompt?: string,
+  ): Promise<void> {
     const runId = this.deps.newRunId();
     const agent = `run:${runId}`;
     const baseRef = state.branches?.[state.milestoneId ?? ''];
@@ -315,7 +322,7 @@ export class QueueRunner {
       if (claim) await this.deps.claim(task.id, agent);
       await this.deps.supervisor.dispatch({
         taskId: task.id, runId, model: this.deps.model(task) ?? undefined, useWorktree: true,
-        baseRef, verify: false, autoMerge: false, env: { NATIV_AGENT_ID: agent },
+        baseRef, verify: false, autoMerge: false, env: { NATIV_AGENT_ID: agent }, prompt,
       });
     } catch (err: any) {
       this.active.delete(task.id);

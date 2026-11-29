@@ -25,6 +25,8 @@ export interface PauseDeps {
   blockTask?: (taskId: string, reason: string) => Promise<void>;
   /** One tool-less call that answers whether the limit is gone. */
   probe?: () => Promise<boolean>;
+  /** True when another owner (the queue) resumes and notifies: no timers, no notice. */
+  manual?: boolean;
 }
 
 export function resumePrompt(taskId: string): string {
@@ -111,6 +113,7 @@ export class PauseBook {
   private readonly setTimer: (fn: () => void, ms: number) => TimerHandle;
   private readonly notify: (taskId: string, summary: string) => Promise<void>;
   private readonly probe: (() => Promise<boolean>) | undefined;
+  private readonly manual: boolean;
   private readonly paused = new Map<string, { record: RunnerRecord; timer: TimerHandle | null }>();
   private readonly probeFailures = new Map<string, number>();
   private readonly stops = new Map<string, number>();
@@ -121,6 +124,7 @@ export class PauseBook {
     this.notify = deps.notify ?? ((taskId, summary) => defaultNotify(root, taskId, summary));
     this.blockTask = deps.blockTask ?? ((taskId, reason) => defaultBlockTask(root, taskId, reason));
     this.probe = deps.probe;
+    this.manual = deps.manual === true;
   }
 
   get(taskId: string): RunnerRecord | null {
@@ -144,7 +148,7 @@ export class PauseBook {
     record.pauseReason = 'usage_limit';
     record.pid = null;
     this.schedule(record, resume);
-    if (record.resumeAt - now <= LONG_PAUSE_MS) return;
+    if (this.manual || record.resumeAt - now <= LONG_PAUSE_MS) return;
     this.notify(record.taskId, pauseNotice(record.resumeAt)).catch(() => {
       // A notification failure must not lose the pause; the record already holds resumeAt.
     });
@@ -182,6 +186,10 @@ export class PauseBook {
 
   private schedule(record: RunnerRecord, resume: (taskId: string) => void): void {
     this.paused.get(record.taskId)?.timer?.clear();
+    if (this.manual) {
+      this.paused.set(record.taskId, { record, timer: null });
+      return;
+    }
     const wait = Math.max(0, (record.resumeAt ?? this.now()) - this.now());
     const timer = this.setTimer(() => void this.fire(record, resume), wait);
     this.paused.set(record.taskId, { record, timer });

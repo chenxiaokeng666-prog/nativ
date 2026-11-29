@@ -120,7 +120,8 @@ interface ResumePlan {
   prompt?: string;
 }
 
-export type SupervisorOptions = AgentSupervisorOptions & { pause?: PauseDeps };
+/** `queueOwnsResume`: the queue resumes paused runs and sends the pause notice; no own timers. */
+export type SupervisorOptions = AgentSupervisorOptions & { pause?: PauseDeps; queueOwnsResume?: boolean };
 
 /**
  * Supervises autonomous agent runs: detached spawn inside an isolated git
@@ -130,7 +131,7 @@ export type SupervisorOptions = AgentSupervisorOptions & { pause?: PauseDeps };
  * Emits `runner_status` and `runner_log` events for SSE fan-out.
  */
 /** Dispatch options the queue adds: its own run id and the branch to start from. */
-export type QueueDispatchOptions = DispatchOptions & { runId?: string; baseRef?: string };
+export type QueueDispatchOptions = DispatchOptions & { runId?: string; baseRef?: string; prompt?: string };
 
 export class AgentSupervisor extends EventEmitter {
   private readonly rootDir: string;
@@ -181,7 +182,7 @@ export class AgentSupervisor extends EventEmitter {
     this.toolShell = options.nativeShell ?? resolveToolShell();
     this.transcriptsOption = options.transcripts;
     this.restoreHistory();
-    this.pauses = new PauseBook(this.rootDir, options.pause);
+    this.pauses = new PauseBook(this.rootDir, { ...options.pause, manual: options.queueOwnsResume });
     for (const record of loadPausedRuns(this.runsDir)) {
       this.pauses.adopt(record, (id) => this.resumeLater(id));
     }
@@ -330,7 +331,7 @@ export class AgentSupervisor extends EventEmitter {
 
     try {
       if (native) this.startNativeRun(run, options, useWorktree);
-      else this.spawnRunner(run, task, options, resume?.prompt);
+      else this.spawnRunner(run, task, options, resume?.prompt ?? options.prompt);
     } catch (err: any) {
       this.finalize(run, 'failed', { error: `Failed to spawn runner: ${err.message}` });
       throw new SupervisorError('SPAWN_FAILED', `Failed to spawn runner: ${err.message}`);
