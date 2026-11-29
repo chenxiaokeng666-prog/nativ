@@ -94,6 +94,8 @@ export interface MasterPlanTask {
   verificationKind?: VerificationKind;
   /** Plain-language "done when" lines. */
   acceptanceCriteria?: string[];
+  /** Earlier tasks this one fixes, each with why. */
+  fixes?: TaskFix[];
   /** Set by `task start` while in_progress: who claimed it (NATIV_AGENT_ID or --agent) and when. */
   claimedBy?: string;
   claimedAt?: string;
@@ -136,6 +138,19 @@ export const TASK_VERIFICATION_KINDS: readonly VerificationKind[] = [
 export const CHECK_OVERRIDE_NAMES = /NATIV_(CI|HEADLESS)_OVERRIDE/;
 
 /** Lists every structural problem with a task; empty when the task is valid. */
+export const FIX_REASONS = ['regression', 'finding', 'gap'] as const;
+export type FixReason = (typeof FIX_REASONS)[number];
+export interface TaskFix {
+  taskId: string;
+  reason: FixReason;
+}
+
+function isTaskFix(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const fix = value as Record<string, unknown>;
+  return typeof fix.taskId === 'string' && (FIX_REASONS as readonly unknown[]).includes(fix.reason);
+}
+
 export function validateMasterPlanTask(task: unknown): string[] {
   if (!task || typeof task !== 'object' || Array.isArray(task)) return ['task must be an object'];
   const t = task as Record<string, unknown>;
@@ -163,6 +178,9 @@ export function validateMasterPlanTask(task: unknown): string[] {
   if (t.fastPath !== undefined && typeof t.fastPath !== 'boolean') errors.push(`${label}: "fastPath" must be a boolean`);
   for (const field of ['specRefs', 'acceptanceCriteria'] as const) {
     if (t[field] !== undefined && !isStringArray(t[field])) errors.push(`${label}: "${field}" must be an array of strings`);
+  }
+  if (t.fixes !== undefined && !(Array.isArray(t.fixes) && t.fixes.every(isTaskFix))) {
+    errors.push(`${label}: "fixes" must be an array of { taskId, reason } entries`);
   }
   if (t.complexity !== undefined && !(TASK_COMPLEXITIES as readonly unknown[]).includes(t.complexity)) {
     errors.push(`${label}: "complexity" must be one of ${TASK_COMPLEXITIES.join(', ')}`);

@@ -143,6 +143,10 @@ export function createMcpServer(targetDirArg?: string): McpServer {
         specRefs: z.array(z.string()).optional().describe('Spec anchors, e.g. ui_specs.md#appointment-list'),
         complexity: z.string().optional().describe('simple, standard or complex'),
         acceptanceCriteria: z.array(z.string()).optional().describe('Plain-language "done when" lines'),
+        fixes: z
+          .array(z.object({ taskId: z.string(), reason: z.enum(['regression', 'finding', 'gap']) }))
+          .optional()
+          .describe('Earlier tasks this one fixes, with the reason'),
         verificationKind: z.string().optional().describe('unit, integration, static-config, docs, probe or manual'),
         notes: z.string().optional().describe('Task notes; required for a manual check'),
         newMilestone: z.string().optional().describe('Create the next milestone with this name and add the task to it'),
@@ -151,7 +155,7 @@ export function createMcpServer(targetDirArg?: string): McpServer {
     },
     ({
       title, description, assignedSubagent, milestone, verificationCommand, targetFiles, dependencies, fastPath,
-      specRefs, complexity, acceptanceCriteria, verificationKind, notes, newMilestone, verifyTimeoutMs,
+      specRefs, complexity, acceptanceCriteria, fixes, verificationKind, notes, newMilestone, verifyTimeoutMs,
     }) =>
       captureOutput(() =>
         runTaskAdd(title, targetDir, {
@@ -167,6 +171,7 @@ export function createMcpServer(targetDirArg?: string): McpServer {
           kind: verificationKind,
           notes,
           accept: acceptanceCriteria,
+          fixes: fixes?.map((f: { taskId: string; reason: string }) => `${f.taskId}:${f.reason}`),
           newMilestone,
           verifyTimeout: verifyTimeoutMs,
           json: true,
