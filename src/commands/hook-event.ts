@@ -4,7 +4,7 @@ import readline from 'node:readline';
 import { appendEvent, pruneEvents } from '../core/activity/event-log.js';
 import type { ActivityEvent, TokenCounts } from '../core/activity/event-types.js';
 import { fromHookPayload } from '../core/activity/normalize.js';
-import { readCoveredThrough } from '../core/scorecard/rollup.js';
+import { readCoveredThrough } from '../core/scorecard/watermark.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 
 export const STDIN_CAP = 1024 * 1024;
