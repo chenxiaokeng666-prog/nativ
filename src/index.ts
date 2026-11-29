@@ -18,6 +18,7 @@ import { runTaskShow } from './commands/task/task-show.js';
 import { runHookCheck, runHookStatus } from './commands/hook.js';
 import { runSetup } from './commands/setup.js';
 import { runDoctor } from './commands/doctor.js';
+import { runModels } from './commands/models.js';
 import { runSessionContext } from './core/setup-assets.js';
 import {
   runWorktreeCreate,
@@ -103,6 +104,15 @@ export function createProgram(): Command {
     .option('--json', 'Output the report as JSON')
     .action((targetDir, options) => {
       runDoctor(targetDir, { fix: options.fix, command: options.command, json: options.json, deep: options.deep !== false });
+    });
+
+  program
+    .command('models [targetDir]')
+    .description('Show provider access, available models and the model for each role')
+    .option('--refresh', 'Ask the providers again instead of using the cache')
+    .option('--json', 'Output the result as JSON')
+    .action(async (targetDir, options) => {
+      await runModels(targetDir, { refresh: options.refresh, json: options.json });
     });
 
   program
