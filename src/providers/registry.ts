@@ -3,6 +3,7 @@ import path from 'node:path';
 import { writeJsonAtomicSync } from '../core/lock-manager.js';
 import { createClaudeCliProvider, DEFAULT_LIMIT_COOLDOWN_MS } from './claude-cli.js';
 import { createClaudeApiProvider } from './claude-api.js';
+import { createAntigravityCliProvider } from './antigravity-cli.js';
 import { createCodexCliProvider } from './codex-cli.js';
 import { createGeminiApiProvider } from './gemini.js';
 import { createGeminiCliProvider } from './gemini-cli.js';
@@ -53,6 +54,7 @@ export function createProviders(deps: ProviderDeps = {}): Record<ProviderId, Pro
     'openai-api': createOpenAiApiProvider(deps),
     'gemini-cli': createGeminiCliProvider(deps),
     'gemini-api': createGeminiApiProvider(deps),
+    'antigravity-cli': createAntigravityCliProvider(deps),
   } as Record<ProviderId, Provider>;
 }
 
