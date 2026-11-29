@@ -805,9 +805,12 @@ Runs the plan in the background with no chat open: parallel workers, each finish
 ```bash
 nativ queue start [targetDir] [--concurrency <n>] [--engine <engine>] [--detach]
 nativ queue stop [targetDir] [--now]          # --now aborts the active runs
+nativ queue pause [targetDir] [--resume] [--json] # owner pause: active runs finish, nothing new starts
 nativ queue status [targetDir] [--json]
 nativ stop [targetDir] [--task <id>] [--clear] # asks chat-run agents to stop; queue workers ignore it
 ```
+
+`nativ queue pause` is an owner pause: the running queue dispatches nothing new, and its active runs finish. `nativ queue pause --resume` clears it. It works from the command line without a key. In the Studio, starting, stopping and pausing the queue, and aborting a task, need the Studio's owner key; without it the request is refused with `HUMAN_KEY_REQUIRED` (403). The same route is `POST /api/pipeline/queue/pause` with `{ "resume": true }` to resume.
 
 Merge a finished milestone yourself with `git merge nativ/<milestoneId>`; the queue never changes your checked-out branch. Settings live under `queue` in `.nativ/config.json`. See [docs/queue.md](docs/queue.md) for the milestone flow, holds and the usage-limit pause.
 
@@ -820,6 +823,17 @@ nativ scorecard [targetDir] [--by role|model|both] [--milestone <id>] [--since <
 ```
 
 `--task <id>` lists every attempt for one task. The Studio Scorecard page shows the same numbers.
+
+Who gets credit:
+
+- A task that never started (no claim, no activity and no check) is left out of every group.
+- A finished task with no recorded agent is counted in a separate "Not recorded" line, never in an "unknown" group. Work finished before nativ logged who did it lands there.
+- A group with no recorded model reads "model not recorded".
+- Tasks of archived milestones are scored as completed, and keep the agent recorded for them.
+- A helper or sub-agent (for example a generic agent type) is credited to the agent that spawned it, with that agent's role, task and model. It is not shown as a role of its own.
+- When a task was started by one session and worked by another agent, the agent that did the work is credited.
+
+The Studio exposes the usage-limit window at `GET /api/pipeline/usage`. Its `share` is the fresh tokens spent in the current window divided by the largest fresh-token count seen before a limit hit, capped at 1. With no limit hit observed yet, `basis` is `not-measured` and `share` is `null`.
 
 [Back to contents](#contents)
 

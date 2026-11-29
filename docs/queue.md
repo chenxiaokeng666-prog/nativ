@@ -13,6 +13,7 @@ your Claude usage limit is reached.
 ```bash
 nativ queue start [targetDir] [--concurrency <n>] [--engine <engine>] [--detach]
 nativ queue stop [targetDir] [--now]
+nativ queue pause [targetDir] [--resume] [--json]
 nativ queue status [targetDir] [--json]
 ```
 
@@ -24,8 +25,14 @@ nativ queue status [targetDir] [--json]
   `.nativ/queue.log`.
 - `stop` asks the running queue to stop after its active runs. `--now` aborts the active runs
   instead; their tasks go back to pending.
+- `pause` is an owner pause. The running queue dispatches nothing new; its active runs finish.
+  `--resume` clears the pause, and `--json` prints the result as JSON. It needs no key from the
+  command line. The Studio's pause route, `POST /api/pipeline/queue/pause`, needs the owner key.
 - `status` shows the state, the milestone, active runs, holds and any pause. `--json` prints the
   queue state as JSON. It also prints "The queue is not running." when nothing holds the lock.
+
+The Studio's queue start, stop and pause routes, and its task abort route, need the owner key. A
+request without it is refused with `HUMAN_KEY_REQUIRED` (403).
 
 Only one queue runs per project. The Studio can start and stop the same queue; whichever host
 started it owns it until it stops.

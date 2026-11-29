@@ -16,6 +16,14 @@
 - **Web guard.** The hook checks every web search and fetch, in every mode, for secrets, long text, project names, paths and private hosts. It catches mechanical leaks only: not paraphrase, names under 4 characters or untracked paths. `"webGuard": "off"` in `.nativ/config.json` turns it off.
 - **Architect edits in the digest.** `nativ plan edit` and `nativ escalation resolve` are recorded in the review digest with `nativ digest undo`. The Claude Code hook denies both to every agent except the architect; this covers Claude Code agents only.
 - **`nativ milestone activate <id>`** makes an open milestone the one new tasks join.
+- **Owner pause.** `nativ queue pause` holds the running queue: active runs finish and nothing new starts. `nativ queue pause --resume` clears it, and `--json` is available. `POST /api/pipeline/queue/pause` does the same in the Studio. See `docs/queue.md`.
+- **Usage share.** `GET /api/pipeline/usage` reports the fresh tokens spent in the current limit window as a share of the observed limit. With no limit hit observed yet, the share is not measured and reads `null`.
+
+### Changed
+
+- **Scorecard counts only started work.** A task that never started is left out of every group. Finished tasks with no recorded agent appear in a "Not recorded" line, in the command output and on the Studio Scorecard page, instead of an "unknown" group. A missing model reads "model not recorded".
+- **Scorecard credits the doer.** Archived milestones' tasks are scored as completed and keep the agent recorded for them. A helper or sub-agent is credited to the agent that spawned it (role, task and model), so generic agent types no longer appear as their own role. The agent that did the work is credited over the session that only started the task.
+- **Owner key on runner controls.** In the Studio, the queue start, stop and pause routes and the task abort route refuse requests without the owner key with `HUMAN_KEY_REQUIRED` (403).
 
 ### Fixed
 
