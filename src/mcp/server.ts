@@ -32,6 +32,7 @@ import {
 import { runDbStatus, runDbInspect, runDbDiff } from '../commands/db.js';
 import { runVerify } from '../commands/verify.js';
 import { runLearnPropose } from '../commands/learn.js';
+import { runFindingAdd, FINDING_KINDS, FINDING_SEVERITIES } from '../commands/finding.js';
 import { isRefusal, proposePlanChange } from '../core/plan-changes.js';
 import { runTestGen } from '../commands/test-gen.js';
 import { runBench } from '../commands/bench.js';
@@ -305,6 +306,21 @@ export function createMcpServer(targetDirArg?: string): McpServer {
       captureOutput(() =>
         runLearnPropose(insight, targetDir, { details, role, files: files?.join(','), task: taskId, json: true }),
       ),
+  );
+
+  registerNativTool(
+    'finding_add',
+    {
+      description: 'File one finding about a defect in completed work. No free text is stored.',
+      inputSchema: {
+        taskId: z.string().min(1).describe('Task ID the defect belongs to'),
+        kind: z.enum(FINDING_KINDS).describe('Kind of finding'),
+        severity: z.enum(FINDING_SEVERITIES).describe('Severity'),
+        file: z.string().optional().describe('File the finding is about'),
+      },
+    },
+    ({ taskId, kind, severity, file }) =>
+      captureOutput(async () => runFindingAdd(taskId, targetDir, { kind, severity, file })),
   );
 
   registerNativTool(

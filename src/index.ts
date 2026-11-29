@@ -33,6 +33,7 @@ import { runTestGen, TEST_GEN_FRAMEWORK_HELP } from './commands/test-gen.js';
 import { runBench } from './commands/bench.js';
 import { runTriage } from './commands/triage.js';
 import { runNotifyTest } from './commands/notify.js';
+import { runFindingAdd, runFindingList } from './commands/finding.js';
 import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.js';
 import { runEscalationResolve } from './commands/escalation.js';
 import { runPlanPropose, runPlanEdit, runPlanDecide, runPlanList } from './commands/plan.js';
@@ -365,6 +366,29 @@ export function createProgram(): Command {
     .option('--json', 'Output findings as JSON')
     .action((paths, options) => {
       runDesignCheck(paths, options);
+    });
+
+  const finding = program
+    .command('finding')
+    .description('File and list findings about completed work (no free text is stored)');
+
+  finding
+    .command('add <taskId> [targetDir]')
+    .description('File one finding against a task')
+    .requiredOption('--kind <kind>', 'defect, missed-criteria, contract, test-gap, security or style')
+    .requiredOption('--severity <severity>', 'high, medium or low')
+    .option('--file <path>', 'File the finding is about')
+    .action((taskId, targetDir, options) => {
+      runFindingAdd(taskId, targetDir, options);
+    });
+
+  finding
+    .command('list [targetDir]')
+    .description('List filed findings')
+    .option('--task <id>', 'Only findings for this task')
+    .option('--json', 'Output as JSON')
+    .action((targetDir, options) => {
+      runFindingList(targetDir, options);
     });
 
   const learn = program
