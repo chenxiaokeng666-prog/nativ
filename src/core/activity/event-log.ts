@@ -23,6 +23,7 @@ const REQUIRED_DATA: Record<EventKind, string[]> = {
   decision: ['action', 'kind', 'ref', 'deciderKind'],
   queue: ['action'],
   limit: ['from', 'parsed'],
+  finding: ['id', 'kind', 'severity'],
 };
 
 export function eventsDir(root: string): string {

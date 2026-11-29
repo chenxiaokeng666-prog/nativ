@@ -45,6 +45,7 @@ export function eventText(e: ActivityEvent): string | null {
     case 'decision': return decisionText(e.data);
     case 'queue': return queueText(e.data);
     case 'limit': return `limit ${e.data.from}`;
+    case 'finding': return `finding ${e.data.severity} ${e.data.kind}`;
     default: return null;
   }
 }
