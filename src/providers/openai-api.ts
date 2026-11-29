@@ -69,7 +69,7 @@ export function createOpenAiApiProvider(deps: ProviderDeps = {}): Provider {
       const apiKey = resolveOpenAiApiKey(root, env);
       if (!apiKey) throw new ProviderError('NO_CREDENTIALS', 'OPENAI_API_KEY is not set.');
       if (!request.model) {
-        throw new ProviderError('BAD_RESPONSE', 'No model set for openai-api. Set roles.<role>.model in settings.');
+        throw new ProviderError('NO_MODEL', 'No model set for openai-api. Set roles.<role>.model in settings.');
       }
       const messages = [
         ...(request.system ? [{ role: 'system', content: request.system }] : []),

@@ -6,7 +6,7 @@ import { checkAccess } from '../dist/providers/access.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-access-'));
 let t = 1_000_000;
-const base = { now: () => t, env: {}, envFileNames: () => [] };
+const base = { now: () => t, env: {}, envFileNames: () => [], hasBinary: () => true };
 const run = (stdout, code = 0) => ({ code, stdout, stderr: '', timedOut: false });
 const check = (id, deps) => checkAccess(root, id, { ...base, ...deps });
 const later = () => { t += 120_000; };
@@ -62,3 +62,14 @@ assert.equal(calls, 1);
 const raw = fs.readFileSync(path.join(root, '.nativ', 'provider-state.json'), 'utf8');
 assert.equal(raw.includes(SECRET), false);
 console.log('provider access tests passed');
+
+// Real defaults: PATH lookup against a temp dir, no shell.
+const { findOnPath } = await import('../dist/providers/access.js');
+const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-bin-'));
+fs.writeFileSync(path.join(bin, 'fakecli.cmd'), '');
+assert.ok(findOnPath('fakecli', { PATH: bin, PATHEXT: '.EXE;.CMD' }, 'win32'));
+assert.equal(findOnPath('fakecli', { PATH: bin }, 'linux'), null);
+assert.equal(findOnPath('nothere', { PATH: bin }, 'win32'), null);
+later();
+r = await check('codex-cli', { env: { PATH: bin }, hasBinary: undefined });
+assert.equal(r.state, 'not-installed');
