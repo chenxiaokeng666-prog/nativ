@@ -84,3 +84,47 @@ export function createGeminiApiProvider(deps: ProviderDeps = {}, id: 'gemini' | 
     },
   };
 }
+
+interface GeminiModelList {
+  models?: Array<{ name?: unknown; supportedGenerationMethods?: unknown }>;
+}
+
+function canGenerate(entry: { supportedGenerationMethods?: unknown }): boolean {
+  const methods = entry.supportedGenerationMethods;
+  if (!Array.isArray(methods)) return true;
+  return methods.includes('generateContent');
+}
+
+/** Model ids from the Gemini API models.list; the key travels only in a header. */
+export async function listGeminiApiModels(root: string, deps: ProviderDeps = {}): Promise<string[]> {
+  const apiKey = resolveGeminiApiKey(root, deps.env ?? process.env);
+  if (!apiKey) throw new ProviderError('NO_CREDENTIALS', 'GEMINI_API_KEY is not set.');
+  const doFetch = deps.fetch ?? globalThis.fetch;
+  let res: Response;
+  try {
+    res = await doFetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', {
+      headers: { 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    });
+  } catch (err) {
+    const name = (err as { name?: string } | null)?.name ?? '';
+    if (name === 'TimeoutError' || name === 'AbortError') throw new ProviderError('TIMEOUT', 'Gemini did not list models in time.');
+    throw new ProviderError('TRANSIENT', err instanceof Error ? err.message : String(err));
+  }
+  if (res.status === 429) throw new ProviderError('RATE_LIMITED', 'Gemini rate limit reached.');
+  if (res.status === 401 || res.status === 403) throw new ProviderError('NO_CREDENTIALS', 'The Gemini API key was rejected.');
+  if (res.status >= 500) throw new ProviderError('TRANSIENT', `Gemini responded with HTTP ${res.status}.`);
+  if (!res.ok) throw new ProviderError('BAD_RESPONSE', `Gemini responded with HTTP ${res.status}.`);
+  let body: GeminiModelList;
+  try {
+    body = (await res.json()) as GeminiModelList;
+  } catch {
+    throw new ProviderError('BAD_RESPONSE', 'Gemini returned a body that is not JSON.');
+  }
+  if (!Array.isArray(body.models)) throw new ProviderError('BAD_RESPONSE', 'Gemini returned no model list.');
+  return body.models
+    .filter(canGenerate)
+    .map((m) => m.name)
+    .filter((name): name is string => typeof name === 'string')
+    .map((name) => name.replace(/^models\//, ''));
+}

@@ -5,6 +5,7 @@ import { checkAccess, type AccessDeps, type AccessResult } from './access.js';
 import { listAntigravityModels } from './antigravity-cli.js';
 import { listClaudeApiModels } from './claude-api.js';
 import { listCodexModels } from './codex-cli.js';
+import { listGeminiApiModels } from './gemini.js';
 import { listGeminiCliModels } from './gemini-cli.js';
 import { listOpenAiModels } from './openai-api.js';
 import { providerFamily, type CurrentProviderId } from './types.js';
@@ -84,6 +85,9 @@ async function fetchModels(
   }
   if (id === 'claude-api') {
     return { models: plain(await listClaudeApiModels(root, deps)), source: 'api' };
+  }
+  if (id === 'gemini-api') {
+    return { models: plain(await listGeminiApiModels(root, deps)), source: 'api' };
   }
   if (id === 'gemini-cli') return { models: plain(listGeminiCliModels()), source: 'cli' };
   if (id === 'antigravity-cli') {

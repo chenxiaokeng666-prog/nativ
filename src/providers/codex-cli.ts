@@ -161,5 +161,6 @@ export async function listCodexModels(deps: ProviderDeps = {}): Promise<string[]
   }
   const list = Array.isArray(catalog) ? catalog : (catalog as { models?: unknown } | null)?.models;
   if (!Array.isArray(list)) throw new ProviderError('BAD_RESPONSE', 'codex debug models had no model list.');
-  return list.map(modelId).filter((id): id is string => typeof id === 'string');
+  const shown = list.filter((entry) => (entry as { visibility?: unknown } | null)?.visibility !== 'hide');
+  return shown.map(modelId).filter((id): id is string => typeof id === 'string');
 }
