@@ -56,6 +56,13 @@ const req = { prompt: 'x', model: 'm' };
   await rejects(via({ ...bare, code: 1, stdout: limited }).complete(req, root), 'RATE_LIMITED');
   const catalog = JSON.stringify({ models: [{ slug: 'a' }, { slug: 'b' }] });
   assert.deepEqual(await listCodexModels({ spawn: async () => done(catalog) }), ['a', 'b']);
+  const mixed = JSON.stringify({
+    models: [
+      { slug: 'a', visibility: 'list' },
+      { slug: 'h', visibility: 'hide' },
+    ],
+  });
+  assert.deepEqual(await listCodexModels({ spawn: async () => done(mixed) }), ['a']);
 }
 // openai: success, key only in header
 {

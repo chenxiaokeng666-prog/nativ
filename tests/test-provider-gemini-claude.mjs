@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createGeminiCliProvider } from '../dist/providers/gemini-cli.js';
 import { createClaudeApiProvider, listClaudeApiModels } from '../dist/providers/claude-api.js';
-import { createGeminiApiProvider } from '../dist/providers/gemini.js';
+import { createGeminiApiProvider, listGeminiApiModels } from '../dist/providers/gemini.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-gc-test-'));
 const rejects = (p, code) => assert.rejects(p, (e) => e.code === code, code);
@@ -78,5 +78,26 @@ const g = createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}')), 
 assert.equal(g.id, 'gemini-api');
 assert.equal(g.defaultModel, '');
 await assert.rejects(g.complete({ prompt: 'x' }, root), (e) => e.code === 'NO_MODEL' && /roles.<role>.model/.test(e.message));
+
+let seenGem;
+const gemList = await listGeminiApiModels(root, {
+  env: { GEMINI_API_KEY: KEY },
+  fetch: async (url, init) => {
+    seenGem = { url, init };
+    const models = [
+      { name: 'models/g1', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/emb', supportedGenerationMethods: ['embedContent'] },
+      { name: 'models/g2' },
+    ];
+    return new Response(out({ models }), { status: 200 });
+  },
+});
+assert.deepEqual(gemList, ['g1', 'g2']);
+assert.equal(seenGem.init.headers['x-goog-api-key'], KEY);
+assert.ok(!String(seenGem.url).includes(KEY));
+await assert.rejects(
+  listGeminiApiModels(root, { env: { GEMINI_API_KEY: KEY }, fetch: async () => new Response('{}', { status: 403 }) }),
+  (e) => e.code === 'NO_CREDENTIALS',
+);
 
 console.log('provider gemini/claude tests passed');
