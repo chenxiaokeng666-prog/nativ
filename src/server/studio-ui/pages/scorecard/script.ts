@@ -131,6 +131,17 @@ export const scorecardScript = String.raw`  var esc = Studio.ui.esc;
       sorted.map(row).join('') + '</tbody></table></div>';
   }
 
+  var NOT_RECORDED_NOTE = '"Not recorded" is work finished before nativ logged who did it. ' +
+    'It never counts toward a model.';
+
+  // Muted row under the table; no row when the bucket is empty.
+  function notRecordedRow(data) {
+    var nr = data.notRecorded;
+    if (!nr || !nr.count) return '';
+    return '<p class="sc-not-recorded" style="opacity:.7"><b>Not recorded</b> <span class="mono">' +
+      nr.count + '</span> ' + esc(NOT_RECORDED_NOTE) + '</p>';
+  }
+
   function below(data) {
     var days = data.limits.hitsByDay.map(function (d) {
       return esc(d.day) + ': ' + d.hits + (d.hits === 1 ? ' hit' : ' hits');
@@ -155,8 +166,11 @@ export const scorecardScript = String.raw`  var esc = Studio.ui.esc;
     }
     var stale = sc.error ? '<p class="notice" role="status">Showing the last data. Refresh failed: ' +
       esc(sc.error) + '</p>' : '';
-    if (!sc.data.groups.length) return stale + '<p class="sc-empty">No checked tasks yet</p>' + below(sc.data);
-    return stale + table(sc.data.groups) + below(sc.data);
+    var nr = notRecordedRow(sc.data);
+    if (!sc.data.groups.length) {
+      return stale + '<p class="sc-empty">No checked tasks yet</p>' + nr + below(sc.data);
+    }
+    return stale + table(sc.data.groups) + nr + below(sc.data);
   }
 
   function attemptRow(a) {

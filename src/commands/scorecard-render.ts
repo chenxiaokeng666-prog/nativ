@@ -27,10 +27,20 @@ function groupLines(g: ScorecardGroup): string[] {
   ];
 }
 
+export const NOT_RECORDED_NOTE =
+  '"Not recorded" is work finished before nativ logged who did it. ' +
+  'It never counts toward a model.';
+
+function notRecordedLines(count: number): string[] {
+  return [`Not recorded: ${count} tasks`, `  ${NOT_RECORDED_NOTE}`];
+}
+
 export function renderScorecard(card: Scorecard): string {
   const lines = [`Scorecard by ${card.by} (sorted by task count)`];
   if (card.groups.length === 0) lines.push('No tasks with a recorded attempt yet.');
   for (const g of card.groups) lines.push('', ...groupLines(g));
+  const missing = card.notRecorded;
+  if (missing && missing.count > 0) lines.push('', ...notRecordedLines(missing.count));
   if (card.unattributedViolations > 0) {
     lines.push('', `Unattributed violations: ${card.unattributedViolations}`);
   }

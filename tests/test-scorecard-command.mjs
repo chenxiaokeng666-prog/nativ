@@ -59,5 +59,13 @@ assert.match(text, /Not measured: main session tokens/);
 assert.doesNotMatch(text, /best/i);
 assert.match(renderTaskScore(one.task), /attempt 1: fail/);
 
+const sentence = 'It never counts toward a model.';
+assert.doesNotMatch(text, /Not recorded/, 'empty bucket renders no row');
+const withMissing = { ...all.scorecard, notRecorded: { count: 2, taskIds: ['a', 'b'] } };
+const missText = renderScorecard(withMissing);
+assert.match(missText, /Not recorded: 2 tasks/);
+assert.ok(missText.includes(sentence));
+assert.doesNotMatch(missText.split('Not recorded:')[1], /unknown/);
+
 fs.rmSync(root, { recursive: true, force: true });
 console.log('Scorecard command OK');
