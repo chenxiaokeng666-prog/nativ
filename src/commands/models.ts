@@ -1,0 +1,75 @@
+import path from 'node:path';
+import { loadSettings } from '../core/settings/load.js';
+import { ROLES, type SettingsRole } from '../core/settings/schema.js';
+import { checkRoleModels, type RoleIssue } from '../core/settings/role-check.js';
+import { resolveRole, type ResolvedRole } from '../core/model-routing.js';
+import { listModels, type DiscoveryDeps, type ModelList } from '../providers/discovery.js';
+import { PROVIDER_IDS, type CurrentProviderId } from '../providers/types.js';
+
+export interface ModelsOptions {
+  refresh?: boolean;
+  json?: boolean;
+  deps?: DiscoveryDeps;
+}
+
+export interface ModelsReport {
+  providers: Partial<Record<CurrentProviderId, ModelList>>;
+  roles: Record<string, ResolvedRole>;
+  issues: RoleIssue[];
+}
+
+const STATE_WORDS = {
+  connected: 'connected',
+  'signed-out': 'signed out',
+  expired: 'sign-in expired',
+  'not-installed': 'not installed',
+  unreachable: 'could not be checked',
+};
+
+export async function buildModelsReport(root: string, options: ModelsOptions = {}) {
+  const deps: DiscoveryDeps = { ...options.deps, refresh: options.refresh, fresh: options.refresh };
+  const providers: ModelsReport['providers'] = {};
+  for (const id of PROVIDER_IDS) providers[id] = await listModels(root, id, deps);
+  const access = Object.fromEntries(
+    Object.entries(providers).map(([id, list]) => [id, list.access]),
+  );
+  const roles = {} as Record<SettingsRole, ResolvedRole>;
+  for (const role of ROLES) roles[role] = resolveRole(root, role);
+  const issues = checkRoleModels(loadSettings(root), access, providers);
+  return { providers, roles, issues } as ModelsReport;
+}
+
+function providerLines(id: string, list: ModelList): string[] {
+  const lines = [`${id}: ${STATE_WORDS[list.access.state]}`];
+  for (const model of list.models) {
+    const efforts = model.efforts ? model.efforts.join('/') : 'none';
+    const tier = model.tier === null ? '-' : String(model.tier);
+    const lock = model.locked ? ' (locked)' : '';
+    lines.push(`  ${model.id}  efforts: ${efforts}  tier: ${tier}${lock}`);
+  }
+  return lines;
+}
+
+function roleLine(role: string, resolved: ResolvedRole): string {
+  const model = resolved.model ?? 'provider default';
+  return `  ${role}: ${resolved.provider}, ${model}, effort ${resolved.effort ?? 'default'}`;
+}
+
+export function formatModelsReport(report: ModelsReport): string {
+  const lines = ['Providers'];
+  for (const [id, list] of Object.entries(report.providers)) lines.push(...providerLines(id, list));
+  lines.push('', 'Roles');
+  for (const [role, resolved] of Object.entries(report.roles)) lines.push(roleLine(role, resolved));
+  for (const issue of report.issues) {
+    lines.push('', issue.message);
+    if (!issue.fallback) continue;
+    lines.push(`  Suggestion: use ${issue.fallback.model} on ${issue.fallback.provider}.`);
+  }
+  return lines.join('\n');
+}
+
+export async function runModels(targetDirArg?: string, options: ModelsOptions = {}) {
+  const root = path.resolve(targetDirArg || process.cwd());
+  const report = await buildModelsReport(root, options);
+  console.log(options.json ? JSON.stringify(report, null, 2) : formatModelsReport(report));
+}
