@@ -58,6 +58,7 @@ function changeLines(c: PlanChange): string[] {
   if (b.addTargetFiles) lines.push(`add target files ${b.addTargetFiles.join(', ')}`);
   if (b.release) lines.push('release: blocked to pending');
   if (b.notes !== undefined) lines.push(`notes become: ${b.notes}`);
+  if (b.verifyTimeoutMs !== undefined) lines.push(`gate time limit becomes ${b.verifyTimeoutMs} ms`);
   if (b.drop) {
     const to = b.drop.replacedBy ? `, replaced by ${b.drop.replacedBy}` : '';
     lines.push(`drop the task (${b.drop.reason}${to})`);
@@ -193,6 +194,7 @@ export interface PlanEditOptions {
   setDeps?: string;
   addFiles?: string;
   notes?: string;
+  verifyTimeout?: number;
   release?: boolean;
   json?: boolean;
 }
@@ -206,6 +208,7 @@ export async function runPlanEdit(taskId: string, targetDirArg?: string, options
     setDependencies: options.setDeps === undefined ? undefined : ids(options.setDeps) ?? [],
     addTargetFiles: ids(options.addFiles),
     notes: options.notes,
+    verifyTimeoutMs: options.verifyTimeout,
     release: options.release,
     reason: options.reason,
   });

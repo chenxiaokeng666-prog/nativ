@@ -30,6 +30,7 @@ export interface PlanChangeBody {
   removeDependencies?: string[];
   addTargetFiles?: string[];
   notes?: string;
+  verifyTimeoutMs?: number;
   release?: true;
   drop?: { reason: string; replacedBy?: string };
 }
@@ -73,6 +74,7 @@ export interface ProposePlanChangeInput {
   removeDependencies?: string[];
   addTargetFiles?: string[];
   notes?: string;
+  verifyTimeoutMs?: number;
   release?: boolean;
   drop?: { reason?: string; replacedBy?: string };
   reason: string;
@@ -189,7 +191,7 @@ function equivalentKey(c: PlanChangeBody): string {
   const sorted = (a?: string[]) => (a ? [...a].sort() : []);
   return JSON.stringify([
     sorted(c.addDependencies), sorted(c.removeDependencies), sorted(c.addTargetFiles),
-    !!c.release, c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
+    !!c.release, c.verifyTimeoutMs ?? null, c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
     Object.keys(c).every((k) => k === 'notes') ? c.notes : null,
   ]);
 }

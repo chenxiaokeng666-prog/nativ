@@ -455,6 +455,7 @@ export function createProgram(): Command {
     .option('--remove-deps <ids>', 'Comma-separated dependencies to remove')
     .option('--add-files <paths>', 'Comma-separated target files to add')
     .option('--notes <text>', 'Replace the task notes')
+    .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)
     .option('--release', 'Move a blocked task back to pending')
     .option('--drop', 'Drop the task (excludes every other change option)')
     .option('--replaced-by <taskId>', 'With --drop: the task that takes over its dependents')

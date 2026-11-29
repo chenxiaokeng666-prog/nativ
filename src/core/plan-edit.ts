@@ -27,14 +27,20 @@ function cleanPaths(paths: string[] | undefined): string[] | undefined {
   return out.length ? out : undefined;
 }
 
+const isVerifyTimeout = (ms: number) => Number.isInteger(ms) && ms >= 1_000 && ms <= 3_600_000;
+
 export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRefusal {
   const no = (m: string) => refuse('CHANGE_REFUSED', m);
   const add = cleanIds(input.addDependencies);
   const remove = cleanIds(input.removeDependencies);
   const files = cleanPaths(input.addTargetFiles);
   const notes = clean(input.notes, MAX_NOTES, true);
+  const limit = input.verifyTimeoutMs;
+  if (limit !== undefined && !isVerifyTimeout(limit)) {
+    return no('The verify timeout must be a whole number of ms from 1000 to 3600000.');
+  }
   if (input.drop) {
-    const others = add || remove || files || notes !== undefined || input.release;
+    const others = add || remove || files || notes !== undefined || limit !== undefined || input.release;
     if (others) return no('--drop excludes every other change option.');
     const reason = clean(input.drop.reason, MAX_REASON);
     if (!reason) return no('A drop needs a reason.');
@@ -46,6 +52,7 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
     ...(remove ? { removeDependencies: remove } : {}),
     ...(files ? { addTargetFiles: files } : {}),
     ...(notes !== undefined ? { notes } : {}),
+    ...(limit !== undefined ? { verifyTimeoutMs: limit } : {}),
     ...(input.release ? { release: true as const } : {}),
   };
   return Object.keys(body).length ? body : no('A plan change needs at least one change.');
@@ -58,6 +65,7 @@ export function inEffect(task: MasterPlanTask | undefined, r: PlanChange): boole
   if (c.drop) return task.status === 'dropped' && task.drop?.changeId === r.id;
   if (c.release && task.status !== 'pending') return false;
   if (c.notes !== undefined && task.notes !== c.notes) return false;
+  if (c.verifyTimeoutMs !== undefined && task.verifyTimeoutMs !== c.verifyTimeoutMs) return false;
   if (!(c.addTargetFiles ?? []).every((f) => task.targetFiles.includes(f))) return false;
   if (!(c.addDependencies ?? []).every((d) => task.dependencies.includes(d))) return false;
   return !(c.removeDependencies ?? []).some((d) => task.dependencies.includes(d));
@@ -76,6 +84,7 @@ export function applyChange(plan: MasterPlan, r: PlanChange, rewired: Rewire[]):
   task.dependencies = [...new Set([...task.dependencies.filter((d) => !remove.has(d)), ...(c.addDependencies ?? [])])];
   task.targetFiles = [...new Set([...task.targetFiles, ...(c.addTargetFiles ?? [])])];
   if (c.notes !== undefined) task.notes = c.notes;
+  if (c.verifyTimeoutMs !== undefined) task.verifyTimeoutMs = c.verifyTimeoutMs;
   if (c.release) {
     task.status = 'pending';
     if (c.notes === undefined) task.notes = `Released by plan change ${r.id}`;
@@ -103,6 +112,7 @@ export interface EditPlanInput {
   setDependencies?: string[];
   addTargetFiles?: string[];
   notes?: string;
+  verifyTimeoutMs?: number;
   release?: boolean;
   reason?: string;
 }
@@ -179,7 +189,9 @@ function applyEdit(root: string, item: PlanChange): Record<string, unknown> | Pl
       return refuse('CHANGE_REFUSED', typeof verdict === 'string' ? verdict : `No task ${item.taskId}.`);
     }
     const before = {
-      ...(task.notes !== undefined ? { notes: task.notes } : {}), targetFiles: [...task.targetFiles],
+      ...(task.notes !== undefined ? { notes: task.notes } : {}),
+      ...(task.verifyTimeoutMs !== undefined ? { verifyTimeoutMs: task.verifyTimeoutMs } : {}),
+      targetFiles: [...task.targetFiles],
       dependencies: [...task.dependencies],
     };
     applyChange(plan, item, verdict.rewired);
