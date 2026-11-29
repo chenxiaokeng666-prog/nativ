@@ -113,6 +113,7 @@ function buildRunnerStyleSentence(task: MasterPlanTask, rootDir: string | undefi
 export function buildRunnerPrompt(task: MasterPlanTask, rootDir?: string): string {
   return [
     `Execute task ${task.id} (${task.title}).`,
+    `Read the full task first with nativ task show ${task.id} --json (acceptance criteria, notes, spec references).`,
     task.description ? `Description: ${task.description}.` : '',
     task.verificationCommand ? `Verify your work using: ${task.verificationCommand}.` : '',
     buildRunnerStyleSentence(task, rootDir),
