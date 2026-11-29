@@ -3,6 +3,7 @@ import pc from 'picocolors';
 import { withPlanLock } from '../../core/lock-manager.js';
 import { refuseHeadless } from '../../core/human-gate.js';
 import { DEFAULT_STALE_HOURS, claimAgeHours } from '../../core/task-claims.js';
+import { resetAttempts } from '../../core/attempts.js';
 import { getPlanPath } from './task-common.js';
 import { emitTaskEvent, recordOverride } from './task-lifecycle.js';
 
@@ -82,7 +83,12 @@ export async function runTaskReclaim(taskId?: string, targetDirArg?: string, opt
 
   if (!planRead) return fail(`No readable plan at ${planPath}`);
   if (error) return fail(error);
-  if (!options.dryRun) for (const r of result.reclaimed) emitTaskEvent(targetDir, r.id, 'reclaim');
+  if (!options.dryRun) {
+    for (const r of result.reclaimed) {
+      resetAttempts(targetDir, r.id);
+      emitTaskEvent(targetDir, r.id, 'reclaim');
+    }
+  }
   if (options.json) {
     console.log(JSON.stringify({ ok: true, dryRun: Boolean(options.dryRun), olderThanHours: hours, ...result }));
     return result;

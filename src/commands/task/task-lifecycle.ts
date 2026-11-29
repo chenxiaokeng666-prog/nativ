@@ -147,6 +147,12 @@ export function emitTaskEvent(
 }
 
 /** Counts only: no output, digest text or messages reach the log. */
+/** A check killed by a signal within seconds ran no test, so it is not the code's fault. */
+function isEarlyAbort(r: VerificationResult): boolean {
+  if (r.success || r.skipped || isTimeout(r.error)) return false;
+  return (r.exitCode ?? 0) >= 128 && r.durationMs < 10_000;
+}
+
 async function emitVerifyEvent(root: string, taskId: string, r: VerificationResult): Promise<void> {
   try {
     const facts = r.skipped ? null : await attemptFacts(root, taskId);
@@ -320,6 +326,12 @@ export async function runTaskComplete(
     vResult = await runTaskVerification(foundTask, { cwd: targetDir, timeout: limit.ms, isolation });
     const timedOut = !vResult.success && isTimeout(vResult.error);
     await emitVerifyEvent(targetDir, taskId, vResult);
+    if (isEarlyAbort(vResult)) {
+      console.error(pc.red(`\n✖ Verification aborted early (exit code ${vResult.exitCode}) before any test ran.`));
+      console.error(pc.yellow('  Not counted as a failed attempt. Run `nativ task complete` again.\n'));
+      process.exitCode = 1;
+      return;
+    }
     const attempt = vResult.skipped
       ? null
       : recordGateResult(targetDir, taskId, vResult.success, timedOut);
