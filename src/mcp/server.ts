@@ -33,6 +33,7 @@ import {
 import { runDbStatus, runDbInspect, runDbDiff } from '../commands/db.js';
 import { runVerify } from '../commands/verify.js';
 import { runLearnPropose } from '../commands/learn.js';
+import { runScorecard } from '../commands/scorecard.js';
 import { runFindingAdd, FINDING_KINDS, FINDING_SEVERITIES } from '../commands/finding.js';
 import { isRefusal, proposePlanChange } from '../core/plan-changes.js';
 import { runTestGen } from '../commands/test-gen.js';
@@ -347,6 +348,21 @@ export function createMcpServer(targetDirArg?: string): McpServer {
     },
     ({ taskId, kind, severity, file }) =>
       captureOutput(async () => runFindingAdd(taskId, targetDir, { kind, severity, file })),
+  );
+
+  registerNativTool(
+    'scorecard',
+    {
+      description: 'Read-only scorecard of first try, scope, cost and quality per role and model.',
+      inputSchema: {
+        by: z.enum(['role', 'model', 'both']).optional().describe('Grouping, default both'),
+        milestone: z.string().optional().describe('Only this milestone'),
+        since: z.string().optional().describe('Only events from this day, YYYY-MM-DD'),
+        task: z.string().optional().describe('One task with every attempt'),
+      },
+    },
+    ({ by, milestone, since, task }) =>
+      captureOutput(async () => runScorecard(targetDir, { by, milestone, since, task, json: true })),
   );
 
   registerNativTool(

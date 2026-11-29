@@ -1,0 +1,54 @@
+import type { Scorecard, ScorecardGroup, TaskScore } from '../core/scorecard/types.js';
+
+// A percentage shows only when the group has enough tasks; the count always shows.
+function rate(passed: number, of: number, percent: number | null): string {
+  if (of === 0) return '-';
+  return percent === null ? `${passed} of ${of}` : `${passed} of ${of} (${percent}%)`;
+}
+
+function groupName(g: ScorecardGroup): string {
+  const parts = [g.key.role, g.key.model].filter(Boolean);
+  return parts.length ? parts.join(' / ') : 'all';
+}
+
+function groupLines(g: ScorecardGroup): string[] {
+  const few = g.fewTasks ? ' (few tasks)' : '';
+  const rules = Object.entries(g.violations.byRule).map(([r, n]) => `${r} ${n}`).join(', ');
+  const cost = g.costUsd === null ? '' : `, about $${g.costUsd.toFixed(2)} API-equivalent`;
+  return [
+    `${groupName(g)}: ${g.tasks} tasks${few}`,
+    `  first try ${rate(g.firstTry.passed, g.firstTry.of, g.firstTry.percent)}; ` +
+      `gate problems ${g.gate}, flakes ${g.flake}, no check ${g.noCheck}`,
+    `  tasks with a violation ${g.violations.tasksWithAny}${rules ? ` (${rules})` : ''}`,
+    `  fresh tokens ${g.tokens.fresh}, cache reads ${g.tokens.cacheRead}${cost}`,
+    `  findings high ${g.findings.high}, medium ${g.findings.medium}, low ${g.findings.low}; ` +
+      `fix tasks ${g.fixes}`,
+    `  decisions ${g.decisions.made}, undone ${g.decisions.undone}`,
+  ];
+}
+
+export function renderScorecard(card: Scorecard): string {
+  const lines = [`Scorecard by ${card.by} (sorted by task count)`];
+  if (card.groups.length === 0) lines.push('No tasks with a recorded attempt yet.');
+  for (const g of card.groups) lines.push('', ...groupLines(g));
+  if (card.unattributedViolations > 0) {
+    lines.push('', `Unattributed violations: ${card.unattributedViolations}`);
+  }
+  const hits = card.limits.hitsByDay.map((h) => `${h.day} ${h.hits}`).join(', ');
+  if (hits) lines.push('', `Limit hits: ${hits}`);
+  for (const item of card.notMeasured) lines.push(`Not measured: ${item}`);
+  return lines.join('\n');
+}
+
+export function renderTaskScore(t: TaskScore): string {
+  const doer = [t.doer.role, t.doer.model].filter(Boolean).join(' / ') || 'unknown';
+  const lines = [`Task ${t.taskId} (${t.milestoneId}), doer ${doer}`];
+  if (t.attempts.length === 0) lines.push('  no counted attempts');
+  t.attempts.forEach((a, i) => lines.push(`  attempt ${i + 1}: ${a.class} at ${a.at}`));
+  const rules = Object.entries(t.violations).filter(([, n]) => n > 0);
+  lines.push(`  violations: ${rules.map(([r, n]) => `${r} ${n}`).join(', ') || 'none'}`);
+  const found = Object.entries(t.findings).map(([k, s]) => `${k} ${s.high + s.medium + s.low}`);
+  lines.push(`  findings: ${found.join(', ') || 'none'}`);
+  lines.push(`  fresh tokens ${t.tokens.fresh}, fixed by ${t.fixedBy.length} task(s)`);
+  return lines.join('\n');
+}
