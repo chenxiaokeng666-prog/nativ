@@ -92,6 +92,8 @@ export function appendEvent(root: string, event: ActivityEvent): boolean {
 
 export interface PruneOptions {
   beforeDelete?: (file: string) => void;
+  // Segments newer than this name are kept unless the size cap forces them out.
+  coveredThrough?: string | null;
 }
 
 /** Deletes whole oldest segments beyond 14 days or 100 MB; returns deleted names. */
@@ -105,7 +107,11 @@ export function pruneEvents(root: string, options: PruneOptions = {}): string[] 
       const file = path.join(dir, name);
       total += fileSize(file);
       const day = Date.parse(`${SEGMENT_RE.exec(name)![1]}T00:00:00Z`);
-      if (day + DAY_MS > cutoff && total <= RETAIN_MAX_BYTES) continue;
+      const overCap = total > RETAIN_MAX_BYTES;
+      const expired = day + DAY_MS <= cutoff;
+      const mark = options.coveredThrough;
+      const unrolled = typeof mark === 'string' && name > mark;
+      if (!overCap && (!expired || unrolled)) continue;
       if (tryDelete(file, options.beforeDelete)) deleted.push(name);
     }
   } catch {
