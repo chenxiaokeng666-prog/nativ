@@ -58,6 +58,17 @@ function costSlices(events: ActivityEvent[]): Slice[] {
   return out;
 }
 
+/** Fresh tokens (input + output + cache write) of events within [start, end]. */
+export function freshTokensBetween(events: ActivityEvent[], start: Date, end: Date): number {
+  let total = 0;
+  for (const s of costSlices(events)) {
+    const at = Date.parse(s.at);
+    if (at < start.getTime() || at > end.getTime()) continue;
+    total += s.tokens.fresh;
+  }
+  return total;
+}
+
 function linesOf(raw: unknown): { added: number; removed: number } | null {
   if (typeof raw === 'number') return { added: raw, removed: 0 };
   if (raw && typeof raw === 'object') {
