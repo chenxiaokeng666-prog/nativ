@@ -8,7 +8,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-models-'));
 const deps = {
   now: () => 1_000_000,
   env: {},
-  envFileSources: () => ({}),
+  keySource: () => null,
   hasBinary: () => false,
   exists: () => false,
   home: root,
@@ -17,16 +17,23 @@ const deps = {
 const KEY_VALUE = 'sk-ant-models-fake-value';
 const keyDeps = {
   ...deps,
-  env: { ANTHROPIC_API_KEY: KEY_VALUE },
-  envFileSources: () => ({ OPENAI_API_KEY: '.env', GEMINI_API_KEY: '.env.local' }),
+  env: { NATIV_ANTHROPIC_API_KEY: KEY_VALUE },
+  keySource: (provider, d) => {
+    if (d.env.NATIV_ANTHROPIC_API_KEY && provider === 'claude-api') return 'nativ environment variable';
+    if (provider === 'openai-api') return 'system credential store';
+    if (provider === 'gemini-api') {
+      throw Object.assign(new Error('down'), { code: 'CREDENTIAL_STORE_UNAVAILABLE' });
+    }
+    return null;
+  },
   // Offline: no request leaves the test run.
   fetch: async () => { throw new Error('offline'); },
 };
 const keyReport = await buildModelsReport(root, { refresh: true, deps: keyDeps });
 const keyText = formatModelsReport(keyReport);
-assert.match(keyText, /key ANTHROPIC_API_KEY found in process environment/);
-assert.match(keyText, /key OPENAI_API_KEY found in \.env\n/);
-assert.match(keyText, /key GEMINI_API_KEY found in \.env\.local/);
+assert.match(keyText, /key NATIV_ANTHROPIC_API_KEY found in nativ environment variable/);
+assert.match(keyText, /key saved in system credential store/);
+assert.match(keyText, /system credential store unavailable; set NATIV_GEMINI_API_KEY instead/);
 assert.equal(keyText.includes(KEY_VALUE), false);
 assert.equal(JSON.stringify(keyReport).includes(KEY_VALUE), false);
 

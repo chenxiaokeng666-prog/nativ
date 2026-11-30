@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { EXAMPLE_ENV_FILES, parseEnvContent } from '../db/env-parser.js';
+import { apiKeySource, type ApiKeyDeps, type ApiKeySource, type ApiProvider } from './api-key.js';
 import { defaultSpawn, findOnPath } from './spawn.js';
 import type { CurrentProviderId, ProviderDeps } from './types.js';
 
@@ -23,7 +23,7 @@ export interface AccessResult {
   checkedAt: string;
   /** Names only, never values. */
   variables?: string[];
-  /** Per variable: 'process environment' or the .env file name. Never values. */
+  /** Per variable: nativ variable or credential store entry, with its source. Never values. */
   sources?: Record<string, string>;
 }
 
@@ -32,8 +32,8 @@ export interface AccessDeps extends ProviderDeps {
   fresh?: boolean;
   /** Stat only; the file is never opened. */
   exists?: (file: string) => boolean;
-  /** Variable name -> .env file name it is set in; values are dropped inside. */
-  envFileSources?: (root: string) => Record<string, string>;
+  /** Injected credential store lookup; presence only, never the value. */
+  keySource?: (provider: ApiProvider, deps: ApiKeyDeps) => ApiKeySource | null;
   home?: string;
 }
 
@@ -47,9 +47,9 @@ interface Probe {
 
 const TTL_MS = 60_000;
 const API_VARS: Partial<Record<CurrentProviderId, string[]>> = {
-  'claude-api': ['ANTHROPIC_API_KEY'],
-  'openai-api': ['OPENAI_API_KEY'],
-  'gemini-api': ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
+  'claude-api': ['NATIV_ANTHROPIC_API_KEY'],
+  'openai-api': ['NATIV_OPENAI_API_KEY'],
+  'gemini-api': ['NATIV_GEMINI_API_KEY'],
 };
 const CLI_BINARY: Partial<Record<CurrentProviderId, string>> = {
   'claude-cli': 'claude',
@@ -60,41 +60,32 @@ const CLI_BINARY: Partial<Record<CurrentProviderId, string>> = {
 const NOT_INSTALLED: Probe = { state: 'not-installed', via: null, expiresAt: null };
 const UNREACHABLE: Probe = { state: 'unreachable', via: null, expiresAt: null };
 
-function listEnvFiles(root: string): string[] {
+/** The NATIV_ variable that supplies a provider's key. */
+export function apiKeyVariable(id: CurrentProviderId): string | undefined {
+  return API_VARS[id]?.[0];
+}
+
+const STORE_ENTRY = 'credential store';
+
+function checkApiKey(id: CurrentProviderId, deps: AccessDeps): Probe {
+  const name = apiKeyVariable(id);
+  if (!name) return { state: 'signed-out', via: null, expiresAt: null };
+  const lookup = deps.keySource ?? apiKeySource;
+  let source: string | null;
   try {
-    return fs
-      .readdirSync(root)
-      .filter((f) => /^\.env(\.|$)/.test(f) && !EXAMPLE_ENV_FILES.includes(f))
-      .sort();
-  } catch {
-    // No readable project folder means no .env files to report.
-    return [];
+    source = lookup(id as ApiProvider, { env: deps.env });
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'CREDENTIAL_STORE_UNAVAILABLE') throw error;
+    const sources = { [STORE_ENTRY]: 'system credential store unavailable' };
+    return { state: 'unreachable', via: null, expiresAt: null, sources };
   }
-}
-
-/** Maps each non-empty variable to the .env file it was read from; values are dropped. */
-function defaultEnvFileSources(root: string): Record<string, string> {
-  const sources: Record<string, string> = {};
-  for (const file of listEnvFiles(root)) {
-    const values = parseEnvContent(fs.readFileSync(path.join(root, file), 'utf8'));
-    for (const [name, value] of Object.entries(values)) {
-      if (value.trim().length > 0) sources[name] = file;
-    }
+  if (source === 'nativ environment variable') {
+    return { state: 'connected', via: 'api-key', expiresAt: null, variables: [name], sources: { [name]: source } };
   }
-  return sources;
-}
-
-function checkApiKey(root: string, id: CurrentProviderId, deps: AccessDeps): Probe {
-  const env = deps.env ?? process.env;
-  const fromFiles = (deps.envFileSources ?? defaultEnvFileSources)(root);
-  const sources: Record<string, string> = {};
-  for (const name of API_VARS[id] ?? []) {
-    if (String(env[name] ?? '').trim().length > 0) sources[name] = 'process environment';
-    else if (fromFiles[name]) sources[name] = fromFiles[name];
+  if (source === 'system credential store') {
+    return { state: 'connected', via: 'api-key', expiresAt: null, sources: { [STORE_ENTRY]: source } };
   }
-  const found = Object.keys(sources);
-  if (found.length === 0) return { state: 'signed-out', via: null, expiresAt: null };
-  return { state: 'connected', via: 'api-key', expiresAt: null, variables: found, sources };
+  return { state: 'signed-out', via: null, expiresAt: null };
 }
 
 async function runStatus(
@@ -158,7 +149,7 @@ function checkGemini(deps: AccessDeps): Probe {
 
 async function probe(root: string, id: CurrentProviderId, deps: AccessDeps, now: number) {
   const binary = CLI_BINARY[id];
-  if (!binary) return checkApiKey(root, id, deps);
+  if (!binary) return checkApiKey(id, deps);
   const hasBinary = deps.hasBinary ?? ((b: string) => findOnPath(b, deps.env ?? process.env) !== null);
   if (!hasBinary(binary)) return NOT_INSTALLED;
   if (id === 'claude-cli') return checkClaude(root, deps, now);

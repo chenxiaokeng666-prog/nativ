@@ -4,6 +4,7 @@ import { ROLES, type SettingsRole } from '../core/settings/schema.js';
 import { checkRoleModels, type RoleIssue } from '../core/settings/role-check.js';
 import { resolveRole, type ResolvedRole } from '../core/model-routing.js';
 import { listModels, type DiscoveryDeps, type ModelList } from '../providers/discovery.js';
+import { apiKeyVariable } from '../providers/access.js';
 import { PROVIDER_IDS, type CurrentProviderId } from '../providers/types.js';
 
 export interface ModelsOptions {
@@ -41,7 +42,14 @@ export async function buildModelsReport(root: string, options: ModelsOptions = {
 
 function keyLines(access: ModelList['access']): string[] {
   const sources = access.sources ?? {};
-  return Object.entries(sources).map(([name, from]) => `  key ${name} found in ${from}`);
+  return Object.entries(sources).map(([name, from]) => {
+    if (from === 'system credential store unavailable') {
+      const variable = apiKeyVariable(access.id) ?? 'the NATIV_ variable';
+      return `  system credential store unavailable; set ${variable} instead`;
+    }
+    if (from === 'system credential store') return '  key saved in system credential store';
+    return `  key ${name} found in ${from}`;
+  });
 }
 
 function providerLines(id: string, list: ModelList): string[] {
