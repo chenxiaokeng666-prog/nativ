@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createCodexCliProvider, listCodexModels } from '../dist/providers/codex-cli.js';
+import { createCodexCliProvider, listCodexModelDetails, listCodexModels } from '../dist/providers/codex-cli.js';
 import { createOpenAiApiProvider, listOpenAiModels } from '../dist/providers/openai-api.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-openai-test-'));
@@ -63,6 +63,19 @@ const req = { prompt: 'x', model: 'm' };
     ],
   });
   assert.deepEqual(await listCodexModels({ spawn: async () => done(mixed) }), ['a']);
+  const withEfforts = JSON.stringify({
+    models: [
+      { slug: 'e', supported_reasoning_efforts: [{ effort: 'low' }, { effort: 'high' }] },
+      { slug: 'f', supportedReasoningEfforts: ['medium'] },
+      { slug: 'g' },
+    ],
+  });
+  const details = await listCodexModelDetails({ spawn: async () => done(withEfforts) });
+  assert.deepEqual(details, [
+    { id: 'e', efforts: ['low', 'high'] },
+    { id: 'f', efforts: ['medium'] },
+    { id: 'g', efforts: null },
+  ]);
 }
 // openai: success, key only in header
 {

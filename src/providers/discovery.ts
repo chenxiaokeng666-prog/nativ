@@ -4,7 +4,7 @@ import { loadModelPrices, resolveModelTier } from '../core/prices.js';
 import { checkAccess, type AccessDeps, type AccessResult } from './access.js';
 import { listAntigravityModels } from './antigravity-cli.js';
 import { listClaudeApiModelDetails } from './claude-api.js';
-import { listCodexModels } from './codex-cli.js';
+import { listCodexModelDetails } from './codex-cli.js';
 import { listGeminiApiModels } from './gemini.js';
 import { listGeminiCliModels } from './gemini-cli.js';
 import { listOpenAiModels } from './openai-api.js';
@@ -75,13 +75,16 @@ function plain(ids: string[]): RawModel[] {
   return ids.map((id) => ({ id, label: id, efforts: null }));
 }
 
-/** Asks the provider itself; an empty list means it has no list command. */
+/** Asks the provider itself; null means it has no list command, so the price file is the source. */
 async function fetchModels(
   root: string,
   id: CurrentProviderId,
   deps: DiscoveryDeps,
-): Promise<Fetched> {
-  if (id === 'codex-cli') return { models: plain(await listCodexModels(deps)), source: 'cli' };
+): Promise<Fetched | null> {
+  if (id === 'codex-cli') {
+    const found = await listCodexModelDetails(deps);
+    return { models: found.map((m) => ({ id: m.id, label: m.id, efforts: m.efforts })), source: 'cli' };
+  }
   if (id === 'openai-api') {
     return { models: plain(await listOpenAiModels(root, deps)), source: 'api' };
   }
@@ -102,7 +105,7 @@ async function fetchModels(
     }));
     return { models, source: 'cli' };
   }
-  return { models: [], source: 'api' };
+  return null;
 }
 
 function withTier(root: string, models: RawModel[]): DiscoveredModel[] {
@@ -158,7 +161,7 @@ export async function listModels(
   if (!deps.refresh && hit && now - Date.parse(hit.fetchedAt) < TTL_MS) {
     return { models: hit.models, source: 'cache', fetchedAt: hit.fetchedAt, access, locked: false };
   }
-  let fetched: Fetched;
+  let fetched: Fetched | null;
   try {
     fetched = await fetchModels(root, id, deps);
   } catch (err) {
@@ -170,6 +173,9 @@ export async function listModels(
     return { ...fallback(root, id, seen, false, now), listError };
   }
   const fetchedAt = new Date(now).toISOString();
+  if (fetched === null) {
+    return { models: priceModels(root, id), source: 'prices', fetchedAt, access, locked: false };
+  }
   if (fetched.models.length === 0) {
     const models = priceModels(root, id);
     const listError = 'EMPTY - the provider returned no models';
