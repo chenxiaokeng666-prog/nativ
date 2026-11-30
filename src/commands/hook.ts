@@ -8,6 +8,7 @@ import {
   isTaskUnlocked,
   loadInProgressTasks,
   worktreeTaskId,
+  worktreeTaskFromPath,
   loadEnforcementMode,
   parseJsonLoose,
   type EnforcementMode,
@@ -102,7 +103,9 @@ function runStopFlag(payload: unknown, fallbackCwd: string, write: (t: string) =
   if (typeof p.tool_name !== 'string') return false;
   const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : fallbackCwd;
   const root = resolveProjectRoot(cwd);
-  const worktreeTask = worktreeTaskId(root, cwd);
+  const input = (p.tool_input && typeof p.tool_input === 'object' ? p.tool_input : {}) as Record<string, unknown>;
+  const written = typeof input.file_path === 'string' ? path.resolve(cwd, input.file_path) : null;
+  const worktreeTask = worktreeTaskId(root, cwd) ?? (written ? worktreeTaskFromPath(written) : null);
   const laneTasks = worktreeTask ? [worktreeTask] : loadInProgressTasks(root).map((t) => t.id);
   const flag = stopDenies(root, p.tool_name, laneTasks);
   if (!flag) return false;

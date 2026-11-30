@@ -136,6 +136,13 @@ export function toProjectRelative(root: string, filePath: string, cwd: string): 
 export function worktreeTaskId(root: string, cwd: string): string | null {
   const rel = normalizeSlashes(path.relative(path.resolve(root), path.resolve(cwd)));
   const match = /^\.worktrees\/task-([^/]+)/.exec(rel);
+  if (match) return match[1];
+  return worktreeTaskFromPath(cwd);
+}
+
+/** The task of a `.worktrees/task-<id>` folder anywhere in an absolute path, else null. */
+export function worktreeTaskFromPath(p: string): string | null {
+  const match = /\/\.worktrees\/task-([^/]+)/.exec(normalizeSlashes(path.resolve(p)));
   return match ? match[1] : null;
 }
 
@@ -285,7 +292,8 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
   let tasks = loadInProgressTasks(root);
   if (!tasks.length) return allow;
 
-  const fromWorktree = worktreeTaskId(root, input.cwd);
+  const fromWorktree =
+    worktreeTaskId(root, input.cwd) ?? worktreeTaskFromPath(path.resolve(input.cwd, input.filePath));
   if (fromWorktree) {
     const own = tasks.filter((t) => t.id === fromWorktree);
     if (own.length) tasks = own;

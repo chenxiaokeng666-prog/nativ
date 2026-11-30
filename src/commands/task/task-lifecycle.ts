@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { withArchivedAsDone } from '../../core/milestone-archive.js';
 import pc from 'picocolors';
@@ -109,7 +110,7 @@ export async function runTaskStart(taskId: string, targetDirArg?: string, option
 
     // Pin the commit this task starts from so completion can prove the test
     // suites that existed here were not deleted or weakened.
-    const baseline = resolveGitHead(targetDir);
+    const baseline = resolveGitHead(startCheckout(targetDir, taskId));
     if (baseline) CircuitBreaker.recordBaseline(targetDir, taskId, baseline);
 
     try {
@@ -121,6 +122,12 @@ export async function runTaskStart(taskId: string, targetDirArg?: string, option
     console.log(pc.green(`\n✔ Task [${pc.bold(taskId)}] marked as `) + pc.yellow('▶ in_progress') + '\n');
   });
   if (started) emitTaskEvent(targetDir, taskId, 'start', agent);
+}
+
+/** The task's worktree when it has one, so its start commit is that branch's HEAD. */
+export function startCheckout(targetDir: string, taskId: string): string {
+  const worktree = path.join(targetDir, '.worktrees', `task-${taskId}`);
+  return fs.existsSync(worktree) ? worktree : targetDir;
 }
 
 /** Appends a task lifecycle event; never throws, so it cannot change the command's result. */
