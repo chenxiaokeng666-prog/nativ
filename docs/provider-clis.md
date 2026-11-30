@@ -36,6 +36,7 @@ A general reference for the agent CLIs nativ can drive (Claude Code, Codex CLI, 
 | CC-LOCAL | Local check: `claude auth --help` (2026-11-30). Not a web source. |
 | C-LOCAL | Local check: `codex login --help` and `codex --help` (2026-11-30). Not a web source. |
 | AG-COMM | Community report, not official. UNCONFIRMED unless stated otherwise. |
+| LOCAL-PROBE | Local probe 2026-11-30: smoke runs on Claude Code 2.1.327, Codex CLI 0.155.1, agy 1.5.20, Windows PowerShell 5.1 and WSL2 Ubuntu. Not a web source. |
 
 **Notice:** Google's docs state that Gemini CLI was replaced by the Antigravity CLI on 2026-06-18 for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). Treat Gemini CLI as a shrinking target.
 
@@ -100,13 +101,13 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
 - Config file: JSON in ~/.claude/settings.json, `.claude/settings.json`, `.claude/settings.local.json`, managed policy, plugin hooks/hooks.json, and skill or subagent frontmatter (CC-HOOKS).
 - Shape: event, then matcher group, then handlers. Handler types: `command`, `http`, `mcp_tool`, `prompt`, `agent` (CC-HOOKS).
 - Events: SessionStart, SessionEnd, Setup, UserPromptSubmit, Stop, StopFailure, PreToolUse, PermissionRequest, PermissionDenied, PostToolUse, PostToolUseFailure, PostToolBatch, SubagentStart, SubagentStop, TaskCreated, TaskCompleted, PreCompact, PostCompact, Notification, FileChanged, WorktreeCreate, WorktreeRemove, and others (CC-HOOKS).
-- Common stdin fields: `session_id`, `prompt_id`, `transcript_path`, `cwd`, `permission_mode`, `effort.level`, `hook_event_name`. Inside a subagent, also `agent_id` and `agent_type` (CC-HOOKS).
-- Tool fields: `tool_name`, `tool_input`, `tool_use_id`. PostToolUse adds `tool_response` (CC-HOOKS).
+- Common stdin fields: `session_id`, `prompt_id`, `transcript_path`, `cwd`, `permission_mode`, `effort.level`, `hook_event_name`. Inside a subagent, also `agent_id` and `agent_type` (CC-HOOKS). The local probe of 2026-11-30 saw `agent_id` and `agent_type` on SubagentStart.
+- Tool fields: `tool_name`, `tool_input`, `tool_use_id`. PostToolUse adds `tool_response` (CC-HOOKS). The local probe of 2026-11-30 also saw `scratchpad_dir` on PreToolUse and `duration_ms` on PostToolUse; the docs read does not list them. Probe `tool_input` shapes: Bash `{command, description}`, Write `{file_path, content}`, Agent `{description, prompt, subagent_type, model}`.
 - Tool names for matchers: `Bash`, `PowerShell`, `Edit`, `Write`, `NotebookEdit`, `Monitor`, and MCP `mcp__<server>__<tool>`. Exact names can be joined with `|`; other strings are treated as JS regex (CC-HOOKS).
-- Block: PreToolUse returns `hookSpecificOutput.permissionDecision` (for example `deny`) with `permissionDecisionReason`. Exit code 2 also blocks. Post and Stop events use top-level `decision: "block"` with `reason` (CC-HOOKS).
+- Block: PreToolUse returns `hookSpecificOutput.permissionDecision` (for example `deny`) with `permissionDecisionReason`. Exit code 2 also blocks. Post and Stop events use top-level `decision: "block"` with `reason` (CC-HOOKS). Local probe 2026-11-30: both the JSON deny and exit 2 with stderr blocked a `Write`. No PostToolUse followed, and `claude -p` still exited 0.
 - Context injection: SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, SubagentStop, and PostModelSwitch can add `additionalContext` (CC-HOOKS).
 - Universal output: `continue`, `stopReason`, `systemMessage` (CC-HOOKS).
-- Enable and trust: `-p` runs project hooks even in untrusted folders unless `--bare` is used. `--bare` skips all hooks, including those from `--settings`. The `disableAllHooks` setting turns hooks off (CC-HEAD, CC-HOOKS).
+- Enable and trust: `-p` runs project hooks even in untrusted folders unless `--bare` is used. `--bare` skips all hooks, including those from `--settings`. The `disableAllHooks` setting turns hooks off (CC-HEAD, CC-HOOKS). Project hooks ran in headless `-p` with no trust step (local probe 2026-11-30).
 - Hooks run in parallel. Context over 10,000 characters is saved to a file (CC-HOOKS).
 
 ### Subagents
@@ -115,7 +116,7 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
 
 ### Transcripts
 
-- Location: `~/.claude/projects/<project>/<session-id>.jsonl`. `<project>` is the working directory with non-alphanumeric characters replaced by `-`. Override the root with `CLAUDE_CONFIG_DIR` (CC-SESS).
+- Location: `~/.claude/projects/<project>/<session-id>.jsonl`. `<project>` is the working directory with non-alphanumeric characters replaced by `-`. Override the root with `CLAUDE_CONFIG_DIR` (CC-SESS). The local probe of 2026-11-30 matched this layout. The file exists by PreToolUse but not yet at SessionStart. Subagent transcripts sit in a per-session subfolder, and `agent_transcript_path` exists at SubagentStop.
 - Retention: 30 days by default, set by `cleanupPeriodDays` (CC-SESS).
 - Format: JSONL. The docs say the entry format is internal and changes between versions (CC-HOOKS). `transcript_path` may lag memory (CC-HOOKS).
 
@@ -149,6 +150,8 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
 ### Headless run
 
 - Run: `codex exec "<task>"`. Use `-` or no argument to read the prompt from stdin. Piped content is added as context (C-EXEC).
+- Stdin: with stdin not redirected, `codex exec` printed "Reading additional input from stdin..." and hung. Redirect it (`</dev/null`) or pipe the prompt (local probe 2026-11-30).
+- Sandbox: the probe's default was read-only with approval `never`. The patch probe passed `-s workspace-write` (local probe 2026-11-30).
 - Progress goes to stderr. The final message goes to stdout. `-o <file>` writes the last message to a file. `--output-schema` constrains the output (C-EXEC).
 - Stream: `--json` prints JSONL events:
   - `thread.started` (field `thread_id`), `turn.started`, `turn.completed` (field `usage`), `turn.failed`.
@@ -156,22 +159,22 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
   - `error` (C-EXEC).
 - Resume: `codex exec resume <SESSION_ID>` or `codex exec resume --last "<follow-up prompt>"`. Fork with `codex exec fork <id> [prompt]`. `--ephemeral` skips saving (C-EXEC, C-REF).
 - A running session cannot take new input. The documented path is to resume after exit (C-EXEC). Live injection: UNCONFIRMED.
-- Exit codes: 0 on success. Other codes: UNCONFIRMED.
+- Exit codes: 0 on success. A run where a hook denied a patch also exited 0 (local probe 2026-11-30). Other codes: UNCONFIRMED.
 
 ### Hooks
 
 - Config file: hooks.json at system level (`/etc/codex/hooks.json`, or `%ProgramData%\OpenAI\Codex\hooks.json` on Windows), user level (~/.codex/hooks.json), or project level (.codex/hooks.json, trusted projects only). Inline `[hooks]` tables in config.toml also work. Managed requirements.toml can set hooks too (C-HOOKS, C-CFG).
 - Handler types: `command` (with `commandWindows`, `timeout` in seconds with a 600 default, `async`, `additionalContextLimit`), and `mcp_tool`. `prompt` and `agent` are parsed but skipped (C-HOOKS, C-CFG).
 - Events: SessionStart, SessionEnd, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse, PreModelRequest, PostModelRequest, PreCompact, PostCompact, SubagentStart, SubagentStop, Stop, Interrupt (C-HOOKS).
-- Common stdin fields: `session_id`, `transcript_path` (string or null), `cwd`, `hook_event_name`, `model`. `turn_id` on turn-scoped events. `permission_mode` on most (C-HOOKS).
-- Tool fields: `tool_name`, `tool_use_id`, `tool_input`. PostToolUse adds `tool_response` (C-HOOKS).
-- Agent fields: SubagentStart and SubagentStop carry `agent_id` and `agent_type`. SubagentStop also carries `agent_transcript_path`. The PreToolUse payload does not list agent fields (UNCONFIRMED whether they are present).
-- Tool names for matchers: `Bash` (also unified `exec_command`), `apply_patch` (also matchable as `Edit` or `Write`; `tool_name` stays `apply_patch`), MCP `mcp__<server>__<tool>`, `update_plan`, `spawn_agent` (matches `Agent`). `write_stdin` does not rerun PreToolUse. Hosted tools such as WebSearch are not covered (C-HOOKS). Names changed across versions, so check the generated schema.
-- Authoritative schema: codex-rs/hooks/schema/generated in the openai/codex repository (C-HOOKS). Exact `apply_patch` input field names: UNCONFIRMED, check that schema.
-- Block: PreToolUse returns `hookSpecificOutput.permissionDecision: "deny"`, or the legacy `decision: "block"`. Exit code 2 blocks and sends stderr as the reason. PostToolUse block only replaces the result with feedback; side effects remain (C-HOOKS).
+- Common stdin fields: `session_id`, `transcript_path` (string or null), `cwd`, `hook_event_name`, `model`. `turn_id` on turn-scoped events. `permission_mode` on most (C-HOOKS). The local probe of 2026-11-30 saw `session_id`, `turn_id`, `transcript_path`, `cwd`, `hook_event_name`, `model` and `permission_mode`. No agent identity field appeared.
+- Tool fields: `tool_name`, `tool_use_id`, `tool_input`. PostToolUse adds `tool_response` (C-HOOKS). Local probe 2026-11-30: SessionStart adds `source`, UserPromptSubmit adds `prompt`, Stop adds `stop_hook_active` and `last_assistant_message`. Bash shows `tool_name` `Bash` and `tool_input` `{command}`.
+- Agent fields: SubagentStart and SubagentStop carry `agent_id` and `agent_type`. SubagentStop also carries `agent_transcript_path`. The PreToolUse payload does not list agent fields. The local probe saw none in a PreToolUse payload, but no subagent ran, so SubagentStart and SubagentStop were not observed.
+- Tool names for matchers: `Bash` (also unified `exec_command`), `apply_patch` (the docs say it is also matchable as `Edit` or `Write`; that is not probed, so UNCONFIRMED. Match `apply_patch` by name. `tool_name` stays `apply_patch`), MCP `mcp__<server>__<tool>`, `update_plan`, `spawn_agent` (matches `Agent`). `write_stdin` does not rerun PreToolUse. Hosted tools such as WebSearch are not covered (C-HOOKS). Names changed across versions, so check the generated schema.
+- Authoritative schema: codex-rs/hooks/schema/generated in the openai/codex repository (C-HOOKS). The `apply_patch` input is `tool_input.command`, the whole patch text, which starts with `*** Begin Patch` and has lines such as `*** Add File: <path>` (local probe 2026-11-30). Check the schema for any other fields.
+- Block: PreToolUse returns `hookSpecificOutput.permissionDecision: "deny"`, or the legacy `decision: "block"`. Exit code 2 blocks and sends stderr as the reason (C-HOOKS). Exit-2 deny on Codex: UNCONFIRMED, not probed. PostToolUse block only replaces the result with feedback; side effects remain (C-HOOKS). Local probe 2026-11-30: a JSON `permissionDecision: "deny"` on `apply_patch` stopped the file from being created. PostToolUse did not fire for it, and `codex exec` exited 0. Codex logged "Command blocked by PreToolUse hook" with the reason, and it printed the blocked patch text to stderr.
 - Context injection: SessionStart, SubagentStart, PreToolUse, PostToolUse, and UserPromptSubmit can add `additionalContext`. Stop cannot. A Stop with `decision: "block"` and `reason` becomes a new user-style prompt (C-HOOKS).
 - Output over about 2,500 tokens is saved to a file with a preview. Raise the limit with `additionalContextLimit` (C-HOOKS).
-- Enable and trust: hooks are on by default. `[features] hooks = false` disables them (`codex_hooks` is a deprecated alias). Non-managed hooks must be reviewed and trusted with `/hooks`. Trust is bound to the hook hash. `--dangerously-bypass-hook-trust` skips trust for one run (C-HOOKS, C-CFG). Managed hooks are trusted automatically (C-CFG, UNCONFIRMED in this pass).
+- Enable and trust: hooks are on by default. `[features] hooks = false` disables them (`codex_hooks` is a deprecated alias). Non-managed hooks must be reviewed and trusted with `/hooks`. Trust is bound to the hook hash. `--dangerously-bypass-hook-trust` skips trust for one run (C-HOOKS, C-CFG). Local probe 2026-11-30: without trust, project hooks did not fire at all, not even SessionStart, and the run exited 0. The probe did not separate untrusted hooks from an untrusted project. With `--dangerously-bypass-hook-trust`, project hooks fired in a headless `codex exec` run: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse and Stop. Managed hooks are trusted automatically (C-CFG, UNCONFIRMED in this pass).
 - Matching hooks run concurrently (C-HOOKS).
 
 ### Subagents
@@ -183,9 +186,9 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
 
 ### Transcripts
 
-- `transcript_path` is passed to hooks, as a string or null (C-HOOKS).
+- `transcript_path` is passed to hooks, as a string or null (C-HOOKS). At SessionStart it pointed to a rollout file (local probe 2026-11-30).
 - `history.persistence` writes `history.jsonl` (C-CFG). Format: JSONL.
-- Rollout files under ~/.codex/sessions/ are commonly reported, but the layout is UNCONFIRMED from the docs read.
+- Rollout files: `~/.codex/sessions/YYYY/MM/DD/rollout-<ISO timestamp>-<uuid>.jsonl`. The file exists at SessionStart (local probe 2026-11-30). The line format was not read.
 - Subagent transcript: `agent_transcript_path` on SubagentStop (C-HOOKS).
 
 ## Gemini CLI
@@ -259,7 +262,7 @@ for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has an `anti
 
 ### Install and version
 
-- The local version was 1.3.1 (AG-LOCAL). The version flag is UNCONFIRMED.
+- The local version was 1.3.1 (AG-LOCAL). The hook probe of 2026-11-30 ran agy 1.5.20 (local probe 2026-11-30), so notes from the two versions may differ. The version flag is UNCONFIRMED.
 - Subcommands from `agy --help`: agent(s), changelog, install, mcp, mic-serve, models, plugin(s),
   remote-control, update (AG-LOCAL).
 
@@ -290,6 +293,8 @@ for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has an `anti
 - Confirmed working form for any prompt length: `agy --output-format stream-json --input-format
   stream-json`, one stdin line `{"event":"user","message":{"content":"<prompt>"}}`, then close stdin
   (AG-LOCAL). The nativ adapter uses this form and reads the nested `result` of the last `result` event.
+- Contradicted by the local probe of 2026-11-30 (agy 1.5.20): `--input-format stream-json` together with a prompt after `-p` exits 2 with "reads prompts from stdin, so a prompt given on the command line would be ignored". For a prompt on the command line, use `agy -p "<prompt>" --output-format stream-json` without `--input-format`.
+- Headless permissions (local probe 2026-11-30): without hooks, `run_command` is auto-denied with a "headless mode cannot prompt" message. The run exits 0 and nothing runs. `--mode accept-edits` did not cover commands, and `--settings` permission allow did not help. See the PreToolUse answers below for the `auto_approve` lever.
 - Output: `--output-format text|json|stream-json` (AG-LOCAL). `stream-json` is NDJSON, one object per
   line, with an `event` field (AG-HEAD):
   - `init` (fields `cwd`, `tools`, `permission_mode`, `model`, `agent`).
@@ -305,7 +310,7 @@ for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has an `anti
   silently continue the prior conversation (AG-HEAD). `--continue` exists (AG-LOCAL); which conversation
   it picks is UNCONFIRMED.
 - Known bug: `-p` dropped stdout with non-TTY stdin, fixed in 1.1.1 (AG-COMM).
-- Exit codes other than 0 are UNCONFIRMED.
+- Exit 0 for success and for runs where a hook denied a tool call. Exit 2 for a usage error (local probe 2026-11-30, agy 1.5.20). Other codes: UNCONFIRMED.
 - Other flags in `--help`: `--agent`, `--mode accept-edits|plan`, `--dangerously-skip-permissions`,
   `--sandbox`, `--json-schema`, `--print-timeout`, `--add-dir`, `--project`, `--new-project`
   (AG-LOCAL).
@@ -314,26 +319,26 @@ for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has an `anti
 
 - Files: `<project>/.agents/hooks.json` (workspace), ~/.gemini/config/hooks.json (global), and
   `<ws>/.agents/plugins/<name>/hooks.json` (plugins) (AG-HOOKS). The `hooks` key in
-  ~/.gemini/antigravity-cli/settings.json is not loaded (AG-HOOKS). `/hooks` lists the loaded hooks.
+  ~/.gemini/antigravity-cli/settings.json is not loaded (AG-HOOKS). `/hooks` lists the loaded hooks. Project hooks loaded in headless `-p` runs with no trust or enable step (local probe 2026-11-30).
 - Shape: a hook name maps to `{ enabled?, <Event>: ... }`. PreToolUse and PostToolUse take a list of
   `{matcher, hooks: [{type: "command", command, timeout}]}`. SessionStart, PreInvocation,
   PostInvocation and Stop take a list of `{type: "command", command, timeout}`. Timeout is in seconds,
   default 30 (AG-HOOKS).
-- Matcher: a regex on the tool name (AG-HOOKS). Absolute command paths are advised by community
+- Matcher: a regex on the tool name (AG-HOOKS). The matcher `.*` matched `run_command` and `write_file` in the local probe (2026-11-30). Absolute command paths are advised by community
   reports, UNCONFIRMED officially (AG-COMM).
 - Events: SessionStart, PreToolUse, PostToolUse, PreInvocation (before each model call), PostInvocation,
-  Stop (AG-HOOKS).
+  Stop (AG-HOOKS). The local probe of 2026-11-30 saw all six fire in a headless run: SessionStart, PreInvocation, PreToolUse, PostToolUse, PostInvocation and Stop.
 - Common stdin fields, camelCase: `conversationId`, `workspacePaths`, `transcriptPath`,
-  `artifactDirectoryPath`, `modelName`, `lastUserInput` (AG-HOOKS).
+  `artifactDirectoryPath`, `modelName`, `lastUserInput` (AG-HOOKS). The probe also saw `cwd` and `hookEventName`, which the docs read did not list (local probe 2026-11-30).
 - Event fields:
   - PreToolUse and PostToolUse add `toolCall` (`name`, `args`) and `stepIdx`. PostToolUse adds `error`.
   - PreInvocation and PostInvocation add `invocationNum` and `initialNumSteps`.
-  - Stop adds `executionNum`, `terminationReason`, `error` and `fullyIdle`.
+  - Stop adds `executionNum`, `terminationReason`, `error`, `fullyIdle` and `continuationActive` (the last seen in the local probe 2026-11-30).
   - No agent-identity field. Whether sub-agent calls fire hooks is UNCONFIRMED (AG-HOOKS).
 - Answers, written to stdout as JSON:
   - PreToolUse: `decision` is one of `allow`, `auto_approve`, `deny`, `ask`, `force_ask`,
     `deny_unless_prior_grant`. Optional `reason`, `overwrite`, `permissionOverrides`. `deny` is a hard
-    block (AG-HOOKS).
+    block (AG-HOOKS). Local probe 2026-11-30: stdout `{"decision":"deny","reason":...}` blocked `write_file`, and exit 2 with stderr also blocked it. Both runs exited 0 with `result.status` SUCCESS, and no PostToolUse followed the denied call. In headless runs, `{"decision":"auto_approve"}` unblocked `run_command` and `write_file`.
   - PostToolUse: `{}`. It cannot block (AG-HOOKS).
   - SessionStart: `{injectSteps?}`.
   - PreInvocation and PostInvocation: `{injectSteps?, terminationBehavior?}`, where
@@ -341,11 +346,11 @@ for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has an `anti
   - Stop: `{decision: "continue", reason?}` re-enters the loop, with `reason` as a system message.
   - `injectSteps` items: `{systemMessage: {systemMessage}}`, `{userMessage}` or `{errorMessage}`.
     Injected steps stay in history (AG-HOOKS).
-- Tool names for matchers, partial list: `view_file`, `write_to_file`, `replace_file_content`,
+- Tool names for matchers, partial list: `view_file`, `write_file`, `replace_file_content`,
   `multi_replace_file_content`, `list_dir`, `find_by_name`, `grep_search`, `search_web`,
-  `read_url_content`, `run_command` (fields `CommandLine`, `Cwd`), `manage_task`, `schedule`,
+  `read_url_content`, `run_command` (fields `CommandLine`; `Cwd` was not seen in the local probe of 2026-11-30; `WaitMsBeforeAsync` and `toolSummary` were), `manage_task`, `schedule`,
   `invoke_subagent`, `define_subagent`, `send_message`, `manage_subagents`, `ask_question` (AG-HOOKS).
-  The path argument names for file tools are UNCONFIRMED. Check the docs tool table.
+  The probe (local, 2026-11-30) contradicted `write_to_file`: the file-write tool is `write_file`, with args `Path`, `Content` and `Overwrite`. The path argument names for other file tools, such as `replace_file_content`, are UNCONFIRMED.
 
 ### Sub-agents
 
@@ -357,10 +362,13 @@ for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has an `anti
 
 ### Transcripts
 
-- The hook payload gives `transcriptPath` (AG-HOOKS). Community reports place files under
-  ~/.gemini/antigravity-cli/: `brain/<conversation id>/.system_generated/logs/transcript.jsonl`, a
-  full variant, a conversations database and cache/last_conversations.json (AG-COMM). The line schema
-  is undocumented. Do not hardcode these paths.
+- The hook payload gives `transcriptPath` (AG-HOOKS). The local probe of 2026-11-30 found
+  `~/.gemini/antigravity-cli/brain/<conversationId>/.system_generated/logs/transcript_full.jsonl`, present
+  at SessionStart, with a sibling `transcript.jsonl` and `chunks/` (local probe 2026-11-30). Its lines
+  have `step_index`, `source`, `type`, `status`, `created_at` and `content` or `error`. Model lines add
+  `model`, `input_tokens`, `cache_read_tokens`, `output_tokens`, `thinking` and `tool_calls`. Community
+  reports also name a conversations database and cache/last_conversations.json (AG-COMM). Do not
+  hardcode these paths.
 
 ### Project config
 
@@ -374,11 +382,14 @@ for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has an `anti
 These are planned uses. None is shipped.
 
 - Scope check: a `PreToolUse` hook in `<project>/.agents/hooks.json` with matcher
-  `write_to_file|replace_file_content|multi_replace_file_content|run_command`. Return
-  `{"decision":"deny","reason":...}`. Shell writes through `run_command` need a pattern check or a
-  post-run git diff.
-- Activity log: `PostToolUse` with a matcher that covers all tools. The research used `*`, but the regex
-  form is UNCONFIRMED. Headless runs can also parse `step_update`.
+  `write_file|replace_file_content|multi_replace_file_content|run_command`. Return
+  `{"decision":"deny","reason":...}` for out-of-scope calls (deny and exit 2 both blocked a write in the
+  local probe, 2026-11-30). In headless runs, in-scope calls also need `{"decision":"auto_approve"}`,
+  because otherwise `run_command` and `write_file` are auto-denied. Shell writes through `run_command`
+  need a pattern check or a post-run git diff.
+- Activity log: `PostToolUse` with a matcher that covers all tools. The research used `*`. The probe used
+  `.*`, which matched `run_command` and `write_file` (local probe 2026-11-30). Whether it covers every
+  tool is not tested. Headless runs can also parse `step_update`.
 - Session briefing: `SessionStart` returns `injectSteps` with a `systemMessage`.
 - Inbox: `PreInvocation` returns `injectSteps` only when there are new messages. `Stop` with `continue`
   handles late messages. Headless: the next stream-json `user` line between turns.
@@ -447,8 +458,8 @@ These are planned uses. None is shipped.
 
 ### Scope check (block out-of-scope writes)
 
-- Claude Code: `PreToolUse` with matcher `Edit|Write|NotebookEdit|Bash`. Read `tool_input.file_path`. Deny with `permissionDecision` or exit 2. Use `agent_id` and `agent_type` to identify workers (CC-HOOKS).
-- Codex CLI: `PreToolUse` with matcher `apply_patch|Bash`. `apply_patch` is matchable as `Edit` or `Write`. Paths are inside the patch text, so parse the patch. Exact field names: UNCONFIRMED, check the generated schema. Project hooks need `/hooks` trust or `--dangerously-bypass-hook-trust`. The PreToolUse payload does not document agent identity, so map by `session_id` (UNCONFIRMED) (C-HOOKS).
+- Claude Code: `PreToolUse` with matcher `Edit|Write|NotebookEdit|Bash`. Read `tool_input.file_path`. Deny with `permissionDecision` or exit 2. Both blocked a write in the local probe of 2026-11-30, and `claude -p` still exited 0. Use `agent_id` and `agent_type` to identify workers (CC-HOOKS; `SubagentStart` carried them in the probe).
+- Codex CLI: `PreToolUse` with matcher `apply_patch|Bash`. The patch text is `tool_input.command` (local probe 2026-11-30), so parse the paths out of it. Matching `Edit` or `Write` against `apply_patch` is UNCONFIRMED (not probed). Project hooks need `/hooks` trust or `--dangerously-bypass-hook-trust` (local probe 2026-11-30). The PreToolUse payload had no agent identity field in the probe, so map by `session_id` (UNCONFIRMED; not probed) (C-HOOKS).
 - Gemini CLI: `BeforeTool` with matcher `write_file|replace|run_shell_command`. Deny with `decision: "deny"` or exit 2. Subagent identity is not in the payload (G-HOOKS, G-SUB).
 
 ### Activity events
@@ -460,9 +471,9 @@ These are planned uses. None is shipped.
 ### Gotchas
 
 - Never pass `--bare` to Claude Code when hooks matter. It silently disables all hooks (CC-HEAD).
-- Codex hooks need user trust. Headless runs need `--dangerously-bypass-hook-trust` or a pre-trusted hash. Managed requirements.toml hooks are trusted automatically (C-HOOKS, C-CFG).
-- Codex `apply_patch` paths must be parsed from the patch text. Do not assume a `file_path` field (C-HOOKS).
-- Do not hardcode transcript paths. Use `transcript_path` from the hook payload. Claude's JSONL entry format is unstable. Gemini and Codex rollout formats are UNCONFIRMED (CC-HOOKS, G-HOOKS, C-HOOKS).
+- Codex hooks need user trust. Headless runs need `--dangerously-bypass-hook-trust` or a pre-trusted hash. Managed requirements.toml hooks are trusted automatically (C-HOOKS, C-CFG). Without trust, a headless probe ran no project hook at all (local probe 2026-11-30).
+- Codex `apply_patch` paths must be parsed from `tool_input.command`, the patch text. Do not assume a `file_path` field (C-HOOKS; local probe 2026-11-30). Codex prints the blocked patch text to stderr, so never forward raw Codex stderr (local probe 2026-11-30).
+- Do not hardcode transcript paths. Use `transcript_path` from the hook payload. Claude's JSONL entry format is unstable. Gemini's format is UNCONFIRMED. Codex's rollout layout was confirmed by probe (local probe 2026-11-30), but its line format was not read (CC-HOOKS, G-HOOKS, C-HOOKS).
 - Prefer each CLI's streaming JSON (`--output-format stream-json`, `--json`) for activity views (CC-HEAD, C-EXEC).
 - Gemini CLI may be replaced by Antigravity CLI for some users. Keep the provider adapter separate so it can be added later (G-HEAD).
 
@@ -475,7 +486,7 @@ These are planned uses. None is shipped.
 
 ## System credential store
 
-nativ can keep one provider secret per provider in the operating system's credential store. Facts come from the research pass of 2026-11-30. Items marked UNCONFIRMED were not backed by a vendor page or a local run, and each needs a test on that OS before release. Commands below are the planned shape, not yet shipped.
+nativ can keep one provider secret per provider in the operating system's credential store. Facts come from the research pass of 2026-11-30. Items marked UNCONFIRMED were not backed by a vendor page or a local run, and each needs a test on that OS before release. Commands below are the planned shape, not yet shipped. Items tagged "local probe 2026-11-30" were run on that date, on Windows 11 and WSL2 Ubuntu.
 
 Naming, the same on all three systems:
 
@@ -498,30 +509,30 @@ Command shape for every operation:
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <base64 of the UTF-16LE script>
 ```
 
-The script is a constant. The exact script text is not final; the design below is UNCONFIRMED until tested.
+The script is a constant. The exact script text is not final. A round trip through nativ's module on the local probe (2026-11-30) worked with this design. Each step notes what the probe saw.
 
-- Save: the script reads the secret with `[Console]::In.ReadToEnd()` and calls `CredWriteW` with target `nativ:<provider>`. Whether `ReadToEnd` keeps a trailing newline is UNCONFIRMED, so test it.
-- Read: the script calls `CredReadW` and writes the blob to stdout. The stdout format is UNCONFIRMED.
-- Presence: the script calls `CredReadW`, then `CredFree`, and prints `1` or `0`. It never touches the blob, so the value is never printed.
-- Delete: the script calls `CredDeleteW` and prints `OK` or `NOTFOUND`. `CredDelete` returns `ERROR_NOT_FOUND` for a missing target (UNCONFIRMED).
-- `-ExecutionPolicy Bypass` is set explicitly. The policy does not apply to `-Command` or `-EncodedCommand` (UNCONFIRMED).
+- Save: the script reads the secret with `[Console]::In.ReadToEnd()` and calls `CredWriteW` with target `nativ:<provider>`. `ReadToEnd` keeps a trailing newline: input `abc` plus LF gave length 4, and `abc` alone gave 3 (local probe 2026-11-30). So the sender must not add one after the secret.
+- Read: the script calls `CredReadW` and writes the blob to stdout. The round trip returned the exact stored value (local probe 2026-11-30).
+- Presence: the script calls `CredReadW`, then `CredFree`, and prints `1` or `0`. It never touches the blob, so the value is never printed. The probe saw false, then true, around a save (local probe 2026-11-30).
+- Delete: the script calls `CredDeleteW` and prints `OK` or `NOTFOUND`. `CredDeleteW` on a missing target returned 1168, `ERROR_NOT_FOUND` (local probe 2026-11-30). A second delete of a removed target returned false in the module round trip.
+- `-ExecutionPolicy Bypass` is set explicitly. The policy does not block `-EncodedCommand`: with `Restricted`, an encoded script still ran (local probe 2026-11-30). `-Command` is UNCONFIRMED.
 
 Not found and store unavailable:
 
-- Not found: `CredReadW` fails with `ERROR_NOT_FOUND` (1168; the number is UNCONFIRMED, the name is confirmed by the wincred page). The script prints `NOTFOUND`.
+- Not found: `CredReadW` fails with `ERROR_NOT_FOUND` (1168, confirmed by the local probe of 2026-11-30 and named on the wincred page). The script prints `NOTFOUND`.
 - Store unavailable: `ERROR_NO_SUCH_LOGON_SESSION` (1312; UNCONFIRMED number) means no credential set for the logon session, as in a network logon. Any other API failure prints `UNAVAILABLE` and the Win32 code only, never exception text.
-- Constrained language mode (Group Policy) blocks `Add-Type` of C# (UNCONFIRMED). Treat it as unavailable.
+- Constrained language mode blocks `Add-Type` of C#. A simulated in-session change (not Group Policy) failed with `CannotDefineNewType` (local probe 2026-11-30). Treat it as unavailable. The Group Policy route is UNCONFIRMED.
 - A failure to start `powershell.exe` is unavailable (design, UNCONFIRMED).
 
 Latency, measured locally on Windows 11 with Windows PowerShell 5.1 on 2026-11-30:
 
 - `-Command "exit 0"` alone: 266-343 ms warm, 1145 ms cold.
 - The same plus `Add-Type` of one small C# class: 538 ms warm, 1089 ms cold.
-- So a store call costs about 0.5 s warm and about 1.1 s cold. The full script cost is not measured.
+- So a store call costs about 0.5 s warm and about 1.1 s cold. The full script cost is not measured on its own. A round trip through nativ's module (save, read, presence, delete) took 0.53-0.73 s per call warm and 1.9 s for the first call (local probe 2026-11-30).
 
 Why not the other Windows routes:
 
-- `cmdkey` takes the password in its arguments and cannot read it back (UNCONFIRMED). It is not used.
+- `cmdkey` takes the password in its arguments and cannot read it back. Its help (local probe 2026-11-30) shows `/pass:password`, and `/list` shows targets only. It is not used.
 - `PasswordVault` (WinRT) loads in 5.1 with `[Windows.Security.Credentials.PasswordVault, Windows.Security.Credentials, ContentType=WindowsRuntime]` (https://sites.utexas.edu/glenmark/?p=394). Users report the type is not found or gives "Bad IL format" in pwsh 7 (Stack Overflow question 68888521). The cause is UNCONFIRMED. A not-found read throws HRESULT 0x80070490 (UNCONFIRMED). API reference: https://msdn.microsoft.com/en-us/library/BR227088.
 
 ### macOS
@@ -572,9 +583,9 @@ Latency: 20-100 ms per call (UNCONFIRMED). A Keychain prompt adds the user's wai
 
 ### Linux
 
-Uses `secret-tool` from libsecret, which talks to a Secret Service over D-Bus. Package names are UNCONFIRMED: `libsecret-tools` (Debian and Ubuntu), `libsecret` (Fedora and Arch). Source: https://manpages.debian.org/testing/libsecret-tools/secret-tool.1.en.html.
+Uses `secret-tool` from libsecret, which talks to a Secret Service over D-Bus. Package names: `libsecret-tools` on Ubuntu is confirmed by apt (local probe 2026-11-30). `libsecret-tools` on Debian and `libsecret` on Fedora and Arch are UNCONFIRMED. Source: <https://manpages.debian.org/testing/libsecret-tools/secret-tool.1.en.html>.
 
-Save. With piped stdin, `store` reads the secret up to EOF, and a newline is kept as part of the password. So the secret is written with no trailing newline:
+Save. With piped stdin, `store` reads the secret up to EOF, and a newline is kept as part of the password. So the secret is written with no trailing newline. Local probe 2026-11-30: store from piped stdin exited 0, and lookup returned exactly the value, with no newline added:
 
 ```
 secret-tool store --label="nativ <provider> API key" service nativ account <provider>
@@ -586,7 +597,7 @@ Read, which prints the secret on stdout:
 secret-tool lookup service nativ account <provider>
 ```
 
-Presence, with stdout discarded (spawn stdio `ignore`). The exit code decides, with 0 meaning found. `search` is not used because it prints the secret (UNCONFIRMED):
+Presence, with stdout discarded (spawn stdio `ignore`). The exit code decides, with 0 meaning found. `search` is not used because it prints the secret. The local probe (2026-11-30) showed a `secret = <value>` line in its output:
 
 ```
 secret-tool lookup service nativ account <provider>
@@ -598,19 +609,19 @@ Delete:
 secret-tool clear service nativ account <provider>
 ```
 
-The man page documents exit status 0 for success and non-zero for failure, with no specific codes. The exit status of `clear` when nothing matches is UNCONFIRMED.
+The man page documents exit status 0 for success and non-zero for failure, with no specific codes. Local probe 2026-11-30: `clear` of a missing item exited 1 with empty stderr. `clear` of a present item exited 0, and a lookup after it exited 1.
 
-Not found and store unavailable (both UNCONFIRMED). The planned rule:
+Not found and store unavailable. The rule was checked on WSL2 Ubuntu (local probe 2026-11-30), except where noted. The planned rule:
 
 - Exit 0: found.
-- Non-zero with empty stderr: not found. Both cases likely exit 1.
+- Exit 1 with empty stderr: not found (seen for lookup and clear, local probe 2026-11-30).
 - Non-zero with stderr text: store unavailable. The adapter returns its own token and does not forward the text.
 - Known stderr texts: "Cannot autolaunch D-Bus without X11 $DISPLAY" (headless; https://bugs.qastaging.launchpad.net/ubuntu/+source/libsecret/+bug/1420914), "The name org.freedesktop.secrets was not provided by any .service files" (no Secret Service), "Cannot spawn a message bus when AT_SECURE is set" (https://bbs.archlinux.org/viewtopic.php?id=291847).
 - `secret-tool` not installed: spawn error ENOENT, which is unavailable with an install hint.
 - A locked keyring may need a GUI unlock. A headless run may fail or hang, so every spawn has a timeout (10 s is the planned value).
-- WSL and containers usually have no session bus (UNCONFIRMED), so they are unavailable.
+- WSL2 Ubuntu (local probe 2026-11-30): with no session bus, or a session bus with no Secret Service, every call exited 1 with a stderr message naming `org.freedesktop.secrets`. A keyring daemon without a `login` collection made `store` exit 1 with a stderr message about the missing collection. Both are unavailable. A default WSL Ubuntu has no `secret-tool` and no keyring daemon. Containers: UNCONFIRMED.
 
-Latency: 20-100 ms per call, plus any unlock prompt (UNCONFIRMED). Not measured locally.
+Latency: 10-14 ms per lookup on WSL2 Ubuntu (local probe 2026-11-30). Desktop Linux and unlock prompts: UNCONFIRMED.
 
 ### Approach
 
