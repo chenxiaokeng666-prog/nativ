@@ -307,9 +307,15 @@ export class Tier1Liaison {
     if (!provider && apiKey) provider = 'gemini-api';
 
     const deps: ProviderDeps | undefined = apiKey
-      ? { ...this.options.deps, env: { ...(this.options.deps?.env ?? process.env), NATIV_GEMINI_API_KEY: apiKey } }
+      ? { ...this.options.deps, env: this.legacyKeyEnv(apiKey) }
       : this.options.deps;
     return { provider, deps, config: this.triageConfig() };
+  }
+
+  // The Gemini provider still reads the generic name, so the hint is passed under both names.
+  private legacyKeyEnv(apiKey: string) {
+    const base = this.options.deps?.env ?? process.env;
+    return { ...base, NATIV_GEMINI_API_KEY: apiKey, GEMINI_API_KEY: apiKey };
   }
 
   /** Provider config whose triage entry comes from roles.triage.provider unless one is set. */
