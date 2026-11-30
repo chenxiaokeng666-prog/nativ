@@ -25,7 +25,13 @@ const spawn = async (command, args) => {
 const test = async (name, body) => {
   await body();
 };
-const base = { now: () => t, env: {}, envFileSources: () => ({}), hasBinary: () => true, spawn };
+// Fake store: only NATIV_ variables count, the real OS store is never read.
+const fakeSource = (p, d) => {
+  const name = p.split('-')[0].toUpperCase().replace('CLAUDE', 'ANTHROPIC');
+  const has = Object.keys(d.env ?? {}).some((k) => k.startsWith('NATIV_') && k.includes(name));
+  return has ? 'nativ environment variable' : null;
+};
+const base = { now: () => t, env: {}, keySource: fakeSource, hasBinary: () => true, spawn };
 
 // A provider without access lists price-file models, all locked.
 const locked = await listModels(root, 'claude-cli', { ...base, hasBinary: () => false });
@@ -61,7 +67,7 @@ const geminiFetch = async () =>
   new Response(JSON.stringify({ models: [{ name: 'models/g-one' }] }), { status: 200 });
 const gemini = await listModels(root, 'gemini-api', {
   ...base,
-  env: { GEMINI_API_KEY: 'test-key-123' },
+  env: { NATIV_GEMINI_API_KEY: 'test-key-123' },
   fetch: geminiFetch,
 });
 assert.equal(gemini.access.state, 'connected');
@@ -71,7 +77,7 @@ assert.deepEqual(gemini.models.map((m) => m.id), ['g-one']);
 // A rejected key is reported with its code and marks the API route signed out.
 const rejRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-disc-rej-'));
 const rej = await listModels(rejRoot, 'claude-api', {
-  ...base, env: { ANTHROPIC_API_KEY: 'k' }, refresh: true,
+  ...base, env: { NATIV_ANTHROPIC_API_KEY: 'k' }, refresh: true,
   fetch: async () => new Response('{}', { status: 401 }),
 });
 assert.match(rej.listError, /^NO_CREDENTIALS/);
@@ -81,14 +87,14 @@ assert.equal(rej.source, 'prices');
 // Claude efforts come from capabilities.effort; gemini drops non-chat models.
 const effRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-disc-eff-'));
 const eff = await listModels(effRoot, 'claude-api', {
-  ...base, env: { ANTHROPIC_API_KEY: 'k' }, refresh: true,
+  ...base, env: { NATIV_ANTHROPIC_API_KEY: 'k' }, refresh: true,
   fetch: async () => new Response(JSON.stringify({ data: [{ id: 'c-one',
     capabilities: { effort: { low: { supported: true }, max: { supported: false } } } }] })),
 });
 assert.deepEqual(eff.models[0].efforts, ['low']);
 const gRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-disc-g-'));
 const gem2 = await listModels(gRoot, 'gemini-api', {
-  ...base, env: { GEMINI_API_KEY: 'k' }, refresh: true,
+  ...base, env: { NATIV_GEMINI_API_KEY: 'k' }, refresh: true,
   fetch: async () => new Response(JSON.stringify({ models: [
     { name: 'models/g-chat', supportedGenerationMethods: ['generateContent'] },
     { name: 'models/g-tts', supportedGenerationMethods: ['generateContent'] },
