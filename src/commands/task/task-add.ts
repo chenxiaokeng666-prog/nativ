@@ -110,7 +110,11 @@ function findMilestone(plan: MasterPlan, query: string): MasterPlanMilestone | M
 export async function runTaskAdd(
   title: string,
   targetDirArg?: string,
-  options: TaskAddOptions & { verifyTimeout?: number; fixes?: string | string[] } = {},
+  options: TaskAddOptions & {
+    verifyTimeout?: number;
+    fixes?: string | string[];
+    retiresTests?: string | string[];
+  } = {},
 ): Promise<TaskAddResult | null> {
   const { planPath } = getPlanPath(targetDirArg);
   return withPlanLock(planPath, (plan, ctx) => {
@@ -236,6 +240,7 @@ export async function runTaskAdd(
       return failTaskAdd('MILESTONE_ARCHIVED', `Milestone ${milestone.id} is archived. ${how}`, options.json);
     }
 
+    const retiresTests = [...new Set(splitList(options.retiresTests).map((p) => p.replace(/\\/g, '/')))];
     const specRefs = [...new Set(splitList(options.specRefs))];
     const acceptanceCriteria = (Array.isArray(options.accept) ? options.accept : options.accept ? [options.accept] : [])
       .map((item) => item.trim())
@@ -274,6 +279,7 @@ export async function runTaskAdd(
       ...(kind ? { verificationKind: kind as VerificationKind } : {}),
       ...(parsed.fixes.length ? { fixes: parsed.fixes } : {}),
       ...(acceptanceCriteria.length ? { acceptanceCriteria } : {}),
+      ...(retiresTests.length ? { retiresTests } : {}),
     };
 
     const problems = validateMasterPlanTask(task);

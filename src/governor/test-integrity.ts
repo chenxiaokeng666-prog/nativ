@@ -105,6 +105,26 @@ function testScriptReferences(packageJson: string): { scripts: Set<string>; file
   return { scripts, files };
 }
 
+function normalizePath(file: string): string {
+  return file.replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+/** Test files the task names in retiresTests; empty when the plan or task cannot be read. */
+function readRetiredTests(targetDir: string, taskId: string): Set<string> {
+  try {
+    const raw = fs.readFileSync(path.join(targetDir, '.ai', 'master_plan.json'), 'utf8');
+    const plan = JSON.parse(raw);
+    const tasks: Array<{ id?: string; retiresTests?: unknown }> = (plan.milestones ?? []).flatMap(
+      (m: { tasks?: unknown[] }) => m.tasks ?? [],
+    );
+    const list = tasks.find((t) => t.id === taskId)?.retiresTests;
+    if (!Array.isArray(list)) return new Set();
+    return new Set(list.filter((p): p is string => typeof p === 'string').map(normalizePath));
+  } catch {
+    return new Set(); // strict: an unreadable plan retires nothing
+  }
+}
+
 function quoteArg(value: string): string {
   return /^[\w./@:-]+$/.test(value) ? value : `"${value.replace(/"/g, '\\"')}"`;
 }
@@ -151,6 +171,7 @@ export class TestIntegrityGuard {
     if (!diff.ok) return pass(`Could not diff against ${baseline}.`, baseline, recordedValid);
 
     const findings: TestIntegrityFinding[] = [];
+    const retired = readRetiredTests(targetDir, taskId);
     const baselineSource = (file: string) => {
       const res = git(targetDir, ['show', `${baseline}:./${file}`]);
       return res.ok ? res.stdout : null;
@@ -164,6 +185,7 @@ export class TestIntegrityGuard {
       const to = paths[paths.length - 1];
 
       if (kind === 'D' && isTestFile(from)) {
+        if (retired.has(normalizePath(from))) continue;
         findings.push({ rule: 'TEST_SUITE_DELETED', path: from, detail: `Test file '${from}' was deleted.` });
         continue;
       }
