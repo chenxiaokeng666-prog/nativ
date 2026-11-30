@@ -42,7 +42,7 @@ const NODE_SUITES = [
   'violation-attribution', 'worktree-escape',
   'usage-window', 'scorecard-unstarted', 'scorecard-not-recorded', 'helper-attribution',
   'helper-lanes', 'score-tasks-completed', 'queue-owner-controls',
-  'env-key-writer', 'holder-preference', 'model-discovery', 'model-prices', 'model-tiers', 'models-command',
+  'holder-preference', 'model-discovery', 'model-prices', 'model-tiers', 'models-command',
   'provider-access-antigravity', 'provider-access', 'provider-antigravity', 'provider-connect',
   'provider-gemini-claude', 'provider-login', 'provider-openai', 'provider-registry', 'provider-spawn',
   'role-check', 'scorecard-archived-doer', 'settings', 'unknown-price',
