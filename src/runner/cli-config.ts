@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { MasterPlanTask } from '../scanner/types.js';
+import { agentEnv } from './agent-env.js';
 import { buildStyleSlice } from '../core/style/style-slice.js';
 import {
   buildDesiredConfig,
@@ -11,7 +12,7 @@ import {
 
 /** Credentials never reach the model's shell: it could print them. */
 export const SECRET_ENV_PATTERN = /^ANTHROPIC_|^CLAUDE_CODE_OAUTH|SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|DATABASE_URL|_DSN$|CREDENTIAL/i;
-export const CLAUDE_CODE_AUTH_ENV = /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|MODEL|SMALL_FAST_MODEL|CUSTOM_HEADERS|BETAS|VERTEX_PROJECT_ID)|CLAUDE_CODE_[A-Z0-9_]+|CLAUDE_CONFIG_DIR|CLOUD_ML_REGION|VERTEX_REGION_[A-Z0-9_]+)$/;
+export const CLAUDE_CODE_AUTH_ENV = /^(ANTHROPIC_(AUTH_TOKEN|BASE_URL|MODEL|SMALL_FAST_MODEL|CUSTOM_HEADERS|BETAS|VERTEX_PROJECT_ID)|CLAUDE_CODE_[A-Z0-9_]+|CLAUDE_CONFIG_DIR|CLOUD_ML_REGION|VERTEX_REGION_[A-Z0-9_]+)$/;
 export const AWS_ENV = /^AWS_[A-Z0-9_]+$/;
 
 /**
@@ -276,5 +277,5 @@ export function buildRunnerEnv(base: NodeJS.ProcessEnv, explicit?: Record<string
       !SECRET_ENV_PATTERN.test(key) || CLAUDE_CODE_AUTH_ENV.test(key) || passThrough.has(key) || (bedrock && AWS_ENV.test(key));
     if (allowed) env[key] = value;
   }
-  return { ...env, ...explicit };
+  return agentEnv(env, explicit);
 }

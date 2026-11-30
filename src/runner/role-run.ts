@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { detectLimit } from './limit.js';
+import { agentEnv } from './agent-env.js';
 
 export type HeadlessRole = 'verifier' | 'architect' | 'documenter';
 
@@ -73,7 +74,7 @@ function parseStream(stdout: string): StreamResult {
 
 export const defaultSpawn: RoleSpawn = (command, args, cwd) =>
   new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, shell: process.platform === 'win32' });
+    const child = spawn(command, args, { cwd, env: agentEnv(process.env), shell: process.platform === 'win32' });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => { stdout += d; });

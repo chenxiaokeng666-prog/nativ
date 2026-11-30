@@ -3,6 +3,7 @@ import path from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import { NATIVE_TOOL_OUTPUT_LIMIT } from './types.js';
 import { SECRET_ENV_PATTERN } from './cli-config.js';
+import { agentEnv } from './agent-env.js';
 
 /** Rejection returned to the model as an `is_error` tool result so it can adjust. */
 export class ToolInputError extends Error {}
@@ -22,7 +23,7 @@ export function buildToolEnv(...sources: Array<Record<string, string | undefined
       if (value !== undefined && !SECRET_ENV_PATTERN.test(key)) env[key] = value;
     }
   }
-  return env;
+  return agentEnv(env);
 }
 
 /**
