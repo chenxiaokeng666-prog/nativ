@@ -51,6 +51,11 @@ assert.ok(listCalls > before);
 assert.equal(fresh.models[0].efforts, null);
 });
 
+// claude-cli has no list command: the price file is its normal source, not an error.
+const claude = await listModels(root, 'claude-cli', base);
+assert.equal(claude.listError, undefined);
+assert.equal(claude.source, 'prices');
+
 // A connected gemini-api lists models from the API.
 const geminiFetch = async () =>
   new Response(JSON.stringify({ models: [{ name: 'models/g-one' }] }), { status: 200 });

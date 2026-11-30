@@ -133,14 +133,37 @@ export function createCodexCliProvider(deps: ProviderDeps = {}): Provider {
   };
 }
 
-function modelId(entry: unknown): unknown {
-  if (typeof entry === 'string') return entry;
-  const record = entry as { slug?: unknown; id?: unknown } | null;
-  return record?.slug ?? record?.id;
+export interface CodexModel {
+  id: string;
+  /** Reasoning efforts the model supports, or null when unknown or none. */
+  efforts: string[] | null;
 }
 
-/** Model ids from `codex debug models`; the catalog is an array or an object holding `models`. */
-export async function listCodexModels(deps: ProviderDeps = {}): Promise<string[]> {
+// Field names differ across Codex versions; the first array found wins.
+const EFFORT_KEYS = ['supported_reasoning_efforts', 'supportedReasoningEfforts', 'reasoning_efforts'];
+
+function effortName(entry: unknown): unknown {
+  if (typeof entry === 'string') return entry;
+  return (entry as { effort?: unknown } | null)?.effort;
+}
+
+function codexEfforts(record: Record<string, unknown>): string[] | null {
+  const key = EFFORT_KEYS.find((k) => Array.isArray(record[k]));
+  if (!key) return null;
+  const names = (record[key] as unknown[]).map(effortName).filter((e): e is string => typeof e === 'string');
+  return names.length > 0 ? names : null;
+}
+
+function codexModel(entry: unknown): CodexModel | null {
+  if (typeof entry === 'string') return { id: entry, efforts: null };
+  const record = entry as Record<string, unknown> | null;
+  const id = record?.slug ?? record?.id;
+  if (typeof id !== 'string') return null;
+  return { id, efforts: codexEfforts(record ?? {}) };
+}
+
+/** Models from `codex debug models` with their efforts; the catalog is an array or an object holding `models`. */
+export async function listCodexModelDetails(deps: ProviderDeps = {}): Promise<CodexModel[]> {
   const run = deps.spawn ?? defaultSpawn;
   const result = await run('codex', ['debug', 'models'], {
     cwd: neutralWorkingDirectory(),
@@ -162,5 +185,11 @@ export async function listCodexModels(deps: ProviderDeps = {}): Promise<string[]
   const list = Array.isArray(catalog) ? catalog : (catalog as { models?: unknown } | null)?.models;
   if (!Array.isArray(list)) throw new ProviderError('BAD_RESPONSE', 'codex debug models had no model list.');
   const shown = list.filter((entry) => (entry as { visibility?: unknown } | null)?.visibility !== 'hide');
-  return shown.map(modelId).filter((id): id is string => typeof id === 'string');
+  return shown.map(codexModel).filter((m): m is CodexModel => m !== null);
+}
+
+/** Model ids from `codex debug models`. */
+export async function listCodexModels(deps: ProviderDeps = {}): Promise<string[]> {
+  const models = await listCodexModelDetails(deps);
+  return models.map((m) => m.id);
 }
