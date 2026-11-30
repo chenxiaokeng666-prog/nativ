@@ -42,3 +42,32 @@ export function findModelPricing(model: string, root?: string): PricedModel | nu
     .sort((a, b) => b.length - a.length)[0];
   return prefix ? table[prefix] : null;
 }
+
+export interface TierRule {
+  pattern: string;
+  tier: number;
+}
+
+const EFFORT_SUFFIX = /-(low|medium|high|xhigh|max)$/;
+
+function readRules(file: string): TierRule[] {
+  const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+  return parsed.tierRules ?? [];
+}
+
+/** Project rules come first so they override and extend the shipped ones. */
+export function loadTierRules(root?: string): TierRule[] {
+  const shipped = readRules(SHIPPED_FILE);
+  const override = root ? path.join(root, '.nativ', 'model-prices.json') : '';
+  if (!override || !fs.existsSync(override)) return shipped;
+  return [...readRules(override), ...shipped];
+}
+
+/** Explicit per-model tier, else the first family rule (effort suffix stripped), else null. */
+export function resolveModelTier(model: string, root?: string): number | null {
+  const explicit = findModelPricing(model, root)?.tier;
+  if (typeof explicit === 'number') return explicit;
+  const id = model.replace(EFFORT_SUFFIX, '');
+  const rule = loadTierRules(root).find((r) => new RegExp(r.pattern).test(id));
+  return rule ? rule.tier : null;
+}

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { findModelPricing, loadModelPrices } from '../core/prices.js';
+import { loadModelPrices, resolveModelTier } from '../core/prices.js';
 import { checkAccess, type AccessDeps, type AccessResult } from './access.js';
 import { listAntigravityModels } from './antigravity-cli.js';
 import { listClaudeApiModelDetails } from './claude-api.js';
@@ -106,14 +106,19 @@ async function fetchModels(
 }
 
 function withTier(root: string, models: RawModel[]): DiscoveredModel[] {
-  return models.map((m) => ({ ...m, tier: findModelPricing(m.id, root)?.tier ?? null }));
+  return models.map((m) => ({ ...m, tier: resolveModelTier(m.id, root) }));
 }
 
 function priceModels(root: string, id: CurrentProviderId): DiscoveredModel[] {
   const family = providerFamily(id);
   return Object.entries(loadModelPrices(root))
     .filter(([, price]) => price.family === family)
-    .map(([modelId, price]) => ({ id: modelId, label: modelId, efforts: null, tier: price.tier }));
+    .map(([modelId]) => ({
+      id: modelId,
+      label: modelId,
+      efforts: null,
+      tier: resolveModelTier(modelId, root),
+    }));
 }
 
 function lockAll(models: DiscoveredModel[], locked: boolean): DiscoveredModel[] {
