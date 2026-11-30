@@ -2,14 +2,15 @@ import { withPlanLockSync } from './lock-manager.js';
 import { humanOnlyRelease } from './attempts.js';
 import { ownerHoldsTask } from './review/hard-rules.js';
 import type { Decider, Proposer } from './decider.js';
-import { checkPlanChange, indexPlan } from './plan-change-checks.js';
+import { indexPlan } from './plan-change-checks.js';
 import { appendDigest } from './review-digest.js';
 import { CircuitBreaker } from '../governor/circuit-breaker.js';
 import { closeEscalationsForTask } from '../governor/store.js';
 import { isSettled, settleMilestone } from './plan-status.js';
 import type { MasterPlan, MasterPlanTask } from '../scanner/types.js';
 import {
-  clean, isRefusal, MAX_ID, MAX_NOTES, MAX_PATH, MAX_REASON, mutateChanges, nextId, planPath, readPlan, refuse,
+  checkPlanChange, clean, isRefusal, MAX_ID, MAX_NOTES, MAX_PATH, MAX_REASON, mutateChanges, nextId,
+  planPath, readPlan, refuse,
   unreadablePlan,
   type PlanChange, type PlanChangeBody, type PlanChangeRefusal, type ProposePlanChangeInput,
   type Rewire,
@@ -23,9 +24,13 @@ export function cleanIds(ids: string[] | undefined): string[] | undefined {
 }
 
 function cleanPaths(paths: string[] | undefined): string[] | undefined {
-  const fixed = (paths ?? []).map((p) => clean(p, MAX_PATH)?.replaceAll('\\', '/'));
-  const out = [...new Set(fixed.filter((p): p is string => !!p))];
+  const out = cleanPathList(paths);
   return out.length ? out : undefined;
+}
+
+function cleanPathList(paths: string[] | undefined): string[] {
+  const fixed = (paths ?? []).map((p) => clean(p, MAX_PATH)?.replaceAll('\\', '/'));
+  return [...new Set(fixed.filter((p): p is string => !!p))];
 }
 
 const isVerifyTimeout = (ms: number) => Number.isInteger(ms) && ms >= 1_000 && ms <= 3_600_000;
@@ -35,13 +40,14 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
   const add = cleanIds(input.addDependencies);
   const remove = cleanIds(input.removeDependencies);
   const files = cleanPaths(input.addTargetFiles);
+  const retires = input.retiresTests ? cleanPathList(input.retiresTests) : undefined;
   const notes = clean(input.notes, MAX_NOTES, true);
   const limit = input.verifyTimeoutMs;
   if (limit !== undefined && !isVerifyTimeout(limit)) {
     return no('The verify timeout must be a whole number of ms from 1000 to 3600000.');
   }
   if (input.drop) {
-    const others = add || remove || files || notes !== undefined || limit !== undefined || input.release;
+    const others = add || remove || files || retires || notes !== undefined || limit !== undefined || input.release;
     if (others) return no('--drop excludes every other change option.');
     const reason = clean(input.drop.reason, MAX_REASON);
     if (!reason) return no('A drop needs a reason.');
@@ -52,6 +58,7 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
     ...(add ? { addDependencies: add } : {}),
     ...(remove ? { removeDependencies: remove } : {}),
     ...(files ? { addTargetFiles: files } : {}),
+    ...(retires ? { retiresTests: retires } : {}),
     ...(notes !== undefined ? { notes } : {}),
     ...(limit !== undefined ? { verifyTimeoutMs: limit } : {}),
     ...(input.release ? { release: true as const } : {}),
@@ -66,10 +73,17 @@ export function inEffect(task: MasterPlanTask | undefined, r: PlanChange): boole
   if (c.drop) return task.status === 'dropped' && task.drop?.changeId === r.id;
   if (c.release && task.status !== 'pending') return false;
   if (c.notes !== undefined && task.notes !== c.notes) return false;
+  if (c.retiresTests && JSON.stringify(task.retiresTests ?? []) !== JSON.stringify(c.retiresTests)) return false;
   if (c.verifyTimeoutMs !== undefined && task.verifyTimeoutMs !== c.verifyTimeoutMs) return false;
   if (!(c.addTargetFiles ?? []).every((f) => task.targetFiles.includes(f))) return false;
   if (!(c.addDependencies ?? []).every((d) => task.dependencies.includes(d))) return false;
   return !(c.removeDependencies ?? []).some((d) => task.dependencies.includes(d));
+}
+
+// An empty list clears the field, so the plan never keeps a stale empty one.
+function setRetires(task: MasterPlanTask, list: string[]): void {
+  if (list.length) task.retiresTests = list;
+  else delete task.retiresTests;
 }
 
 function unclaim(task: MasterPlanTask): void {
@@ -85,6 +99,7 @@ export function applyChange(plan: MasterPlan, r: PlanChange, rewired: Rewire[]):
   task.dependencies = [...new Set([...task.dependencies.filter((d) => !remove.has(d)), ...(c.addDependencies ?? [])])];
   task.targetFiles = [...new Set([...task.targetFiles, ...(c.addTargetFiles ?? [])])];
   if (c.notes !== undefined) task.notes = c.notes;
+  if (c.retiresTests) setRetires(task, c.retiresTests);
   if (c.verifyTimeoutMs !== undefined) task.verifyTimeoutMs = c.verifyTimeoutMs;
   if (c.release) {
     task.status = 'pending';
@@ -112,6 +127,7 @@ export interface EditPlanInput {
   removeDependencies?: string[];
   setDependencies?: string[];
   addTargetFiles?: string[];
+  retiresTests?: string[];
   notes?: string;
   verifyTimeoutMs?: number;
   release?: boolean;
@@ -197,6 +213,7 @@ function applyEdit(root: string, item: PlanChange): Record<string, unknown> | Pl
     const before = {
       ...(task.notes !== undefined ? { notes: task.notes } : {}),
       ...(task.verifyTimeoutMs !== undefined ? { verifyTimeoutMs: task.verifyTimeoutMs } : {}),
+      ...(task.retiresTests ? { retiresTests: [...task.retiresTests] } : {}),
       targetFiles: [...task.targetFiles],
       dependencies: [...task.dependencies],
     };
