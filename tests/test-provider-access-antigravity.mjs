@@ -7,7 +7,7 @@ import { checkAccess } from '../dist/providers/access.js';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-agy-'));
 const freshRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-agy-fresh-'));
 let t = 1_000_000;
-const base = { now: () => t, env: {}, envFileNames: () => [], hasBinary: () => true };
+const base = { now: () => t, env: {}, envFileSources: () => ({}), hasBinary: () => true };
 const run = (stdout, code = 0) => ({ code, stdout, stderr: '', timedOut: false });
 const check = (deps) => checkAccess(root, 'antigravity-cli', { ...base, ...deps });
 const later = () => { t += 120_000; };

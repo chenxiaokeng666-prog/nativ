@@ -25,7 +25,7 @@ const spawn = async (command, args) => {
 const test = async (name, body) => {
   await body();
 };
-const base = { now: () => t, env: {}, envFileNames: () => [], hasBinary: () => true, spawn };
+const base = { now: () => t, env: {}, envFileSources: () => ({}), hasBinary: () => true, spawn };
 
 // A provider without access lists price-file models, all locked.
 const locked = await listModels(root, 'claude-cli', { ...base, hasBinary: () => false });
