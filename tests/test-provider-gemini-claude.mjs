@@ -46,14 +46,14 @@ const fetchWith = (make) => async (url, init) => {
   return make();
 };
 const ok = () => new Response(out({ content: [{ type: 'text', text: '{"c":1}' }] }), { status: 200 });
-const api = createClaudeApiProvider({ fetch: fetchWith(ok), env: { ANTHROPIC_API_KEY: KEY } });
+const api = createClaudeApiProvider({ fetch: fetchWith(ok), env: { NATIV_ANTHROPIC_API_KEY: KEY } });
 assert.equal(api.id, 'claude-api');
 assert.equal(api.hasCredentials(root), true);
 assert.equal(await api.complete({ prompt: 'hi', system: 's', model: 'm', json: true }, root), '{"c":1}');
 assert.equal(fcalls[0].init.headers['x-api-key'], KEY);
 assert.ok(!fcalls[0].url.includes(KEY));
 assert.equal(JSON.parse(fcalls[0].init.body).system, 's');
-const apiWith = (make, env = { ANTHROPIC_API_KEY: KEY }) =>
+const apiWith = (make, env = { NATIV_ANTHROPIC_API_KEY: KEY }) =>
   createClaudeApiProvider({ fetch: fetchWith(make), env }).complete({ prompt: 'x', model: 'm' }, root);
 await rejects(apiWith(() => new Response('{}', { status: 401 })), 'NO_CREDENTIALS');
 await assert.rejects(
@@ -62,26 +62,32 @@ await assert.rejects(
 );
 await rejects(apiWith(() => new Response('{}', { status: 503 })), 'TRANSIENT');
 await rejects(apiWith(() => new Response('{}', { status: 400 })), 'BAD_RESPONSE');
-await rejects(apiWith(ok, {}), 'NO_CREDENTIALS');
+const emptyStore = { platform: 'darwin', spawn: () => ({ status: 44, stdout: '', stderr: '' }) };
+const bare = createClaudeApiProvider({ fetch: fetchWith(ok), env: { ANTHROPIC_API_KEY: KEY }, credentials: emptyStore });
+await assert.rejects(
+  bare.complete({ prompt: 'x', model: 'm' }, root),
+  (e) => e.code === 'NO_CREDENTIALS' && /No nativ key for claude-api.*NATIV_ANTHROPIC_API_KEY/.test(e.message),
+);
+assert.equal(bare.hasCredentials(root), false, 'generic name is ignored');
 await assert.rejects(
   api.complete({ prompt: 'x' }, root),
   (e) => e.code === 'NO_MODEL' && /roles.<role>.model/.test(e.message),
 );
 const list = await listClaudeApiModels(root, {
   fetch: fetchWith(() => new Response(out({ data: [{ id: 'a' }, { id: 'b' }] }), { status: 200 })),
-  env: { ANTHROPIC_API_KEY: KEY },
+  env: { NATIV_ANTHROPIC_API_KEY: KEY },
 });
 assert.deepEqual(list, ['a', 'b']);
 
 // gemini-api
-const g = createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}')), env: { GEMINI_API_KEY: KEY } });
+const g = createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}')), env: { NATIV_GEMINI_API_KEY: KEY } });
 assert.equal(g.id, 'gemini-api');
 assert.equal(g.defaultModel, '');
 await assert.rejects(g.complete({ prompt: 'x' }, root), (e) => e.code === 'NO_MODEL' && /roles.<role>.model/.test(e.message));
 
 let seenGem;
 const gemList = await listGeminiApiModels(root, {
-  env: { GEMINI_API_KEY: KEY },
+  env: { NATIV_GEMINI_API_KEY: KEY },
   fetch: async (url, init) => {
     seenGem = { url, init };
     const models = [
@@ -96,7 +102,7 @@ assert.deepEqual(gemList, ['g1', 'g2']);
 assert.equal(seenGem.init.headers['x-goog-api-key'], KEY);
 assert.ok(!String(seenGem.url).includes(KEY));
 await assert.rejects(
-  listGeminiApiModels(root, { env: { GEMINI_API_KEY: KEY }, fetch: async () => new Response('{}', { status: 403 }) }),
+  listGeminiApiModels(root, { env: { NATIV_GEMINI_API_KEY: KEY }, fetch: async () => new Response('{}', { status: 403 }) }),
   (e) => e.code === 'NO_CREDENTIALS',
 );
 

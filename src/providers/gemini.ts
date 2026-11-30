@@ -1,22 +1,12 @@
-import { loadEnvFiles } from '../db/env-parser.js';
-import { ProviderError, stripJsonFence, type CompleteRequest, type Provider, type ProviderDeps } from './types.js';
+import { noKeyMessage, resolveProviderKey, type KeyedProviderDeps } from './anthropic-key.js';
+import { ProviderError, stripJsonFence, type CompleteRequest, type Provider } from './types.js';
 
 /** A stalled call aborts here and the caller falls through to the next provider. */
 const DEFAULT_TIMEOUT_MS = 15_000;
 
-/**
- * Resolves the Google/Gemini API key from .env files or the environment.
- * Zero-credential air-gap: the returned key is never stored in contracts or responses.
- */
-export function resolveGeminiApiKey(root: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  try {
-    const envVars = loadEnvFiles(root);
-    const key = envVars.GEMINI_API_KEY || envVars.GOOGLE_API_KEY || env.GEMINI_API_KEY || env.GOOGLE_API_KEY;
-    if (typeof key === 'string' && key.trim().length > 0) return key.trim();
-  } catch {
-    // Air-gap guard: suppress file read errors
-  }
-  return null;
+/** Nativ's own Gemini key (NATIV_ variable or the store); generic names are never read. */
+export function resolveGeminiApiKey(_root: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  return resolveProviderKey('gemini-api', {}, env);
 }
 
 interface GeminiBody {
@@ -24,8 +14,7 @@ interface GeminiBody {
 }
 
 /** Gemini API adapter; the model comes from the request or the role config. */
-export function createGeminiApiProvider(deps: ProviderDeps = {}, id: 'gemini' | 'gemini-api' = 'gemini-api'): Provider {
-  const env = deps.env ?? process.env;
+export function createGeminiApiProvider(deps: KeyedProviderDeps = {}, id: 'gemini' | 'gemini-api' = 'gemini-api'): Provider {
   const doFetch = deps.fetch ?? globalThis.fetch;
 
   return {
@@ -33,12 +22,12 @@ export function createGeminiApiProvider(deps: ProviderDeps = {}, id: 'gemini' | 
     defaultModel: '',
 
     hasCredentials(root: string): boolean {
-      return resolveGeminiApiKey(root, env) !== null;
+      return resolveProviderKey('gemini-api', deps) !== null;
     },
 
     async complete(request: CompleteRequest, root: string): Promise<string> {
-      const apiKey = resolveGeminiApiKey(root, env);
-      if (!apiKey) throw new ProviderError('NO_CREDENTIALS', 'GEMINI_API_KEY is not set.');
+      const apiKey = resolveProviderKey('gemini-api', deps);
+      if (!apiKey) throw new ProviderError('NO_CREDENTIALS', noKeyMessage('gemini-api'));
 
       const model = request.model ?? '';
       if (!model) throw new ProviderError('NO_MODEL', 'No model set for gemini-api. Set roles.<role>.model.');
@@ -100,9 +89,9 @@ function canGenerate(entry: { name?: unknown; supportedGenerationMethods?: unkno
 }
 
 /** Model ids from the Gemini API models.list; the key travels only in a header. */
-export async function listGeminiApiModels(root: string, deps: ProviderDeps = {}): Promise<string[]> {
-  const apiKey = resolveGeminiApiKey(root, deps.env ?? process.env);
-  if (!apiKey) throw new ProviderError('NO_CREDENTIALS', 'GEMINI_API_KEY is not set.');
+export async function listGeminiApiModels(root: string, deps: KeyedProviderDeps = {}): Promise<string[]> {
+  const apiKey = resolveProviderKey('gemini-api', deps);
+  if (!apiKey) throw new ProviderError('NO_CREDENTIALS', noKeyMessage('gemini-api'));
   const doFetch = deps.fetch ?? globalThis.fetch;
   let res: Response;
   try {

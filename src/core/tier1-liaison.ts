@@ -312,10 +312,10 @@ export class Tier1Liaison {
     return { provider, deps, config: this.triageConfig() };
   }
 
-  // The Gemini provider still reads the generic name, so the hint is passed under both names.
+  // The legacy key hint is passed under nativ's own name.
   private legacyKeyEnv(apiKey: string) {
     const base = this.options.deps?.env ?? process.env;
-    return { ...base, NATIV_GEMINI_API_KEY: apiKey, GEMINI_API_KEY: apiKey };
+    return { ...base, NATIV_GEMINI_API_KEY: apiKey };
   }
 
   /** Provider config whose triage entry comes from roles.triage.provider unless one is set. */
