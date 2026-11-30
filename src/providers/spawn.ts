@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { agentEnv } from '../runner/agent-env.js';
 import type { SpawnRequest, SpawnResult } from './types.js';
 
 /** Finds an executable on PATH without a shell; on Windows tries the PATHEXT extensions. */
@@ -57,7 +58,7 @@ export function defaultSpawn(command: string, args: string[], request: SpawnRequ
     const onAbort = () => stopChild(child);
     // The prompt travels over stdin, so arguments are passed verbatim and never re-quoted.
     const child = spawn(file, argv, {
-      cwd: request.cwd, env: request.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+      cwd: request.cwd, env: agentEnv(request.env), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     });
     const timer = setTimeout(() => {
       timedOut = true;

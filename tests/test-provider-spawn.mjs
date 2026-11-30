@@ -43,5 +43,19 @@ assert.equal(stopped.timedOut, false);
 assert.equal(stopped.notFound, undefined);
 assert.ok(Date.now() - started < 20_000);
 
+// A child gets none of the provider keys, while PATH lookup still works.
+const keys = ['NATIV_ANTHROPIC_API_KEY', 'NATIV_OPENAI_API_KEY', 'NATIV_GEMINI_API_KEY',
+  'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'CODEX_API_KEY'];
+const keyEnv = { ...nodeEnv, KEEP_ME: 'yes' };
+for (const key of keys) keyEnv[key] = 'secret';
+const printed = await defaultSpawn(
+  nodeName,
+  ['-e', 'console.log(JSON.stringify(Object.keys(process.env)))'],
+  { cwd: bin, env: keyEnv, input: '', timeoutMs: 20_000 },
+);
+const seen = JSON.parse(printed.stdout.trim()).map((k) => k.toUpperCase());
+for (const key of keys) assert.ok(!seen.includes(key), key + ' leaked');
+assert.ok(seen.includes('KEEP_ME'));
+
 fs.rmSync(bin, { recursive: true, force: true });
 console.log('provider-spawn ok');
