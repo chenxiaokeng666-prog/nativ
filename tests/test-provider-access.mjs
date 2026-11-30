@@ -6,7 +6,7 @@ import { checkAccess } from '../dist/providers/access.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-access-'));
 let t = 1_000_000;
-const base = { now: () => t, env: {}, envFileNames: () => [], hasBinary: () => true };
+const base = { now: () => t, env: {}, envFileSources: () => ({}), hasBinary: () => true };
 const run = (stdout, code = 0) => ({ code, stdout, stderr: '', timedOut: false });
 const check = (id, deps) => checkAccess(root, id, { ...base, ...deps });
 const later = () => { t += 120_000; };
@@ -45,8 +45,17 @@ assert.equal(r.via, 'api-key');
 assert.deepEqual(r.variables, ['OPENAI_API_KEY']);
 assert.equal(JSON.stringify(r).includes(SECRET), false);
 later();
-r = await check('claude-api', { envFileNames: () => ['ANTHROPIC_API_KEY'] });
+const FILE_SECRET = 'sk-ant-file-secret-value';
+r = await check('claude-api', { envFileSources: () => ({ ANTHROPIC_API_KEY: '.env.local' }) });
 assert.equal(r.state, 'connected');
+assert.deepEqual(r.sources, { ANTHROPIC_API_KEY: '.env.local' });
+assert.equal(JSON.stringify(r).includes(FILE_SECRET), false);
+later();
+r = await check('openai-api', {
+  env: { OPENAI_API_KEY: SECRET },
+  envFileSources: () => ({ OPENAI_API_KEY: '.env' }),
+});
+assert.deepEqual(r.sources, { OPENAI_API_KEY: 'process environment' });
 later();
 r = await check('gemini-api', {});
 assert.equal(r.state, 'signed-out');

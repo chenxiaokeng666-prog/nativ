@@ -39,8 +39,14 @@ export async function buildModelsReport(root: string, options: ModelsOptions = {
   return { providers, roles, issues } as ModelsReport;
 }
 
+function keyLines(access: ModelList['access']): string[] {
+  const sources = access.sources ?? {};
+  return Object.entries(sources).map(([name, from]) => `  key ${name} found in ${from}`);
+}
+
 function providerLines(id: string, list: ModelList): string[] {
   const lines = [`${id}: ${STATE_WORDS[list.access.state]}`];
+  lines.push(...keyLines(list.access));
   if (list.listError) lines.push(`  could not list models: ${list.listError}`);
   for (const model of list.models) {
     const efforts = model.efforts ? model.efforts.join('/') : 'none';

@@ -8,11 +8,27 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-models-'));
 const deps = {
   now: () => 1_000_000,
   env: {},
-  envFileNames: () => [],
+  envFileSources: () => ({}),
   hasBinary: () => false,
   exists: () => false,
   home: root,
 };
+
+const KEY_VALUE = 'sk-ant-models-fake-value';
+const keyDeps = {
+  ...deps,
+  env: { ANTHROPIC_API_KEY: KEY_VALUE },
+  envFileSources: () => ({ OPENAI_API_KEY: '.env', GEMINI_API_KEY: '.env.local' }),
+  // Offline: no request leaves the test run.
+  fetch: async () => { throw new Error('offline'); },
+};
+const keyReport = await buildModelsReport(root, { refresh: true, deps: keyDeps });
+const keyText = formatModelsReport(keyReport);
+assert.match(keyText, /key ANTHROPIC_API_KEY found in process environment/);
+assert.match(keyText, /key OPENAI_API_KEY found in \.env\n/);
+assert.match(keyText, /key GEMINI_API_KEY found in \.env\.local/);
+assert.equal(keyText.includes(KEY_VALUE), false);
+assert.equal(JSON.stringify(keyReport).includes(KEY_VALUE), false);
 
 const report = await buildModelsReport(root, { refresh: true, deps });
 assert.ok(Object.keys(report.providers).length > 0);

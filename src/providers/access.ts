@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadEnvFiles } from '../db/env-parser.js';
+import { EXAMPLE_ENV_FILES, parseEnvContent } from '../db/env-parser.js';
 import { defaultSpawn, findOnPath } from './spawn.js';
 import type { CurrentProviderId, ProviderDeps } from './types.js';
 
@@ -23,6 +23,8 @@ export interface AccessResult {
   checkedAt: string;
   /** Names only, never values. */
   variables?: string[];
+  /** Per variable: 'process environment' or the .env file name. Never values. */
+  sources?: Record<string, string>;
 }
 
 export interface AccessDeps extends ProviderDeps {
@@ -30,8 +32,8 @@ export interface AccessDeps extends ProviderDeps {
   fresh?: boolean;
   /** Stat only; the file is never opened. */
   exists?: (file: string) => boolean;
-  /** Variable names set in .env files; values are dropped inside. */
-  envFileNames?: (root: string) => string[];
+  /** Variable name -> .env file name it is set in; values are dropped inside. */
+  envFileSources?: (root: string) => Record<string, string>;
   home?: string;
 }
 
@@ -40,6 +42,7 @@ interface Probe {
   via: AccessVia;
   expiresAt: string | null;
   variables?: string[];
+  sources?: Record<string, string>;
 }
 
 const TTL_MS = 60_000;
@@ -57,23 +60,41 @@ const CLI_BINARY: Partial<Record<CurrentProviderId, string>> = {
 const NOT_INSTALLED: Probe = { state: 'not-installed', via: null, expiresAt: null };
 const UNREACHABLE: Probe = { state: 'unreachable', via: null, expiresAt: null };
 
-function defaultEnvFileNames(root: string): string[] {
+function listEnvFiles(root: string): string[] {
   try {
-    const values = loadEnvFiles(root);
-    return Object.keys(values).filter((k) => String(values[k] ?? '').trim().length > 0);
+    return fs
+      .readdirSync(root)
+      .filter((f) => /^\.env(\.|$)/.test(f) && !EXAMPLE_ENV_FILES.includes(f))
+      .sort();
   } catch {
+    // No readable project folder means no .env files to report.
     return [];
   }
 }
 
+/** Maps each non-empty variable to the .env file it was read from; values are dropped. */
+function defaultEnvFileSources(root: string): Record<string, string> {
+  const sources: Record<string, string> = {};
+  for (const file of listEnvFiles(root)) {
+    const values = parseEnvContent(fs.readFileSync(path.join(root, file), 'utf8'));
+    for (const [name, value] of Object.entries(values)) {
+      if (value.trim().length > 0) sources[name] = file;
+    }
+  }
+  return sources;
+}
+
 function checkApiKey(root: string, id: CurrentProviderId, deps: AccessDeps): Probe {
   const env = deps.env ?? process.env;
-  const fromFiles = (deps.envFileNames ?? defaultEnvFileNames)(root);
-  const found = (API_VARS[id] ?? []).filter(
-    (name) => String(env[name] ?? '').trim().length > 0 || fromFiles.includes(name),
-  );
+  const fromFiles = (deps.envFileSources ?? defaultEnvFileSources)(root);
+  const sources: Record<string, string> = {};
+  for (const name of API_VARS[id] ?? []) {
+    if (String(env[name] ?? '').trim().length > 0) sources[name] = 'process environment';
+    else if (fromFiles[name]) sources[name] = fromFiles[name];
+  }
+  const found = Object.keys(sources);
   if (found.length === 0) return { state: 'signed-out', via: null, expiresAt: null };
-  return { state: 'connected', via: 'api-key', expiresAt: null, variables: found };
+  return { state: 'connected', via: 'api-key', expiresAt: null, variables: found, sources };
 }
 
 async function runStatus(
