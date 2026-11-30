@@ -32,7 +32,9 @@ A general reference for the agent CLIs nativ can drive (Claude Code, Codex CLI, 
 | AG-HOOKS | https://antigravity.google/docs/hooks.md |
 | AG-HEAD | https://antigravity.google/docs/cli/headless.md |
 | AG-SUB | https://antigravity.google/docs/subagents?tab=cli |
-| AG-LOCAL | Local check: `agy --help` and `agy models` on agy 1.3.1 (2026-11-30). Not a web source. |
+| AG-LOCAL | Local check: `agy --help`, `agy models` and test runs on agy 1.3.1 (2026-11-30). Not a web source. |
+| CC-LOCAL | Local check: `claude auth --help` (2026-11-30). Not a web source. |
+| C-LOCAL | Local check: `codex login --help` and `codex --help` (2026-11-30). Not a web source. |
 | AG-COMM | Community report, not official. UNCONFIRMED unless stated otherwise. |
 
 **Notice:** Google's docs state that Gemini CLI was replaced by the Antigravity CLI on 2026-06-18 for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). Treat Gemini CLI as a shrinking target.
@@ -51,13 +53,13 @@ A general reference for the agent CLIs nativ can drive (Claude Code, Codex CLI, 
 ### Sign-in command
 
 - Sign in from an interactive session: start `claude`, then run `/login` (CC-AUTH: <https://code.claude.com/docs/en/authentication>). The error texts above name `/login` as the fix (CC-ERR: <https://code.claude.com/docs/en/errors>).
-- Standalone command `claude auth login`: UNCONFIRMED (not stated in the docs read).
+- Confirmed from local `claude auth --help`: `claude auth login [--claudeai|--console|--sso]` (CC-LOCAL).
 - Opens a browser: UNCONFIRMED (the docs read do not say what `/login` opens).
 - Prints a URL or code for headless or SSH use: UNCONFIRMED.
 - Works without a TTY: UNCONFIRMED. `/login` runs inside the interactive session.
 - Output while waiting and exit code: UNCONFIRMED.
 - Non-browser route (names only): `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (CC-AUTH).
-- Sign-out: UNCONFIRMED (`claude auth logout` and `/logout` are not stated in the docs read).
+- Sign-out: `claude auth logout` confirmed locally (CC-LOCAL). `claude auth status` is confirmed too.
 - Verify afterwards with `claude auth status` (CC-CLI: <https://code.claude.com/docs/en/cli-reference>).
 
 ### Models and effort
@@ -128,7 +130,7 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
 
 ### Sign-in command
 
-- Command: `codex login` (C-AUTH: <https://learn.chatgpt.com/docs/auth>).
+- Command: `codex login` (C-AUTH: <https://learn.chatgpt.com/docs/auth>). Confirmed locally: `--with-api-key` reads the key from stdin, `codex logout` signs out, and `codex login status` checks (C-LOCAL).
 - Check afterwards with `codex login status` (C-REF: <https://learn.chatgpt.com/docs/cli/reference>).
 - Opens a browser: UNCONFIRMED.
 - Prints a URL or code for headless or SSH use: UNCONFIRMED.
@@ -253,7 +255,7 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
 
 The Antigravity CLI (`agy`) is its own provider family, `antigravity`. One sign-in serves the Gemini,
 Claude and GPT-OSS model families (AG-LOCAL). Google's docs say it replaced Gemini CLI on 2026-06-18
-for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has no Antigravity adapter yet.
+for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has an `antigravity-cli` adapter.
 
 ### Install and version
 
@@ -263,7 +265,7 @@ for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has no Antig
 
 ### Sign-in command
 
-- Command: UNCONFIRMED. The local `agy --help` subcommand list (AG-LOCAL) has no login subcommand, so sign-in is not a top-level command there.
+- Confirmed: agy 1.3.1 has no login subcommand; sign-in happens on first run (AG-LOCAL).
 - Browser OAuth is the sign-in type named in the Antigravity access section below. Opens a browser: UNCONFIRMED in the primary docs.
 - Prints a URL or code for headless or SSH use: UNCONFIRMED.
 - Works without a TTY: UNCONFIRMED.
@@ -283,7 +285,11 @@ for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has no Antig
 
 ### Headless run
 
-- Print mode: `-p` / `--print` (AG-LOCAL).
+- Print mode: `-p` / `--print` (AG-LOCAL). Confirmed on agy 1.3.1: `-p` takes the next argument as the
+  prompt and does not read stdin, so `agy -p --output-format json` sends the flag as the prompt (AG-LOCAL).
+- Confirmed working form for any prompt length: `agy --output-format stream-json --input-format
+  stream-json`, one stdin line `{"event":"user","message":{"content":"<prompt>"}}`, then close stdin
+  (AG-LOCAL). The nativ adapter uses this form and reads the nested `result` of the last `result` event.
 - Output: `--output-format text|json|stream-json` (AG-LOCAL). `stream-json` is NDJSON, one object per
   line, with an `event` field (AG-HEAD):
   - `init` (fields `cwd`, `tools`, `permission_mode`, `model`, `agent`).

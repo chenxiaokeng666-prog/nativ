@@ -39,12 +39,20 @@ assert.equal(resolveAntigravityModel(models, 'claude-sonnet-4-6', 'high'), 'clau
 const list = fake(() => ok(MODELS));
 assert.equal((await listAntigravityModels({ spawn: list.spawn, env: {} })).length, 4);
 
-const reply = JSON.stringify({ status: 'SUCCESS', response: 'hi' });
+const wrap = (result) => [
+  JSON.stringify({ event: 'init', session: 's' }),
+  JSON.stringify({ event: 'result', result }),
+].join('\n');
+const reply = wrap({ status: 'SUCCESS', response: 'hi', usage: { total_tokens: 3 } });
 const f = fake((args) => (args[0] === 'models' ? ok(MODELS) : ok(reply)));
 const p = createAntigravityCliProvider({ spawn: f.spawn, env: {} });
 assert.equal(await p.complete({ prompt: 'x', model: 'gemini-4-hydrogen', effort: 'high' }), 'hi');
-const run = f.calls.find((c) => c.args[0] === '-p');
-assert.deepEqual(run.args, ['-p', '--output-format', 'json', '--model', 'gemini-4-hydrogen-high']);
+const run = f.calls.find((c) => c.args[0] === '--output-format');
+assert.deepEqual(run.args, [
+  '--output-format', 'stream-json', '--input-format', 'stream-json',
+  '--model', 'gemini-4-hydrogen-high',
+]);
+assert.equal(run.req.input, `${JSON.stringify({ event: 'user', message: { content: 'x' } })}\n`);
 assert.ok(!run.args.includes('--dangerously-skip-permissions'));
 assert.equal(run.req.env.NATIV_PROVIDER_CHILD, '1');
 
@@ -52,7 +60,7 @@ const g = fake(() => ok(reply));
 await createAntigravityCliProvider({ spawn: g.spawn, env: {} }).complete({ prompt: 'x' });
 assert.ok(!g.calls[0].args.includes('--model'));
 
-const a = fake(() => ok(JSON.stringify({ status: 'ERROR', error: 'Authentication required' }), 1));
+const a = fake(() => ok(wrap({ status: 'ERROR', error: 'Authentication required' }), 1));
 await assert.rejects(
   createAntigravityCliProvider({ spawn: a.spawn, env: {} }).complete({ prompt: 'x' }),
   (e) => e.code === 'NO_CREDENTIALS',
