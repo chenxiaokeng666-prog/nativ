@@ -72,9 +72,28 @@ const req = { prompt: 'x', model: 'm' };
   });
   const details = await listCodexModelDetails({ spawn: async () => done(withEfforts) });
   assert.deepEqual(details, [
-    { id: 'e', efforts: ['low', 'high'] },
-    { id: 'f', efforts: ['medium'] },
-    { id: 'g', efforts: null },
+    { id: 'e', efforts: ['low', 'high'], defaultEffort: null },
+    { id: 'f', efforts: ['medium'], defaultEffort: null },
+    { id: 'g', efforts: null, defaultEffort: null },
+  ]);
+  // Real codex-cli 0.155.1 shape: effort objects plus default_reasoning_level.
+  const real = JSON.stringify({
+    models: [
+      {
+        slug: 'r',
+        default_reasoning_level: 'medium',
+        supported_reasoning_levels: [
+          { effort: 'low', description: 'Fast' },
+          { effort: 'medium', description: 'Balanced' },
+          { effort: 'high', description: 'Deep' },
+          { effort: 'xhigh', description: 'Deepest' },
+        ],
+      },
+    ],
+  });
+  const realDetails = await listCodexModelDetails({ spawn: async () => done(real) });
+  assert.deepEqual(realDetails, [
+    { id: 'r', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'medium' },
   ]);
 }
 // openai: success, key only in header

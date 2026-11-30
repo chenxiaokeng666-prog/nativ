@@ -137,10 +137,17 @@ export interface CodexModel {
   id: string;
   /** Reasoning efforts the model supports, or null when unknown or none. */
   efforts: string[] | null;
+  /** The model's default reasoning effort, or null when unknown. */
+  defaultEffort: string | null;
 }
 
 // Field names differ across Codex versions; the first array found wins.
-const EFFORT_KEYS = ['supported_reasoning_efforts', 'supportedReasoningEfforts', 'reasoning_efforts'];
+const EFFORT_KEYS = [
+  'supported_reasoning_levels',
+  'supported_reasoning_efforts',
+  'supportedReasoningEfforts',
+  'reasoning_efforts',
+];
 
 function effortName(entry: unknown): unknown {
   if (typeof entry === 'string') return entry;
@@ -155,11 +162,16 @@ function codexEfforts(record: Record<string, unknown>): string[] | null {
 }
 
 function codexModel(entry: unknown): CodexModel | null {
-  if (typeof entry === 'string') return { id: entry, efforts: null };
+  if (typeof entry === 'string') return { id: entry, efforts: null, defaultEffort: null };
   const record = entry as Record<string, unknown> | null;
   const id = record?.slug ?? record?.id;
   if (typeof id !== 'string') return null;
-  return { id, efforts: codexEfforts(record ?? {}) };
+  const defaultEffort = record?.default_reasoning_level;
+  return {
+    id,
+    efforts: codexEfforts(record ?? {}),
+    defaultEffort: typeof defaultEffort === 'string' ? defaultEffort : null,
+  };
 }
 
 /** Models from `codex debug models` with their efforts; the catalog is an array or an object holding `models`. */
