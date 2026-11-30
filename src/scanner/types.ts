@@ -96,6 +96,8 @@ export interface MasterPlanTask {
   acceptanceCriteria?: string[];
   /** Earlier tasks this one fixes, each with why. */
   fixes?: TaskFix[];
+  /** Repo-relative test files this task deletes on purpose; the test-integrity check allows only these. */
+  retiresTests?: string[];
   /** Set by `task start` while in_progress: who claimed it (NATIV_AGENT_ID or --agent) and when. */
   claimedBy?: string;
   claimedAt?: string;
