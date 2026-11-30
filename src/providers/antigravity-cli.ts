@@ -71,22 +71,31 @@ export function resolveAntigravityModel(models: AntigravityModel[], model: strin
   return group.ids[''] ?? model;
 }
 
+export interface AgyUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+  thinking_tokens?: number;
+  cache_read_tokens?: number;
+  total_tokens?: number;
+}
+
 interface AgyResult {
-  event?: string;
   status?: unknown;
   error?: unknown;
   response?: unknown;
+  usage?: AgyUsage;
 }
 
+/** Finds the last `{"event":"result","result":{...}}` line of the stream-json output. */
 function parseResult(stdout: string): AgyResult | null {
-  const candidates = [stdout.trim(), ...stdout.split(/\r?\n/).reverse()];
-  for (const text of candidates) {
-    if (!text.trim().startsWith('{')) continue;
+  const lines = stdout.split(/\r?\n/).reverse();
+  for (const line of lines) {
+    if (!line.trim().startsWith('{')) continue;
     try {
-      const parsed = JSON.parse(text) as AgyResult;
-      if (parsed.event === undefined || parsed.event === 'result') return parsed;
+      const parsed = JSON.parse(line) as { event?: string; result?: AgyResult };
+      if (parsed.event === 'result' && parsed.result) return parsed.result;
     } catch {
-      // Not a whole JSON document; try the next candidate.
+      // Not a JSON line; try the previous one.
     }
   }
   return null;
@@ -140,9 +149,10 @@ export function createAntigravityCliProvider(deps: ProviderDeps = {}): Provider 
       }
       const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
       const model = await resolveModel(request);
-      const args = ['-p', '--output-format', 'json'];
+      const args = ['--output-format', 'stream-json', '--input-format', 'stream-json'];
       if (model) args.push('--model', model);
-      const input = request.system ? `${request.system}\n\n${request.prompt}` : request.prompt;
+      const content = request.system ? `${request.system}\n\n${request.prompt}` : request.prompt;
+      const input = `${JSON.stringify({ event: 'user', message: { content } })}\n`;
 
       const result = await run('agy', args, { cwd: neutralWorkingDirectory(), env: childEnv, input, timeoutMs });
       if (result.notFound) throw new ProviderError('NO_CREDENTIALS', 'The agy executable was not found on PATH.');
