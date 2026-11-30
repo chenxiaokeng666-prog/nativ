@@ -6,7 +6,7 @@ import { checkAccess } from '../dist/providers/access.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-access-'));
 let t = 1_000_000;
-const base = { now: () => t, env: {}, envFileSources: () => ({}), hasBinary: () => true };
+const base = { now: () => t, env: {}, keySource: () => null, hasBinary: () => true };
 const run = (stdout, code = 0) => ({ code, stdout, stderr: '', timedOut: false });
 const check = (id, deps) => checkAccess(root, id, { ...base, ...deps });
 const later = () => { t += 120_000; };
@@ -39,23 +39,35 @@ assert.equal(r.state, 'connected');
 
 later();
 const SECRET = 'sk-super-secret-value';
-r = await check('openai-api', { env: { OPENAI_API_KEY: SECRET } });
+const realLookup = (await import('../dist/providers/api-key.js')).apiKeySource;
+const noStore = { spawn: () => ({ status: 1, stdout: '', stderr: '' }), platform: 'linux' };
+r = await check('openai-api', {
+  env: { NATIV_OPENAI_API_KEY: SECRET },
+  keySource: (p, d) => realLookup(p, { ...d, ...noStore }),
+});
 assert.equal(r.state, 'connected');
 assert.equal(r.via, 'api-key');
-assert.deepEqual(r.variables, ['OPENAI_API_KEY']);
+assert.deepEqual(r.variables, ['NATIV_OPENAI_API_KEY']);
+assert.deepEqual(r.sources, { NATIV_OPENAI_API_KEY: 'nativ environment variable' });
 assert.equal(JSON.stringify(r).includes(SECRET), false);
 later();
-const FILE_SECRET = 'sk-ant-file-secret-value';
-r = await check('claude-api', { envFileSources: () => ({ ANTHROPIC_API_KEY: '.env.local' }) });
-assert.equal(r.state, 'connected');
-assert.deepEqual(r.sources, { ANTHROPIC_API_KEY: '.env.local' });
-assert.equal(JSON.stringify(r).includes(FILE_SECRET), false);
+// The generic variable is ignored.
+r = await check('openai-api', { env: { OPENAI_API_KEY: SECRET } });
+assert.equal(r.state, 'signed-out');
 later();
-r = await check('openai-api', {
-  env: { OPENAI_API_KEY: SECRET },
-  envFileSources: () => ({ OPENAI_API_KEY: '.env' }),
-});
-assert.deepEqual(r.sources, { OPENAI_API_KEY: 'process environment' });
+r = await check('claude-api', { keySource: () => 'system credential store' });
+assert.equal(r.state, 'connected');
+assert.deepEqual(r.sources, { 'credential store': 'system credential store' });
+later();
+const unavailable = Object.assign(new Error('store down'), { code: 'CREDENTIAL_STORE_UNAVAILABLE' });
+r = await check('gemini-api', { keySource: () => { throw unavailable; } });
+assert.equal(r.state, 'unreachable');
+assert.deepEqual(r.sources, { 'credential store': 'system credential store unavailable' });
+later();
+await assert.rejects(
+  check('claude-api', { keySource: () => { throw new Error('boom'); } }),
+  /boom/,
+);
 later();
 r = await check('gemini-api', {});
 assert.equal(r.state, 'signed-out');
