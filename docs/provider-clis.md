@@ -472,3 +472,157 @@ These are planned uses. None is shipped.
 - Codex CLI: `codex login status` exit code. Logged-out code not documented (C-REF).
 - Gemini CLI: no status command. Probe with a trivial headless call. Exit codes 1 and 42 are documented (G-HEAD).
 - Model discovery: Claude via `GET /v1/models` (API key). Codex via `codex debug models`. Gemini: API `models.list` is UNCONFIRMED (API-MODELS, C-REF, G-REF).
+
+## System credential store
+
+nativ can keep one provider secret per provider in the operating system's credential store. Facts come from the research pass of 2026-11-30. Items marked UNCONFIRMED were not backed by a vendor page or a local run, and each needs a test on that OS before release. Commands below are the planned shape, not yet shipped.
+
+Naming, the same on all three systems:
+
+- Service: `nativ`.
+- Account: the provider id, one of `anthropic`, `openai` or `gemini`. Examples below use `<provider>`.
+- Windows target name: `nativ:<provider>` (the go-keyring convention, https://raw.githubusercontent.com/zalando/go-keyring/master/keyring_windows.go).
+- The provider id is checked against `^[a-z0-9._-]{1,64}$` before it reaches any command.
+
+Common rule: the secret goes to the child process on stdin and is never in its arguments. The adapter returns only the fixed tokens `ok`, `not_found` or `unavailable`. Error text never includes the secret, and the adapter does not forward raw stdout or stderr from the store.
+
+### Windows
+
+Calls `CredReadW`, `CredWriteW`, `CredDeleteW` and `CredFree` from Advapi32.dll through PowerShell `Add-Type` P/Invoke (https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credreadw). Generic credential type `CRED_TYPE_GENERIC` (1), persisted with `CRED_PERSIST_LOCAL_MACHINE` (2), both UNCONFIRMED until tested. The secret blob is limited to 2560 bytes (UNCONFIRMED against the wincred docs, from the go-keyring reference). The service part is limited to under 512 bytes (go-keyring rejects longer values).
+
+Host: Windows PowerShell 5.1 (`powershell.exe`, which ships with Windows). pwsh 7 was not installed on the test machine, so it was not measured. The credential API on pwsh 7 is UNCONFIRMED.
+
+Command shape for every operation:
+
+```
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <base64 of the UTF-16LE script>
+```
+
+The script is a constant. The exact script text is not final; the design below is UNCONFIRMED until tested.
+
+- Save: the script reads the secret with `[Console]::In.ReadToEnd()` and calls `CredWriteW` with target `nativ:<provider>`. Whether `ReadToEnd` keeps a trailing newline is UNCONFIRMED, so test it.
+- Read: the script calls `CredReadW` and writes the blob to stdout. The stdout format is UNCONFIRMED.
+- Presence: the script calls `CredReadW`, then `CredFree`, and prints `1` or `0`. It never touches the blob, so the value is never printed.
+- Delete: the script calls `CredDeleteW` and prints `OK` or `NOTFOUND`. `CredDelete` returns `ERROR_NOT_FOUND` for a missing target (UNCONFIRMED).
+- `-ExecutionPolicy Bypass` is set explicitly. The policy does not apply to `-Command` or `-EncodedCommand` (UNCONFIRMED).
+
+Not found and store unavailable:
+
+- Not found: `CredReadW` fails with `ERROR_NOT_FOUND` (1168; the number is UNCONFIRMED, the name is confirmed by the wincred page). The script prints `NOTFOUND`.
+- Store unavailable: `ERROR_NO_SUCH_LOGON_SESSION` (1312; UNCONFIRMED number) means no credential set for the logon session, as in a network logon. Any other API failure prints `UNAVAILABLE` and the Win32 code only, never exception text.
+- Constrained language mode (Group Policy) blocks `Add-Type` of C# (UNCONFIRMED). Treat it as unavailable.
+- A failure to start `powershell.exe` is unavailable (design, UNCONFIRMED).
+
+Latency, measured locally on Windows 11 with Windows PowerShell 5.1 on 2026-11-30:
+
+- `-Command "exit 0"` alone: 266-343 ms warm, 1145 ms cold.
+- The same plus `Add-Type` of one small C# class: 538 ms warm, 1089 ms cold.
+- So a store call costs about 0.5 s warm and about 1.1 s cold. The full script cost is not measured.
+
+Why not the other Windows routes:
+
+- `cmdkey` takes the password in its arguments and cannot read it back (UNCONFIRMED). It is not used.
+- `PasswordVault` (WinRT) loads in 5.1 with `[Windows.Security.Credentials.PasswordVault, Windows.Security.Credentials, ContentType=WindowsRuntime]` (https://sites.utexas.edu/glenmark/?p=394). Users report the type is not found or gives "Bad IL format" in pwsh 7 (Stack Overflow question 68888521). The cause is UNCONFIRMED. A not-found read throws HRESULT 0x80070490 (UNCONFIRMED). API reference: https://msdn.microsoft.com/en-us/library/BR227088.
+
+### macOS
+
+Uses `/usr/bin/security` and the login Keychain generic password store. Not measured locally.
+
+Save, through `security -i`, which reads commands from stdin until EOF (https://ss64.com/mac/security.html). One line is written to its stdin:
+
+```
+add-generic-password -U -s nativ -a <provider> -w <secret>
+```
+
+- `-U` updates an existing item (https://ss64.com/mac/security-password.html).
+- go-keyring quotes the values (https://raw.githubusercontent.com/zalando/go-keyring/master/keyring_darwin.go). How quotes and backslashes inside a secret are escaped is UNCONFIRMED.
+- The secret travels inside `security`'s stdin, so the process arguments show only `security -i`.
+- Keep the line under 4095 bytes. go-keyring rejects longer lines because `security` splits them and a failed add can be hidden.
+- go-keyring stores the value base64-encoded with the prefix `go-keyring-base64:` so reads do not come back as hex. Whether nativ does the same is UNCONFIRMED.
+- The exit code of `security -i` may not show a failed inner command (UNCONFIRMED). Check the save with a presence check.
+
+Read, with the secret on stdout only:
+
+```
+security find-generic-password -s nativ -a <provider> -w
+```
+
+Reading with `-w` can trigger a Keychain access prompt. Running `-w` with no value prompts on the terminal, not stdin (UNCONFIRMED), so nativ does not rely on it.
+
+Presence, with stdout discarded so the value is never printed:
+
+```
+security find-generic-password -s nativ -a <provider>
+```
+
+Without `-w` it prints attributes only and should not decrypt, so no prompt is expected (UNCONFIRMED).
+
+Delete:
+
+```
+security delete-generic-password -s nativ -a <provider>
+```
+
+Not found and store unavailable:
+
+- Not found: the output contains the text "could not be found". go-keyring detects not-found by this text, not by the exit code. Exit code 44 (errSecItemNotFound, -25300) is UNCONFIRMED and is a secondary signal.
+- Store unavailable: a locked keychain or a headless SSH session gives errSecInteractionNotAllowed (-25308; UNCONFIRMED). Any other non-zero exit without the "could not be found" text is also unavailable.
+
+Latency: 20-100 ms per call (UNCONFIRMED). A Keychain prompt adds the user's wait time.
+
+### Linux
+
+Uses `secret-tool` from libsecret, which talks to a Secret Service over D-Bus. Package names are UNCONFIRMED: `libsecret-tools` (Debian and Ubuntu), `libsecret` (Fedora and Arch). Source: https://manpages.debian.org/testing/libsecret-tools/secret-tool.1.en.html.
+
+Save. With piped stdin, `store` reads the secret up to EOF, and a newline is kept as part of the password. So the secret is written with no trailing newline:
+
+```
+secret-tool store --label="nativ <provider> API key" service nativ account <provider>
+```
+
+Read, which prints the secret on stdout:
+
+```
+secret-tool lookup service nativ account <provider>
+```
+
+Presence, with stdout discarded (spawn stdio `ignore`). The exit code decides, with 0 meaning found. `search` is not used because it prints the secret (UNCONFIRMED):
+
+```
+secret-tool lookup service nativ account <provider>
+```
+
+Delete:
+
+```
+secret-tool clear service nativ account <provider>
+```
+
+The man page documents exit status 0 for success and non-zero for failure, with no specific codes. The exit status of `clear` when nothing matches is UNCONFIRMED.
+
+Not found and store unavailable (both UNCONFIRMED). The planned rule:
+
+- Exit 0: found.
+- Non-zero with empty stderr: not found. Both cases likely exit 1.
+- Non-zero with stderr text: store unavailable. The adapter returns its own token and does not forward the text.
+- Known stderr texts: "Cannot autolaunch D-Bus without X11 $DISPLAY" (headless; https://bugs.qastaging.launchpad.net/ubuntu/+source/libsecret/+bug/1420914), "The name org.freedesktop.secrets was not provided by any .service files" (no Secret Service), "Cannot spawn a message bus when AT_SECURE is set" (https://bbs.archlinux.org/viewtopic.php?id=291847).
+- `secret-tool` not installed: spawn error ENOENT, which is unavailable with an install hint.
+- A locked keyring may need a GUI unlock. A headless run may fail or hang, so every spawn has a timeout (10 s is the planned value).
+- WSL and containers usually have no session bus (UNCONFIRMED), so they are unavailable.
+
+Latency: 20-100 ms per call, plus any unlock prompt (UNCONFIRMED). Not measured locally.
+
+### Approach
+
+The alternative is a prebuilt npm package, `@napi-rs/keyring` 2.1.2 (published 2026-10-19, MIT, https://github.com/Brooooooklyn/keyring-node, npm https://registry.npmjs.org/@napi-rs/keyring). It wraps the Rust `keyring` crate. `keytar` was archived on 2022-12-15, needs libsecret on Linux and ships prebuilt binaries only for supported Node and Electron versions (https://github.com/atom/node-keytar), so it is not considered. Other packages, such as cross-keychain, were not checked.
+
+| | OS commands | @napi-rs/keyring 2.1.2 |
+| :--- | :--- | :--- |
+| Native build steps | None | None. Prebuilt optionalDependencies for darwin x64 and arm64, win32 x64, ia32 and arm64-msvc, linux x64 and arm64 (gnu and musl), linux arm gnueabihf, linux riscv64 gnu and freebsd x64. No node-gyp. |
+| Size | No package | Main package 48,574 bytes unpacked. Platform binary size unmeasured (UNCONFIRMED). |
+| Maintenance | Three small adapters owned by nativ (Windows, macOS, Linux) | Actively released |
+| Supply chain | Nothing new from npm | One npm package, a Rust crate chain and platform binaries. Licence MIT. |
+| Latency | About 0.5 s warm and 1.1 s cold on Windows (measured); 20-100 ms on macOS and Linux (UNCONFIRMED) | Milliseconds after module load (UNCONFIRMED) |
+| Linux headless | Needs a Secret Service | Needs a Secret Service. The Linux backend (Secret Service or keyutils) is UNCONFIRMED. |
+
+Recommendation: use the OS commands, with one adapter behind `set`, `get`, `has` and `delete`, each returning `ok`, `not_found` or `unavailable`. Add no new dependency. The reason: a provider key is saved and read rarely, so the Windows cost of about 0.5 s warm is acceptable. The OS commands add no native build, no platform binaries and no npm supply chain, and the headless and Secret Service limits are the same either way. Revisit `@napi-rs/keyring` only if Windows latency proves too slow. Test on real Windows, macOS and Linux before release.
