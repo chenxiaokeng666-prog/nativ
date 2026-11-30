@@ -19,6 +19,7 @@ import { agentTypeFields, cleanPath, cleanText, spawnFacts } from '../core/activ
 import type { EventLane } from '../core/activity/event-types.js';
 import { stopDenies, stopMessage } from '../core/stop-flag.js';
 import { checkWebCall } from '../core/web-guard.js';
+import { credentialReadReason } from '../core/credential-read-guard.js';
 import { recordRoleViolation } from '../core/telemetry.js';
 
 /** Payloads are a few hundred bytes; anything past this is not a hook call. */
@@ -72,6 +73,7 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
     const fallbackCwd = targetDirArg ? path.resolve(targetDirArg) : process.env.CLAUDE_PROJECT_DIR || process.cwd();
     if (runStopFlag(payload, fallbackCwd, write)) return;
     if (runWebGuard(payload, fallbackCwd, write)) return;
+    if (runCredentialGuard(payload, fallbackCwd, write)) return;
     const { output, result } = evaluateHookPayload(payload, { mode: options.mode, role: options.role, fallbackCwd });
 
     if (result && result.decision !== 'allow' && result.rule && result.relPath && fs.existsSync(path.join(result.root, '.ai'))) {
@@ -139,6 +141,27 @@ function runWebGuard(payload: unknown, fallbackCwd: string, write: (t: string) =
       permissionDecision: 'deny',
       permissionDecisionReason: verdict.message,
     },
+  };
+  write(JSON.stringify(output));
+  return true;
+}
+
+/** Denies a shell command that reads the credential store, for every role and mode. */
+function runCredentialGuard(payload: unknown, fallbackCwd: string, write: (t: string) => void): boolean {
+  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  const tool = p.tool_name;
+  if (tool !== 'Bash' && tool !== 'PowerShell') return false;
+  const input = (p.tool_input && typeof p.tool_input === 'object' ? p.tool_input : {}) as Record<string, unknown>;
+  if (typeof input.command !== 'string') return false;
+  const reason = credentialReadReason(input.command);
+  if (!reason) return false;
+  const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : fallbackCwd;
+  const root = resolveProjectRoot(cwd);
+  if (fs.existsSync(path.join(root, '.ai'))) {
+    emitViolationEvent(root, payload, { rule: 'credential_read', mode: 'deny', tool, path: 'credential-store' });
+  }
+  const output = {
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
   };
   write(JSON.stringify(output));
   return true;

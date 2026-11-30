@@ -4,6 +4,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { NATIVE_TOOL_OUTPUT_LIMIT } from './types.js';
 import { SECRET_ENV_PATTERN } from './cli-config.js';
 import { agentEnv } from './agent-env.js';
+import { credentialReadReason } from '../core/credential-read-guard.js';
 
 /** Rejection returned to the model as an `is_error` tool result so it can adjust. */
 export class ToolInputError extends Error {}
@@ -34,6 +35,8 @@ export function buildToolEnv(...sources: Array<Record<string, string | undefined
 export function checkNativeBashCommand(command: string, allowed: ReadonlySet<string>): string | null {
   if (/`|\$\(/.test(command)) return 'Command substitution (backticks or $(...)) is not allowed.';
   if (/(^|[^&>])&(?![&>])/.test(command)) return 'Background jobs (&) are not allowed.';
+  const credentialReason = credentialReadReason(command);
+  if (credentialReason) return credentialReason;
   if (SECRET_PATH_PATTERN.test(command)) {
     return 'Secret files (.env, *.pem, *.key, .nativ/*.local.json) are off-limits; only .env.example may be read.';
   }
