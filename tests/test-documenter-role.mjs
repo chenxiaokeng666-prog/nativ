@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { isDocPath } from '../dist/core/doc-paths.js';
 import { resolveWorkerModel } from '../dist/core/model-routing.js';
 import { SUBAGENT_TYPES } from '../dist/scanner/types.js';
@@ -14,9 +17,28 @@ const no = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.claude/x.md', 'templates/cl
 for (const p of no) assert.equal(isDocPath(p), false, p);
 
 assert.ok(SUBAGENT_TYPES.includes('documenter'));
-for (const complexity of ['simple', 'standard', 'complex', undefined]) {
-  assert.equal(resolveWorkerModel('.', { complexity, assignedSubagent: 'documenter' }), 'haiku');
+
+// Fixture roots: one with role models set in settings, one with no settings file at all.
+function fixtureRoot(roles) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-documenter-'));
+  if (roles) {
+    fs.mkdirSync(path.join(root, '.nativ'));
+    fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify({ roles }));
+  }
+  return root;
 }
-assert.equal(resolveWorkerModel('.', { complexity: 'standard', assignedSubagent: 'backend' }), 'sonnet');
+const DOC_MODEL = 'placeholder-doc-model';
+const withDoc = fixtureRoot({ documenter: { model: DOC_MODEL }, worker: { model: 'sonnet' } });
+const unset = fixtureRoot(null);
+
+for (const complexity of ['simple', 'standard', 'complex', undefined]) {
+  assert.equal(resolveWorkerModel(withDoc, { complexity, assignedSubagent: 'documenter' }), DOC_MODEL);
+  assert.equal(resolveWorkerModel(unset, { complexity, assignedSubagent: 'documenter' }), null);
+}
+assert.equal(resolveWorkerModel(withDoc, { complexity: 'standard', assignedSubagent: 'backend' }), 'sonnet');
+assert.equal(resolveWorkerModel(unset, { complexity: 'standard', assignedSubagent: 'backend' }), null);
+
+fs.rmSync(withDoc, { recursive: true, force: true });
+fs.rmSync(unset, { recursive: true, force: true });
 
 console.log('Documenter role tests passed');

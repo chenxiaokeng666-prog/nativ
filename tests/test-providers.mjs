@@ -139,13 +139,13 @@ const NOW_MS = 1_760_000_000_000;
 // Test 5: every provider is registered; the Anthropic key is still found for redaction
 {
   const root = tempRoot();
-  assert.deepEqual(Object.keys(createProviders({})).sort(), ['claude-api', 'claude-cli', 'codex-cli', 'gemini-api', 'gemini-cli', 'openai-api'], 'all six providers');
+  assert.deepEqual(Object.keys(createProviders({})).sort(), ['antigravity-cli', 'claude-api', 'claude-cli', 'codex-cli', 'gemini-api', 'gemini-cli', 'openai-api'], 'all seven providers');
   assert.equal(resolveAnthropicApiKey(root, {}), null, 'no key, no value');
   assert.equal(resolveAnthropicApiKey(root, { ANTHROPIC_API_KEY: '  sk-ant-env-1234567890 ' }), 'sk-ant-env-1234567890', 'key read from the environment, trimmed');
   fs.writeFileSync(path.join(root, '.env'), 'ANTHROPIC_API_KEY="sk-ant-file-1234567890"\n', 'utf8');
   assert.equal(resolveAnthropicApiKey(root, {}), 'sk-ant-file-1234567890', 'key read from .env');
   fs.rmSync(root, { recursive: true, force: true });
-  console.log('✔ Test 5: all six providers exist; the Anthropic key is still resolved so it can be redacted');
+  console.log('✔ Test 5: all seven providers exist; the Anthropic key is still resolved so it can be redacted');
 }
 
 // Test 6: gemini keeps the header-only key and typed errors

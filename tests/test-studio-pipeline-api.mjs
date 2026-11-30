@@ -181,7 +181,7 @@ function buildTelemetry() {
     version: '1.0.0',
     projectName: 'studio-pipeline-fixture',
     lastUpdated: '2026-09-01T00:00:00.000Z',
-    modelTierDefault: 'claude-3-7-sonnet',
+    modelTierDefault: 'claude-opus-5-5',
     summary: {
       totalTasksCompleted: 2,
       totalDurationMs: 90000,
@@ -1505,7 +1505,7 @@ try {
     const statusRes = await getOk(studio.url, '/api/pipeline/triage/status');
     assert.equal(statusRes.ok, true);
     assert.equal(statusRes.provider, 'deterministic', 'no provider is reachable in the fixture');
-    assert.equal(statusRes.model, 'haiku', 'with no provider the status still names the Claude triage default');
+    assert.equal(statusRes.model, '', 'with no triage model in settings the status names none');
     assert.equal(typeof statusRes.autoTriageEnabled, 'boolean');
 
     const configRes = await requestJson(studio.url, 'POST', '/api/pipeline/triage/config', {
@@ -1626,7 +1626,7 @@ try {
       ['autoTriageEnabled', 'hasApiKey', 'model', 'ok', 'provider', 'stats'],
     );
     assert.equal(initial.provider, 'deterministic');
-    assert.equal(initial.model, 'haiku');
+    assert.equal(initial.model, '', 'no triage model in settings, so none is named');
     assert.equal(typeof initial.autoTriageEnabled, 'boolean');
     assert.equal(initial.hasApiKey, false, 'no key, no Claude login and no provider in the fixture or the environment');
     assert.deepEqual(initial.stats, { totalEvaluated: 0, autoResolved: 0, escalatedToHuman: 0 });
