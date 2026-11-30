@@ -25,12 +25,15 @@ export interface CredentialDeps {
 }
 
 export class CredentialStoreError extends Error {
+  readonly code: 'CREDENTIAL_STORE_UNAVAILABLE' | 'CREDENTIAL_STORE_INVALID';
+
   constructor(public readonly result: 'unavailable' | 'invalid') {
     super(
       result === 'invalid'
         ? 'Credential store input is not valid.'
         : 'The system credential store is unavailable.',
     );
+    this.code = result === 'invalid' ? 'CREDENTIAL_STORE_INVALID' : 'CREDENTIAL_STORE_UNAVAILABLE';
   }
 }
 

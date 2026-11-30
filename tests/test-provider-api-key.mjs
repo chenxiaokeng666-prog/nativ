@@ -55,9 +55,15 @@ assert.equal(resolveApiKey('gemini-api', stored), SECRET);
 assert.equal(apiKeySource('gemini-api', fresh(fakeStore({ 'gemini-api': SECRET }))), 'system credential store');
 assert.equal(resolveApiKey('openai-api', fresh(fakeStore())), null);
 
-// A store failure gives null and never throws.
-const down = fresh(fakeStore({}, true));
-assert.equal(resolveApiKey('claude-api', down), null);
-assert.equal(apiKeySource('claude-api', fresh(fakeStore({}, true))), null);
+// An unavailable store throws a coded error naming the store and variable.
+const unavailable = (err) =>
+  err.code === 'CREDENTIAL_STORE_UNAVAILABLE' &&
+  err.message.includes('Linux Secret Service') &&
+  err.message.includes('NATIV_ANTHROPIC_API_KEY');
+assert.throws(() => resolveApiKey('claude-api', fresh(fakeStore({}, true))), unavailable);
+assert.throws(() => apiKeySource('claude-api', fresh(fakeStore({}, true))), unavailable);
+// A set variable wins without touching the store.
+const withVar = { ...fresh(fakeStore({}, true)), env: { NATIV_ANTHROPIC_API_KEY: SECRET } };
+assert.equal(resolveApiKey('claude-api', withVar), SECRET);
 
 console.log('provider api key: ok');
