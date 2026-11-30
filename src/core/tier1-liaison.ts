@@ -17,10 +17,10 @@ import { mutateJsonFileSync } from './lock-manager.js';
 import { childOf } from './review/undo.js';
 import { appendDigest } from './review-digest.js';
 import type { Decider } from './decider.js';
+import { secretsToRedact } from '../providers/redact-keys.js';
 import type { CandidatePatch, SelfHealingEscalationRecord, SelfHealingProposal } from '../governor/circuit-breaker.js';
 import {
   completeWithChain,
-  resolveAnthropicApiKey,
   resolveGeminiApiKey as resolveGeminiKey,
   loadProviderConfig,
   resolveProviderChain,
@@ -307,7 +307,7 @@ export class Tier1Liaison {
     if (!provider && apiKey) provider = 'gemini-api';
 
     const deps: ProviderDeps | undefined = apiKey
-      ? { ...this.options.deps, env: { ...(this.options.deps?.env ?? process.env), GEMINI_API_KEY: apiKey } }
+      ? { ...this.options.deps, env: { ...(this.options.deps?.env ?? process.env), NATIV_GEMINI_API_KEY: apiKey } }
       : this.options.deps;
     return { provider, deps, config: this.triageConfig() };
   }
@@ -403,7 +403,7 @@ export class Tier1Liaison {
         const contracts = loadContracts(this.root);
         // Everything below leaves the machine: mask credentials (and every provider key) first.
         const env = providerOptions.deps?.env ?? process.env;
-        const secrets = [resolveGeminiKey(this.root, env), resolveAnthropicApiKey(this.root, env)].filter((k): k is string => k !== null);
+        const secrets = secretsToRedact(this.root, { env });
         const masked = (value: unknown) => redactSecrets(JSON.stringify(value, null, 2), secrets);
         const prompt = `An autonomous agent escalated an issue:
 ${masked(record)}

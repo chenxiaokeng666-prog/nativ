@@ -164,7 +164,7 @@ export function buildNativeTaskPrompt(task: MasterPlanTask, roleGuide: string | 
 
 export function describeNativeError(err: unknown): string {
   if (err instanceof Anthropic.AuthenticationError) {
-    return 'Claude API authentication failed. Set ANTHROPIC_API_KEY (or run `ant auth login`) in the environment that launches nativ.';
+    return 'Claude API authentication failed. Use Connect or set NATIV_ANTHROPIC_API_KEY.';
   }
   if (err instanceof Anthropic.PermissionDeniedError) return `Claude API permission denied: ${err.message}`;
   if (err instanceof Anthropic.NotFoundError) return `Claude API returned 404 (check the model ID): ${err.message}`;

@@ -24,7 +24,8 @@ import {
 } from '../core/root-resolver.js';
 import type { MasterPlanTask } from '../scanner/types.js';
 import { resolveWorkerModel } from '../core/model-routing.js';
-import { resolveAnthropicApiKey, resolveGeminiApiKey } from '../providers/index.js';
+import { secretsToRedact } from '../providers/redact-keys.js';
+import { resolveApiKey } from '../providers/api-key.js';
 
 import {
   DEFAULT_IDLE_TIMEOUT_SECONDS,
@@ -133,6 +134,13 @@ export type SupervisorOptions = AgentSupervisorOptions & { pause?: PauseDeps; qu
 /** Dispatch options the queue adds: its own run id and the branch to start from. */
 export type QueueDispatchOptions = DispatchOptions & { runId?: string; baseRef?: string; prompt?: string };
 
+// The key comes from nativ's resolver, never the SDK's own environment lookup.
+function defaultAnthropicClient(): Anthropic {
+  const apiKey = resolveApiKey('claude-api');
+  if (!apiKey) throw new Error('No Claude API key is saved');
+  return new Anthropic({ apiKey });
+}
+
 export class AgentSupervisor extends EventEmitter {
   private readonly rootDir: string;
   private readonly runsDir: string;
@@ -178,7 +186,7 @@ export class AgentSupervisor extends EventEmitter {
     this.nativeMaxTurns = options.nativeMaxTurns ?? DEFAULT_NATIVE_MAX_TURNS;
     this.nativeToolTimeoutMs = options.nativeToolTimeoutMs ?? DEFAULT_NATIVE_TOOL_TIMEOUT_MS;
     this.nativeAllowedCommands = new Set(options.nativeAllowedCommands ?? DEFAULT_NATIVE_ALLOWED_COMMANDS);
-    this.anthropicClientFactory = options.anthropicClientFactory ?? (() => new Anthropic());
+    this.anthropicClientFactory = options.anthropicClientFactory ?? defaultAnthropicClient;
     this.toolShell = options.nativeShell ?? resolveToolShell();
     this.transcriptsOption = options.transcripts;
     this.restoreHistory();
@@ -775,8 +783,7 @@ export class AgentSupervisor extends EventEmitter {
     const { record, task } = run;
     try {
       pruneTranscripts(transcriptDir(this.rootDir), DEFAULT_MAX_TRANSCRIPTS - 1);
-      const secrets = [resolveAnthropicApiKey(this.rootDir), resolveGeminiApiKey(this.rootDir)]
-        .filter((key): key is string => key !== null);
+      const secrets = secretsToRedact(this.rootDir);
       const writer = new TranscriptWriter(transcriptFile(this.rootDir, record.runId), { secrets });
       writer.write('run_start', {
         runId: record.runId,
@@ -882,7 +889,7 @@ export class AgentSupervisor extends EventEmitter {
     } catch (err: any) {
       throw new SupervisorError(
         'ANTHROPIC_CREDENTIALS_MISSING',
-        `Could not initialise the Claude API client (${err?.message ?? err}). Set ANTHROPIC_API_KEY (or run \`ant auth login\`) in the environment that launches nativ.`,
+        `Could not initialise the Claude API client (${err?.message ?? err}). Use Connect or set NATIV_ANTHROPIC_API_KEY.`,
       );
     }
   }
