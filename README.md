@@ -150,6 +150,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`setup`](#nativ-setup) | Write or merge the Claude Code configuration | You |
 | [`profile`](#nativ-profile) | Inspect or switch ceremony profile (`prototype`, `solo`, `enterprise`) | You, Agent |
 | [`doctor`](#nativ-doctor) | Check the integration and the harness; `--fix` repairs | You, Agent (read-only) |
+| [`models`](#nativ-models) | Provider access, each provider's models and each role's model; `--refresh` asks again | You, Agent (read-only) |
 | [`update`](#nativ-update) | Refresh directives, role guides and agents to the latest templates | You |
 | [`validate`](#nativ-validate) | Check the contracts and role guides are well formed | You, Agent |
 | [`status`](#nativ-status) | Progress and telemetry | You, Agent |
@@ -282,6 +283,36 @@ nativ doctor [targetDir] [options]
 It also warns when the managed `.gitignore` block is missing (`--fix` adds it) and prints the `git rm --cached` command for nativ files already committed. It never runs that command.
 
 Run it after updating Claude Code or nativ.
+
+#### `nativ models`
+
+Shows what nativ can reach and what each role will run on: each provider's access, its models, where an API key was found, and each role's provider, model and effort, with any problem in plain words. It only reads; it never changes a setting.
+
+```bash
+nativ models [targetDir] [--refresh] [--json]
+```
+
+| Option | Description |
+| :--- | :--- |
+| `--refresh` | Check access and ask each provider for its models again, instead of using the cache |
+| `--json` | Output the report as JSON |
+
+The text output has three parts:
+
+```text
+Providers
+<provider>: <access>
+  key <VARIABLE_NAME> found in <process environment or a .env file name>
+  could not list models: <CODE> - <reason>
+  <model-id>  efforts: <levels>  tier: <number or ->  (locked)
+
+Roles
+  <role>: <provider>, <model or provider default>, effort <level or default>
+
+<a line for each role that cannot run, with a suggestion>
+```
+
+Access reads one of: `connected`, `signed out`, `sign-in expired`, `not installed`, or `could not be checked`. A check that times out or cannot reach the provider is reported as `could not be checked`, never as signed out. nativ names the API key variable and where it was found, and never prints the value.
 
 #### `nativ update`
 
@@ -965,16 +996,29 @@ Written by `setup`; every key is optional.
   "workerModels": { "simple": "haiku", "standard": "sonnet", "complex": "opus" },
   "verifyPhases": [{ "name": "types", "run": "npx tsc --noEmit" }],
   "codeStyle": { "mode": "warn", "maxLineLength": 120, "maxCommentLines": 2 },
-  "providers": { "triage": ["claude-cli", "gemini"] },
-  "models": { "claude-cli": "haiku", "gemini": "gemini-3.8-flash" }
+  "roles": {
+    "worker": { "provider": "claude-cli", "model": "<model-id>", "effort": "medium" }
+  },
+  "providers": { "fallback": ["gemini-api"] }
 }
 ```
+
+`roles.<role>` holds `provider`, `model` and `effort` for each role: `architect`, `pm`, `worker`, `verifier`, `explorer`, `documenter`, `researcher` and `triage`. Use a model id from `nativ models`; `<model-id>` above is a placeholder.
+
+| Setting | Default | Meaning |
+| :--- | :--- | :--- |
+| `roles.<role>.provider` | `claude-cli` | The route for the role: one of the seven route ids in [Providers](#providers) |
+| `roles.<role>.model` | unset | Unset: a CLI route passes no model flag, so the CLI uses its own default. An API route fails with a "No model set" error naming `roles.<role>.model` |
+| `roles.<role>.effort` | unset | `low`, `medium`, `high` or `max`. Only the Codex CLI, OpenAI API and Antigravity routes pass it on; the Claude Code and Gemini CLI routes do not |
+| `routing.allowStrongerModel` | `false` | `true` lets a complex task use a higher-tier model of the same route. See [Providers](#providers) |
+| `providers.fallback` | none | Routes tried after a role's own route, in order. Nothing else is tried |
+
+Older `providers` (role to route) and `models` (route to model) keys still feed `roles.*` when `roles` has no value. The milestone check, the queue check and the review run still read their route order from the older `providers` key, so set `providers.<role>` for those until they read `roles`.
 
 | Key | Default | Meaning |
 | :--- | :--- | :--- |
 | `profile` | `solo` | Active ceremony profile: `prototype`, `solo` or `enterprise`. See [`nativ profile`](#nativ-profile) |
 | `enforcement` | `warn` | Role enforcement mode: `warn`, `block` or `off`. See [Guardrails](#guardrails) |
-| `workerModels` | as above | Model per task `complexity`, returned as `recommendedModel` |
 | `verifyPhases` | none | Checks run before every task's own command. See [Verification](#verification) |
 | `codeStyle.mode` | `warn` | `warn`, `block` or `off` for the line-length and comment check |
 | `codeStyle.maxLineLength` | `120` | Longest allowed line |
@@ -986,8 +1030,6 @@ Written by `setup`; every key is optional.
 | `verifyEnv` | none | Extra environment variable names a check may read |
 | `verifyLinks` | `node_modules`, `.venv`, `venv` | Files linked into the clean copy, for example dependency folders |
 | `regressionCommand` | none | The test suite `nativ milestone archive` runs before archiving; `--check` sets it |
-| `providers` | see [Providers](#providers) | Provider order per role: `architect`, `pm`, `worker`, `verifier`, `triage` |
-| `models` | provider default | Model per provider |
 | `notify` | off | `webhook`, `command` and `events` for human notifications. See [`nativ notify test`](#nativ-notify-test) |
 | `transcripts` | `true` | Set `false` to stop recording agent runs. See [`nativ runs`](#nativ-runs) |
 | `queue` | defaults | Queue settings: `concurrency`, `branchPrefix`, `checkModel`, `fixModel`, `maxFixRounds`, `docFiles`, `regressionCommand`, `pauseBetweenMilestones`. See [docs/queue.md](docs/queue.md#configuration) |
@@ -1001,8 +1043,9 @@ Written by `setup`; every key is optional.
 | `NATIV_AGENT_ID` | Who claims a task, so parallel agents never take the same task. Each parallel agent and each extra session on one checkout needs its own |
 | `NATIV_HEADLESS_OVERRIDE` | Set to `1` or `true` to run human-only commands without an interactive terminal. `NATIV_CI_OVERRIDE` is an alias, also only `1` or `true` |
 | `NATIV_NOTIFY_WEBHOOK`, `NATIV_NOTIFY_COMMAND` | Override the `notify` webhook or command from `.nativ/config.json` |
-| `ANTHROPIC_API_KEY` | The Studio native runner only. Triage never uses it |
-| `GEMINI_API_KEY` or `GOOGLE_API_KEY` | The `gemini` provider |
+| `ANTHROPIC_API_KEY` | The `claude-api` route, and the Studio native runner |
+| `OPENAI_API_KEY` | The `openai-api` route |
+| `GEMINI_API_KEY` or `GOOGLE_API_KEY` | The `gemini-api` route |
 | `NATIV_DEV_DATABASE_URL`, `DEV_DATABASE_URL`, `DATABASE_URL` | Dev database for `nativ db`, checked in that order, read from your `.env*` files. MongoDB (`MONGODB_URI`) and Firestore variants work too, and names declared in `.env.example` are checked first |
 | `NATIV_PROD_DATABASE_URL`, `PROD_DATABASE_URL`, `DATABASE_URL_PROD` | Prod database for `nativ db`, same rules |
 
@@ -1180,14 +1223,49 @@ claude mcp add nativ -- nativ mcp
 
 ## Providers
 
-nativ's own model calls (triage of escalations) go through one adapter, so no single vendor is on the critical path. Default order: `claude-cli`, `gemini`, then a deterministic rules engine.
+nativ's own model calls (escalation triage, the milestone check, reviews and the optional stronger model for complex tasks) go through one adapter per route. Each role names its route in `roles.<role>.provider`. The per-CLI and per-API details are in [docs/provider-clis.md](docs/provider-clis.md).
 
-| Provider | Needs | Notes |
-| :--- | :--- | :--- |
-| `claude-cli` | Claude Code signed in | Uses your subscription login, no API key. Haiku by default, tools disabled, empty working directory |
-| `gemini` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | The key goes in a header, never the URL |
+There are seven routes in four families:
 
-A provider that hits a usage limit is remembered in `.nativ/provider-state.json` and skipped until it resets. If none is available, triage still answers from the offline rules engine. Prompts pass through secret redaction before leaving the machine.
+| Family | Route id | What it runs | Key variable (API routes) |
+| :--- | :--- | :--- | :--- |
+| Claude | `claude-cli` | Claude Code CLI, your subscription sign-in | none |
+| Claude | `claude-api` | Anthropic API | `ANTHROPIC_API_KEY` |
+| OpenAI | `codex-cli` | Codex CLI, your `codex login` | none |
+| OpenAI | `openai-api` | OpenAI API | `OPENAI_API_KEY` |
+| Gemini | `gemini-cli` | Gemini CLI, its own sign-in | none |
+| Gemini | `gemini-api` | Gemini API | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
+| Antigravity | `antigravity-cli` | Antigravity CLI (`agy`), signed in on first run | none |
+
+The older id `gemini` is read as `gemini-api`.
+
+**Access.** nativ checks each route without reading any secret. For a CLI route it looks for the CLI on the PATH, then asks Claude Code, Codex CLI or Antigravity for its sign-in status, or checks that Gemini CLI's sign-in file exists without opening it. An API route checks that its key variable is set. Each route is `connected`, `signed out`, `sign-in expired`, `not installed` or `could not be checked`. Access results are cached for 60 seconds in `.nativ/provider-state.json`.
+
+**API keys.** API routes read their key from the environment for now. This is changing: nativ's own API keys are moving to the operating system's credential store and to `NATIV_*` variables. `nativ models` names the variable and where it was found, and never prints the value.
+
+**Sign-in.** Sign in with each CLI's own command: `claude auth login`, `codex login`, or run `agy` once for Antigravity. nativ's provider code can start these sign-ins and refuses to do so without a person at a terminal, but no command or Studio screen calls it yet. nativ never sees the sign-in tokens.
+
+**Models.** Each route's model list comes from the provider when it offers one:
+
+- `codex-cli` reads `codex debug models`. Entries marked hidden are left out, and each model's effort levels come from its entry.
+- `claude-api` reads `GET /v1/models`; effort levels come from each model's capabilities.
+- `openai-api` reads `GET /v1/models` and lists every id the API returns.
+- `gemini-api` lists models that can generate content, and leaves out media, embedding and similar families by name.
+- `antigravity-cli` reads `agy models` and groups effort variants under their base model.
+- `claude-cli` has no list command, so its list comes from `data/model-prices.json`.
+- `gemini-cli` has no model list in this release. `nativ models` reports its list as empty with an error, which is a known gap.
+
+Lists are cached for 24 hours in `.nativ/models-cache.json`. `nativ models --refresh` asks each provider again. A route that is not connected shows its last known models marked `(locked)`.
+
+**Tiers and prices.** `data/model-prices.json` holds the price per million tokens for each known model and an ordered list of `tierRules`. A model's tier is its own tier if the file sets one, else the first family rule that matches its id, else unknown. To change or extend prices and tiers for one project, add `.nativ/model-prices.json`; its models and rules override the shipped ones. A model with no price has an unknown cost, shown as `price unknown`, never as `$0`.
+
+**Stronger model.** Tiers are used only by the optional `routing.allowStrongerModel` setting (see [Configuration](#configuration)). When it is on, a complex task runs on the highest-tier unlocked model of its own route if that is higher than the role's model.
+
+**Fallback.** Providers never switch by themselves. A role's chain is its own route, then the routes listed in `providers.fallback`, in order. Routes outside that chain are never tried. A route with no credentials, or one cooling down after a usage limit, is skipped.
+
+**Locked models.** When a role's route has no access, `nativ models` and the role check name the role and suggest a fallback, for example a model another role already uses on a connected route. The suggestion is printed and never applied; change `roles.<role>` yourself.
+
+A route that hits a usage limit is remembered in `.nativ/provider-state.json` and skipped until it resets. If no route is available, triage still answers from the offline rules engine. Prompts pass through secret redaction before leaving the machine.
 
 [Back to contents](#contents)
 

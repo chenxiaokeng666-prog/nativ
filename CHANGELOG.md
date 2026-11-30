@@ -18,11 +18,21 @@
 - **`nativ milestone activate <id>`** makes an open milestone the one new tasks join.
 - **Owner pause.** `nativ queue pause` holds the running queue: active runs finish and nothing new starts. `nativ queue pause --resume` clears it, and `--json` is available. `POST /api/pipeline/queue/pause` does the same in the Studio. See `docs/queue.md`.
 - **Usage share.** `GET /api/pipeline/usage` reports the fresh tokens spent in the current limit window as a share of the observed limit. With no limit hit observed yet, the share is not measured and reads `null`.
+- **Settings in `.nativ/config.json`.** Each role (`architect`, `pm`, `worker`, `verifier`, `explorer`, `documenter`, `researcher`, `triage`) has `roles.<role>` with `provider`, `model` and `effort`. An unset model means the CLI uses its own default; an API route fails with a "No model set" error naming the setting. An invalid value fails with a message naming the key. The older `providers` and `models` keys still feed these settings.
+- **Seven provider routes in four families.** Claude (`claude-cli`, `claude-api`), OpenAI (`codex-cli`, `openai-api`), Gemini (`gemini-cli`, `gemini-api`) and Antigravity (`antigravity-cli`). See `docs/provider-clis.md`.
+- **`nativ models [--refresh] [--json]`.** Shows each provider's access, its models with effort levels and tier, where an API key was found (variable name and source, never the value), and each role's model with any problem.
+- **Access check per provider.** Connected, signed out, sign-in expired, not installed, or could not be checked. It never reads a secret.
+- **Model discovery.** Live lists per route, with hidden Codex models left out, Gemini API lists limited to models that generate content, and a 24-hour cache that `--refresh` bypasses.
+- **Model tiers from family rules** in `data/model-prices.json`, overridable in `.nativ/model-prices.json`. Tiers are used only by the optional `routing.allowStrongerModel`.
+- **Locked-model messages** name the role and suggest a fallback. The suggestion is printed and never applied.
+- **Sign-in helper in the provider code.** It starts a CLI's own sign-in and refuses without a person at a terminal, but no command or Studio screen calls it yet.
 
 ### Changed
 
 - **Scorecard counts only started work.** A task that never started is left out of every group. Finished tasks with no recorded agent appear in a "Not recorded" line, in the command output and on the Studio Scorecard page, instead of an "unknown" group. A missing model reads "model not recorded".
 - **Scorecard credits the doer.** Archived milestones' tasks are scored as completed and keep the agent recorded for them. A helper or sub-agent is credited to the agent that spawned it (role, task and model), so generic agent types no longer appear as their own role. The agent that did the work is credited over the session that only started the task.
+- **Unknown prices read as unknown.** A model with no price has a null cost, never `$0`, and sums count unpriced runs.
+- **Roles choose models.** `workerModels` no longer routes tasks by complexity. A task's `recommendedModel` comes from `roles.worker`, or `roles.documenter` for documenter tasks, and is omitted when the role has no model.
 - **Owner key on runner controls.** In the Studio, the queue start, stop and pause routes and the task abort route refuse requests without the owner key with `HUMAN_KEY_REQUIRED` (403).
 
 ### Fixed

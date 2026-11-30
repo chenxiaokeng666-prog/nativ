@@ -1,6 +1,6 @@
 # Provider CLIs and APIs
 
-A general reference for the agent CLIs nativ can drive (Claude Code, Codex CLI, Gemini CLI), the Antigravity CLI (no nativ adapter yet), and their APIs. Facts were gathered from official docs on 2026-11-30. Each fact carries a source key; `UNCONFIRMED` marks a fact the docs did not state or that was not verified.
+A general reference for the agent CLIs nativ can drive (Claude Code, Codex CLI, Gemini CLI), the Antigravity CLI (nativ route `antigravity-cli`), and their APIs. Facts were gathered from official docs on 2026-11-30. Each fact carries a source key; `UNCONFIRMED` marks a fact the docs did not state or that was not verified.
 
 ## Source key
 
@@ -421,7 +421,7 @@ These are planned uses. None is shipped.
 
 - nativ supports Gemini CLI for paid users, and the Gemini API key route for everyone. Owner decision.
 - Gemini CLI sign-in: follow G-AUTH. Set `GEMINI_API_KEY` for the API key route.
-- Antigravity CLI replaced Gemini CLI for free-tier and Google One users on 2026-06-18 (G-HEAD, G-REF, G-AUTH). It may be added later as its own provider. Owner decision, not yet scheduled.
+- Antigravity CLI replaced Gemini CLI for free-tier and Google One users on 2026-06-18 (G-HEAD, G-REF, G-AUTH). nativ has it as its own route, `antigravity-cli`, see Antigravity access below.
 
 ## Antigravity access
 
