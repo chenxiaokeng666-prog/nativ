@@ -5,6 +5,8 @@ import { withFileLock } from './lock-manager.js';
 import { MasterPlanTask } from '../scanner/types.js';
 import { VerificationResult } from './verifier.js';
 import { findModelPricing, loadModelPrices, type ModelPricing } from './prices.js';
+import { redactSecrets } from './redact.js';
+import { secretsToRedact } from '../providers/redact-keys.js';
 
 export interface TokenEstimate {
   inputEstimated: number;
@@ -387,7 +389,7 @@ export async function recordTaskStart(
         startedAt: new Date().toISOString(),
         durationMs: 0,
         status: 'in_progress',
-        notes: task.notes || '',
+        notes: maskText(targetDir, task.notes || ''),
       });
     }
     saveTelemetry(telemetryPath, telemetry);
@@ -426,7 +428,7 @@ export async function recordTaskComplete(
     record.completedAt = completedAt;
     record.durationMs = Math.max(0, now.getTime() - startTime);
     record.status = 'completed';
-    if (notes) record.notes = notes;
+    if (notes) record.notes = maskText(targetDir, notes);
 
     if (verificationResult) {
       record.verification = {
@@ -507,7 +509,11 @@ export async function recordRoleViolation(targetDir: string, violation: Omit<Rol
     await withFileLock(telemetryPath, () => {
       const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
       const violations = telemetry.violations ?? [];
-      violations.push({ at: new Date().toISOString(), ...violation });
+      violations.push({
+        at: new Date().toISOString(),
+        ...violation,
+        path: maskText(targetDir, violation.path),
+      });
       telemetry.violations = violations.slice(-MAX_ROLE_VIOLATIONS);
       telemetry.summary.roleViolations = (telemetry.summary.roleViolations ?? 0) + 1;
       saveTelemetry(telemetryPath, telemetry);
@@ -566,4 +572,9 @@ export function formatTelemetrySummary(telemetry: ProjectTelemetry, plan?: { com
       (summary.circuitBreakerTrips > 0 ? pc.red(` ${summary.circuitBreakerTrips}`) : pc.dim(' 0')),
   ];
   return lines.join('\n');
+}
+
+// Free text is masked before it is saved; a failed lookup throws rather than saving it raw.
+function maskText(targetDir: string, text: string): string {
+  return redactSecrets(text, secretsToRedact(targetDir));
 }
