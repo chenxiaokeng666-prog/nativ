@@ -98,4 +98,47 @@ const s4 = fakeStore();
 await connect(root3, 'openai-api', { apiKey: KEY }, deps(s4, { keySource: never }));
 assert.equal(s4.map.size, 0);
 assert.ok(!fs.existsSync(cacheFile));
+// A check that throws after the save puts the previous key and the cache back.
+const root5 = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-connect-throw-'));
+const cache5 = path.join(root5, '.nativ', 'provider-state.json');
+fs.mkdirSync(path.dirname(cache5));
+fs.writeFileSync(cache5, '{"keep":true}');
+const s5 = fakeStore({ 'openai-api': OLD });
+const boom = () => {
+  fs.writeFileSync(cache5, '{"half":true}');
+  throw new Error(`lookup failed ${KEY} ${OLD}`);
+};
+const crashed = await connect(root5, 'openai-api', { apiKey: KEY }, deps(s5, { keySource: boom }));
+assert.equal(crashed.state, 'failed');
+assert.ok(crashed.reason);
+assert.equal(s5.map.get('openai-api'), OLD);
+assert.equal(fs.readFileSync(cache5, 'utf8'), '{"keep":true}');
+const text5 = JSON.stringify(crashed);
+assert.ok(!text5.includes(KEY) && !text5.includes(OLD) && !text5.includes('lookup failed'));
+
+// An undo that throws still restores the cache and says the key may not be back.
+const s6 = fakeStore({ 'openai-api': OLD });
+const brokenUndo = (provider, value) => {
+  s6.saveKey(provider, value);
+  return {
+    undo: () => {
+      throw new Error(`undo failed ${KEY}`);
+    },
+  };
+};
+const noUndo = await connect(root5, 'openai-api', { apiKey: KEY }, deps(s6, { saveKey: brokenUndo, keySource: boom }));
+assert.equal(noUndo.state, 'failed');
+assert.match(noUndo.reason, /may not be back/);
+assert.equal(fs.readFileSync(cache5, 'utf8'), '{"keep":true}');
+const text6 = JSON.stringify(noUndo);
+assert.ok(!text6.includes(KEY) && !text6.includes('undo failed'));
+
+// Same when the check simply reports not connected.
+const s7 = fakeStore({ 'openai-api': OLD });
+const noUndo2 = await connect(root5, 'openai-api', { apiKey: KEY }, deps(s7, { saveKey: (p, v) => {
+  s7.saveKey(p, v);
+  return { undo: () => { throw new Error('x'); } };
+}, keySource: never }));
+assert.equal(noUndo2.state, 'failed');
+assert.match(noUndo2.reason, /may not be back/);
 console.log('provider connect ok');
