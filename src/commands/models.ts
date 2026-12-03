@@ -5,6 +5,7 @@ import { checkRoleModels, type RoleIssue } from '../core/settings/role-check.js'
 import { resolveRole, type ResolvedRole } from '../core/model-routing.js';
 import { listModels, type DiscoveryDeps, type ModelList } from '../providers/discovery.js';
 import { apiKeyVariable } from '../providers/access.js';
+import { disconnect } from '../providers/connect.js';
 import { PROVIDER_IDS, type CurrentProviderId } from '../providers/types.js';
 
 export interface ModelsOptions {
@@ -87,4 +88,16 @@ export async function runModels(targetDirArg?: string, options: ModelsOptions = 
   const root = path.resolve(targetDirArg || process.cwd());
   const report = await buildModelsReport(root, options);
   console.log(options.json ? JSON.stringify(report, null, 2) : formatModelsReport(report));
+}
+
+export async function runModelsDisconnect(provider: string, targetDirArg?: string) {
+  const root = path.resolve(targetDirArg || process.cwd());
+  if (!PROVIDER_IDS.includes(provider as CurrentProviderId)) {
+    console.error(`Unknown provider: ${provider}`);
+    process.exitCode = 1;
+    return;
+  }
+  const result = await disconnect(root, provider as CurrentProviderId);
+  console.log(result.message);
+  if (!result.ok) process.exitCode = 1;
 }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { refuseHeadless } from '../core/human-gate.js';
-import { saveApiKey } from '../core/credential-store.js';
+import { deleteApiKey, saveApiKey } from '../core/credential-store.js';
 import { apiKeyVariable, checkAccess, type AccessResult } from './access.js';
 import { listModels, type DiscoveredModel, type DiscoveryDeps } from './discovery.js';
 import { startLogin, type LoginDeps, type LoginState } from './login.js';
@@ -85,4 +85,58 @@ async function connectApi(
   if (cacheBefore === null) fs.rmSync(cacheFile, { force: true });
   else fs.writeFileSync(cacheFile, cacheBefore);
   return { state: 'failed' };
+}
+
+export interface DisconnectDeps extends ConnectDeps {
+  /** Injected credential store delete; true when a key was removed. */
+  deleteKey?: (provider: string) => boolean;
+}
+
+export type DisconnectCode =
+  | 'REFUSED'
+  | 'LOGIN_UNSUPPORTED'
+  | 'KEY_FROM_ENVIRONMENT'
+  | 'CREDENTIAL_STORE_UNAVAILABLE'
+  | 'CREDENTIAL_STORE_INVALID';
+
+export interface DisconnectResult {
+  id: CurrentProviderId;
+  ok: boolean;
+  removed: boolean;
+  access: AccessResult | null;
+  code?: DisconnectCode;
+  /** Fixed text, never a key. */
+  message: string;
+}
+
+function disconnectFail(id: CurrentProviderId, code: DisconnectCode, message: string): DisconnectResult {
+  return { id, ok: false, removed: false, access: null, code, message };
+}
+
+/** Removes a saved API key, then re-checks access. Human only. */
+export async function disconnect(
+  root: string,
+  id: CurrentProviderId,
+  deps: DisconnectDeps = {},
+): Promise<DisconnectResult> {
+  const refuse = deps.refuse ?? ((c: string) => refuseHeadless(c));
+  if (refuse(`disconnect ${id}`)) return disconnectFail(id, 'REFUSED', 'Only a person can disconnect a provider.');
+  if (!API_IDS.includes(id)) {
+    return disconnectFail(id, 'LOGIN_UNSUPPORTED', `${id} signs in through its own CLI; sign out there.`);
+  }
+  const variable = apiKeyVariable(id);
+  const env = deps.env ?? process.env;
+  if (variable && env[variable]) {
+    return disconnectFail(id, 'KEY_FROM_ENVIRONMENT', `Set by ${variable}; unset it to disconnect.`);
+  }
+  let removed: boolean;
+  try {
+    removed = (deps.deleteKey ?? ((p) => deleteApiKey(p)))(id);
+  } catch (error) {
+    const reason = storeReason(error, id);
+    return disconnectFail(id, reason.split(':')[0] as DisconnectCode, reason);
+  }
+  const access = await checkAccess(root, id, { ...deps, fresh: true });
+  const message = removed ? `Removed the saved key for ${id}.` : `No saved key for ${id}; nothing to remove.`;
+  return { id, ok: true, removed, access, message };
 }
