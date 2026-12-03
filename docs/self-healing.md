@@ -45,7 +45,7 @@ To be told without watching the terminal, add a webhook or a command to `.nativ/
 }
 ```
 
-- Slack and ntfy read the message from `text`, Discord from `content`, and any other JSON endpoint gets the task, escalation, question, options and next step as separate fields.
+- Slack and ntfy read the message from `text`, Discord from `content`, and any other JSON endpoint gets the task, escalation, question, options and next step as separate fields. Only that fixed set of fields is sent, and each text is masked for secrets first; [the README](../README.md#nativ-notify-test) lists them.
 - A `"command"` gets the same JSON on stdin and in `NATIV_NOTIFY_JSON`. For example, `"command": "notify-send nativ \"$(jq -r .text)\""` shows a desktop notification on Linux.
 - Each escalation is announced once. A failed delivery never stops the workflow; it is recorded in `.nativ/notify-state.json` and tried again the next time that escalation comes up.
 - Run `nativ notify test` to check the setup.

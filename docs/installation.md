@@ -86,6 +86,8 @@ nativ doctor
 
 A healthy install reports that `nativ` runs, the MCP server, hooks, permissions and agents are in place, and (if Claude Code is installed) that Claude Code connects to the `nativ` MCP server. `nativ doctor --fix` repairs missing or out-of-date files. Warnings are informational; failures are not.
 
+Releases after 2.10.0 are published with npm provenance. Run `npm audit signatures` after installing one to check it. See [SECURITY.md](../SECURITY.md).
+
 Check what the enforcement hook will do:
 
 ```bash

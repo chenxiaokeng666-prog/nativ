@@ -26,6 +26,12 @@
 - **Model tiers from family rules** in `data/model-prices.json`, overridable in `.nativ/model-prices.json`. Tiers are used only by the optional `routing.allowStrongerModel`.
 - **Locked-model messages** name the role and suggest a fallback. The suggestion is printed and never applied.
 - **Sign-in helper in the provider code.** It starts a CLI's own sign-in and refuses without a person at a terminal, but no command or Studio screen calls it yet.
+- **Retiring tests on purpose.** `nativ task add --retires-tests <paths>` and `nativ plan propose <taskId> --retires-tests <paths> --reason "<why>"` file a request for another agent to review. Paths must be under `tests/`. Until it is approved, deleting those test files still fails the test-integrity check. `nativ plan edit <taskId> --retires-tests <paths>` is for the architect and applies at once, recorded in the review digest.
+- **`nativ models --disconnect <provider>`.** Removes nativ's saved API key for `claude-api`, `openai-api` or `gemini-api`. You run it in an interactive terminal. It refuses when the key comes from a `NATIV_*` variable, and says to unset that variable.
+- **Credential store for nativ's keys.** The API routes can read nativ's own entry in the system credential store: Windows Credential Manager, the macOS Keychain, or the Secret Service on Linux (through `secret-tool`). `nativ models` says where a key was found, never its value. No command or Studio screen saves an entry yet, so you set the `NATIV_` variable for now.
+- **Credential guard.** The Claude Code hook denies a Bash command that reads the system credential store or prints nativ's key variables, in every mode. The native runner's shell applies the same check. It matches known commands and variable names, so it is a guard, not a sandbox.
+- **Generic key warning in `nativ doctor`.** Names `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` or `GOOGLE_API_KEY` when one is set in the environment or a `.env` file, because nativ does not use it. It gives the name and where it sits, never the value.
+- **SECURITY.md.** Says what nativ protects, what it does not, where keys live, and how to report a problem. Releases after 2.10.0 are published from GitHub Actions with `npm publish --provenance`, so `npm audit signatures` can check them.
 
 ### Changed
 
@@ -34,12 +40,18 @@
 - **Unknown prices read as unknown.** A model with no price has a null cost, never `$0`, and sums count unpriced runs.
 - **Roles choose models.** `workerModels` no longer routes tasks by complexity. A task's `recommendedModel` comes from `roles.worker`, or `roles.documenter` for documenter tasks, and is omitted when the role has no model.
 - **Owner key on runner controls.** In the Studio, the queue start, stop and pause routes and the task abort route refuse requests without the owner key with `HUMAN_KEY_REQUIRED` (403).
+- **nativ's API keys use nativ's own names.** The API routes (`claude-api`, `openai-api`, `gemini-api`) read `NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY` or `NATIV_GEMINI_API_KEY` from the environment that runs nativ, then nativ's credential store entry. They no longer read `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY` or a key in `.env`. If an API route worked for you with one of those names, set the matching `NATIV_` variable in your shell profile or CI settings. A `.env` file is not read for it. CLI sign-ins (Claude Code, Codex CLI, Gemini CLI and Antigravity) are unaffected.
+- **Agents get no provider keys.** Agents and provider CLIs started by nativ get no provider key variables, including the generic names, and `NATIV_RUNNER_PASS_ENV` cannot pass them. Check commands and the notify command run without nativ's own keys but keep the app's own keys.
+- **Claude API client address is fixed.** nativ's Claude API client always calls Anthropic's own address and ignores SDK environment settings that would redirect it or add credentials.
+- **Notifications and telemetry mask secrets.** A notification sends a fixed list of fields (`event`, `taskId`, `escalationId`, `summary`, `question`, `options`, `project`, `nextStep`, `at`, `text` and `content`), and each text is masked first. Telemetry masks secrets in the free text it saves.
 
 ### Fixed
 
 - The project manager playbook stops only for the owner's cases. A held review blocks only its own task, and the loop keeps running the rest.
 - Dispatched workers in a task worktree now get the enforcement hook even when the worktree has no project settings of its own.
 - The Studio can approve escalations only from your own terminal: it holds a session key, and a Studio started by an agent shows the command to copy instead. The same key now guards escalation approvals, which closes a gap where a local agent could approve its own escalation.
+- A task run in a worktree records its start commit from that worktree, not from the main checkout.
+- Agent review no longer rejects a request to retire tests on a task in progress. An in-progress task can change only its notes, its files and its retired tests.
 
 ## 2.10.0
 

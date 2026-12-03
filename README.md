@@ -50,6 +50,8 @@ npm install -g @njeybe/nativ
 nativ --version
 ```
 
+Releases after 2.10.0 are published from GitHub Actions with npm provenance. `npm audit signatures` checks one after you install it. [SECURITY.md](SECURITY.md) says what nativ protects and what it does not.
+
 **2. Set up a project.** `init` scaffolds `.ai/` and runs `setup`, which writes the Claude Code configuration. Setup merges: it never overwrites your own settings, hooks, MCP servers or edited files.
 
 ```bash
@@ -150,7 +152,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`setup`](#nativ-setup) | Write or merge the Claude Code configuration | You |
 | [`profile`](#nativ-profile) | Inspect or switch ceremony profile (`prototype`, `solo`, `enterprise`) | You, Agent |
 | [`doctor`](#nativ-doctor) | Check the integration and the harness; `--fix` repairs | You, Agent (read-only) |
-| [`models`](#nativ-models) | Provider access, each provider's models and each role's model; `--refresh` asks again | You, Agent (read-only) |
+| [`models`](#nativ-models) | Provider access, each provider's models and each role's model; `--refresh` asks again; `--disconnect` removes a saved key | You, Agent (read-only); `--disconnect`: *You only* |
 | [`update`](#nativ-update) | Refresh directives, role guides and agents to the latest templates | You |
 | [`validate`](#nativ-validate) | Check the contracts and role guides are well formed | You, Agent |
 | [`status`](#nativ-status) | Progress and telemetry | You, Agent |
@@ -267,7 +269,7 @@ nativ profile enterprise --json       # Switch and return config as JSON
 
 #### `nativ doctor`
 
-Check the integration for drift (MCP server, hooks, permissions, agents, providers) and the harness itself: settings that switch the guardrails off (`disableAllHooks`, `bypassPermissions`), credentials in files agents read (file and line only), roles with no guide, and lessons waiting for approval.
+Check the integration for drift (MCP server, hooks, permissions, agents, providers) and the harness itself: settings that switch the guardrails off (`disableAllHooks`, `bypassPermissions`), credentials in files agents read (file and line only), generic provider keys that nativ ignores (name and where, never the value), roles with no guide, and lessons waiting for approval.
 
 ```bash
 nativ doctor [targetDir] [options]
@@ -289,20 +291,22 @@ Run it after updating Claude Code or nativ.
 Shows what nativ can reach and what each role will run on: each provider's access, its models, where an API key was found, and each role's provider, model and effort, with any problem in plain words. It only reads; it never changes a setting.
 
 ```bash
-nativ models [targetDir] [--refresh] [--json]
+nativ models [targetDir] [--refresh] [--json] [--disconnect <provider>]
 ```
 
 | Option | Description |
 | :--- | :--- |
 | `--refresh` | Check access and ask each provider for its models again, instead of using the cache |
 | `--json` | Output the report as JSON |
+| `--disconnect <provider>` | Remove nativ's saved API key for `claude-api`, `openai-api` or `gemini-api`. *You only*, in an interactive terminal. Refused when the key comes from a `NATIV_*` variable; unset that variable instead |
 
 The text output has three parts:
 
 ```text
 Providers
 <provider>: <access>
-  key <VARIABLE_NAME> found in <process environment or a .env file name>
+  key <NATIV_VARIABLE> found in nativ environment variable
+  key saved in system credential store
   could not list models: <CODE> - <reason>
   <model-id>  efforts: <levels>  tier: <number or ->  (locked)
 
@@ -312,7 +316,7 @@ Roles
 <a line for each role that cannot run, with a suggestion>
 ```
 
-Access reads one of: `connected`, `signed out`, `sign-in expired`, `not installed`, or `could not be checked`. A check that times out or cannot reach the provider is reported as `could not be checked`, never as signed out. nativ names the API key variable and where it was found, and never prints the value.
+Access reads one of: `connected`, `signed out`, `sign-in expired`, `not installed`, or `could not be checked`. A check that times out or cannot reach the provider is reported as `could not be checked`, never as signed out. nativ names the `NATIV_` variable, or says the key is saved in the system credential store, and never prints the value.
 
 #### `nativ update`
 
@@ -431,6 +435,7 @@ nativ task add <title> [targetDir] [options]
 | `--notes <text>` | Task notes; required with `--kind manual` |
 | `--new-milestone <name>` | Create the next milestone with this name and add the task to it. Refused while another planned milestone is open, unless `--force` |
 | `--verify-timeout <ms>` | Gate time limit for this task, 1000 to 3600000. Overrides `verify.timeoutMs` in config |
+| `--retires-tests <paths>` | Comma-separated `tests/` files this task may retire. The request is filed as a plan change for review, and the files stay protected until it is approved. A path outside `tests/` refuses the add |
 | `--json` | Output the created task as JSON |
 
 ```bash
@@ -490,7 +495,7 @@ Human-only actions (`task complete --no-verify`, `task start --force`, `task rec
 
 #### `nativ task complete`
 
-Runs the [verification gatekeeper](#verification) and completes the task only if it passes. A change that deletes or weakens tests is refused. The gate counts failures: after the third failed check in a row it blocks the task itself, with the reason "Verification failed after 3 attempts (gate)". Only you release it, with `nativ plan propose --release` and `plan approve`, or from the Studio. An agent that sees the block undoes its edits to the target files and reports. A check that runs past its time limit is not a failed attempt, so the counter does not move.
+Runs the [verification gatekeeper](#verification) and completes the task only if it passes. A change that deletes or weakens tests is refused (see [Test integrity](#test-integrity)). The gate counts failures: after the third failed check in a row it blocks the task itself, with the reason "Verification failed after 3 attempts (gate)". Only you release it, with `nativ plan propose --release` and `plan approve`, or from the Studio. An agent that sees the block undoes its edits to the target files and reports. A check that runs past its time limit is not a failed attempt, so the counter does not move.
 
 ```bash
 nativ task complete <taskId> [targetDir] [options]
@@ -579,7 +584,13 @@ To add files a task may change, use `--add-files` (at most three, project-relati
 nativ plan propose <taskId> --add-files src/lib/a.ts,src/lib/b.ts --reason "<why>"
 ```
 
-The architect applies a direct change with `nativ plan edit <taskId> --reason "<why>"`, plus `--add-deps`, `--remove-deps`, `--set-deps`, `--add-files`, `--notes` or `--release`. It applies at once and is recorded in the review digest, where `nativ digest undo <id>` reverts it for 30 days. The hook denies this verb to every Claude Code agent except the architect, in every mode. That covers Claude Code agents only: a process that runs nativ from its own shell is not stopped by the hook.
+To let a task delete test files, use `--retires-tests` with paths under `tests/` (no `..`). It works on a task in progress too, where it is the only change besides notes and files:
+
+```bash
+nativ plan propose <taskId> --retires-tests tests/legacy/old.test.ts --reason "<why>"
+```
+
+The architect applies a direct change with `nativ plan edit <taskId> --reason "<why>"`, plus `--add-deps`, `--remove-deps`, `--set-deps`, `--add-files`, `--retires-tests`, `--notes` or `--release`. `--retires-tests ""` clears the list. It applies at once and is recorded in the review digest, where `nativ digest undo <id>` reverts it for 30 days. The hook denies this verb to every Claude Code agent except the architect, in every mode. That covers Claude Code agents only: a process that runs nativ from its own shell is not stopped by the hook.
 
 You decide in the Studio too, but only when it was started from your own terminal, which holds a session key. A Studio started by an agent shows the command to copy instead. The same key guards escalation approvals. Records live in `.ai/plan_changes.json`; `nativ doctor` reports how many wait for approval.
 
@@ -632,6 +643,12 @@ nativ check docs README.md CHANGELOG.md [--json]
 ```
 
 Skip a line with `<!-- nativ-check-ignore -->`, or wrap a block in `<!-- nativ-check-ignore-start -->` and `<!-- nativ-check-ignore-end -->`.
+
+#### Test integrity
+
+The gatekeeper compares the task's diff with the baseline recorded when the task started (HEAD when none was recorded). It refuses a change that deletes a test file, moves one out of the suite, removes assertions or cases, adds a `skip` or `only` marker, or drops a test file from the `package.json` test scripts.
+
+To retire test files on purpose, file a request with `nativ task add --retires-tests <paths>` or `nativ plan propose <taskId> --retires-tests <paths>`. The review decides it, or you do with `nativ plan approve <id>`; `nativ digest undo <id>` reverts an approval the review made. Until it is approved, deleting those files still fails the check. Paths must be under `tests/`. `"testIntegrity": "off"` in `.nativ/config.json` turns the check off, and the `prototype` profile does too.
 
 [Back to contents](#contents)
 
@@ -773,7 +790,7 @@ nativ can tell you when it needs you: when triage returns `REQUIRE_HUMAN_DECISIO
 { "notify": { "webhook": "https://hooks.slack.com/services/...", "events": ["human_decision", "circuit_breaker_tripped"] } }
 ```
 
-The webhook receives JSON with `text` (Slack, ntfy), `content` (Discord), and the task, escalation, question, options and next step as fields. Webhooks must use `https://` (plain `http://` only to `localhost`). A `"command"` receives the same JSON on stdin and in `NATIV_NOTIFY_JSON`, e.g. `"command": "notify-send nativ \"$(jq -r .text)\""`. `nativ notify test` sends a sample; delivery failures never stop the workflow and are recorded in `.nativ/notify-state.json`.
+The webhook receives JSON with `text` (Slack, ntfy) and `content` (Discord), plus a fixed set of fields: `event`, `taskId`, `escalationId`, `summary`, `question`, `options`, `project`, `nextStep` and `at`. Nothing else is sent. Each text is masked first: known key formats, nativ's saved keys, and key values in your environment and `.env` files. Webhooks must use `https://` (plain `http://` only to `localhost`). A `"command"` receives the same JSON on stdin and in `NATIV_NOTIFY_JSON`, e.g. `"command": "notify-send nativ \"$(jq -r .text)\""`. `nativ notify test` sends a sample; delivery failures never stop the workflow and are recorded in `.nativ/notify-state.json`.
 
 [Back to contents](#contents)
 
@@ -1043,9 +1060,9 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `NATIV_AGENT_ID` | Who claims a task, so parallel agents never take the same task. Each parallel agent and each extra session on one checkout needs its own |
 | `NATIV_HEADLESS_OVERRIDE` | Set to `1` or `true` to run human-only commands without an interactive terminal. `NATIV_CI_OVERRIDE` is an alias, also only `1` or `true` |
 | `NATIV_NOTIFY_WEBHOOK`, `NATIV_NOTIFY_COMMAND` | Override the `notify` webhook or command from `.nativ/config.json` |
-| `NATIV_ANTHROPIC_API_KEY` | The `claude-api` route |
-| `NATIV_OPENAI_API_KEY` | The `openai-api` route |
-| `NATIV_GEMINI_API_KEY` | The `gemini-api` route |
+| `NATIV_ANTHROPIC_API_KEY` | The `claude-api` route. Read from the process environment only, not `.env`, before nativ's saved key |
+| `NATIV_OPENAI_API_KEY` | The `openai-api` route. Same rule |
+| `NATIV_GEMINI_API_KEY` | The `gemini-api` route. Same rule |
 | `NATIV_DEV_DATABASE_URL`, `DEV_DATABASE_URL`, `DATABASE_URL` | Dev database for `nativ db`, checked in that order, read from your `.env*` files. MongoDB (`MONGODB_URI`) and Firestore variants work too, and names declared in `.env.example` are checked first |
 | `NATIV_PROD_DATABASE_URL`, `PROD_DATABASE_URL`, `DATABASE_URL_PROD` | Prod database for `nativ db`, same rules |
 
@@ -1057,7 +1074,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 
 ### Role enforcement
 
-`nativ hook check` runs before every `Write`, `Edit`, `MultiEdit` and `NotebookEdit`.
+`nativ hook check` runs before every `Write`, `Edit`, `MultiEdit` and `NotebookEdit`. It also runs before `Bash`, `WebSearch` and `WebFetch` calls, for the credential and web guards.
 
 | Rule | Applies to | Meaning |
 | :--- | :--- | :--- |
@@ -1072,7 +1089,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `block` | The write is denied with the reason |
 | `off` | No checks |
 
-Start in `warn`, look at the log, then switch to `block`. Two limits: the hook watches file-editing tools, not shell commands (`sed -i` can still write a file), and it fails open, so a broken payload never stops your work.
+Start in `warn`, look at the log, then switch to `block`. Limits: the scope rules watch file-editing tools, not shell commands (`sed -i` can still write a file), and the hook fails open, so a broken payload never stops your work.
 
 Two role rules hold in every mode, for Claude Code agents: a researcher's writes are denied (`role_scope`), and a documenter's writes outside doc paths are denied (`role_scope`). Only the architect may run `nativ plan edit` and `nativ escalation resolve`; the hook denies both to other agents. The hook sees a role only when the agent reports one, so this covers Claude Code agents only.
 
@@ -1096,6 +1113,10 @@ It catches mechanical leaks only. It cannot catch:
 
 `"webGuard": "off"` in `.nativ/config.json` turns the guard off; that is your choice. `extraTerms` adds terms to check, and `allowTerms` lets a common word through.
 
+### Credential guard
+
+The hook checks every Bash command, in every mode, before the scope rules. It denies a command that reads the system credential store (for example `cmdkey /list`, `security find-generic-password` or `secret-tool lookup`), or that prints nativ's key variables (`NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY`, `NATIV_GEMINI_API_KEY`, or a bare `env`, `printenv` or `set`). The reason given is "Reading the system credential store or nativ's API keys is reserved for nativ." In Claude Code the hook's matcher lists Bash but not PowerShell. It matches known commands and variable names, so a command it does not recognise is not stopped. This is a guard, not a sandbox.
+
 ### Permission rules
 
 `setup` adds rules that Claude Code enforces even under a broad `nativ *` allow:
@@ -1107,15 +1128,15 @@ It catches mechanical leaks only. It cannot catch:
 | Deny reading `.env*`, `*.pem`, `*.key` | Secrets stay out of agent context |
 | Ask before `Edit` or `Write` under `.ai/` and `.nativ/` | Every contract or settings change needs your yes |
 
-Studio's native runner runs headless, so the terminal-only commands refuse there too. Its editor cannot write `.ai/` or `.nativ/` (in any letter case), and its shell refuses commands that name `.nativ/`. The shell check is a best-effort guard against mistakes, not a sandbox: a worker that runs `node` or other programs can still reach any file the process can. Run untrusted work in a container or VM.
+Studio's native runner runs headless, so the terminal-only commands refuse there too. Its editor cannot write `.ai/` or `.nativ/` (in any letter case), its shell refuses commands that name `.nativ/`, and commands that read the credential store or print nativ's key variables. The shell check is a best-effort guard against mistakes, not a sandbox: a worker that runs `node` or other programs can still reach any file the process can. Run untrusted work in a container or VM.
 
 ### Air-gap
 
-Credentials exist only in your `.env*` files, the system credential store and the local nativ process. nativ never sends them off your machine, except a provider key in the header of a call to that provider's official API. Agents use the masked, structure-only `nativ db` commands and never read row data. Migrations and destructive changes run only against local or staging databases, and any `[DROPPED]` or `[DESTRUCTIVE]` diff goes to you.
+Credentials exist only in your `.env*` files, the system credential store and the local nativ process. nativ never sends them off your machine, except a provider key in the header of a call to that provider's official API. [SECURITY.md](SECURITY.md) says what is and is not protected. Agents use the masked, structure-only `nativ db` commands and never read row data. Migrations and destructive changes run only against local or staging databases, and any `[DROPPED]` or `[DESTRUCTIVE]` diff goes to you.
 
 ### Human gate
 
-Human-only commands (`task complete --no-verify`, `task start --force`, `task unlock`, `task reclaim --force`, `learn approve` and `reject`, `plan approve` and `reject`, `style decide`, `digest undo` and `digest seen`, `db sync`) run only in an interactive terminal. `CI`, `GITHUB_ACTIONS` and `GITLAB_CI` do not open the gate. The one documented override is `NATIV_HEADLESS_OVERRIDE` set to `1` or `true`; `NATIV_CI_OVERRIDE` stays as an alias and accepts only `1` or `true`. The limit is honest: an agent with a shell could still set the override on purpose. The gate, the deny rules and the directive are layers, not a sandbox.
+Human-only commands (`task complete --no-verify`, `task start --force`, `task unlock`, `task reclaim --force`, `learn approve` and `reject`, `plan approve` and `reject`, `style decide`, `digest undo` and `digest seen`, `db sync`, `models --disconnect`) run only in an interactive terminal. `CI`, `GITHUB_ACTIONS` and `GITLAB_CI` do not open the gate. The one documented override is `NATIV_HEADLESS_OVERRIDE` set to `1` or `true`; `NATIV_CI_OVERRIDE` stays as an alias and accepts only `1` or `true`. The limit is honest: an agent with a shell could still set the override on purpose. The gate, the deny rules and the directive are layers, not a sandbox.
 
 These actions record who did them from `git config user.name`: a lesson's `decidedBy` (shown in `learn list`), a style decision's `decidedBy` (shown in the previous-choice line of `style decide`), and an unlock entry's `by` in `.nativ/unlocks.json`. The field is optional and the email is never stored.
 
@@ -1241,7 +1262,7 @@ The older id `gemini` is read as `gemini-api`.
 
 **Access.** nativ checks each route without reading any secret. For a CLI route it looks for the CLI on the PATH, then asks Claude Code, Codex CLI or Antigravity for its sign-in status, or checks that Gemini CLI's sign-in file exists without opening it. An API route checks that its key is saved or its `NATIV_*` variable is set. Each route is `connected`, `signed out`, `sign-in expired`, `not installed` or `could not be checked`. Access results are cached for 60 seconds in `.nativ/provider-state.json`.
 
-**API keys.** nativ looks at the `NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY` or `NATIV_GEMINI_API_KEY` variable first, then its own entry in the operating system's credential store. Saving a key there from nativ (Connect) is not available in a command or Studio screen yet. nativ never uses the generic names such as `ANTHROPIC_API_KEY`, or keys in `.env`, to call a provider. `nativ models --disconnect <provider>` removes a saved key. `nativ models` names where a key was found and never prints the value. Your credentials never leave your machine, except a provider key sent in the header of a call to that provider's official API.
+**API keys.** nativ looks at the `NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY` or `NATIV_GEMINI_API_KEY` variable first, then its own entry in the operating system's credential store. Saving a key there from nativ (Connect) is not available in a command or Studio screen yet. nativ never uses the generic names such as `ANTHROPIC_API_KEY`, or keys in `.env`, to call a provider. `nativ models --disconnect <provider>` removes a saved key. `nativ models` names where a key was found and never prints the value. Your credentials never leave your machine, except a provider key sent in the header of a call to that provider's official API. Set the `NATIV_` variable in the environment that runs nativ; nativ does not read it from `.env`. [SECURITY.md](SECURITY.md) says what is and is not protected.
 
 **Sign-in.** Sign in with each CLI's own command: `claude auth login`, `codex login`, or run `agy` once for Antigravity. nativ's provider code can start these sign-ins and refuses to do so without a person at a terminal, but no command or Studio screen calls it yet. nativ never sees the sign-in tokens.
 
@@ -1274,7 +1295,7 @@ A route that hits a usage limit is remembered in `.nativ/provider-state.json` an
 ## Concurrency and telemetry
 
 - **Locks.** `.ai/master_plan.json`, `.ai/telemetry.json`, `.ai/escalation.json` and `.ai/learnings.json` use OS-level advisory locks with atomic writes and retry backoff for Windows `EBUSY`/`EPERM`. Agents in separate terminals can start, complete and add tasks without lost updates. Long verification runs outside the lock.
-- **Telemetry.** `.ai/telemetry.json` records task durations, token and cost estimates, verification pass rates, circuit-breaker trips (reported with the task's own role) and the latest 200 enforcement violations (rule, mode, tool, path, task). File contents are never logged. View it with `nativ status --telemetry` or in Studio.
+- **Telemetry.** `.ai/telemetry.json` records task durations, token and cost estimates, verification pass rates, circuit-breaker trips (reported with the task's own role) and the latest 200 enforcement violations (rule, mode, tool, path, task). File contents are never logged. Free text is masked for known key formats and for key values in your environment and `.env` files before it is saved. View it with `nativ status --telemetry` or in Studio.
 - **Activity log.** Hooks, the runner and the task commands append one JSON line per event to `.nativ/events/events-YYYY-MM-DD-NN.jsonl`, one segment per UTC day (a new part starts at 8 MB). The log keeps 14 days or 100 MB, deleting the oldest segments first. It holds structure only: who acted, the task id, the tool name, project-relative paths, line counts, program names, durations, exit codes, token counts and model ids. It never holds file contents, command arguments, tool output, prompts, error messages or reasons. It is never shared: hidden git mode ignores all of `.nativ/`, and shared mode lists `/.nativ/events/` in the ignore block.
 
 [Back to contents](#contents)
@@ -1293,6 +1314,7 @@ A route that hits a usage limit is remembered in `.nativ/provider-state.json` an
 | A worker keeps editing outside its task | Switch to `"enforcement": "block"`; a genuine need is an escalation, or `nativ task unlock` |
 | `task complete` fails in a phase | The output names it; run that phase's command yourself to see the error |
 | Triage says no provider | Sign in to Claude Code, or set `NATIV_GEMINI_API_KEY`; the offline rules engine still answers |
+| An API route reports no key, but `ANTHROPIC_API_KEY` (or another generic name) is set | Set the `NATIV_` name (`NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY`, `NATIV_GEMINI_API_KEY`) in the environment that runs nativ. nativ does not read the generic names or `.env` |
 
 [Back to contents](#contents)
 
@@ -1323,6 +1345,8 @@ npm install && npm run build
 npm test
 npm run sync-plugin      # after changing a template or the setup generator; a test fails if plugin/ is stale
 ```
+
+A `v*` tag publishes from `.github/workflows/release.yml` with `npm publish --provenance`.
 
 Some suites need a temp folder outside any git repository. If your home folder is a git repository and temp sits inside it, `learnings`, `verify-gatekeeper` and `clean-tree` fail; point `TEMP`, `TMP` and `TMPDIR` elsewhere when you run `npm test`.
 

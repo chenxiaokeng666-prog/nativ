@@ -488,12 +488,12 @@ These are planned uses. None is shipped.
 
 ## System credential store
 
-nativ can keep one provider secret per provider in the operating system's credential store. Facts come from the research pass of 2026-11-30. Items marked UNCONFIRMED were not backed by a vendor page or a local run, and each needs a test on that OS before release. Commands below are the planned shape, not yet shipped. Items tagged "local probe 2026-11-30" were run on that date, on Windows 11 and WSL2 Ubuntu.
+nativ can keep one provider secret per provider in the operating system's credential store. Facts come from the research pass of 2026-11-30. Items marked UNCONFIRMED were not backed by a vendor page or a local run, and each needs a test on that OS before release. The store module, `src/core/credential-store.ts`, is shipped: nativ reads its entries, and `nativ models --disconnect` removes them. Saving an entry exists in the module, but no command or Studio screen calls it yet. Items tagged "local probe 2026-11-30" were run on that date, on Windows 11 and WSL2 Ubuntu.
 
 Naming, the same on all three systems:
 
 - Service: `nativ`.
-- Account: the provider id, one of `anthropic`, `openai` or `gemini`. Examples below use `<provider>`.
+- Account: the provider id, one of `claude-api`, `openai-api` or `gemini-api`. Examples below use `<provider>`.
 - Windows target name: `nativ:<provider>` (the go-keyring convention, https://raw.githubusercontent.com/zalando/go-keyring/master/keyring_windows.go).
 - The provider id is checked against `^[a-z0-9._-]{1,64}$` before it reaches any command.
 
@@ -613,14 +613,14 @@ secret-tool clear service nativ account <provider>
 
 The man page documents exit status 0 for success and non-zero for failure, with no specific codes. Local probe 2026-11-30: `clear` of a missing item exited 1 with empty stderr. `clear` of a present item exited 0, and a lookup after it exited 1.
 
-Not found and store unavailable. The rule was checked on WSL2 Ubuntu (local probe 2026-11-30), except where noted. The planned rule:
+Not found and store unavailable. The rule was checked on WSL2 Ubuntu (local probe 2026-11-30), except where noted. The rule the adapter follows:
 
 - Exit 0: found.
 - Exit 1 with empty stderr: not found (seen for lookup and clear, local probe 2026-11-30).
 - Non-zero with stderr text: store unavailable. The adapter returns its own token and does not forward the text.
 - Known stderr texts: "Cannot autolaunch D-Bus without X11 $DISPLAY" (headless; https://bugs.qastaging.launchpad.net/ubuntu/+source/libsecret/+bug/1420914), "The name org.freedesktop.secrets was not provided by any .service files" (no Secret Service), "Cannot spawn a message bus when AT_SECURE is set" (https://bbs.archlinux.org/viewtopic.php?id=291847).
 - `secret-tool` not installed: spawn error ENOENT, which is unavailable with an install hint.
-- A locked keyring may need a GUI unlock. A headless run may fail or hang, so every spawn has a timeout (10 s is the planned value).
+- A locked keyring may need a GUI unlock. A headless run may fail or hang, so every spawn has a timeout (the adapter uses 10 s).
 - WSL2 Ubuntu (local probe 2026-11-30): with no session bus, or a session bus with no Secret Service, every call exited 1 with a stderr message naming `org.freedesktop.secrets`. A keyring daemon without a `login` collection made `store` exit 1 with a stderr message about the missing collection. Both are unavailable. A default WSL Ubuntu has no `secret-tool` and no keyring daemon. Containers: UNCONFIRMED.
 
 Latency: 10-14 ms per lookup on WSL2 Ubuntu (local probe 2026-11-30). Desktop Linux and unlock prompts: UNCONFIRMED.
