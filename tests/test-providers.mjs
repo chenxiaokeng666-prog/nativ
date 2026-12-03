@@ -7,7 +7,6 @@ import {
   stripJsonFence,
   createClaudeCliProvider,
   createProviders,
-  resolveAnthropicApiKey,
   createGeminiApiProvider,
   parseLimitRetryAfter,
   resolveProviderChain,
@@ -20,6 +19,15 @@ import {
   DEFAULT_LIMIT_COOLDOWN_MS,
   PROVIDER_CHILD_ENV,
 } from '../dist/providers/index.js';
+import { resolveProviderKey } from '../dist/providers/anthropic-key.js';
+import { clearCredentialMemo } from '../dist/core/credential-store.js';
+
+// Fake credential store (secret-tool shape): the real OS store is never read.
+const storeWith = (value) => ({
+  platform: 'linux',
+  spawn: () => (value === null ? { status: 1, stdout: '', stderr: '' } : { status: 0, stdout: value, stderr: '' }),
+});
+const noStore = storeWith(null);
 
 console.log('--- Starting Provider Adapter Tests ---');
 
@@ -140,10 +148,17 @@ const NOW_MS = 1_760_000_000_000;
 {
   const root = tempRoot();
   assert.deepEqual(Object.keys(createProviders({})).sort(), ['antigravity-cli', 'claude-api', 'claude-cli', 'codex-cli', 'gemini-api', 'gemini-cli', 'openai-api'], 'all seven providers');
-  assert.equal(resolveAnthropicApiKey(root, {}), null, 'no key, no value');
-  assert.equal(resolveAnthropicApiKey(root, { ANTHROPIC_API_KEY: '  sk-ant-env-1234567890 ' }), 'sk-ant-env-1234567890', 'key read from the environment, trimmed');
+  const resolve = (env, store = noStore) => {
+    clearCredentialMemo();
+    return resolveProviderKey('claude-api', { credentials: store }, env);
+  };
+  assert.equal(resolve({}), null, 'no key, no value');
+  assert.equal(resolve({ NATIV_ANTHROPIC_API_KEY: '  sk-ant-env-1234567890 ' }), 'sk-ant-env-1234567890', 'NATIV_ANTHROPIC_API_KEY read, trimmed');
+  assert.equal(resolve({ ANTHROPIC_API_KEY: 'sk-ant-generic-1234567890' }), null, 'generic ANTHROPIC_API_KEY in the environment is ignored');
   fs.writeFileSync(path.join(root, '.env'), 'ANTHROPIC_API_KEY="sk-ant-file-1234567890"\n', 'utf8');
-  assert.equal(resolveAnthropicApiKey(root, {}), 'sk-ant-file-1234567890', 'key read from .env');
+  assert.equal(resolve({}), null, 'generic ANTHROPIC_API_KEY in .env is ignored');
+  assert.equal(resolve({}, storeWith(' sk-ant-store-1234567890\n')), 'sk-ant-store-1234567890', 'fake store key read, trimmed');
+  clearCredentialMemo();
   fs.rmSync(root, { recursive: true, force: true });
   console.log('✔ Test 5: all seven providers exist; the Anthropic key is still resolved so it can be redacted');
 }
@@ -159,7 +174,7 @@ const NOW_MS = 1_760_000_000_000;
   };
   const okBody = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '```json\n{"g":1}\n```' }] } }] }), { status: 200 });
 
-  const provider = createGeminiApiProvider({ fetch: fetchWith(okBody), env: { GEMINI_API_KEY: KEY } });
+  const provider = createGeminiApiProvider({ fetch: fetchWith(okBody), env: { NATIV_GEMINI_API_KEY: KEY }, credentials: noStore });
   assert.equal(provider.hasCredentials(root), true);
   assert.equal(await provider.complete({ prompt: 'hi', json: true, model: 'gemini-custom' }, root), '{"g":1}');
   const { url, init } = calls[0];
@@ -170,20 +185,27 @@ const NOW_MS = 1_760_000_000_000;
   assert.equal(JSON.parse(init.body).generationConfig.responseMimeType, 'application/json');
 
   const req = { prompt: 'x', model: 'gemini-custom' };
-  await assert.rejects(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 429, headers: { 'retry-after': '12' } })), env: { GEMINI_API_KEY: KEY } }).complete(req, root), (err) => err.code === 'RATE_LIMITED' && err.retryAfterMs === 12_000);
-  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 403 })), env: { GEMINI_API_KEY: KEY } }).complete(req, root), 'NO_CREDENTIALS');
-  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 503 })), env: { GEMINI_API_KEY: KEY } }).complete(req, root), 'TRANSIENT');
-  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 400 })), env: { GEMINI_API_KEY: KEY } }).complete(req, root), 'BAD_RESPONSE');
-  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => { throw new TypeError('fetch failed'); }), env: { GEMINI_API_KEY: KEY } }).complete(req, root), 'TRANSIENT');
-  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 200 })), env: { GEMINI_API_KEY: KEY } }).complete(req, root), 'BAD_RESPONSE');
+  await assert.rejects(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 429, headers: { 'retry-after': '12' } })), env: { NATIV_GEMINI_API_KEY: KEY }, credentials: noStore }).complete(req, root), (err) => err.code === 'RATE_LIMITED' && err.retryAfterMs === 12_000);
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 403 })), env: { NATIV_GEMINI_API_KEY: KEY }, credentials: noStore }).complete(req, root), 'NO_CREDENTIALS');
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 503 })), env: { NATIV_GEMINI_API_KEY: KEY }, credentials: noStore }).complete(req, root), 'TRANSIENT');
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 400 })), env: { NATIV_GEMINI_API_KEY: KEY }, credentials: noStore }).complete(req, root), 'BAD_RESPONSE');
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => { throw new TypeError('fetch failed'); }), env: { NATIV_GEMINI_API_KEY: KEY }, credentials: noStore }).complete(req, root), 'TRANSIENT');
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(() => new Response('{}', { status: 200 })), env: { NATIV_GEMINI_API_KEY: KEY }, credentials: noStore }).complete(req, root), 'BAD_RESPONSE');
   await REJECTS(
-    createGeminiApiProvider({ fetch: async () => { throw Object.assign(new Error('aborted'), { name: 'TimeoutError' }); }, env: { GEMINI_API_KEY: KEY } }).complete(req, root),
+    createGeminiApiProvider({ fetch: async () => { throw Object.assign(new Error('aborted'), { name: 'TimeoutError' }); }, env: { NATIV_GEMINI_API_KEY: KEY }, credentials: noStore }).complete(req, root),
     'TIMEOUT',
   );
-  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(okBody), env: {} }).complete(req, root), 'NO_CREDENTIALS');
+  await REJECTS(createGeminiApiProvider({ fetch: fetchWith(okBody), env: {}, credentials: noStore }).complete(req, root), 'NO_CREDENTIALS');
 
   fs.writeFileSync(path.join(root, '.env'), 'GOOGLE_API_KEY="alias-key-1"\n', 'utf8');
-  assert.equal(createGeminiApiProvider({ env: {} }).hasCredentials(root), true, 'GOOGLE_API_KEY alias works');
+  clearCredentialMemo();
+  const generic = { GOOGLE_API_KEY: 'alias-key-1', GEMINI_API_KEY: 'alias-key-2' };
+  assert.equal(createGeminiApiProvider({ env: generic, credentials: noStore }).hasCredentials(root), false, 'generic names, in the environment or .env, are ignored');
+  clearCredentialMemo();
+  assert.equal(createGeminiApiProvider({ env: { NATIV_GEMINI_API_KEY: 'k' }, credentials: noStore }).hasCredentials(root), true, 'the NATIV_ variable is used');
+  clearCredentialMemo();
+  assert.equal(createGeminiApiProvider({ env: {}, credentials: storeWith('stored-key-1') }).hasCredentials(root), true, 'a fake store key is used');
+  clearCredentialMemo();
   fs.rmSync(root, { recursive: true, force: true });
   console.log('✔ Test 6: gemini sends its key in a header and maps its failures');
 }
@@ -192,10 +214,14 @@ const NOW_MS = 1_760_000_000_000;
 const registryDeps = (over = {}) => ({
   hasBinary: () => true,
   env: {},
+  credentials: noStore,
   spawn: okSpawn().spawn,
   fetch: async () => new Response('{}', { status: 500 }),
   ...over,
 });
+
+// nativ's own keys, as the NATIV_ variables in an injected environment
+const keys = { NATIV_GEMINI_API_KEY: 'g-key-1234', NATIV_ANTHROPIC_API_KEY: 'sk-ant-x-1234567890' };
 
 // Test 7: default chain, explicit choice and config
 {
@@ -206,19 +232,20 @@ const registryDeps = (over = {}) => ({
   fs.writeFileSync(path.join(root, '.env'), 'ANTHROPIC_API_KEY="sk-ant-x-1234567890"\nGEMINI_API_KEY="g-key-1234"\n', 'utf8');
   assert.deepEqual(resolveProviderChain('triage', root, { deps: registryDeps() }).map((p) => p.id), ['claude-cli'], 'no automatic fallback: only the role provider');
   const withFallback = { providers: { fallback: 'gemini-api' } };
-  assert.deepEqual(resolveProviderChain('triage', root, { config: withFallback, deps: registryDeps() }).map((p) => p.id), ['claude-cli', 'gemini-api'], 'an explicit fallback extends the chain');
+  assert.deepEqual(resolveProviderChain('triage', root, { config: withFallback, deps: registryDeps() }).map((p) => p.id), ['claude-cli'], 'generic keys in .env do not make the fallback available');
+  assert.deepEqual(resolveProviderChain('triage', root, { config: withFallback, deps: registryDeps({ env: keys }) }).map((p) => p.id), ['claude-cli', 'gemini-api'], 'an explicit fallback extends the chain when the nativ key exists');
   assert.equal(resolveProvider('architect', root, { deps: registryDeps() }).id, 'claude-cli');
-  assert.deepEqual(resolveProviderChain('triage', root, { provider: 'gemini', deps: registryDeps() }).map((p) => p.id), ['gemini-api'], 'explicit choice wins; gemini reads as gemini-api');
+  assert.deepEqual(resolveProviderChain('triage', root, { provider: 'gemini', deps: registryDeps({ env: keys }) }).map((p) => p.id), ['gemini-api'], 'explicit choice wins; gemini reads as gemini-api');
 
   fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
   fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify({ providers: { triage: ['gemini', 'claude-cli'], worker: 'gemini', verifier: 'claude-api', pm: ['nope'] } }), 'utf8');
-  assert.deepEqual(resolveProviderChain('triage', root, { deps: registryDeps() }).map((p) => p.id), ['gemini-api', 'claude-cli'], 'per-role config order');
-  assert.deepEqual(resolveProviderChain('worker', root, { deps: registryDeps() }).map((p) => p.id), ['gemini-api']);
-  assert.deepEqual(resolveProviderChain('pm', root, { deps: registryDeps() }).map((p) => p.id), ['claude-cli'], 'unknown ids fall back to the default provider only');
-  assert.deepEqual(resolveProviderChain('verifier', root, { deps: registryDeps() }).map((p) => p.id), ['claude-api'], 'claude-api is a real provider with its key');
+  assert.deepEqual(resolveProviderChain('triage', root, { deps: registryDeps({ env: keys }) }).map((p) => p.id), ['gemini-api', 'claude-cli'], 'per-role config order');
+  assert.deepEqual(resolveProviderChain('worker', root, { deps: registryDeps({ env: keys }) }).map((p) => p.id), ['gemini-api']);
+  assert.deepEqual(resolveProviderChain('pm', root, { deps: registryDeps({ env: keys }) }).map((p) => p.id), ['claude-cli'], 'unknown ids fall back to the default provider only');
+  assert.deepEqual(resolveProviderChain('verifier', root, { deps: registryDeps({ env: keys }) }).map((p) => p.id), ['claude-api'], 'claude-api is a real provider with its nativ key');
 
   fs.writeFileSync(path.join(root, '.nativ', 'config.json'), '{not json', 'utf8');
-  assert.equal(resolveProviderChain('triage', root, { deps: registryDeps() }).length, 1, 'a corrupt config never breaks resolution');
+  assert.equal(resolveProviderChain('triage', root, { deps: registryDeps({ env: keys }) }).length, 1, 'a corrupt config never breaks resolution');
 
   assert.equal(resolveProvider('triage', tempRoot(), { deps: registryDeps({ hasBinary: () => false }) }), null, 'nothing available resolves to null');
   fs.rmSync(root, { recursive: true, force: true });
@@ -229,9 +256,8 @@ const registryDeps = (over = {}) => ({
 {
   const root = tempRoot();
   let clock = 5_000_000;
-  const deps = registryDeps({ now: () => clock });
+  const deps = registryDeps({ now: () => clock, env: keys });
   const config = { providers: { fallback: 'gemini-api' } };
-  fs.writeFileSync(path.join(root, '.env'), 'GEMINI_API_KEY="g-key-1234"\n', 'utf8');
 
   assert.equal(providerCooldownRemaining(root, 'claude-cli', clock), 0);
   setProviderCooldown(root, 'claude-cli', 60_000, clock);
@@ -252,7 +278,6 @@ const registryDeps = (over = {}) => ({
 {
   const root = tempRoot();
   let clock = 9_000_000;
-  fs.writeFileSync(path.join(root, '.env'), 'GEMINI_API_KEY="g-key-1234"\n', 'utf8');
   const limitedSpawn = okSpawn(cliJson({ is_error: true, result: 'usage limit reached' })).spawn;
   const geminiOk = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"from":"gemini"}' }] } }] }), { status: 200 });
   let cliCalls = 0;
@@ -261,7 +286,7 @@ const registryDeps = (over = {}) => ({
     const r = await limitedSpawn(...a);
     return { ...r, code: 1 };
   };
-  const deps = registryDeps({ spawn, fetch: geminiOk, now: () => clock });
+  const deps = registryDeps({ spawn, fetch: geminiOk, now: () => clock, env: keys });
 
   const config = { providers: { fallback: 'gemini-api' }, models: { 'gemini-api': 'model-a' } };
   const first = await completeWithChain('triage', root, { prompt: 'p', json: true }, { config, deps });
@@ -285,7 +310,7 @@ const registryDeps = (over = {}) => ({
   assert.ok(seenModels[0].includes('/models/gemini-pinned:'));
 
   // Everything failing surfaces the last typed error; nothing available says NO_CREDENTIALS
-  const failing = registryDeps({ fetch: async () => new Response('{}', { status: 400 }), spawn: async () => ({ code: 1, stdout: cliJson({ is_error: true, result: 'boom' }), stderr: '', timedOut: false }) });
+  const failing = registryDeps({ env: keys, fetch: async () => new Response('{}', { status: 400 }), spawn: async () => ({ code: 1, stdout: cliJson({ is_error: true, result: 'boom' }), stderr: '', timedOut: false }) });
   await REJECTS(completeWithChain('triage', root, { prompt: 'p' }, { config, deps: { ...failing, now: () => clock + 10 * 3_600_000 } }), 'BAD_RESPONSE');
   await REJECTS(completeWithChain('triage', tempRoot(), { prompt: 'p' }, { deps: registryDeps({ hasBinary: () => false }) }), 'NO_CREDENTIALS');
 
@@ -296,14 +321,13 @@ const registryDeps = (over = {}) => ({
 // Test 10: transient failures are retried on the same provider with backoff, then fall through
 {
   const root = tempRoot();
-  fs.writeFileSync(path.join(root, '.env'), 'GEMINI_API_KEY="g-key-1234"\n', 'utf8');
   const config = { providers: { triage: 'gemini-api' }, models: { 'gemini-api': 'model-a' } };
   const waits = [];
   const sleep = async (ms) => { waits.push(ms); };
   const ok = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'fine' }] } }] }), { status: 200 });
   let calls = 0;
   const flaky = async () => (++calls < 3 ? new Response('{}', { status: 502 }) : ok());
-  const deps = { ...registryDeps({ hasBinary: () => false, fetch: flaky }), sleep };
+  const deps = { ...registryDeps({ hasBinary: () => false, env: keys, fetch: flaky }), sleep };
   const recovered = await completeWithChain('triage', root, { prompt: 'p' }, { config, deps });
   assert.equal(recovered.text, 'fine', 'two 502s then success: the call recovers');
   assert.equal(calls, 3);
@@ -311,12 +335,12 @@ const registryDeps = (over = {}) => ({
   assert.ok(waits[0] >= 500 && waits[0] <= 750 && waits[1] >= 1000 && waits[1] <= 1500, `backoff grows with jitter: ${waits}`);
 
   calls = 0;
-  const down = { ...registryDeps({ hasBinary: () => false, fetch: async () => { calls++; return new Response('{}', { status: 503 }); } }), sleep };
+  const down = { ...registryDeps({ hasBinary: () => false, env: keys, fetch: async () => { calls++; return new Response('{}', { status: 503 }); } }), sleep };
   await REJECTS(completeWithChain('triage', root, { prompt: 'p' }, { config, deps: down }), 'TRANSIENT');
   assert.equal(calls, 1 + MAX_TRANSIENT_RETRIES, 'retries are bounded');
 
   calls = 0;
-  const fatal = { ...registryDeps({ hasBinary: () => false, fetch: async () => { calls++; return new Response('{}', { status: 400 }); } }), sleep };
+  const fatal = { ...registryDeps({ hasBinary: () => false, env: keys, fetch: async () => { calls++; return new Response('{}', { status: 400 }); } }), sleep };
   await REJECTS(completeWithChain('triage', root, { prompt: 'p' }, { config, deps: fatal }), 'BAD_RESPONSE');
   assert.equal(calls, 1, 'a request the provider rejected is not retried');
   assert.equal(transientBackoffMs(0, () => 0), 500);
