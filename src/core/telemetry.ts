@@ -6,7 +6,7 @@ import { MasterPlanTask } from '../scanner/types.js';
 import { VerificationResult } from './verifier.js';
 import { findModelPricing, loadModelPrices, type ModelPricing } from './prices.js';
 import { redactSecrets } from './redact.js';
-import { secretsToRedact } from '../providers/redact-keys.js';
+import { localSecretsToRedact } from '../providers/redact-keys.js';
 
 export interface TokenEstimate {
   inputEstimated: number;
@@ -576,5 +576,5 @@ export function formatTelemetrySummary(telemetry: ProjectTelemetry, plan?: { com
 
 // Free text is masked before it is saved; a failed lookup throws rather than saving it raw.
 function maskText(targetDir: string, text: string): string {
-  return redactSecrets(text, secretsToRedact(targetDir));
+  return redactSecrets(text, localSecretsToRedact(targetDir));
 }

@@ -7,6 +7,7 @@ import { appendEvent } from '../dist/core/activity/event-log.js';
 
 import { fromHookPayload } from '../dist/core/activity/normalize.js';
 import { recordTaskStart, recordTaskComplete, recordRoleViolation } from '../dist/core/telemetry.js';
+import { localSecretsToRedact } from '../dist/providers/redact-keys.js';
 
 console.log('--- Starting No-Secret-Sinks Tests ---');
 
@@ -51,7 +52,13 @@ try {
       calls.push(init.body);
       return { ok: true, status: 200 };
     };
-    const env = { ANTHROPIC_API_KEY: GENERIC_KEY, OPENAI_API_KEY: NATIV_KEY };
+    const env = {
+      ANTHROPIC_API_KEY: GENERIC_KEY,
+      OPENAI_API_KEY: NATIV_KEY,
+      NATIV_ANTHROPIC_API_KEY: NATIV_KEY,
+      NATIV_OPENAI_API_KEY: NATIV_KEY,
+      NATIV_GEMINI_API_KEY: NATIV_KEY,
+    };
     const result = await notifyHuman(dir, {
       event: 'human_decision',
       taskId: 'task-1',
@@ -118,6 +125,17 @@ try {
       assertClean(path.relative(dir, file), fs.readFileSync(file, 'utf8'));
     }
     console.log('✔ secret-carrying tool calls leave no secret under .ai or .nativ');
+  }
+
+  // The local list takes no store dependencies, and telemetry imports only it.
+  {
+    const src = fs.readFileSync('src/core/telemetry.ts', 'utf8');
+    assert.ok(src.includes('localSecretsToRedact'), 'telemetry uses the store-free list');
+    assert.ok(!/[^l]secretsToRedact|api-key|credential/i.test(src), 'telemetry never reaches the store');
+    assert.equal(localSecretsToRedact.length, 1, 'no store dependency parameter');
+    const list = localSecretsToRedact(dir, { NATIV_GEMINI_API_KEY: 'sk-fake-env' });
+    assert.ok(list.includes('sk-fake-env') && list.includes(GENERIC_KEY));
+    console.log('✔ masking local logs never opens the credential store');
   }
 
   console.log('--- No-Secret-Sinks Tests Passed ---');

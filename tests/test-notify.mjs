@@ -13,6 +13,13 @@ console.log('--- Starting Human Notification Tests ---');
 for (const k of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'ANTHROPIC_API_KEY', 'NATIV_NOTIFY_WEBHOOK', 'NATIV_NOTIFY_COMMAND']) delete process.env[k];
 process.env.NATIV_PROVIDER_CHILD = '1';
 
+// Fake nativ keys keep masking away from the real credential store.
+const FAKE_KEYS = {
+  NATIV_ANTHROPIC_API_KEY: 'sk-fake-a',
+  NATIV_OPENAI_API_KEY: 'sk-fake-o',
+  NATIV_GEMINI_API_KEY: 'sk-fake-g',
+};
+Object.assign(process.env, FAKE_KEYS);
 const CLI = path.resolve('bin', 'cli.js');
 const dirs = [];
 function project(notify) {
@@ -49,7 +56,7 @@ try {
   {
     const dir = project({ webhook: 'https://hooks.example/abc' });
     const calls = [];
-    const first = await notifyHuman(dir, input, { fetch: fakeFetch(calls), env: {} });
+    const first = await notifyHuman(dir, input, { fetch: fakeFetch(calls), env: FAKE_KEYS });
     assert.deepEqual(first, { sent: true, errors: [] });
     const body = calls[0].body;
     assert.equal(body.event, 'human_decision');
@@ -58,13 +65,13 @@ try {
     assert.match(body.text, /needs you: Drop a column\?[\s\S]*Options: Keep \| Drop[\s\S]*Next: nativ triage esc-03/);
     assert.equal(body.content, body.text, 'Discord reads content, Slack reads text');
 
-    const again = await notifyHuman(dir, input, { fetch: fakeFetch(calls), env: {} });
+    const again = await notifyHuman(dir, input, { fetch: fakeFetch(calls), env: FAKE_KEYS });
     assert.equal(again.skipped, 'already_sent');
     assert.equal(calls.length, 1, 'the same escalation is announced once');
-    assert.equal((await notifyHuman(dir, input, { fetch: fakeFetch(calls), env: {}, force: true })).sent, true);
+    assert.equal((await notifyHuman(dir, input, { fetch: fakeFetch(calls), env: FAKE_KEYS, force: true })).sent, true);
 
     const filtered = project({ webhook: 'https://hooks.example/abc', events: ['circuit_breaker_tripped'] });
-    assert.equal((await notifyHuman(filtered, input, { fetch: fakeFetch([]), env: {} })).skipped, 'event_disabled');
+    assert.equal((await notifyHuman(filtered, input, { fetch: fakeFetch([]), env: FAKE_KEYS })).skipped, 'event_disabled');
     console.log('✔ Test 2: one readable message per escalation, with the next step; events can be filtered');
   }
 
@@ -72,15 +79,15 @@ try {
   {
     const dir = project({ webhook: 'https://hooks.example/abc' });
     const calls = [];
-    const failed = await notifyHuman(dir, input, { fetch: fakeFetch(calls, 500), env: {} });
+    const failed = await notifyHuman(dir, input, { fetch: fakeFetch(calls, 500), env: FAKE_KEYS });
     assert.deepEqual(failed, { sent: false, errors: ['webhook answered 500'] });
     const state = JSON.parse(fs.readFileSync(path.join(dir, '.nativ', 'notify-state.json'), 'utf8'));
     assert.deepEqual(state.lastError.errors, ['webhook answered 500']);
-    assert.equal((await notifyHuman(dir, input, { fetch: fakeFetch(calls), env: {} })).sent, true, 'a failed delivery is retried next time');
+    assert.equal((await notifyHuman(dir, input, { fetch: fakeFetch(calls), env: FAKE_KEYS })).sent, true, 'a failed delivery is retried next time');
 
-    const thrown = await notifyHuman(project({ webhook: 'https://x.example' }), input, { fetch: async () => { throw new Error('offline'); }, env: {} });
+    const thrown = await notifyHuman(project({ webhook: 'https://x.example' }), input, { fetch: async () => { throw new Error('offline'); }, env: FAKE_KEYS });
     assert.deepEqual(thrown.errors, ['webhook failed: offline']);
-    const insecure = await notifyHuman(project({ webhook: 'http://example.com/h' }), input, { fetch: fakeFetch([]), env: {} });
+    const insecure = await notifyHuman(project({ webhook: 'http://example.com/h' }), input, { fetch: fakeFetch([]), env: FAKE_KEYS });
     assert.equal(insecure.sent, false);
     assert.match(insecure.errors[0], /https/);
     console.log('✔ Test 3: failed or refused deliveries are reported and recorded, not thrown, and retried');
@@ -91,10 +98,10 @@ try {
     const out = path.join(project(), 'got.json');
     const script = `process.stdin.on('data',d=>require('fs').appendFileSync(${JSON.stringify(out)},d)).on('end',()=>{if(!process.env.NATIV_NOTIFY_JSON)process.exit(3)})`;
     const dir = project({ command: `"${process.execPath}" -e "${script.replace(/"/g, '\\"')}"` });
-    const result = await notifyHuman(dir, input, { env: {} });
+    const result = await notifyHuman(dir, input, { env: FAKE_KEYS });
     assert.deepEqual(result, { sent: true, errors: [] });
     assert.equal(JSON.parse(fs.readFileSync(out, 'utf8')).escalationId, 'esc-03');
-    const bad = await notifyHuman(project({ command: `"${process.execPath}" -e "process.exit(4)"` }), input, { env: {} });
+    const bad = await notifyHuman(project({ command: `"${process.execPath}" -e "process.exit(4)"` }), input, { env: FAKE_KEYS });
     assert.deepEqual(bad.errors, ['command exited with 4']);
     console.log('✔ Test 4: the command channel gets the payload and reports a failing exit code');
   }

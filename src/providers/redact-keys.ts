@@ -29,8 +29,28 @@ function genericKeys(root: string, env: Record<string, string | undefined>): str
   return keys;
 }
 
+// Same names as the resolver's environment lookup.
+const NATIV_NAMES = ['NATIV_ANTHROPIC_API_KEY', 'NATIV_OPENAI_API_KEY', 'NATIV_GEMINI_API_KEY'];
+
+function nativEnvKeys(env: Record<string, string | undefined>): string[] {
+  const keys: string[] = [];
+  for (const name of NATIV_NAMES) {
+    const value = (env[name] || '').trim();
+    if (value) keys.push(value);
+  }
+  return keys;
+}
+
+// For local logs: never opens the credential store.
+export function localSecretsToRedact(
+  root: string,
+  env: Record<string, string | undefined> = process.env,
+): string[] {
+  return [...new Set([...nativEnvKeys(env), ...genericKeys(root, env)])];
+}
+
 export function secretsToRedact(root: string, deps: ApiKeyDeps = {}): string[] {
   const env = deps.env ?? process.env;
-  const all = [...nativKeys(deps), ...genericKeys(root, env)];
+  const all = [...nativKeys(deps), ...localSecretsToRedact(root, env)];
   return [...new Set(all)];
 }
