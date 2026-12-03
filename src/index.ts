@@ -18,7 +18,7 @@ import { runTaskShow } from './commands/task/task-show.js';
 import { runHookCheck, runHookStatus } from './commands/hook.js';
 import { runSetup } from './commands/setup.js';
 import { runDoctor } from './commands/doctor.js';
-import { runModels } from './commands/models.js';
+import { runModels, runModelsDisconnect } from './commands/models.js';
 import { runSessionContext } from './core/setup-assets.js';
 import {
   runWorktreeCreate,
@@ -111,7 +111,12 @@ export function createProgram(): Command {
     .description('Show provider access, available models and the model for each role')
     .option('--refresh', 'Ask the providers again instead of using the cache')
     .option('--json', 'Output the result as JSON')
+    .option('--disconnect <provider>', 'Remove the saved API key for a provider')
     .action(async (targetDir, options) => {
+      if (options.disconnect) {
+        await runModelsDisconnect(options.disconnect, targetDir);
+        return;
+      }
       await runModels(targetDir, { refresh: options.refresh, json: options.json });
     });
 
