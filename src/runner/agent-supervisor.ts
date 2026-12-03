@@ -135,10 +135,17 @@ export type SupervisorOptions = AgentSupervisorOptions & { pause?: PauseDeps; qu
 export type QueueDispatchOptions = DispatchOptions & { runId?: string; baseRef?: string; prompt?: string };
 
 // The key comes from nativ's resolver, never the SDK's own environment lookup.
-function defaultAnthropicClient(): Anthropic {
+export function defaultAnthropicClient(fetch?: typeof globalThis.fetch): Anthropic {
   const apiKey = resolveApiKey('claude-api');
   if (!apiKey) throw new Error('No Claude API key is saved');
-  return new Anthropic({ apiKey });
+  // The SDK reads the custom headers variable only while constructing, so hide it then.
+  const customHeaders = process.env.ANTHROPIC_CUSTOM_HEADERS;
+  delete process.env.ANTHROPIC_CUSTOM_HEADERS;
+  try {
+    return new Anthropic({ apiKey, authToken: null, baseURL: 'https://api.anthropic.com', fetch });
+  } finally {
+    if (customHeaders !== undefined) process.env.ANTHROPIC_CUSTOM_HEADERS = customHeaders;
+  }
 }
 
 export class AgentSupervisor extends EventEmitter {

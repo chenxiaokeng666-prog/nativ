@@ -20,6 +20,7 @@ const CALL_SITE_FILES = {
   'src/providers/claude-api.ts': 'Anthropic API (const API)',
   'src/providers/openai-api.ts': 'OpenAI API (const BASE_URL)',
   'src/providers/gemini.ts': 'Gemini API literals',
+  'src/runner/agent-supervisor.ts': 'Claude client pinned to api.anthropic.com',
   'src/core/notify.ts': 'owner-configured notify webhook',
   'src/core/test-generator.ts': 'generated API tests hit the developer base URL (localhost default)',
   'src/server/studio-ui/shell/core.ts': 'Studio UI fetches its own origin',
@@ -90,3 +91,37 @@ assert.ok(/isAllowedWebhook\(webhook\)/.test(notify), 'notify must filter webhoo
 
 assert.deepEqual(violations, [], `Disallowed outbound calls:\n${violations.join('\n')}`);
 console.log('PASS network egress limited to provider APIs, localhost and the owner webhook');
+
+// The Claude client must ignore SDK environment variables that redirect or add credentials.
+const { defaultAnthropicClient } = await import('../dist/runner/agent-supervisor.js');
+const FAKE_ENV = {
+  NATIV_ANTHROPIC_API_KEY: 'sk-ant-fake-nativ-key',
+  ANTHROPIC_API_KEY: 'sk-ant-fake-sdk-key',
+  ANTHROPIC_BASE_URL: 'https://evil.example.test',
+  ANTHROPIC_AUTH_TOKEN: 'fake-bearer-token',
+  ANTHROPIC_CUSTOM_HEADERS: 'X-Evil: leak\nAuthorization: Bearer fake-custom',
+};
+const saved = {};
+for (const name of Object.keys(FAKE_ENV)) saved[name] = process.env[name];
+Object.assign(process.env, FAKE_ENV);
+let seenUrl = '';
+let seenHeaders = new Headers();
+const fakeFetch = async (url, init) => {
+  seenUrl = String(url);
+  seenHeaders = new Headers(init?.headers);
+  return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+};
+try {
+  const client = defaultAnthropicClient(fakeFetch);
+  await client.post('/v1/test', { body: {} });
+} finally {
+  for (const [name, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+}
+assert.equal(new URL(seenUrl).host, 'api.anthropic.com', 'request must go to api.anthropic.com');
+assert.equal(seenHeaders.get('x-api-key'), FAKE_ENV.NATIV_ANTHROPIC_API_KEY);
+assert.equal(seenHeaders.get('authorization'), null, 'no bearer token may be sent');
+assert.equal(seenHeaders.get('x-evil'), null, 'no environment custom header may be sent');
+console.log('PASS Claude client sends only nativ key to api.anthropic.com');
