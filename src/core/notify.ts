@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { writeJsonAtomicSync } from './lock-manager.js';
+import { withoutNativKeys } from '../runner/agent-env.js';
 import { redactSecrets } from './redact.js';
 import { secretsToRedact } from '../providers/redact-keys.js';
 
@@ -125,7 +126,7 @@ function runCommand(command: string, payload: object): Promise<string | null> {
     const child = spawn(command, {
       shell: true,
       stdio: ['pipe', 'ignore', 'ignore'],
-      env: { ...process.env, NATIV_NOTIFY_JSON: body },
+      env: withoutNativKeys({ ...process.env, NATIV_NOTIFY_JSON: body }),
     });
     const timer = setTimeout(() => {
       child.kill();
