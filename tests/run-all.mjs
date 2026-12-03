@@ -2,7 +2,7 @@
 // `node tests/run-all.mjs studio` runs the matching suites.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -50,7 +50,7 @@ const NODE_SUITES = [
   'hook-credential-guard', 'network-egress', 'no-secret-sinks', 'plan-command-retires',
   'plan-retires-tests-approve', 'plan-retires-tests', 'provider-api-key', 'provider-disconnect',
   'redact-keys', 'release-config', 'review-retires-tests', 'task-start-commit',
-  'test-integrity-retire',
+  'test-integrity-retire', 'store-block',
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
@@ -75,6 +75,11 @@ const HOST_KEYS = ['CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'NATIV_CI_OVERRIDE', 'NA
 for (const key of [...HOST_KEYS, 'CLAUDE_PROJECT_DIR']) {
   delete env[key];
 }
+
+// Every suite and the node processes it starts load the credential store block.
+const blockUrl = pathToFileURL(path.join(root, 'tests', 'helpers', 'block-credential-store.mjs')).href;
+const kept = env.NODE_OPTIONS || '';
+if (!kept.includes(blockUrl)) env.NODE_OPTIONS = `${kept} --import ${blockUrl}`.trim();
 
 const failed = [];
 for (const s of suites) {
