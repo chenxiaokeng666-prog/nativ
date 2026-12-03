@@ -79,12 +79,36 @@ async function connectApi(
   } catch (error) {
     return { state: 'failed', reason: storeReason(error, id) };
   }
-  const access = await checkAccess(root, id, { ...deps, fresh: true });
-  if (access.state === 'connected') return { state: 'connected' };
-  undo();
-  if (cacheBefore === null) fs.rmSync(cacheFile, { force: true });
-  else fs.writeFileSync(cacheFile, cacheBefore);
+  let checked: AccessResult | null = null;
+  try {
+    checked = await checkAccess(root, id, { ...deps, fresh: true });
+  } catch {
+    // Fixed reason below: the raw error may carry a key.
+  }
+  if (checked?.state === 'connected') return { state: 'connected' };
+  const undone = rollbackKey(undo);
+  restoreCache(cacheFile, cacheBefore);
+  if (!undone) return { state: 'failed', reason: UNDO_FAILED };
+  if (checked === null) return { state: 'failed', reason: CHECK_FAILED };
   return { state: 'failed' };
+}
+
+const UNDO_FAILED = 'KEY_RESTORE_FAILED: the previous key may not be back; check the saved key.';
+const CHECK_FAILED = 'ACCESS_CHECK_FAILED: the check crashed; the previous key was put back.';
+
+// Returns false when the undo itself failed, so the caller can say so.
+function rollbackKey(undo: () => void): boolean {
+  try {
+    undo();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function restoreCache(cacheFile: string, before: Buffer | null): void {
+  if (before === null) fs.rmSync(cacheFile, { force: true });
+  else fs.writeFileSync(cacheFile, before);
 }
 
 export interface DisconnectDeps extends ConnectDeps {
