@@ -105,7 +105,7 @@ const doctorJson = async (root, options = {}) => {
   }
   assert.deepEqual(s.permissions.ask, ['Edit(./.ai/**)', 'Write(./.ai/**)', 'Edit(./.nativ/**)', 'Write(./.nativ/**)'], 'contract and settings writes always ask the human');
   assert.deepEqual(s.hooks.PreToolUse, [{
-    matcher: 'Write|Edit|MultiEdit|NotebookEdit|Bash|Agent|Task|WebSearch|WebFetch',
+    matcher: 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch',
     hooks: [{ type: 'command', command: 'nativ hook check', timeout: 10 }],
   }]);
   assert.deepEqual(s.hooks.SessionStart, [{ matcher: 'startup|resume|clear|compact', hooks: [{ type: 'command', command: 'nativ hook context', timeout: 10 }] }]);
@@ -278,7 +278,7 @@ const doctorJson = async (root, options = {}) => {
   assert.deepEqual(readJson(root, '.mcp.json').mcpServers.nativ, { command: 'nativ', args: ['mcp'], env: { KEEP: '1' } }, 'command fixed, extra keys kept');
   const fixed = readJson(root, '.claude/settings.json');
   assert.equal(fixed.hooks.PreToolUse.length, 1, 'the existing group is updated, not duplicated');
-  assert.equal(fixed.hooks.PreToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit|Bash|Agent|Task|WebSearch|WebFetch');
+  assert.equal(fixed.hooks.PreToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch');
   assert.equal(fixed.hooks.PreToolUse[0].hooks[0].command, 'nativ hook check');
 
   // A project that disabled the server keeps that choice
@@ -364,6 +364,30 @@ const doctorJson = async (root, options = {}) => {
   assert.deepEqual(second.fixed, [], 'a second --fix is a no-op');
   cleanup(root);
   console.log('✔ Test 10: doctor detects a deleted hook and agent, --fix restores them, and a second --fix is a no-op');
+}
+
+// Test 10b: an old matcher without PowerShell is drift; --fix updates it and keeps user hooks
+{
+  const root = tempProject();
+  applySetup(root, NATIV);
+  const file = path.join(root, '.claude', 'settings.json');
+  const settings = readJson(root, '.claude/settings.json');
+  const userGroup = { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo user-hook' }] };
+  settings.hooks.PreToolUse[0].matcher = settings.hooks.PreToolUse[0].matcher.replace('|PowerShell', '');
+  settings.hooks.PreToolUse.push(userGroup);
+  fs.writeFileSync(file, JSON.stringify(settings), 'utf8');
+
+  const old = await doctorJson(root);
+  const check = old.checks.find((c) => c.id === 'asset:.claude/settings.json');
+  assert.equal(check.status, 'warn', 'the old matcher is reported as drift');
+  assert.equal(check.fixable, true);
+
+  await doctorJson(root, { fix: true });
+  const fixed = readJson(root, '.claude/settings.json').hooks.PreToolUse;
+  assert.match(fixed[0].matcher, /\|Bash\|PowerShell\|/);
+  assert.deepEqual(fixed[1], userGroup, 'the user hook is untouched');
+  cleanup(root);
+  console.log('✔ Test 10b: the old matcher is drift and --fix adds PowerShell without touching user hooks');
 }
 
 // Test 11: doctor reports environment problems with the right severity

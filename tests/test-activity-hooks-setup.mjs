@@ -15,7 +15,7 @@ const EVENTS = ['PreToolUse', 'SessionStart', 'PostToolUse', 'SubagentStart', 'S
 
 const groups = nativHookGroups(desired);
 assert.deepEqual(Object.keys(groups).sort(), [...EVENTS].sort());
-assert.equal(groups.PostToolUse.matcher, 'Write|Edit|MultiEdit|NotebookEdit|Bash|Agent|Task|WebSearch|WebFetch|mcp__nativ__.*');
+assert.equal(groups.PostToolUse.matcher, 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|mcp__nativ__.*');
 assert.equal(groups.SubagentStart.matcher, '*');
 assert.equal(groups.SubagentStop.matcher, '*');
 assert.match(groups.PreToolUse.matcher, /Agent\|Task/);

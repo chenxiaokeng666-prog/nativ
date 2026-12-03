@@ -164,7 +164,7 @@ function toolData(
   if (useId && WRITE_TOOLS.includes(name)) data.useId = useId;
   Object.assign(data, pathFacts(where, input), lineCounts(name, input, response));
   let commandTask: string | undefined;
-  if (name === 'Bash') {
+  if (name === 'Bash' || name === 'PowerShell') {
     const bash = parseBash(input.command);
     commandTask = bash.commandTask;
     Object.assign(data, compact({ program: bash.program, nativ: bash.nativ, taskId: bash.taskId }));

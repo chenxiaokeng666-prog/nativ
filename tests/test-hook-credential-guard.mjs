@@ -27,6 +27,8 @@ for (const tool_name of ['Bash', 'PowerShell']) {
 
 const ok = await hook({ tool_name: 'Bash', tool_input: { command: 'ls src' }, cwd: proj }, { mode: 'block' });
 assert.equal(ok, null);
+const psOk = await hook({ tool_name: 'PowerShell', tool_input: { command: 'Get-ChildItem src' }, cwd: proj }, { mode: 'block' });
+assert.equal(psOk, null, 'an ordinary PowerShell command is not denied');
 
 const allowed = new Set(['ls', 'cmdkey', 'echo']);
 assert.match(checkNativeBashCommand(storeRead, allowed), /credential store/);

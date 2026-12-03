@@ -62,6 +62,9 @@ assert.deepEqual(Object.keys(bash('DB_URL=x npm test --watch')).sort(), ['name',
 const done = hook(post({ tool_name: 'Bash', tool_input: { command: 'nativ task complete task-9' } }));
 assert.deepEqual(done.data, { name: 'Bash', ok: true, program: 'nativ', nativ: 'task complete', taskId: 'task-9' });
 assert.deepEqual(done.task, { id: 'task-9', via: 'command' });
+const psDone = hook(post({ tool_name: 'PowerShell', tool_input: { command: 'nativ task complete task-9' } }));
+assert.deepEqual(psDone.data, { name: 'PowerShell', ok: true, program: 'nativ', nativ: 'task complete', taskId: 'task-9' });
+assert.deepEqual(psDone.task, { id: 'task-9', via: 'command' });
 assert.equal(bash('node dist/cli.js task start task-3').nativ, 'task start');
 assert.equal(bash('C:\\bin\\Git.EXE status').program, 'git');
 assert.equal(bash('"quoted thing" a').program, undefined);

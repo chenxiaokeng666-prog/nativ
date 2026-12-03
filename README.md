@@ -1074,7 +1074,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 
 ### Role enforcement
 
-`nativ hook check` runs before every `Write`, `Edit`, `MultiEdit` and `NotebookEdit`. It also runs before `Bash`, `WebSearch` and `WebFetch` calls, for the credential and web guards.
+`nativ hook check` runs before every `Write`, `Edit`, `MultiEdit` and `NotebookEdit`. It also runs before `Bash`, `PowerShell`, `WebSearch` and `WebFetch` calls, for the credential and web guards.
 
 | Rule | Applies to | Meaning |
 | :--- | :--- | :--- |
@@ -1115,7 +1115,7 @@ It catches mechanical leaks only. It cannot catch:
 
 ### Credential guard
 
-The hook checks every Bash command, in every mode, before the scope rules. It denies a command that reads the system credential store (for example `cmdkey /list`, `security find-generic-password` or `secret-tool lookup`), or that prints nativ's key variables (`NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY`, `NATIV_GEMINI_API_KEY`, or a bare `env`, `printenv` or `set`). The reason given is "Reading the system credential store or nativ's API keys is reserved for nativ." In Claude Code the hook's matcher lists Bash but not PowerShell. It matches known commands and variable names, so a command it does not recognise is not stopped. This is a guard, not a sandbox.
+The hook checks every Bash and PowerShell command, in every mode, before the scope rules. It denies a command that reads the system credential store (for example `cmdkey /list`, `security find-generic-password` or `secret-tool lookup`), or that prints nativ's key variables (`NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY`, `NATIV_GEMINI_API_KEY`, or a bare `env`, `printenv` or `set`). The reason given is "Reading the system credential store or nativ's API keys is reserved for nativ." The hook's matcher lists both tools. A project set up before this gets the new matcher from `nativ setup` or `nativ doctor --fix`; until then `nativ doctor` reports the old one as drift. It matches known commands and variable names, so a command it does not recognise is not stopped. This is a guard, not a sandbox.
 
 ### Permission rules
 

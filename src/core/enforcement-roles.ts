@@ -136,11 +136,17 @@ const ARCHITECT_FAST_RE = /plan|escalation/;
 
 /** Returns the architect-only verb a single shell segment runs, if any. */
 function architectVerb(segment: string): string | null {
-  const words = segment.trim().split(/\s+/).map((w) => w.replace(/^['"$]+|['"]+$/g, ''));
+  // A quoted program path may hold spaces: & 'C:\Program Files\nativ\nativ.cmd' plan edit
+  const quoted = /^(['"])([^'"]*[\\/][^'"]*)\1(\s|$)/.exec(segment.trim());
+  const text = quoted ? `${quoted[2].replace(/\s/g, '_')} ${segment.trim().slice(quoted[0].length)}` : segment;
+  const words = text.trim().split(/\s+/).map((w) => w.replace(/^['"$]+|['"]+$/g, ''));
   while (words.length && /^[A-Za-z_]\w*=/.test(words[0])) words.shift();
   const program = (words.shift() ?? '').split(/[\\/]/).pop()!.replace(/\.(cmd|exe|ps1)$/i, '').toLowerCase();
   if (program === 'env' || program === 'npx') return architectVerb(skipWrapperArgs(words, program));
-  if ((program === 'bash' || program === 'sh') && words[0] === '-c') {
+  const firstFlag = (words[0] ?? '').toLowerCase();
+  const isBashC = (program === 'bash' || program === 'sh') && firstFlag === '-c';
+  const isPowerShellC = ['powershell', 'pwsh'].includes(program) && ['-c', '-command'].includes(firstFlag);
+  if (isBashC || isPowerShellC || (program === 'cmd' && firstFlag === '/c')) {
     return architectVerb(words.slice(1).join(' '));
   }
   const viaNode = program === 'node' && /(^|[\\/])cli\.js$/.test(words[0] ?? '');
@@ -173,7 +179,8 @@ function checkArchitectVerbs(p: Record<string, unknown>): Record<string, unknown
   const input = p.tool_input as { command?: unknown } | null;
   const command = input && typeof input.command === 'string' ? input.command : '';
   if (!ARCHITECT_FAST_RE.test(command)) return null;
-  const verb = command.split(/&&|\|\||[;|&\n()`]/).map(architectVerb).find(Boolean);
+  const joined = command.replace(/`\r?\n\s*/g, ' '); // PowerShell line continuation
+  const verb = joined.split(/&&|\|\||[;|&\n()`]/).map(architectVerb).find(Boolean);
   if (!verb) return null;
   const agentType = typeof p.agent_type === 'string' ? p.agent_type.trim() : '';
   const role = agentType || process.env[ROLE_ENV]?.trim() || '';
@@ -212,7 +219,7 @@ export function evaluateHookPayload(
 ): HookCheck {
   if (!payload || typeof payload !== 'object') return { output: null, result: null };
   const p = payload as Record<string, unknown>;
-  if (p.tool_name === 'Bash') return { output: checkArchitectVerbs(p), result: null };
+  if (p.tool_name === 'Bash' || p.tool_name === 'PowerShell') return { output: checkArchitectVerbs(p), result: null };
   if (typeof p.tool_name !== 'string' || !WRITE_TOOLS.has(p.tool_name)) return { output: null, result: null };
 
   const filePath = extractWritePath(p.tool_input);

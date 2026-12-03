@@ -26,6 +26,7 @@ const denied = (out) => out.includes('"deny"') && out.includes('The owner asked 
 assert.ok(!denied(await hook()), 'no flag allows');
 setStopFlag(root);
 assert.ok(denied(await hook()), 'fresh flag denies');
+assert.ok(denied(await hook('PowerShell')), 'fresh flag denies PowerShell');
 assert.ok(!denied(await hook('Read')), 'reads are not denied');
 process.env.NATIV_RUN_ID = 'r1';
 assert.ok(!denied(await hook()), 'runner children ignore it');

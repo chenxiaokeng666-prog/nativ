@@ -47,4 +47,23 @@ for (const c of ['nativ plan propose', 'nativ task next', 'ls -la', 'echo nativ 
   'git commit -m "plan edit notes"', 'echo plan edit']) {
   assert.equal(run(c, 'worker'), null, c);
 }
+
+// PowerShell tool: same rules, plus its own call syntax.
+const ps = (command, agent_type) =>
+  evaluateHookPayload({ tool_name: 'PowerShell', tool_input: { command }, agent_type }).output;
+const psForms = [
+  'nativ plan edit',
+  '& nativ plan edit',
+  '& "C:\\x\\nativ.cmd" escalation resolve 1',
+  "& 'C:\\x\\nativ.ps1' plan edit",
+  "& 'C:\\Program Files\\nativ\\nativ.cmd' plan edit",
+  'cd x; & nativ escalation resolve 1',
+  'nativ `\n plan edit',
+  'powershell -Command "nativ plan edit"',
+  'pwsh -c "nativ plan edit"',
+  'cmd /c nativ plan edit',
+];
+for (const c of psForms) assert.ok(denied(ps(c, 'worker')), c);
+assert.equal(ps('nativ plan edit', 'architect'), null);
+for (const c of ['nativ plan propose', 'Write-Host plan edit', 'Get-ChildItem']) assert.equal(ps(c, 'worker'), null, c);
 console.log('architect verbs guard ok');
