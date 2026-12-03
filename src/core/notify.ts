@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { writeJsonAtomicSync } from './lock-manager.js';
+import { redactSecrets } from './redact.js';
+import { secretsToRedact } from '../providers/redact-keys.js';
 
 /**
  * nativ · Tells a person when the workflow needs them, through a webhook (Slack, Discord, ntfy, any JSON
@@ -83,16 +85,29 @@ export function loadNotifyConfig(root: string, env: NodeJS.ProcessEnv = process.
   };
 }
 
-function buildPayload(root: string, input: NotifyInput) {
+/** Only these fields ever leave the machine; each text is masked first. */
+function buildPayload(root: string, input: NotifyInput, secrets: string[]) {
+  const clean = (text: string) => redactSecrets(text, secrets);
   const project = path.basename(root);
   const nextStep = input.escalationId ? `nativ triage ${input.escalationId}` : `nativ status`;
-  const lines = [`nativ [${project}] needs you: ${input.summary}`, `Task ${input.taskId}${input.escalationId ? `, ${input.escalationId}` : ''}.`];
-  if (input.question) lines.push(input.question);
-  if (input.options?.length) lines.push(`Options: ${input.options.join(' | ')}`);
+  const summary = clean(input.summary);
+  const question = input.question === undefined ? undefined : clean(input.question);
+  const options = input.options?.map(clean);
+  const lines = [`nativ [${project}] needs you: ${summary}`, `Task ${input.taskId}${input.escalationId ? `, ${input.escalationId}` : ''}.`];
+  if (question) lines.push(question);
+  if (options?.length) lines.push(`Options: ${options.join(' | ')}`);
   lines.push(`Next: ${nextStep}`);
-  const text = lines.join('\n');
+  const text = clean(lines.join('\n'));
+  const fields = {
+    event: input.event,
+    taskId: input.taskId,
+    ...(input.escalationId ? { escalationId: input.escalationId } : {}),
+    summary,
+    ...(question === undefined ? {} : { question }),
+    ...(options ? { options } : {}),
+  };
   // `text` suits Slack and ntfy, `content` suits Discord; the structured fields suit everything else.
-  return { ...input, project, nextStep, at: new Date().toISOString(), text, content: text };
+  return { ...fields, project: clean(project), nextStep, at: new Date().toISOString(), text, content: text };
 }
 
 function readSent(root: string): Record<string, string> {
@@ -138,7 +153,7 @@ export async function notifyHuman(root: string, input: NotifyInput, deps: Notify
   const sent = readSent(root);
   if (sent[key] && !deps.force) return { sent: false, skipped: 'already_sent', errors: [] };
 
-  const payload = buildPayload(root, input);
+  const payload = buildPayload(root, input, secretsToRedact(root, { env: deps.env }));
   const errors: string[] = config.rejectedWebhook ? ['webhook must be an https:// URL (plain http only to localhost)'] : [];
   let delivered = false;
 
