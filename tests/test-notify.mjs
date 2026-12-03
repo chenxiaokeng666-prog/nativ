@@ -145,6 +145,19 @@ try {
     console.log('✔ Test 6: `nativ notify test` explains setup when off and delivers a sample when on');
   }
 
+  // Test 7: the command channel runs without nativ's own keys but keeps other variables
+  {
+    process.env.Nativ_Openai_Api_Key = 'sk-fake-m';
+    process.env.NOTIFY_KEEP_ME = '1';
+    const out = path.join(project(), 'seen.txt');
+    const show = "require('fs').writeFileSync(process.argv[1], Object.keys(process.env).filter((k) => /^(nativ_.*key|notify_keep_me)/i.test(k)).join())";
+    const command = `"${process.execPath}" -e "${show}" "${out}"`;
+    await notifyHuman(project({ command }), input, { env: FAKE_KEYS });
+    const seen = fs.readFileSync(out, 'utf8');
+    assert.equal(seen.toUpperCase(), 'NOTIFY_KEEP_ME');
+    console.log('✔ Test 7: the notify command gets no nativ key variables');
+  }
+
   console.log('\n🎉 ALL NOTIFICATION TESTS PASSED!');
 } finally {
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });

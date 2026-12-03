@@ -45,7 +45,7 @@ Those keys belong to your app. nativ reads their values only to mask them (see [
 - **A chat session you start yourself.** It keeps the environment of your own terminal. If your shell exports a provider key, that session has the key, and the guard does not remove it.
 - **Text sent to a provider.** Your prompts and project files go to the provider you use, under that provider's terms. nativ masks known keys and key formats in the text it sends to a model for triage and review, but anything else you or an agent send is governed by the provider.
 - **Databases you configure.** nativ connects with the connection string in your `.env` files. A database on another machine receives that connection. Agents see structure only, never rows or passwords.
-- **Webhooks and commands you configure.** A notification goes only to the webhook or command you set. It carries the fields nativ allows, with secrets masked.
+- **Webhooks and commands you configure.** A notification goes only to the webhook or command you set. It carries the fields nativ allows, with secrets masked. Check commands and the notify command get your environment without nativ's own keys.
 
 ## See and remove a key
 

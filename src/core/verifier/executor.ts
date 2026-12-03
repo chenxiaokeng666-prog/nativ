@@ -1,4 +1,5 @@
 import { spawn, execFile } from 'node:child_process';
+import { withoutNativKeys } from '../../runner/agent-env.js';
 import type { VerificationResult } from './types.js';
 
 const MAX_OUTPUT = 10 * 1024 * 1024;
@@ -44,7 +45,7 @@ export async function executeVerification(
     const child = spawn(finalCommand, {
       cwd,
       shell: true,
-      env: options.env ?? { ...process.env, NATIV_VERIFY_SANDBOX: '1' },
+      env: withoutNativKeys(options.env ?? { ...process.env, NATIV_VERIFY_SANDBOX: '1' }),
       detached: process.platform !== 'win32',
       windowsHide: true,
     });
