@@ -1,3 +1,10 @@
+import {
+  assertNoStoreProgramStarted,
+  storeProgramCalls,
+  resetStoreProgramCalls,
+  primeEmptyCredentialStore,
+  clearAndPrimeCredentialStore,
+} from './helpers/empty-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +17,7 @@ import {
   Tier1Liaison,
 } from '../dist/core/tier1-liaison.js';
 import { resolveProviderKey } from '../dist/providers/anthropic-key.js';
-import { clearCredentialMemo } from '../dist/core/credential-store.js';
+import { clearCredentialMemo, readApiKey } from '../dist/core/credential-store.js';
 
 console.log('--- Starting Tier 1 AI Strategist (provider chain) Liaison Tests ---');
 
@@ -21,6 +28,15 @@ delete process.env.GEMINI_API_KEY;
 delete process.env.GOOGLE_API_KEY;
 delete process.env.ANTHROPIC_API_KEY;
 process.env.NATIV_PROVIDER_CHILD = '1';
+
+// Guard self-check: an unprimed lookup is recorded and blocked, then the record is reset.
+clearCredentialMemo();
+resetStoreProgramCalls();
+assert.equal(readApiKey('claude-api'), null, 'a blocked store program reads as not found');
+assert.ok(storeProgramCalls() >= 1, 'the guard records an unprimed store lookup');
+resetStoreProgramCalls();
+clearCredentialMemo();
+primeEmptyCredentialStore();
 
 function createFixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-tier1-test-'));
@@ -52,7 +68,7 @@ function fakeStore(value) {
   assert.equal(resolveProviderKey('gemini-api', { credentials: fakeStore(null) }, env), 'test-mock-nativ-key', 'NATIV_GEMINI_API_KEY is used, trimmed');
   clearCredentialMemo();
   assert.equal(resolveProviderKey('gemini-api', { credentials: fakeStore('test-mock-store-key\n') }, {}), 'test-mock-store-key', 'the fake store key is used, trimmed');
-  clearCredentialMemo();
+  clearAndPrimeCredentialStore();
   assert.equal(resolveProviderKey('gemini-api', { credentials: fakeStore(null) }, {}), null, 'no nativ key, no value, even with a generic key in .env');
   // The public resolvers read process.env; the NATIV_ variable wins before any store is consulted.
   process.env.NATIV_GEMINI_API_KEY = ' test-mock-nativ-key ';
@@ -73,7 +89,7 @@ function fakeStore(value) {
   clearCredentialMemo();
   const both = { ...env, NATIV_GEMINI_API_KEY: 'test-mock-nativ-key' };
   assert.equal(resolveProviderKey('gemini-api', { credentials: fakeStore(null) }, both), 'test-mock-nativ-key', 'the nativ key wins over generic names');
-  clearCredentialMemo();
+  clearAndPrimeCredentialStore();
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('✔ Test 2: GEMINI_API_KEY and GOOGLE_API_KEY are ignored');
 }
@@ -491,3 +507,4 @@ function fakeDeps({ cli, gemini, binary = true, env = {} }) {
 }
 
 console.log('\n🎉 ALL TIER 1 LIAISON TESTS PASSED!');
+assertNoStoreProgramStarted('test-tier1-liaison.mjs');

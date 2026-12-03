@@ -1,3 +1,4 @@
+import { assertNoStoreProgramStarted } from './helpers/empty-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -116,3 +117,4 @@ try {
 }
 
 console.log('Model routing tests passed.');
+assertNoStoreProgramStarted('test-model-routing.mjs');

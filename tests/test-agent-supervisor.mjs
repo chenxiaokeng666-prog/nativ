@@ -1,3 +1,4 @@
+import { assertNoStoreProgramStarted } from './helpers/empty-credential-store.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -1261,3 +1262,4 @@ try {
     }
   }
 }
+assertNoStoreProgramStarted('test-agent-supervisor.mjs');
