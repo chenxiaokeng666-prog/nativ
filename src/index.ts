@@ -244,7 +244,7 @@ export function createProgram(): Command {
       'Task this one fixes, reason regression, finding or gap; repeatable',
       (value: string, prev: string[] = []) => [...prev, value],
     )
-    .option('--retires-tests <paths>', 'Comma-separated test files this task deletes on purpose')
+    .option('--retires-tests <paths>', 'Comma-separated tests/ files to retire; filed as a plan change, so deleting them stays blocked until approved')
     .option('--new-milestone <name>', 'Create the next milestone with this name and add the task to it')
     .option('--force', 'With --new-milestone, allow it while a planned milestone is still open')
     .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)

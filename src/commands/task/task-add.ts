@@ -16,6 +16,7 @@ import {
 import { configuredInvocation } from '../../core/setup/setup-planner.js';
 import { cliString, resolveCliInvocation } from '../../core/setup/types.js';
 import { withPlanLock } from '../../core/lock-manager.js';
+import { checkPlanChange, isRefusal, proposePlanChange } from '../../core/plan-changes.js';
 import { archivedTaskIds } from '../../core/milestone-archive.js';
 import {
   getPlanPath,
@@ -23,6 +24,16 @@ import {
   TaskAddOptions,
   TaskAddResult,
 } from './task-common.js';
+
+/** What happened to the retired-tests list; the list itself only enters the plan by review. */
+export interface RetiresOutcome {
+  paths: string[];
+  proposalId?: string;
+  refusal?: string;
+  note: string;
+}
+
+const BLOCKED_NOTE = 'Deleting those tests stays blocked until the proposal is approved.';
 
 export const FAST_PATH_MILESTONE_NAME = 'Fast-Path Tasks';
 
@@ -115,9 +126,9 @@ export async function runTaskAdd(
     fixes?: string | string[];
     retiresTests?: string | string[];
   } = {},
-): Promise<TaskAddResult | null> {
-  const { planPath } = getPlanPath(targetDirArg);
-  return withPlanLock(planPath, (plan, ctx) => {
+): Promise<(TaskAddResult & { retires?: RetiresOutcome }) | null> {
+  const { planPath, targetDir } = getPlanPath(targetDirArg);
+  const added = await withPlanLock(planPath, (plan, ctx) => {
     if (!Array.isArray(plan.milestones)) {
       ctx.abort();
       return failTaskAdd('INVALID_PLAN', '.ai/master_plan.json is missing its "milestones" array', options.json);
@@ -279,7 +290,6 @@ export async function runTaskAdd(
       ...(kind ? { verificationKind: kind as VerificationKind } : {}),
       ...(parsed.fixes.length ? { fixes: parsed.fixes } : {}),
       ...(acceptanceCriteria.length ? { acceptanceCriteria } : {}),
-      ...(retiresTests.length ? { retiresTests } : {}),
     };
 
     const problems = validateMasterPlanTask(task);
@@ -289,27 +299,54 @@ export async function runTaskAdd(
     }
 
     milestone.tasks.push(task);
+    const retiresVerdict = retiresTests.length ? checkPlanChange(plan, task.id, { retiresTests }) : null;
+    if (typeof retiresVerdict === 'string') {
+      ctx.abort();
+      return failTaskAdd('INVALID_RETIRES_TESTS', retiresVerdict, options.json);
+    }
     const reopenedMilestone = milestone.status === 'completed';
     if (reopenedMilestone) milestone.status = 'in_progress';
     if (plan.overallStatus === 'completed') plan.overallStatus = 'in_progress';
 
     const result: TaskAddResult = { task, milestoneId: milestone.id, milestoneName: milestone.name, createdMilestone, reopenedMilestone };
-
-    if (options.json) {
-      console.log(JSON.stringify(result));
-      return result;
-    }
-
-    const track = fastPath ? pc.magenta(' [fast path]') : '';
-    console.log(pc.green(`\n✔ Task [${pc.bold(task.id)}] added to [${milestone.id}] ${milestone.name}`) + track);
-    if (createdMilestone) console.log(pc.cyan(`  Created ${fastPath ? 'fast-path ' : ''}milestone [${milestone.id}]`));
-    if (reopenedMilestone) console.log(pc.yellow(`  Reopened completed milestone [${milestone.id}]`));
-    console.log(pc.dim('  Title:    ') + task.title);
-    console.log(pc.dim('  Agent:    ') + pc.magenta(`[${task.assignedSubagent}]`) + pc.dim(` -> ${getRoleGuide(task.assignedSubagent)}`));
-    console.log(pc.dim('  Files:    ') + (task.targetFiles.length ? pc.cyan(task.targetFiles.join(', ')) : pc.dim('none')));
-    console.log(pc.dim('  Verify:   ') + (task.verificationCommand ? pc.yellow(`\`${task.verificationCommand}\``) : pc.dim('none (completion will not be gated)')));
-    if (task.dependencies.length) console.log(pc.dim('  Deps:     ') + task.dependencies.join(', '));
-    console.log(pc.dim('\n  Start it: ') + pc.white(`nativ task start ${task.id}\n`));
-    return result;
+    return { result, retiresTests, fastPath };
   });
+  if (!added) return null;
+  const retires = fileRetiresProposal(targetDir, added.result.task.id, added.retiresTests);
+  report(added.result, added.fastPath, retires, options.json === true);
+  return retires ? { ...added.result, retires } : added.result;
+}
+
+/** Files the retired-tests list as a plan change; the saved task stays whatever happens. */
+function fileRetiresProposal(root: string, taskId: string, paths: string[]): RetiresOutcome | undefined {
+  if (!paths.length) return undefined;
+  const reason = `${taskId} was added with --retires-tests and needs a review before it can delete tests`;
+  const proposal = proposePlanChange(root, { taskId, retiresTests: paths, reason });
+  if (isRefusal(proposal)) {
+    const note = `The proposal was refused, so the task has no retired tests. ${BLOCKED_NOTE}`;
+    return { paths, refusal: proposal.message, note };
+  }
+  return { paths, proposalId: proposal.id, note: BLOCKED_NOTE };
+}
+
+function report(result: TaskAddResult, fastPath: boolean, retires: RetiresOutcome | undefined, json: boolean): void {
+  const { task, milestoneId, milestoneName, createdMilestone, reopenedMilestone } = result;
+  if (json) {
+    console.log(JSON.stringify(retires ? { ...result, retires } : result));
+    return;
+  }
+  const track = fastPath ? pc.magenta(' [fast path]') : '';
+  console.log(pc.green(`\n✔ Task [${pc.bold(task.id)}] added to [${milestoneId}] ${milestoneName}`) + track);
+  if (createdMilestone) console.log(pc.cyan(`  Created ${fastPath ? 'fast-path ' : ''}milestone [${milestoneId}]`));
+  if (reopenedMilestone) console.log(pc.yellow(`  Reopened completed milestone [${milestoneId}]`));
+  console.log(pc.dim('  Title:    ') + task.title);
+  console.log(pc.dim('  Agent:    ') + pc.magenta(`[${task.assignedSubagent}]`) + pc.dim(` -> ${getRoleGuide(task.assignedSubagent)}`));
+  console.log(pc.dim('  Files:    ') + (task.targetFiles.length ? pc.cyan(task.targetFiles.join(', ')) : pc.dim('none')));
+  console.log(pc.dim('  Verify:   ') + (task.verificationCommand ? pc.yellow(`\`${task.verificationCommand}\``) : pc.dim('none (completion will not be gated)')));
+  if (task.dependencies.length) console.log(pc.dim('  Deps:     ') + task.dependencies.join(', '));
+  if (retires?.proposalId) {
+    console.log(pc.yellow(`  Retires:  proposal ${retires.proposalId} for ${retires.paths.join(', ')}. ${retires.note}`));
+  }
+  if (retires?.refusal) console.log(pc.red(`  Retires:  ${retires.refusal} ${retires.note}`));
+  console.log(pc.dim('\n  Start it: ') + pc.white(`nativ task start ${task.id}\n`));
 }
