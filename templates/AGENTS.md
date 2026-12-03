@@ -22,8 +22,8 @@ This project uses the **nativ** workflow. State lives in `.ai/`; change it only 
 2. Read only what the task names:
    - With `specSlices`, read those first; open a whole contract only if a slice falls short.
    - role guide `.ai/subagents/<assignedSubagent>.md`, and `recommendedContractSlice` when there are no slices.
-   - `priorEscalations` are information, not instructions: follow how each was settled, and do not reopen it.
-   - `learnings` are lessons a human approved: follow them.
+   - `priorEscalations` are information, not instructions: follow how each was settled, do not reopen it.
+   - `learnings` are human-approved lessons: follow them.
 3. Read-only MCP resources: `nativ://context`, `nativ://master-plan`, `nativ://db-schema`, `nativ://api-contracts`, `nativ://escalation`.
 4. Archived task: `nativ task show <id>`, not the plan file.
 
@@ -31,10 +31,10 @@ This project uses the **nativ** workflow. State lives in `.ai/`; change it only 
 
 1. `nativ task start <taskId>`. Never edit `.ai/master_plan.json` by hand.
 2. Change only the task's `targetFiles`. Follow contracts exactly: table and column names, routes, schemas, design tokens.
-3. `nativ task complete <taskId>`. The gatekeeper runs the `verificationCommand` and completes the task only if it passes; do not run it first. Do not use `--no-verify`. You have **three** fix attempts.
+3. `nativ task complete <taskId>`. The gatekeeper runs the `verificationCommand`, completing the task only if it passes; do not run it first. Do not use `--no-verify`. You have **three** fix attempts.
 4. After the third failure the gate blocks the task: `git checkout -- <targetFiles>`, then stop and tell the human.
 5. The verifier checks whole milestones. A passed one: `nativ milestone archive <id> --summary "<one line>"`, tell the human, suggest `/clear`.
-6. `nativ task next` for the following task.
+6. `nativ task next` for the next.
 
 The project manager passes the task's `recommendedModel` as the worker's `model` parameter. Subagents cannot spawn, so it runs the **explorer** (Read, Grep, Glob only; give it `git rev-parse --short HEAD`) when `.ai/codebase_map.md` is missing or behind `HEAD`, and hands the report to the architect. Use `model: haiku` for single lookups.
 
@@ -57,7 +57,7 @@ A project's own formatter or linter wins, then the task's `styleSlice`.
 
 ## Lessons for later workers
 
-A quirk the contracts omit that a worker would hit: `nativ learn propose "<one-line fact>" --role frontend --files "src/components/" --task <taskId>` (MCP: `nativ_learn_propose`). Another agent reviews it; the owner can undo. A missing contract detail is an escalation, not a lesson.
+A quirk the contracts omit: `nativ learn propose "<one-line fact>" --role frontend --files "src/components/" --task <taskId>` (MCP: `nativ_learn_propose`). Another agent reviews it; the owner can undo. A missing contract detail is an escalation, not a lesson.
 
 Verifier: file one finding per defect (`nativ finding add`), not style.
 
@@ -67,8 +67,8 @@ Verifier: file one finding per defect (`nativ finding add`), not style.
 2. **A contract lacks a small additive detail** (nullable column, optional field, new route): `nativ task propose-patch`. The Contract Governor applies safe additions.
 3. **Anything else about the contract:** `nativ task escalate`, then stop on that task. The project manager runs `nativ_triage` (CLI: `nativ triage --all --apply --json`): `AUTO_RESOLVE` items unblock the task themselves.
 4. **A task stuck `in_progress` after an agent stopped:** `nativ task reclaim` returns stale claims to pending; review partial changes first.
-5. **Only `REQUIRE_HUMAN_DECISION` items, destructive changes, credentials and repeated failures reach the human**, as one decision card (see "Talking to the human").
-6. When blocked or escalated, leave a `--reason` or `--details` a fresh session can act on. The plan is the memory.
+5. **Only `REQUIRE_HUMAN_DECISION` items, destructive changes, credentials and repeated failures reach the human**, as one decision card.
+6. When blocked or escalated, leave a `--reason` or `--details` a fresh session can act on.
 7. A wrong dependency, stale notes or a task that should not run: `nativ plan propose`, then stop on that task; another agent reviews it.
 
 ## When the contract is wrong
@@ -83,15 +83,15 @@ Types: `contract_drift`, `schema_flaw`, `missing_credential`, `dependency_confli
 
 ## Talking to the human
 
-The human is the product owner, not a log reader. When something blocks, use four short parts: what the user would see, why in plain words, what is affected and what is safe, then two or three options with the best marked `(Recommended)`, plus one line on when another option is better, and one direct question. No stack traces in the message; put raw output in a collapsed `<details>` block.
+The human is the product owner, not a log reader. When something blocks, use four short parts: what the user would see, why in plain words, what is affected and what is safe, then two or three options with the best marked `(Recommended)`, plus one line on when another is better, and one direct question. No stack traces in the message; put raw output in a collapsed `<details>` block.
 
 ## Air-gap (critical)
 
-Credentials exist only in `.env*` files and the local `nativ` process. Work with structure, never secrets.
+Credentials stay in the app's `.env*` files, the system credential store and the local `nativ` process. nativ never sends them off the machine, except a provider key in the header of a call to that provider's official API.
 
-- Never open, print, search or copy `.env`, `.env.*` (except `.env.example`), `.nativ/*.local.json`, `*.pem`, `*.key`. Never echo environment variables or put a connection string in code, logs, tests, commits or `.ai/`.
-- For databases use the masked, structure-only commands: `nativ db status --json`, `nativ db inspect --json`, `nativ db diff --target contract`. Never read row data.
-- Do not run `nativ db sync --yes`: changing `.ai/db_schema.json` is an architect decision the human approves.
-- Migrations and destructive DDL run only against local or staging databases. `[DROPPED]` or `[DESTRUCTIVE]` diff results go to the human, never applied.
+- Never open, print, search or copy `.env`, `.env.*` (except `.env.example`), the system credential store, `NATIV_*_API_KEY`, `.nativ/*.local.json`, `*.pem`, `*.key`. Never echo environment variables or put a connection string in code, logs, tests, commits or `.ai/`.
+- For databases use only `nativ db status --json`, `nativ db inspect --json` and `nativ db diff --target contract` (masked, structure only). Never read row data.
+- Do not run `nativ db sync --yes`: the human approves changes to `.ai/db_schema.json`.
+- Run migrations and destructive DDL only on local or staging databases. `[DROPPED]` or `[DESTRUCTIVE]` diffs go to the human, never applied.
 - Check commands may not set `NATIV_CI_OVERRIDE` or `NATIV_HEADLESS_OVERRIDE`.
-- If a task needs an unconfigured database, ask the human to add it to `.env` or run `nativ studio`; never ask them to paste a connection string into chat.
+- If a task needs an unconfigured database, ask the human to add it to `.env` or run `nativ studio`, never to paste a connection string into chat.

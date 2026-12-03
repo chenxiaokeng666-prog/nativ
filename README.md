@@ -1043,9 +1043,9 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `NATIV_AGENT_ID` | Who claims a task, so parallel agents never take the same task. Each parallel agent and each extra session on one checkout needs its own |
 | `NATIV_HEADLESS_OVERRIDE` | Set to `1` or `true` to run human-only commands without an interactive terminal. `NATIV_CI_OVERRIDE` is an alias, also only `1` or `true` |
 | `NATIV_NOTIFY_WEBHOOK`, `NATIV_NOTIFY_COMMAND` | Override the `notify` webhook or command from `.nativ/config.json` |
-| `ANTHROPIC_API_KEY` | The `claude-api` route, and the Studio native runner |
-| `OPENAI_API_KEY` | The `openai-api` route |
-| `GEMINI_API_KEY` or `GOOGLE_API_KEY` | The `gemini-api` route |
+| `NATIV_ANTHROPIC_API_KEY` | The `claude-api` route |
+| `NATIV_OPENAI_API_KEY` | The `openai-api` route |
+| `NATIV_GEMINI_API_KEY` | The `gemini-api` route |
 | `NATIV_DEV_DATABASE_URL`, `DEV_DATABASE_URL`, `DATABASE_URL` | Dev database for `nativ db`, checked in that order, read from your `.env*` files. MongoDB (`MONGODB_URI`) and Firestore variants work too, and names declared in `.env.example` are checked first |
 | `NATIV_PROD_DATABASE_URL`, `PROD_DATABASE_URL`, `DATABASE_URL_PROD` | Prod database for `nativ db`, same rules |
 
@@ -1111,7 +1111,7 @@ Studio's native runner runs headless, so the terminal-only commands refuse there
 
 ### Air-gap
 
-Credentials exist only in `.env*` files and inside the local nativ process. Agents use the masked, structure-only `nativ db` commands and never read row data. Migrations and destructive changes run only against local or staging databases, and any `[DROPPED]` or `[DESTRUCTIVE]` diff goes to you.
+Credentials exist only in your `.env*` files, the system credential store and the local nativ process. nativ never sends them off your machine, except a provider key in the header of a call to that provider's official API. Agents use the masked, structure-only `nativ db` commands and never read row data. Migrations and destructive changes run only against local or staging databases, and any `[DROPPED]` or `[DESTRUCTIVE]` diff goes to you.
 
 ### Human gate
 
@@ -1230,18 +1230,18 @@ There are seven routes in four families:
 | Family | Route id | What it runs | Key variable (API routes) |
 | :--- | :--- | :--- | :--- |
 | Claude | `claude-cli` | Claude Code CLI, your subscription sign-in | none |
-| Claude | `claude-api` | Anthropic API | `ANTHROPIC_API_KEY` |
+| Claude | `claude-api` | Anthropic API | `NATIV_ANTHROPIC_API_KEY` |
 | OpenAI | `codex-cli` | Codex CLI, your `codex login` | none |
-| OpenAI | `openai-api` | OpenAI API | `OPENAI_API_KEY` |
+| OpenAI | `openai-api` | OpenAI API | `NATIV_OPENAI_API_KEY` |
 | Gemini | `gemini-cli` | Gemini CLI, its own sign-in | none |
-| Gemini | `gemini-api` | Gemini API | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
+| Gemini | `gemini-api` | Gemini API | `NATIV_GEMINI_API_KEY` |
 | Antigravity | `antigravity-cli` | Antigravity CLI (`agy`), signed in on first run | none |
 
 The older id `gemini` is read as `gemini-api`.
 
-**Access.** nativ checks each route without reading any secret. For a CLI route it looks for the CLI on the PATH, then asks Claude Code, Codex CLI or Antigravity for its sign-in status, or checks that Gemini CLI's sign-in file exists without opening it. An API route checks that its key variable is set. Each route is `connected`, `signed out`, `sign-in expired`, `not installed` or `could not be checked`. Access results are cached for 60 seconds in `.nativ/provider-state.json`.
+**Access.** nativ checks each route without reading any secret. For a CLI route it looks for the CLI on the PATH, then asks Claude Code, Codex CLI or Antigravity for its sign-in status, or checks that Gemini CLI's sign-in file exists without opening it. An API route checks that its key is saved or its `NATIV_*` variable is set. Each route is `connected`, `signed out`, `sign-in expired`, `not installed` or `could not be checked`. Access results are cached for 60 seconds in `.nativ/provider-state.json`.
 
-**API keys.** API routes read their key from the environment for now. This is changing: nativ's own API keys are moving to the operating system's credential store and to `NATIV_*` variables. `nativ models` names the variable and where it was found, and never prints the value.
+**API keys.** nativ looks at the `NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY` or `NATIV_GEMINI_API_KEY` variable first, then its own entry in the operating system's credential store. Saving a key there from nativ (Connect) is not available in a command or Studio screen yet. nativ never uses the generic names such as `ANTHROPIC_API_KEY`, or keys in `.env`, to call a provider. `nativ models --disconnect <provider>` removes a saved key. `nativ models` names where a key was found and never prints the value. Your credentials never leave your machine, except a provider key sent in the header of a call to that provider's official API.
 
 **Sign-in.** Sign in with each CLI's own command: `claude auth login`, `codex login`, or run `agy` once for Antigravity. nativ's provider code can start these sign-ins and refuses to do so without a person at a terminal, but no command or Studio screen calls it yet. nativ never sees the sign-in tokens.
 
@@ -1292,7 +1292,7 @@ A route that hits a usage limit is remembered in `.nativ/provider-state.json` an
 | The generated config points at a path on your machine | Install globally, or `nativ setup --command "npx -y @njeybe/nativ"` |
 | A worker keeps editing outside its task | Switch to `"enforcement": "block"`; a genuine need is an escalation, or `nativ task unlock` |
 | `task complete` fails in a phase | The output names it; run that phase's command yourself to see the error |
-| Triage says no provider | Sign in to Claude Code, or set `GEMINI_API_KEY`; the offline rules engine still answers |
+| Triage says no provider | Sign in to Claude Code, or set `NATIV_GEMINI_API_KEY`; the offline rules engine still answers |
 
 [Back to contents](#contents)
 

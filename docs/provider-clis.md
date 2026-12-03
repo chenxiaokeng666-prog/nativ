@@ -2,6 +2,8 @@
 
 A general reference for the agent CLIs nativ can drive (Claude Code, Codex CLI, Gemini CLI), the Antigravity CLI (nativ route `antigravity-cli`), and their APIs. Facts were gathered from official docs on 2026-11-30. Each fact carries a source key; `UNCONFIRMED` marks a fact the docs did not state or that was not verified.
 
+The provider variables named below are the CLIs' own. nativ's API routes never use the generic names (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`) or keys in `.env` to call a provider; they use `NATIV_*_API_KEY` variables and the system credential store.
+
 ## Source key
 
 | Key | Source |

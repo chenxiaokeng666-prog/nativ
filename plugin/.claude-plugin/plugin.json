@@ -6,6 +6,8 @@
   "author": {
     "name": "JB Natividad"
   },
+  "homepage": "https://github.com/njeybe/nativ",
+  "repository": "https://github.com/njeybe/nativ",
   "license": "MIT",
   "keywords": [
     "multi-agent",
