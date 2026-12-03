@@ -258,9 +258,8 @@ export function formatClaudeStreamLine(line: string): ClaudeStreamLine {
 /**
  * Environment for cli runners. The agent inside can run the commands its allowlist permits (and any custom
  * runner command runs unrestricted), so it can print anything it inherits: credential-looking variables are
- * withheld, except the ones Claude Code itself authenticates with (and AWS credentials when it is configured for Bedrock).
- * NATIV_RUNNER_PASS_ENV="NAME1,NAME2" passes extra variables through deliberately; variables an
- * operator hands to dispatch() explicitly are also passed as-is.
+ * withheld, and agentEnv drops provider keys (also from NATIV_RUNNER_PASS_ENV and explicit variables).
+ * AWS credentials stay for Bedrock; NATIV_RUNNER_PASS_ENV="NAME1,NAME2" passes other named variables.
  */
 export function buildRunnerEnv(base: NodeJS.ProcessEnv, explicit?: Record<string, string>): NodeJS.ProcessEnv {
   const passThrough = new Set(

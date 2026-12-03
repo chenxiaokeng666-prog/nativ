@@ -959,7 +959,7 @@ try {
     NATIV_TEST_DB_PASSWORD: 'hunter2',
     ANTHROPIC_API_KEY: 'sk-test-kept-for-claude-code',
     NATIV_TEST_PASS_TOKEN: 'deliberately-passed',
-    NATIV_RUNNER_PASS_ENV: 'NATIV_TEST_PASS_TOKEN',
+    NATIV_RUNNER_PASS_ENV: 'NATIV_TEST_PASS_TOKEN,ANTHROPIC_API_KEY',
   });
   try {
     const secretsDone = waitForStatus(cliSup, 'task-cli-secrets', 'completed');
@@ -967,7 +967,7 @@ try {
     await secretsDone;
     const secretsLog = cliSup.getLogs('task-cli-secrets', 20).log;
     assert.ok(secretsLog.includes('DB=stripped'), `credential-looking variables are withheld: ${secretsLog}`);
-    assert.ok(secretsLog.includes('KEY=present'), 'Claude Code keeps the credentials it authenticates with');
+    assert.ok(secretsLog.includes('KEY=missing'), 'agents never receive provider keys');
     assert.ok(secretsLog.includes('PASS=deliberately-passed'), 'NATIV_RUNNER_PASS_ENV passes named variables through');
     assert.ok(secretsLog.includes('MAX_THINKING_TOKENS=unset'), 'a zero budget leaves Claude Code on its own default');
     assert.ok(!secretsLog.includes('hunter2'));
