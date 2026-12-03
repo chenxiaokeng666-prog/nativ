@@ -1,3 +1,4 @@
+import { assertNoStoreProgramStarted } from './helpers/empty-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -54,3 +55,4 @@ assert.match(text, /not installed|signed out/);
 assert.match(text, /You can't use|can't run/);
 assert.ok(JSON.parse(JSON.stringify(report)).issues.length === report.issues.length);
 console.log('models command ok');
+assertNoStoreProgramStarted('test-models-command.mjs');

@@ -1,3 +1,4 @@
+import { assertNoStoreProgramStarted } from './helpers/empty-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -90,3 +91,4 @@ try {
 }
 
 console.log('Runner prompt delivery tests passed.');
+assertNoStoreProgramStarted('test-runner-prompt-delivery.mjs');

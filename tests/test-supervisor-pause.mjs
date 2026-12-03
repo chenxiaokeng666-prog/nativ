@@ -1,3 +1,4 @@
+import { assertNoStoreProgramStarted } from './helpers/empty-credential-store.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -199,3 +200,4 @@ try {
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }
+assertNoStoreProgramStarted('test-supervisor-pause.mjs');
