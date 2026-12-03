@@ -1,9 +1,8 @@
 import type { MasterPlan, EscalationRecord } from '../../scanner/types.js';
 import type { ReviewReason, ReviewState } from '../decider.js';
 import type { Learning } from '../learnings.js';
-import type { PlanChange } from '../plan-changes.js';
+import { checkPlanChange, type PlanChange } from '../plan-changes.js';
 import type { StyleDecision } from '../style/style-types.js';
-import { checkPlanChange } from '../plan-change-checks.js';
 import { humanOnlyRelease } from '../attempts.js';
 import { isSecretPath } from '../enforcement.js';
 import { redactSecrets } from '../redact.js';
