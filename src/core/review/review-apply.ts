@@ -59,6 +59,7 @@ function undoBefore(ctx: Ctx, r: ReviewRecord, follow?: string): Json {
     status: task.status, targetFiles: [...task.targetFiles], dependencies: [...task.dependencies],
   };
   if (typeof task.notes === 'string') before.notes = task.notes;
+  if (task.retiresTests) before.retiresTests = [...task.retiresTests];
   return before;
 }
 
