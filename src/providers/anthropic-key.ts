@@ -1,15 +1,28 @@
-import { loadEnvFiles } from '../db/env-parser.js';
+import type { CredentialDeps } from '../core/credential-store.js';
+import { resolveApiKey, type ApiProvider } from './api-key.js';
+import type { ProviderDeps } from './types.js';
 
-/**
- * Finds an Anthropic key in .env files or the environment. nativ never calls the API with it for
- * triage; it only needs the value so it can be redacted from prompts that leave the machine.
- */
-export function resolveAnthropicApiKey(root: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  try {
-    const key = loadEnvFiles(root).ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY;
-    if (typeof key === 'string' && key.trim().length > 0) return key.trim();
-  } catch {
-    // Air-gap guard: an unreadable env file means "no key", never an error that could echo its contents.
-  }
-  return null;
+/** Provider deps plus an injectable credential store, so tests never touch a real one. */
+export interface KeyedProviderDeps extends ProviderDeps {
+  credentials?: CredentialDeps;
+}
+
+export function noKeyMessage(provider: ApiProvider): string {
+  const family = { 'claude-api': 'ANTHROPIC', 'openai-api': 'OPENAI', 'gemini-api': 'GEMINI' }[provider];
+  return `No nativ key for ${provider}. Use Connect or set NATIV_${family}_API_KEY.`;
+}
+
+/** Resolves nativ's own key (NATIV_ variable, then the store); generic names are never read. */
+export function resolveProviderKey(
+  provider: ApiProvider,
+  deps: KeyedProviderDeps = {},
+  env: NodeJS.ProcessEnv = deps.env ?? process.env,
+): string | null {
+  const key = resolveApiKey(provider, { ...deps.credentials, env });
+  return key && key.trim() ? key.trim() : null;
+}
+
+/** Kept for callers that only need the Claude key; the root is no longer read. */
+export function resolveAnthropicApiKey(_root: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  return resolveProviderKey('claude-api', {}, env);
 }

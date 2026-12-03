@@ -1,19 +1,8 @@
-import { loadEnvFiles } from '../db/env-parser.js';
-import { ProviderError, stripJsonFence, type CompleteRequest, type Provider, type ProviderDeps } from './types.js';
+import { noKeyMessage, resolveProviderKey, type KeyedProviderDeps } from './anthropic-key.js';
+import { ProviderError, stripJsonFence, type CompleteRequest, type Provider } from './types.js';
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const BASE_URL = 'https://api.openai.com/v1';
-
-/** Resolves the OpenAI key from .env files or the environment; the value is never logged or stored. */
-export function resolveOpenAiApiKey(root: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  try {
-    const key = loadEnvFiles(root).OPENAI_API_KEY || env.OPENAI_API_KEY;
-    if (typeof key === 'string' && key.trim().length > 0) return key.trim();
-  } catch {
-    // Air-gap guard: an unreadable env file counts as no key.
-  }
-  return null;
-}
 
 async function send(doFetch: typeof fetch, url: string, init: RequestInit, timeout: number): Promise<Response> {
   let res: Response;
@@ -52,8 +41,7 @@ export interface OpenAiApiRequest extends CompleteRequest {
   effort?: string;
 }
 
-export function createOpenAiApiProvider(deps: ProviderDeps = {}): Provider {
-  const env = deps.env ?? process.env;
+export function createOpenAiApiProvider(deps: KeyedProviderDeps = {}): Provider {
   const doFetch = deps.fetch ?? globalThis.fetch;
 
   return {
@@ -62,12 +50,12 @@ export function createOpenAiApiProvider(deps: ProviderDeps = {}): Provider {
     defaultModel: '',
 
     hasCredentials(root: string): boolean {
-      return resolveOpenAiApiKey(root, env) !== null;
+      return resolveProviderKey('openai-api', deps) !== null;
     },
 
     async complete(request: OpenAiApiRequest, root: string): Promise<string> {
-      const apiKey = resolveOpenAiApiKey(root, env);
-      if (!apiKey) throw new ProviderError('NO_CREDENTIALS', 'OPENAI_API_KEY is not set.');
+      const apiKey = resolveProviderKey('openai-api', deps);
+      if (!apiKey) throw new ProviderError('NO_CREDENTIALS', noKeyMessage('openai-api'));
       if (!request.model) {
         throw new ProviderError('NO_MODEL', 'No model set for openai-api. Set roles.<role>.model in settings.');
       }
@@ -96,9 +84,9 @@ export function createOpenAiApiProvider(deps: ProviderDeps = {}): Provider {
   };
 }
 
-export async function listOpenAiModels(root: string, deps: ProviderDeps = {}): Promise<string[]> {
-  const apiKey = resolveOpenAiApiKey(root, deps.env ?? process.env);
-  if (!apiKey) throw new ProviderError('NO_CREDENTIALS', 'OPENAI_API_KEY is not set.');
+export async function listOpenAiModels(root: string, deps: KeyedProviderDeps = {}): Promise<string[]> {
+  const apiKey = resolveProviderKey('openai-api', deps);
+  if (!apiKey) throw new ProviderError('NO_CREDENTIALS', noKeyMessage('openai-api'));
   const res = await send(deps.fetch ?? globalThis.fetch, `${BASE_URL}/models`, {
     headers: { Authorization: `Bearer ${apiKey}` },
   }, DEFAULT_TIMEOUT_MS);

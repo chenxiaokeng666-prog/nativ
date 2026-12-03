@@ -27,6 +27,7 @@ export interface PlanProposeOptions {
   addDeps?: string;
   removeDeps?: string;
   addFiles?: string;
+  retiresTests?: string;
   notes?: string;
   release?: boolean;
   drop?: boolean;
@@ -46,6 +47,10 @@ function fail(message: string): void {
 const ids = (text?: string): string[] | undefined =>
   text ? text.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
 
+// An empty value is an explicit [] that clears the list.
+const retiresOf = (text?: string): string[] | undefined =>
+  text === undefined ? undefined : ids(text) ?? [];
+
 function headline(c: PlanChange): string {
   return `${pc.bold(c.id)} ${pc.dim(`[${c.status}]`)} ${c.taskId}`;
 }
@@ -56,6 +61,7 @@ function changeLines(c: PlanChange): string[] {
   if (b.addDependencies) lines.push(`add dependencies ${b.addDependencies.join(', ')}`);
   if (b.removeDependencies) lines.push(`remove dependencies ${b.removeDependencies.join(', ')}`);
   if (b.addTargetFiles) lines.push(`add target files ${b.addTargetFiles.join(', ')}`);
+  if (b.retiresTests) lines.push(`retires tests ${b.retiresTests.join(', ') || '(none)'}`);
   if (b.release) lines.push('release: blocked to pending');
   if (b.notes !== undefined) lines.push(`notes become: ${b.notes}`);
   if (b.verifyTimeoutMs !== undefined) lines.push(`gate time limit becomes ${b.verifyTimeoutMs} ms`);
@@ -108,6 +114,7 @@ export async function runPlanPropose(taskId: string, targetDirArg?: string, opti
     addDependencies: ids(options.addDeps),
     removeDependencies: ids(options.removeDeps),
     addTargetFiles: ids(options.addFiles),
+    retiresTests: retiresOf(options.retiresTests),
     notes: options.notes,
     release: options.release,
     drop: options.drop ? { reason: options.reason, replacedBy: options.replacedBy } : undefined,
@@ -193,6 +200,7 @@ export interface PlanEditOptions {
   removeDeps?: string;
   setDeps?: string;
   addFiles?: string;
+  retiresTests?: string;
   notes?: string;
   verifyTimeout?: number;
   release?: boolean;
@@ -207,6 +215,7 @@ export async function runPlanEdit(taskId: string, targetDirArg?: string, options
     removeDependencies: ids(options.removeDeps),
     setDependencies: options.setDeps === undefined ? undefined : ids(options.setDeps) ?? [],
     addTargetFiles: ids(options.addFiles),
+    retiresTests: retiresOf(options.retiresTests),
     notes: options.notes,
     verifyTimeoutMs: options.verifyTimeout,
     release: options.release,

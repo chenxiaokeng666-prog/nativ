@@ -7,7 +7,7 @@ import { createOpenAiApiProvider, listOpenAiModels } from '../dist/providers/ope
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-openai-test-'));
 const KEY = 'sk-test-key-123';
-const env = { OPENAI_API_KEY: KEY };
+const env = { NATIV_OPENAI_API_KEY: KEY };
 const rejects = (p, code) =>
   assert.rejects(p, (e) => e.name === 'ProviderError' && e.code === code, `expected ${code}`);
 const done = (stdout) => ({ code: 0, stdout, stderr: '', timedOut: false });
@@ -113,6 +113,7 @@ const req = { prompt: 'x', model: 'm' };
 }
 // openai: failures
 {
+  const emptyStore = { platform: 'darwin', spawn: () => ({ status: 44, stdout: '', stderr: '' }) };
   const withFetch = (f) => createOpenAiApiProvider({ env, fetch: f });
   const status = (s, headers) => async () => new Response('{}', { status: s, headers });
   const timeout = async () => {
@@ -122,7 +123,7 @@ const req = { prompt: 'x', model: 'm' };
   };
   await rejects(withFetch(status(200)).complete({ prompt: 'x' }, root), 'NO_MODEL');
   await rejects(withFetch(status(200)).complete(req, root), 'BAD_RESPONSE');
-  await rejects(createOpenAiApiProvider({ env: {}, fetch: status(200) }).complete(req, root), 'NO_CREDENTIALS');
+  await rejects(createOpenAiApiProvider({ env: { OPENAI_API_KEY: KEY }, credentials: emptyStore, fetch: status(200) }).complete(req, root), 'NO_CREDENTIALS');
   await rejects(withFetch(status(401)).complete(req, root), 'NO_CREDENTIALS');
   await rejects(withFetch(status(503)).complete(req, root), 'TRANSIENT');
   await rejects(withFetch(timeout).complete(req, root), 'TIMEOUT');
@@ -138,7 +139,7 @@ fs.rmSync(root, { recursive: true, force: true });
 console.log('provider-openai ok');
 
 await rejects(
-  createOpenAiApiProvider({ env: { OPENAI_API_KEY: 'k' }, fetch: async () => { throw new Error('no'); } })
+  createOpenAiApiProvider({ env: { NATIV_OPENAI_API_KEY: 'k' }, fetch: async () => { throw new Error('no'); } })
     .complete({ prompt: 'x' }, root),
   'NO_MODEL',
 );

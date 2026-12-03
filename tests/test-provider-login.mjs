@@ -13,7 +13,7 @@ const spawn = async (command, args) => {
   const out = isStatus ? JSON.stringify({ loggedIn }) : 'SECRET-TOKEN';
   return { code: loggedIn || !isStatus ? 0 : 1, stdout: out, stderr: '', timedOut: false };
 };
-const base = { spawn, hasBinary: () => true, env: {}, envFileSources: () => ({}), refuse: () => false };
+const base = { spawn, hasBinary: () => true, env: {}, keySource: () => null, refuse: () => false };
 
 const refused = await startLogin(root, 'claude-cli', { ...base, refuse: () => true });
 assert.equal(refused.state, 'failed');

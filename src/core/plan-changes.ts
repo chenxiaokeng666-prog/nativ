@@ -9,7 +9,8 @@ import {
   deciderLabel, deciderVia, personFromBy, proposerFromEnv,
   type DecidedVia, type Decider, type Proposer, type ReviewState,
 } from './decider.js';
-import { checkPlanChange, indexPlan } from './plan-change-checks.js';
+import { checkPlanChange as checkBase, indexPlan } from './plan-change-checks.js';
+import { isSettled } from './plan-status.js';
 import { CircuitBreaker } from '../governor/circuit-breaker.js';
 import { closeEscalationsForTask } from '../governor/store.js';
 import type { MasterPlan } from '../scanner/types.js';
@@ -17,7 +18,32 @@ import type { MasterPlan } from '../scanner/types.js';
 /** nativ · Proposed plan changes in `.ai/plan_changes.json`; only a human decides them.
  * Approval re-checks the live plan under the plan lock before applying. */
 
-export { checkPlanChange };
+
+const TESTS_PATH = /^tests\/[^/]/;
+
+function retiresRefusal(plan: MasterPlan, taskId: string, list: string[]): string | null {
+  const task = indexPlan(plan).live.get(taskId);
+  if (task && isSettled(task)) return `${taskId} is ${task.status}, so its plan can no longer change.`;
+  const bad = list.find((p) => !TESTS_PATH.test(p) || p.split('/').includes('..'));
+  return bad ? `${bad} cannot be retired: retiresTests only takes paths under tests/.` : null;
+}
+
+/** The base checks plus retiresTests: any live task, paths under tests/ only. */
+export function checkPlanChange(
+  plan: MasterPlan, taskId: string, c: PlanChangeBody,
+): string | { rewired: Rewire[] } {
+  if (c.retiresTests === undefined) return checkBase(plan, taskId, c);
+  const refusal = retiresRefusal(plan, taskId, c.retiresTests);
+  if (refusal) return refusal;
+  const { retiresTests: _kept, ...rest } = c;
+  const task = indexPlan(plan).live.get(taskId);
+  if (task && !Object.keys(rest).length) return { rewired: [] };
+  if (task?.status === 'in_progress') {
+    const live = Object.keys(rest).every((k) => k === 'notes' || k === 'addTargetFiles');
+    if (!live) return `${taskId} is in progress; only its notes, files and retired tests can change.`;
+  }
+  return checkBase(plan, taskId, rest);
+}
 export { editPlanDirect, ownerHeld, type EditPlanInput } from './plan-edit.js';
 import { applyChange, buildBody, inEffect } from './plan-edit.js';
 
@@ -29,6 +55,7 @@ export interface PlanChangeBody {
   addDependencies?: string[];
   removeDependencies?: string[];
   addTargetFiles?: string[];
+  retiresTests?: string[];
   notes?: string;
   verifyTimeoutMs?: number;
   release?: true;
@@ -73,6 +100,7 @@ export interface ProposePlanChangeInput {
   addDependencies?: string[];
   removeDependencies?: string[];
   addTargetFiles?: string[];
+  retiresTests?: string[];
   notes?: string;
   verifyTimeoutMs?: number;
   release?: boolean;
@@ -116,7 +144,7 @@ function isPlanChange(r: unknown): r is PlanChange {
   if (!(PLAN_CHANGE_STATUSES as readonly string[]).includes(c.status)) return false;
   const b = c.change;
   if (!b || typeof b !== 'object' || !isIds(b.addDependencies) || !isIds(b.removeDependencies)
-    || !isIds(b.addTargetFiles)) return false;
+    || !isIds(b.addTargetFiles) || !isIds(b.retiresTests)) return false;
   return !b.drop || typeof b.drop.reason === 'string';
 }
 
@@ -191,6 +219,7 @@ function equivalentKey(c: PlanChangeBody): string {
   const sorted = (a?: string[]) => (a ? [...a].sort() : []);
   return JSON.stringify([
     sorted(c.addDependencies), sorted(c.removeDependencies), sorted(c.addTargetFiles),
+    c.retiresTests ? sorted(c.retiresTests) : null,
     !!c.release, c.verifyTimeoutMs ?? null, c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
     Object.keys(c).every((k) => k === 'notes') ? c.notes : null,
   ]);

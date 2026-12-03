@@ -1,5 +1,5 @@
 import { checkAccess, type AccessResult } from './access.js';
-import { resolveAnthropicApiKey } from './anthropic-key.js';
+import { noKeyMessage, resolveProviderKey, type KeyedProviderDeps } from './anthropic-key.js';
 import { ProviderError, stripJsonFence, type CompleteRequest, type Provider, type ProviderDeps } from './types.js';
 
 const API = 'https://api.anthropic.com/v1';
@@ -11,9 +11,9 @@ interface MessagesBody {
   content?: Array<{ type?: string; text?: string }>;
 }
 
-function requireKey(root: string, env: NodeJS.ProcessEnv): string {
-  const key = resolveAnthropicApiKey(root, env);
-  if (!key) throw new ProviderError('NO_CREDENTIALS', 'ANTHROPIC_API_KEY is not set.');
+function requireKey(deps: KeyedProviderDeps): string {
+  const key = resolveProviderKey('claude-api', deps);
+  if (!key) throw new ProviderError('NO_CREDENTIALS', noKeyMessage('claude-api'));
   return key;
 }
 
@@ -47,8 +47,7 @@ function headers(key: string): Record<string, string> {
   return { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': API_VERSION };
 }
 
-export function createClaudeApiProvider(deps: ProviderDeps = {}): Provider {
-  const env = deps.env ?? process.env;
+export function createClaudeApiProvider(deps: KeyedProviderDeps = {}): Provider {
   const doFetch = deps.fetch ?? globalThis.fetch;
 
   return {
@@ -57,11 +56,11 @@ export function createClaudeApiProvider(deps: ProviderDeps = {}): Provider {
     defaultModel: '',
 
     hasCredentials(root: string): boolean {
-      return resolveAnthropicApiKey(root, env) !== null;
+      return resolveProviderKey('claude-api', deps) !== null;
     },
 
     async complete(request: CompleteRequest, root: string): Promise<string> {
-      const key = requireKey(root, env);
+      const key = requireKey(deps);
       if (!request.model) {
         throw new ProviderError('NO_MODEL', 'No model set for claude-api. Set roles.<role>.model.');
       }
@@ -117,9 +116,9 @@ function effortLevels(capabilities: unknown): string[] | null {
 /** Models from GET /v1/models with the effort levels the API reports. */
 export async function listClaudeApiModelDetails(
   root: string,
-  deps: ProviderDeps = {},
+  deps: KeyedProviderDeps = {},
 ): Promise<ClaudeApiModel[]> {
-  const key = requireKey(root, deps.env ?? process.env);
+  const key = requireKey(deps);
   const res = await send(
     deps.fetch ?? globalThis.fetch,
     `${API}/models?limit=100`,
@@ -138,6 +137,6 @@ export async function listClaudeApiModelDetails(
 }
 
 /** Model ids from GET /v1/models. */
-export async function listClaudeApiModels(root: string, deps: ProviderDeps = {}): Promise<string[]> {
+export async function listClaudeApiModels(root: string, deps: KeyedProviderDeps = {}): Promise<string[]> {
   return (await listClaudeApiModelDetails(root, deps)).map((m) => m.id);
 }

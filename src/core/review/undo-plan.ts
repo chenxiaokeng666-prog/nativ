@@ -45,6 +45,11 @@ function restoreTimeout(task: MasterPlanTask, before: Json): void {
   else delete task.verifyTimeoutMs;
 }
 
+function restoreRetires(task: MasterPlanTask, before: Json): void {
+  if (Array.isArray(before.retiresTests)) task.retiresTests = [...before.retiresTests];
+  else delete task.retiresTests;
+}
+
 function reopenMilestone(plan: MasterPlan, taskId: string): void {
   const m = plan.milestones.find((x) => x.tasks.some((t) => t.id === taskId));
   if (!m || m.status !== 'completed') return;
@@ -86,9 +91,13 @@ function revertInPlan(plan: MasterPlan, rec: Json, before: Json): string | null 
   if (c.verifyTimeoutMs !== undefined && task.verifyTimeoutMs !== c.verifyTimeoutMs) {
     return `The gate time limit of ${task.id} changed since.`;
   }
+  if (c.retiresTests !== undefined && ['completed', 'dropped'].includes(task.status)) {
+    return `${task.id} is ${task.status}.`;
+  }
   const refusal = revertLists(plan, task, rec, before);
   if (refusal) return refusal;
   if (c.notes !== undefined || c.release) restoreNotes(task, before);
+  if (c.retiresTests !== undefined) restoreRetires(task, before);
   if (c.verifyTimeoutMs !== undefined) restoreTimeout(task, before);
   if (c.release) task.status = 'blocked';
   return null;

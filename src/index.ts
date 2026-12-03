@@ -239,6 +239,7 @@ export function createProgram(): Command {
       'Task this one fixes, reason regression, finding or gap; repeatable',
       (value: string, prev: string[] = []) => [...prev, value],
     )
+    .option('--retires-tests <paths>', 'Comma-separated test files this task deletes on purpose')
     .option('--new-milestone <name>', 'Create the next milestone with this name and add the task to it')
     .option('--force', 'With --new-milestone, allow it while a planned milestone is still open')
     .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)
@@ -527,6 +528,7 @@ export function createProgram(): Command {
     .option('--add-deps <ids>', 'Comma-separated dependencies to add')
     .option('--remove-deps <ids>', 'Comma-separated dependencies to remove')
     .option('--add-files <paths>', 'Comma-separated target files to add')
+    .option('--retires-tests <paths>', 'Comma-separated tests/ files the task may delete ("" clears)')
     .option('--notes <text>', 'Replace the task notes')
     .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)
     .option('--release', 'Move a blocked task back to pending')
@@ -557,6 +559,7 @@ export function createProgram(): Command {
     .option('--remove-deps <ids>', 'Comma-separated dependencies to remove')
     .option('--set-deps <ids>', 'Replace the dependency list')
     .option('--add-files <paths>', 'Comma-separated target files to add')
+    .option('--retires-tests <paths>', 'Comma-separated tests/ files the task may delete ("" clears)')
     .option('--notes <text>', 'Replace the task notes')
     .option('--release', 'Move a blocked task back to pending')
     .option('--json', 'Output the stored record as JSON')
