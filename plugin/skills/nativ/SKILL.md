@@ -42,9 +42,10 @@ This project uses the **nativ** workflow. State lives in `.ai/`; change it only 
 3. `nativ task complete <taskId>`. The gatekeeper runs the `verificationCommand`, completing the task only if it passes; do not run it first. Do not use `--no-verify`. You have **three** fix attempts.
 4. After the third failure the gate blocks the task: `git checkout -- <targetFiles>`, then stop and tell the human.
 5. The verifier checks whole milestones. A passed one: `nativ milestone archive <id> --summary "<one line>"`, tell the human, suggest `/clear`.
-6. `nativ task next` for the next.
+6. Between steps, check `nativ_inbox` for owner messages.
+7. `nativ task next` for the next.
 
-The project manager passes the task's `recommendedModel` as the worker's `model` parameter. Subagents cannot spawn, so it runs the **explorer** (Read, Grep, Glob only; give it `git rev-parse --short HEAD`) when `.ai/codebase_map.md` is missing or behind `HEAD`, and hands the report to the architect. The explorer's model serves single lookups.
+The project manager passes the task's `recommendedModel` as the worker's `model` parameter. Subagents cannot spawn, so it runs the **explorer** (Read, Grep, Glob only; give it `git rev-parse --short HEAD`) when `.ai/codebase_map.md` is missing or behind `HEAD`, and hands the report to the architect.
 
 Parallel tasks run in worktrees (`nativ worktree create|merge <taskId>`; merge once verified). Each parallel agent and extra session needs its own `NATIV_AGENT_ID`.
 
@@ -65,7 +66,7 @@ A project's own formatter or linter wins, then the task's `styleSlice`.
 
 ## Lessons for later workers
 
-A quirk the contracts omit: `nativ learn propose "<one-line fact>" --role frontend --files "src/components/" --task <taskId>` (MCP: `nativ_learn_propose`). Another agent reviews it; the owner can undo. A missing contract detail is an escalation, not a lesson.
+A quirk the contracts omit: `nativ learn propose "<one-line fact>" --role frontend --files "src/components/" --task <taskId>` (MCP: `nativ_learn_propose`). A missing contract detail is an escalation, not a lesson.
 
 Verifier: file one finding per defect (`nativ finding add`), not style.
 
