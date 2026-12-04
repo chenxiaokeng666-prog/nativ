@@ -106,9 +106,9 @@ const doctorJson = async (root, options = {}) => {
   assert.deepEqual(s.permissions.ask, ['Edit(./.ai/**)', 'Write(./.ai/**)', 'Edit(./.nativ/**)', 'Write(./.nativ/**)'], 'contract and settings writes always ask the human');
   assert.deepEqual(s.hooks.PreToolUse, [{
     matcher: 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch',
-    hooks: [{ type: 'command', command: 'nativ hook check', timeout: 10 }],
+    hooks: [{ type: 'command', command: 'nativ hook check --cli claude', timeout: 10 }],
   }]);
-  assert.deepEqual(s.hooks.SessionStart, [{ matcher: 'startup|resume|clear|compact', hooks: [{ type: 'command', command: 'nativ hook context', timeout: 10 }] }]);
+  assert.deepEqual(s.hooks.SessionStart, [{ matcher: 'startup|resume|clear|compact', hooks: [{ type: 'command', command: 'nativ hook context --cli claude', timeout: 10 }] }]);
   assert.deepEqual(s.enabledMcpjsonServers, ['nativ']);
   assert.ok(!JSON.stringify(s).includes('shell:') && !JSON.stringify(s).includes('mcp:'), 'no invented permission format');
 
@@ -279,7 +279,7 @@ const doctorJson = async (root, options = {}) => {
   const fixed = readJson(root, '.claude/settings.json');
   assert.equal(fixed.hooks.PreToolUse.length, 1, 'the existing group is updated, not duplicated');
   assert.equal(fixed.hooks.PreToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch');
-  assert.equal(fixed.hooks.PreToolUse[0].hooks[0].command, 'nativ hook check');
+  assert.equal(fixed.hooks.PreToolUse[0].hooks[0].command, 'nativ hook check --cli claude');
 
   // A project that disabled the server keeps that choice
   settings.disabledMcpjsonServers = ['nativ'];
@@ -302,7 +302,7 @@ const doctorJson = async (root, options = {}) => {
 
   const npx = buildDesiredConfig(resolveCliInvocation({ command: 'npx -y @njeybe/nativ' }));
   assert.deepEqual(npx.mcpServer, { command: 'npx', args: ['-y', '@njeybe/nativ', 'mcp'] });
-  assert.equal(npx.preToolUse.command, 'npx -y @njeybe/nativ hook check');
+  assert.equal(npx.preToolUse.command, 'npx -y @njeybe/nativ hook check --cli claude');
   assert.ok(npx.allow.includes('Bash(npx -y @njeybe/nativ *)'));
   assert.ok(npx.deny.includes('Bash(npx -y @njeybe/nativ task unlock *)') && npx.deny.includes('Bash(nativ task unlock *)'), 'both spellings of unlock are denied');
 
@@ -357,7 +357,7 @@ const doctorJson = async (root, options = {}) => {
   const fixedRun = await doctorJson(root, { fix: true });
   assert.deepEqual(fixedRun.fixed.sort(), ['.claude/agents/worker.md', '.claude/settings.json']);
   assert.equal(fixedRun.ok, true);
-  assert.equal(readJson(root, '.claude/settings.json').hooks.PreToolUse[0].hooks[0].command, 'nativ hook check', 'the hook is back');
+  assert.equal(readJson(root, '.claude/settings.json').hooks.PreToolUse[0].hooks[0].command, 'nativ hook check --cli claude', 'the hook is back');
   assert.ok(exists(root, '.claude/agents/worker.md'));
 
   const second = await doctorJson(root, { fix: true });
@@ -613,7 +613,7 @@ const doctorJson = async (root, options = {}) => {
   const plain = applySetup(root, noHint);
   assert.ok(plain.changes.every((c) => c.action === 'unchanged'), `a plain setup must be a no-op: ${JSON.stringify(actions(plain))}`);
   assert.equal(plain.invocation.command, 'npx');
-  assert.equal(readJson(root, '.claude/settings.json').hooks.PreToolUse[0].hooks[0].command, 'npx -y @njeybe/nativ hook check');
+  assert.equal(readJson(root, '.claude/settings.json').hooks.PreToolUse[0].hooks[0].command, 'npx -y @njeybe/nativ hook check --cli claude');
 
   // A plain doctor sees no drift, and --fix does not swap the command back to `nativ`
   const report = await doctorJson(root, { command: undefined, hasBinary: () => true });
@@ -626,7 +626,7 @@ const doctorJson = async (root, options = {}) => {
   applySetup(root, { command: 'nativ', hasBinary: () => true });
   const s = readJson(root, '.claude/settings.json');
   assert.deepEqual(readJson(root, '.mcp.json').mcpServers.nativ, { command: 'nativ', args: ['mcp'] });
-  assert.equal(s.hooks.PreToolUse[0].hooks[0].command, 'nativ hook check', 'one hook, rewritten in place');
+  assert.equal(s.hooks.PreToolUse[0].hooks[0].command, 'nativ hook check --cli claude', 'one hook, rewritten in place');
   assert.equal(s.hooks.PreToolUse.length, 1);
   assert.ok(s.permissions.allow.includes('Bash(nativ *)'));
   assert.equal(applySetup(root, noHint).invocation.command, 'nativ', 'and the new choice is what a plain run keeps');

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { buildDesiredConfig, isObject, nativHookGroups } from './config-merger.js';
+import { buildDesiredConfig, isObject, nativHookGroups, WantedHook } from './config-merger.js';
 import type { DesiredClaudeConfig, Json } from './config-merger.js';
 import { AGENT_FILES, MCP_SERVER_NAME, managedState } from './types.js';
 
@@ -82,7 +82,7 @@ function clisFromHooks(hooks: unknown): string[] {
   for (const groups of Object.values(hooks)) {
     for (const g of Array.isArray(groups) ? groups : []) {
       for (const h of isObject(g) && Array.isArray(g.hooks) ? g.hooks : []) {
-        const m = isObject(h) ? /^(.+) hook (check|context|event)$/.exec(String(h.command)) : null;
+        const m = isObject(h) ? /^(.+) hook (check|context|event)( --cli claude)?$/.exec(String(h.command)) : null;
         if (m) found.add(m[1]);
       }
     }
@@ -107,16 +107,18 @@ const OLD_MATCHERS: Record<string, string[]> = {
 function ownedHooks(hooks: unknown, wants: DesiredClaudeConfig[]): boolean {
   if (!isObject(hooks)) return false;
   const groupOk = (event: string, g: unknown): boolean => wants.some((want) => {
-    const w = nativHookGroups(want)[event];
-    if (!w) return false;
-    const hook = { type: 'command', command: w.command, timeout: w.timeout };
-    // Activity hooks count as nativ's with or without the async flag.
-    const hooks = w.kind === 'event' ? [hook, { ...hook, async: true }] : [hook];
-    const matchers = [w.matcher, ...(OLD_MATCHERS[event] ?? [])];
-    return matchers.some((matcher) => hooks.some((h) => sameJson(g, { matcher, hooks: [h] })));
+    return (nativHookGroups(want)[event] ?? []).some((w) => wantedOwns(event, w, g));
   });
   return Object.entries(hooks).every(([event, groups]) =>
     Array.isArray(groups) && groups.every((g) => groupOk(event, g)));
+}
+
+function wantedOwns(event: string, w: WantedHook, g: unknown): boolean {
+  const hook = { type: 'command', command: w.command, timeout: w.timeout };
+  // Activity hooks count as nativ's with or without the async flag.
+  const hooks = w.kind === 'event' ? [hook, { ...hook, async: true }] : [hook];
+  const matchers = [w.matcher, ...(OLD_MATCHERS[event] ?? [])];
+  return matchers.some((matcher) => hooks.some((h) => sameJson(g, { matcher, hooks: [h] })));
 }
 
 // Setup unions entries, so a file may hold those of an older invocation too.

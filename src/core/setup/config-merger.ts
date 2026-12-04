@@ -52,13 +52,15 @@ export interface WantedHook {
 }
 
 /** Every nativ hook group keyed by event: the one source for setup, ownership checks and the plugin sync. */
-export function nativHookGroups(desired: DesiredClaudeConfig): Record<string, WantedHook> {
-  const groups: Record<string, WantedHook> = {
-    PreToolUse: { kind: 'check', ...desired.preToolUse },
-    SessionStart: { kind: 'context', ...desired.sessionStart },
+export function nativHookGroups(desired: DesiredClaudeConfig): Record<string, WantedHook[]> {
+  const groups: Record<string, WantedHook[]> = {
+    PreToolUse: [{ kind: 'check', ...desired.preToolUse }],
+    SessionStart: [{ kind: 'context', ...desired.sessionStart }],
+    UserPromptSubmit: [{ kind: 'inbox', ...desired.inbox }],
   };
-  groups.UserPromptSubmit = { kind: 'inbox', ...desired.inbox };
-  for (const { event, ...rest } of desired.activityHooks) groups[event] = { kind: 'event', ...rest };
+  for (const { event, ...rest } of desired.activityHooks) groups[event] = [{ kind: 'event', ...rest }];
+  // The tool events reach a headless worker between steps, so the inbox rides on them too.
+  groups.PostToolUse.push({ kind: 'inbox', ...desired.inbox, matcher: POST_TOOL_USE_MATCHER });
   return groups;
 }
 
@@ -88,8 +90,8 @@ export function buildDesiredConfig(invocation: CliInvocation): DesiredClaudeConf
     ],
     // Contract edits always need a human's yes, whichever agent asks.
     ask: ['Edit(./.ai/**)', 'Write(./.ai/**)', 'Edit(./.nativ/**)', 'Write(./.nativ/**)'],
-    preToolUse: { matcher: PRE_TOOL_USE_MATCHER, command: `${cli} hook check`, timeout: HOOK_TIMEOUT_SECONDS },
-    sessionStart: { matcher: SESSION_START_MATCHER, command: `${cli} hook context`, timeout: HOOK_TIMEOUT_SECONDS },
+    preToolUse: { matcher: PRE_TOOL_USE_MATCHER, command: `${cli} hook check --cli claude`, timeout: HOOK_TIMEOUT_SECONDS },
+    sessionStart: { matcher: SESSION_START_MATCHER, command: `${cli} hook context --cli claude`, timeout: HOOK_TIMEOUT_SECONDS },
     inbox: { matcher: '*', command: `${cli} hook inbox --cli claude`, timeout: HOOK_TIMEOUT_SECONDS },
     activityHooks: [
       { event: 'PostToolUse', matcher: POST_TOOL_USE_MATCHER },
@@ -97,7 +99,7 @@ export function buildDesiredConfig(invocation: CliInvocation): DesiredClaudeConf
       { event: 'SubagentStop', matcher: SUBAGENT_MATCHER },
     ].map((h) => ({
       ...(h as Pick<ActivityHook, 'event' | 'matcher'>),
-      command: `${cli} hook event`,
+      command: `${cli} hook event --cli claude`,
       timeout: HOOK_TIMEOUT_SECONDS,
       async: true,
     })),
@@ -170,10 +172,12 @@ export function mergeClaudeSettings(existing: Json, desired: DesiredClaudeConfig
   merged.permissions = permissions;
 
   const hooks: Json = isObject(merged.hooks) ? { ...merged.hooks } : {};
-  for (const [event, want] of Object.entries(nativHookGroups(desired))) {
-    const result = mergeHook(hooks[event], want.kind, want);
-    hooks[event] = result.groups;
-    if (result.changed) changes.push(`hooks.${event} (nativ hook ${want.kind})`);
+  for (const [event, wants] of Object.entries(nativHookGroups(desired))) {
+    for (const want of wants) {
+      const result = mergeHook(hooks[event], want.kind, want);
+      hooks[event] = result.groups;
+      if (result.changed) changes.push(`hooks.${event} (nativ hook ${want.kind})`);
+    }
   }
   merged.hooks = hooks;
 

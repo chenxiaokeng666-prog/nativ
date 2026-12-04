@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook check",
+            "command": "nativ hook check --cli claude",
             "timeout": 10
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook context --from-plugin",
+            "command": "nativ hook context --cli claude --from-plugin",
             "timeout": 10
           }
         ]
@@ -42,9 +42,19 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook event",
+            "command": "nativ hook event --cli claude",
             "timeout": 10,
             "async": true
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|mcp__nativ__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "nativ hook inbox --cli claude",
+            "timeout": 10
           }
         ]
       }
@@ -55,7 +65,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook event",
+            "command": "nativ hook event --cli claude",
             "timeout": 10,
             "async": true
           }
@@ -68,7 +78,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook event",
+            "command": "nativ hook event --cli claude",
             "timeout": 10,
             "async": true
           }

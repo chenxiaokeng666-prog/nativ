@@ -78,7 +78,7 @@ export async function renderPlugin(root = repoRoot) {
   );
 
   const hooksByEvent = Object.fromEntries(
-    Object.entries(hookGroups).map(([event, want]) => [event, [hookGroup(event, want)]]),
+    Object.entries(hookGroups).map(([event, wants]) => [event, wants.map((w) => hookGroup(event, w))]),
   );
   files.set(`${PLUGIN_DIR}/hooks/hooks.json`, json({ hooks: hooksByEvent }));
 
