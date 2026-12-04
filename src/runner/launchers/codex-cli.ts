@@ -28,6 +28,16 @@ export interface CodexLineEvent {
 
 const EMPTY_USAGE = { cacheCreationTokens: 0, cacheReadTokens: 0, costUsd: null, turns: 1 };
 
+// Codex gives a path and a change kind, no diff; counts come only from a diff when it sends one.
+function editFields(item: any, change: any): Record<string, unknown> {
+  const path = String(change?.path ?? '');
+  const diff: string = typeof change?.diff === 'string' ? change.diff : '';
+  const lines = diff.split('\n');
+  const added = lines.filter((l) => l.startsWith('+') && !l.startsWith('+++')).length;
+  const removed = lines.filter((l) => l.startsWith('-') && !l.startsWith('---')).length;
+  return { id: item.id, tool: 'file_change', path, target: path, kind: change?.kind, added, removed, diff };
+}
+
 function itemEvent(item: any): CodexLineEvent {
   switch (item?.type) {
     case 'agent_message':
@@ -48,8 +58,8 @@ function itemEvent(item: any): CodexLineEvent {
       };
     case 'file_change': {
       const changes = Array.isArray(item.changes) ? item.changes : [];
-      const files = changes.map((c: any) => String(c?.path ?? ''));
-      return { stepDone: true, parts: [['edit', { files, changes }]] };
+      const parts = changes.map((c: any): TranscriptPart => ['edit', editFields(item, c)]);
+      return { stepDone: true, parts };
     }
     default:
       return { parts: [] };

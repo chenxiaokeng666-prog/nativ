@@ -24,7 +24,7 @@ export function takeRunMessages(
   const texts: string[] = [];
   for (const message of pendingMessages(root, key)) {
     markDelivered(root, key, message.id, step, 'runner');
-    transcript?.write('owner', { messageId: message.id, text: message.text, via: 'runner', step });
+    transcript?.write('owner', { messageId: message.id, text: message.text, via: 'runner', deliveredStep: step });
     texts.push(frame(message.at, message.text));
   }
   return texts;

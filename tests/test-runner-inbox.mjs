@@ -22,7 +22,7 @@ assert.equal(message.deliveredStep, 3);
 assert.equal(message.via, 'runner');
 assert.equal(events.length, 1);
 assert.equal(events[0][0], 'owner');
-assert.equal(events[0][1].step, 3);
+assert.equal(events[0][1].deliveredStep, 3);
 
 assert.deepEqual(takeRunMessages(root, 'r1', 4, transcript), []);
 assert.equal(listMessages(root, 'run:other')[0].deliveredAt, null);

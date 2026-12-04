@@ -45,13 +45,22 @@ function uncachedInput(stats: any): number {
   return Math.max(0, num(stats.input_tokens) - num(stats.cached));
 }
 
+const splitLines = (text: unknown): string[] => (typeof text === 'string' && text ? text.split('\n') : []);
+
+// Only lines the tool call carries: old_string as removed, new_string or content as added.
+function editFields(input: any): { added: number; removed: number; diff: string } {
+  const removedLines = splitLines(input.old_string);
+  const addedLines = splitLines(input.new_string ?? input.content);
+  const diff = [...removedLines.map((l) => `-${l}`), ...addedLines.map((l) => `+${l}`)].join('\n');
+  return { added: addedLines.length, removed: removedLines.length, diff };
+}
+
 function toolParts(event: any): TranscriptPart[] {
   const name = String(event.tool_name ?? '');
   const input = event.parameters ?? {};
   if (!EDIT_TOOLS.has(name)) return [['tool_call', { id: event.tool_id, name, input }]];
   const path = String(input.file_path ?? input.path ?? '');
-  const part: TranscriptPart = ['edit', { id: event.tool_id, tool: name, path, target: path }];
-  return [part];
+  return [['edit', { id: event.tool_id, tool: name, path, target: path, ...editFields(input) }]];
 }
 
 function resultOf(event: any): ClaudeStreamResult {
