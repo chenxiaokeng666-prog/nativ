@@ -166,7 +166,7 @@ async function fixRound(
     deps.digest(o.root, {
       kind: 'task_add', ref: id, taskId: id, decision: 'applied',
       summary: `Fix task for ${o.milestoneId}: ${task.title}`,
-      decider: { kind: 'agent', role: 'architect', provider: 'chain', model: o.fixModel ?? 'sonnet' },
+      decider: { kind: 'agent', role: 'architect', provider: 'chain', model: o.fixModel ?? 'default' },
       undo: { before: { id } },
     });
   }
@@ -177,7 +177,7 @@ async function fixRound(
 export async function checkMilestone(o: CheckOptions, deps: CheckDeps): Promise<CheckOutcome> {
   const batch = await deps.verify(o.root, o.milestoneId);
   const run = await deps.role({
-    role: 'verifier', cwd: o.cwd, prompt: verifierPrompt(o), model: o.checkModel ?? 'sonnet',
+    role: 'verifier', cwd: o.cwd, prompt: verifierPrompt(o), model: o.checkModel,
   });
   if (run.status === 'limited') return { status: 'paused', resumeAt: run.resumeAt, fixRounds: o.fixRounds };
   const verdict = run.status === 'done' ? parseVerdict(run.text) : unreadable();
@@ -198,7 +198,7 @@ export async function checkMilestone(o: CheckOptions, deps: CheckDeps): Promise<
   return { status: 'fixing', added, skipped, fixRounds: rounds };
 }
 
-export function defaultCheckDeps(root: string, fixModel = 'sonnet'): CheckDeps {
+export function defaultCheckDeps(root: string, fixModel?: string): CheckDeps {
   return {
     verify: (dir, milestoneId) => verifyBatch(dir, { milestoneId }),
     role: (input) => runRole(input),

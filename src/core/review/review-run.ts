@@ -12,6 +12,7 @@ import { escalationPath, loadEscalationFile } from '../../governor/store.js';
 import { completeWithChain } from '../../providers/registry.js';
 import { ProviderError, type CompleteRequest, type ProviderRole } from '../../providers/types.js';
 import { notifyHuman } from '../notify.js';
+import { resolveRole } from '../model-routing.js';
 import type { Decider, ReviewReason, ReviewState } from '../decider.js';
 import type { MasterPlan } from '../../scanner/types.js';
 import { asEscalation, runHardRules, type EscalationReview, type ReviewRecord } from './hard-rules.js';
@@ -73,14 +74,6 @@ function takeLock(root: string): boolean {
     fs.rmSync(dir, { recursive: true, force: true });
     return takeLock(root);
   }
-}
-
-function reviewModel(root: string, kind: ReviewKind): string {
-  const file = path.join(root, '.nativ', 'config.json');
-  if (!fs.existsSync(file)) return 'sonnet';
-  const cfg = parseJsonLoose<Json>(fs.readFileSync(file, 'utf8'));
-  const model = cfg?.review?.models?.[kind];
-  return typeof model === 'string' && model ? model : 'sonnet';
 }
 
 function candidates(root: string): { at: string; r: ReviewRecord }[] {
@@ -152,7 +145,8 @@ async function hold(ctx: Ctx, r: ReviewRecord, reason: ReviewReason, review: Par
 /** One fresh tool-less provider call; stop codes end the run, other failures hold the record. */
 async function callReviewer(ctx: Ctx, r: ReviewRecord, role: ReviewerRole, prompt: string) {
   const req: CompleteRequest = {
-    system: SYSTEM_PROMPTS[r.kind], prompt, json: true, model: reviewModel(ctx.root, r.kind), timeoutMs: TIMEOUT_MS,
+    system: SYSTEM_PROMPTS[r.kind], prompt, json: true, timeoutMs: TIMEOUT_MS,
+    model: resolveRole(ctx.root, role).model ?? undefined,
   };
   try {
     return await ctx.deps.complete(role, ctx.root, req);

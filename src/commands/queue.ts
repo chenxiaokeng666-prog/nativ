@@ -5,7 +5,7 @@ import pc from 'picocolors';
 import { appendEvent } from '../core/activity/event-log.js';
 import { EVENT_LOG_VERSION, type QueueData } from '../core/activity/event-types.js';
 import { loadPlan, withPlanLock } from '../core/lock-manager.js';
-import { resolveWorkerModel } from '../core/model-routing.js';
+import { resolveRole, resolveWorkerModel } from '../core/model-routing.js';
 import { notifyHuman, type NotifyEvent } from '../core/notify.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { mergeAgentWorktree } from '../core/worktree-merge.js';
@@ -25,8 +25,6 @@ import { runTaskBlock, runTaskStart } from './task/task-lifecycle.js';
 export interface QueueConfig {
   concurrency: number;
   branchPrefix: string;
-  checkModel: string;
-  fixModel: string;
   maxFixRounds: number;
   docFiles?: string[];
   regressionCommand?: string;
@@ -40,7 +38,7 @@ export interface QueueStartOptions {
 }
 
 const DEFAULTS: QueueConfig = {
-  concurrency: 2, branchPrefix: 'nativ/', checkModel: 'sonnet', fixModel: 'sonnet',
+  concurrency: 2, branchPrefix: 'nativ/',
   maxFixRounds: 1, pauseBetweenMilestones: false,
 };
 
@@ -71,8 +69,6 @@ export function loadQueueConfig(root: string, overrides: QueueStartOptions = {})
     c.concurrency = intIn('--concurrency', overrides.concurrency, 1, 4);
   }
   if (raw.branchPrefix !== undefined) c.branchPrefix = text('queue.branchPrefix', raw.branchPrefix);
-  if (raw.checkModel !== undefined) c.checkModel = text('queue.checkModel', raw.checkModel);
-  if (raw.fixModel !== undefined) c.fixModel = text('queue.fixModel', raw.fixModel);
   if (raw.maxFixRounds !== undefined) c.maxFixRounds = intIn('queue.maxFixRounds', raw.maxFixRounds, 0, 3);
   if (raw.docFiles !== undefined) {
     const ok = Array.isArray(raw.docFiles) && raw.docFiles.every((f: unknown) => typeof f === 'string');
@@ -163,6 +159,7 @@ export function defaultQueueDeps(
 ): QueueDeps {
   const state = () => readQueueState(root) as QueueState;
   const finish = defaultFinishDeps(print);
+  const architectModel = resolveRole(root, 'architect').model ?? undefined;
   let runs = 0;
   return {
     supervisor,
@@ -199,8 +196,10 @@ export function defaultQueueDeps(
     check: (m, ref, fixRounds) => checkMilestone({
       root, cwd: ref.worktreeDir, milestoneId: m.id, tasksSummary: tasksSummary(m),
       baseRef: state().baseBranch ?? 'main', branch: ref.branch, fixRounds,
-      maxFixRounds: config.maxFixRounds, checkModel: config.checkModel, fixModel: config.fixModel,
-    }, defaultCheckDeps(root, config.fixModel)),
+      maxFixRounds: config.maxFixRounds,
+      checkModel: resolveRole(root, 'verifier').model ?? undefined,
+      fixModel: architectModel,
+    }, defaultCheckDeps(root, architectModel)),
     documenter: (m) => documenterStep(
       { root, milestoneId: m.id, milestoneName: m.name, docFiles: config.docFiles }, finish,
     ),
@@ -210,7 +209,7 @@ export function defaultQueueDeps(
     }, finish),
     probe: async () => {
       try {
-        await completeWithChain('architect', root, { prompt: 'Reply with ok.', model: config.checkModel });
+        await completeWithChain('architect', root, { prompt: 'Reply with ok.', model: architectModel });
         return true;
       } catch {
         return false;
