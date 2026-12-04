@@ -95,3 +95,68 @@ assert.ok(s.page.skeleton().includes('skel'));
 const bad = load({ human: true, entries: [], errors: { digest: 'boom' } });
 assert.ok(bad.page.render().includes('boom'));
 console.log('ok');
+
+// Bulk review: low-risk group, Mark all good, Undo banner and the one-click group.
+function bulkLoad(extra = {}) {
+  const s = load({ human: true, entries: [] });
+  const esc = s.ctx.Studio.ui.esc;
+  const ctx2 = s.ctx;
+  ctx2.esc = esc;
+  ctx2.Studio.tiles = {
+    frame: (p) => `<tile>${p.title}${p.body || ''}</tile>`,
+    feedRow: (p) => `<row>${p.title}:${p.detail}</row>`,
+  };
+  ctx2.Studio.right = {
+    reviewSummary: (p) => (p.batch
+      ? `<b>${p.batch.items.length} approved</b><button data-undo="${p.batch.id}">Undo</button>`
+      : `<b>${p.lessons + p.planChanges} waiting</b><button data-mark-all>Mark all good</button>`),
+  };
+  ctx2.Studio.go = (v) => { ctx2.went = v; };
+  ctx2.Date = Date;
+  ctx2.pipe.lessons = [{ id: 'ls-1', status: 'proposed', insight: 'Use tabs' }];
+  ctx2.pipe.planChanges = [
+    { id: 'pc-1', status: 'proposed', change: { notes: 'x' }, reason: 'Reorder' },
+    { id: 'pc-2', status: 'proposed', change: { dropTask: 'task-1' }, reason: 'Drop it' },
+    { id: 'pc-3', status: 'proposed', review: { held: true }, change: { notes: 'y' } },
+  ];
+  ctx2.pipe.escalations = [{ id: 'esc-1', type: 'credential' }];
+  Object.assign(ctx2.pipe, extra);
+  return s;
+}
+
+const b = bulkLoad();
+let bhtml = b.page.render();
+assert.ok(bhtml.includes('Low risk · 2') && bhtml.includes('Use tabs') && bhtml.includes('Reorder'));
+assert.ok(bhtml.includes('data-act="rv-bulk"'));
+assert.ok(bhtml.includes('Needs one click each · 2'));
+assert.ok(bhtml.includes('Drop it') && bhtml.includes('esc-1') === false || bhtml.includes('credential'));
+assert.ok(bhtml.includes('data-act="rv-details"') && bhtml.includes('data-act="rv-decide"'));
+// Drops, held items and escalations never reach the low-risk group or the bulk request.
+const lowPart = bhtml.split('Needs one click each')[0];
+assert.ok(!lowPart.includes('Drop it') && !lowPart.includes('credential'));
+b.ctx.reply = () => Promise.resolve({ ok: true, batchId: 'bk-1', approved: ['ls-1', 'pc-1'], skipped: [] });
+b.page.actions['rv-bulk']();
+assert.ok(b.page.render().includes('Approving...'));
+await new Promise((r) => setTimeout(r, 0));
+assert.equal(JSON.stringify(b.calls[0]), JSON.stringify(['/api/pipeline/review/bulk', { ids: ['ls-1', 'pc-1'] }]));
+bhtml = b.page.render();
+assert.ok(bhtml.includes('2 approved') && bhtml.includes('data-act="rv-bulk-undo"'));
+
+// Undo clears the banner; an expired window clears it and tells the owner.
+b.ctx.reply = () => Promise.resolve({ ok: true });
+b.page.actions['rv-bulk-undo']();
+await new Promise((r) => setTimeout(r, 0));
+assert.equal(b.calls[1][0], '/api/pipeline/review/bulk/undo');
+assert.equal(b.calls[1][1].batchId, 'bk-1');
+assert.ok(!b.page.render().includes("rv-bulk-undo"));
+b.ctx.reply = () => Promise.resolve({ ok: true, batchId: 'bk-2', approved: ['ls-1'], skipped: [] });
+b.page.actions['rv-bulk']();
+await new Promise((r) => setTimeout(r, 0));
+b.ctx.reply = () => Promise.reject(Object.assign(new Error('Undo window passed'), { code: 'UNDO_EXPIRED' }));
+b.page.actions['rv-bulk-undo']();
+await new Promise((r) => setTimeout(r, 0));
+assert.ok(b.toasts.some((t) => t[0].includes('Undo window passed')));
+assert.ok(!b.page.render().includes("data-undo"));
+b.page.actions['rv-decide']();
+assert.equal(b.ctx.went, 'home');
+console.log('ok bulk');

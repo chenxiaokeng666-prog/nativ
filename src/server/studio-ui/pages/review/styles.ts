@@ -33,6 +33,11 @@ export const reviewCss = String.raw`#panel-review .rv-head {
 #panel-review .rv-ask { color: var(--fg-2); }
 #panel-review .rv-cmd { display: flex; gap: 8px; align-items: center; }
 #panel-review .tip-wrap { position: relative; }
+#panel-review .tile, #panel-review .review-summary { margin-top: 16px; }
+#panel-review .review-summary { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#panel-review .rv-note-line { margin: 0 0 8px; color: var(--fg-3); font-size: 12px; }
+#panel-review .rv-one { display: flex; gap: 8px; align-items: center; }
+#panel-review .rv-one .feed-row { flex: 1; min-width: 0; }
 #panel-review .rv-empty { padding: 24px 0; color: var(--fg-2); }
 #panel-review .skel { height: 12px; margin: 8px 0; border-radius: 4px; background: var(--line); }
 @media (max-width: 1023px) {
