@@ -28,10 +28,18 @@ export const pulseScript = String.raw`  // ─── Pulse strip ─────
     return out;
   }
 
+  /** Pure: the status id wins, then the model's. Always the active one. */
+  function pulseMilestone(m, status) {
+    if (!m) return null;
+    var id = status && status.activeMilestoneId ? status.activeMilestoneId : m.activeMilestoneId;
+    var found = null;
+    m.milestones.forEach(function (x) { if (x.id === id) found = x; });
+    return found;
+  }
+
   function pulseInput() {
     var m = Studio.model;
-    var ms = null;
-    if (m) m.milestones.forEach(function (x) { if (x.id === m.activeMilestoneId) ms = x; });
+    var ms = pulseMilestone(m, pipe.status);
     // Same source as the Home decision queue, so the two counts agree.
     var decisions = m && m.needsYou ? m.needsYou : [];
     return {

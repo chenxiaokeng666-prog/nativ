@@ -50,6 +50,15 @@ assert.equal(busy.ms, 'm2 3/7');
 const off = plain(parts({ ...base, offline: true, running: 5 }));
 assert.deepEqual(off, { kind: 'offline', text: 'Offline, retrying' });
 
+const pm = vm.runInContext(pulseScript + '; pulseMilestone', ctx);
+const mods = {
+  activeMilestoneId: 'm17',
+  milestones: [{ id: 'm17', done: 20, total: 20 }, { id: 'm32', done: 1, total: 4 }],
+};
+assert.equal(pm(mods, { activeMilestoneId: 'm32' }).id, 'm32', 'status active id wins');
+assert.equal(pm(mods, null).id, 'm17', 'falls back to the model');
+assert.equal(pm(null, null), null);
+
 const inputCtx = vm.createContext({
   Studio: { onPaint() {}, model: { milestones: [], running: [], stuck: [], needsYou: [{}] } },
   pipe: { loaded: { tasks: true }, escalations: [] },
