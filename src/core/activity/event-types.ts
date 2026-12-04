@@ -147,6 +147,12 @@ export interface UsageData {
   costUsd?: number;
 }
 
+export interface OwnerData {
+  messageId: string;
+  via: string;
+  step: number;
+}
+
 interface EventBase {
   v: typeof EVENT_LOG_VERSION;
   at: string;
@@ -166,6 +172,7 @@ export type ActivityEvent =
   | (EventBase & { kind: 'decision'; data: DecisionData })
   | (EventBase & { kind: 'queue'; data: QueueData })
   | (EventBase & { kind: 'limit'; data: LimitData })
-  | (EventBase & { kind: 'finding'; data: FindingData });
+  | (EventBase & { kind: 'finding'; data: FindingData })
+  | (EventBase & { kind: 'owner'; data: OwnerData });
 
 export type EventKind = ActivityEvent['kind'];

@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { appendEvent } from './activity/event-log.js';
+import { EVENT_LOG_VERSION } from './activity/event-types.js';
 
 export const MAX_INBOX_TEXT = 2000;
 export type InboxVia = 'runner' | 'hook' | 'mcp' | 'task-cli';
@@ -107,16 +109,32 @@ export function markDelivered(
   via: InboxVia,
 ): InboxMessage {
   const file = inboxFile(root, agentKey);
-  return withLock(file, () => {
+  let first = false;
+  const result = withLock(file, () => {
     const messages = readAll(file);
     const found = messages.find((m) => m.id === id);
     if (!found) throw new Error(`No inbox message ${id}`);
     if (found.deliveredAt === null) {
+      first = true;
       found.deliveredAt = new Date().toISOString();
       found.deliveredStep = step;
       found.via = via;
       writeAll(file, messages);
     }
     return found;
+  });
+  if (first) recordOwnerEvent(root, agentKey, id, step, via);
+  return result;
+}
+
+// One owner event per delivered message, whichever route delivered it.
+function recordOwnerEvent(root: string, key: string, id: string, step: number, via: InboxVia): void {
+  appendEvent(root, {
+    v: EVENT_LOG_VERSION,
+    at: new Date().toISOString(),
+    src: 'cli',
+    lane: { id: key },
+    kind: 'owner',
+    data: { messageId: id, via, step },
   });
 }

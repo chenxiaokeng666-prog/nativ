@@ -23,6 +23,7 @@ const REQUIRED_DATA: Record<EventKind, string[]> = {
   queue: ['action'],
   limit: ['from', 'parsed'],
   finding: ['id', 'kind', 'severity'],
+  owner: ['messageId', 'via', 'step'],
 };
 
 export function eventsDir(root: string): string {
