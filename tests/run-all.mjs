@@ -54,6 +54,11 @@ const NODE_SUITES = [
   'agent-frontmatter', 'doctor-providers', 'native-model-defaults', 'no-hardcoded-models',
   'queue-resume-claim', 'role-model-callers', 'role-run-provider', 'scorecard-group-keys',
   'scorecard-no-unknown', 'settings-consumers', 'settings-cooldown', 'settings-timeouts',
+  'antigravity-hooks-setup', 'antigravity-session-map', 'codex-hooks-setup', 'doctor-antigravity',
+  'doctor-hooks', 'gemini-hooks-setup', 'hook-check-dialects', 'hook-context-dialects',
+  'hook-dialect-antigravity', 'hook-dialect', 'hook-event-cli-flag', 'hook-event-dialects',
+  'hook-inbox-antigravity', 'hook-inbox', 'inbox-fallback', 'inbox', 'managed-history',
+  'setup-cli-detection', 'setup-cli-options',
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
