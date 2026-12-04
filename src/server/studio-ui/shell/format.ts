@@ -175,7 +175,7 @@ export const formatScript = String.raw`  // ─── Studio client core: state,
   Studio.agentInfo = agentInfo;
   Studio.statusLabel = function (status) { return STATUS_LABEL[status] || 'Unknown'; };
 
-  var OLD_HASHES = { overview: 'home', canvas: 'flow', pods: 'team' };
+  var OLD_HASHES = { overview: 'home', canvas: 'flow', pods: 'agents' };
   /** Turns a location hash into a page id; old hashes redirect, unknown ones fall back to Home. */
   Studio.resolveHash = function (hash, ids) {
     var h = String(hash || '').replace(/^#/, '');

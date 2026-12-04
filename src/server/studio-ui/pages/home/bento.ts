@@ -131,7 +131,7 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
   }
 
   function feedRow(e) {
-    return Studio.tiles.feedRow({ title: e.task.title, detail: activityState(e.task), time: Studio.ui.when(e.at) });
+    return Studio.tiles.feedRow({ title: e.task.title, detail: activityState(e.task), time: Studio.fmt.ago(e.at) });
   }
 
   function feedTile(model) {
