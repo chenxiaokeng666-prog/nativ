@@ -1,5 +1,17 @@
 // Routing, shell-wide click handling, theme toggle and live timers.
 export const routerScript = String.raw`  // ─── Router and shell-wide events ──────────────────────────────────────────
+  // Old hashes land on their new screen once it exists, else on Home.
+  var MOVED_HASHES = {
+    activity: 'transcripts', team: 'agents', scorecard: 'benchmarks', flow: 'home', worktrees: 'home'
+  };
+  var baseResolve = Studio.resolveHash;
+  Studio.resolveHash = function (hash, ids) {
+    var h = String(hash || '').replace(/^#/, '');
+    var target = MOVED_HASHES[h];
+    if (!target || ids.indexOf(h) !== -1) return baseResolve(hash, ids);
+    return ids.indexOf(target) !== -1 ? target : 'home';
+  };
+
   function pageIds() { return Studio.order.map(function (p) { return p.id; }); }
 
   function setView(view) {
@@ -9,7 +21,8 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
       if (el) el.hidden = p.id !== view;
       if (p.id === view) $('crumb-view').textContent = p.label;
     });
-    if (location.hash !== '#' + view && window.history && history.replaceState) history.replaceState(null, '', '#' + view);
+    var stale = location.hash !== '#' + view;
+    if (stale && window.history && history.replaceState) history.replaceState(null, '', '#' + view);
     paintChrome();
     var def = Studio.pages[view];
     if (def && def.onShow) def.onShow();
@@ -55,6 +68,7 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
   $('side-nav').addEventListener('click', function (e) {
     var go = e.target.closest('[data-go]');
     if (go) Studio.go(go.getAttribute('data-go'));
+    if (e.target.closest('[data-customize]')) Studio.go('home');
   });
 
   $('main').addEventListener('change', function (e) {

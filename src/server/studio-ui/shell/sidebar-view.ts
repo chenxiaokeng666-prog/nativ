@@ -29,7 +29,11 @@ export const sidebarViewScript = String.raw`  // ─── Sidebar markup (pure)
       if (!items.length) return '';
       return '<div class="nav-group"><div class="nav-glabel">' + g[1] + '</div>' + items.map(item).join('') + '</div>';
     }).join('');
-    return '<nav class="nav" aria-label="Studio">' + groups + '</nav>';
+    var foot = '<div class="nav-hint">Ctrl K to jump anywhere</div>' +
+      '<button type="button" class="nav-hint" data-customize="home"' +
+      ' aria-label="Customize home" title="Customize home">' + ui.svg('<circle cx="12" cy="12" r="3"/>') +
+      '<span class="nav-text">Customize home</span></button>';
+    return '<nav class="nav" aria-label="Studio">' + groups + foot + '</nav>';
   };
 
   /** env = { root, branch }. */
