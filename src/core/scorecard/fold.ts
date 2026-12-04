@@ -4,10 +4,8 @@ import { computeActualCostUsd } from '../telemetry.js';
 import { attributeViolation, doerLane, doerOf, laneInfos, type LaneInfo } from './attribution.js';
 import type {
   AttemptClass, FoldResult, ScoreTask, Scorecard, ScorecardBy, ScorecardGroup, TaskScore,
-  TokenTotals,
-  Doer,
+  Doer, TokenTotals,
 } from './types.js';
-
 import { Groups } from './groups.js';
 import { SETTINGS_DEFAULTS } from '../settings/schema.js';
 
@@ -24,7 +22,13 @@ const MIN_SHAPE_LINES = 20;
 const WINDOW_MS = 5 * 3600 * 1000;
 
 type Verify = Extract<ActivityEvent, { kind: 'verify' }>;
-interface Slice { at: string; lane: string; model: string | null; tokens: TokenTotals; costUsd: number | null }
+interface Slice {
+  at: string;
+  lane: string;
+  model: string | null;
+  tokens: TokenTotals;
+  costUsd: number | null;
+}
 
 const emptyTokens = (): TokenTotals => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, fresh: 0 });
 
@@ -56,7 +60,8 @@ function costSlices(events: ActivityEvent[]): Slice[] {
     if (e.kind === 'usage') {
       const d = e.data;
       const t = tokens(d.input, d.output, d.cacheRead, d.cacheCreation);
-      out.push({ at: e.at, lane: e.lane.id, model: d.model, tokens: t, costUsd: d.costUsd ?? priced(d.model, t) });
+      const costUsd = d.costUsd ?? priced(d.model, t);
+      out.push({ at: e.at, lane: e.lane.id, model: d.model, tokens: t, costUsd });
     } else if (e.kind === 'agent' && e.data.phase === 'stop' && e.data.tokens) {
       if (runnerLanes.has(e.lane.id)) continue;
       const d = e.data.tokens;
@@ -154,7 +159,12 @@ function buildTasks(
 }
 
 /** Completed tasks with no events at all; they count toward no role or model. */
-function notRecordedIds(events: ActivityEvent[], tasks: ScoreTask[], ctxs: Map<string, TaskCtx>, strict: boolean): string[] {
+function notRecordedIds(
+  events: ActivityEvent[],
+  tasks: ScoreTask[],
+  ctxs: Map<string, TaskCtx>,
+  strict: boolean,
+): string[] {
   const seen = new Set<string>();
   for (const e of events) if (e.task) seen.add(e.task.id);
   const noDoerIds = (t: ScoreTask) => {
@@ -195,8 +205,10 @@ function applyFixes(tasks: ScoreTask[], ctxs: Map<string, TaskCtx>): void {
   }
 }
 
-function foldTasks(groups: Groups, ctxs: Map<string, TaskCtx>, strict: boolean): Map<ScorecardGroup, { issues: number; lines: number }> {
-  const shape = new Map<ScorecardGroup, { issues: number; lines: number }>();
+type ShapeMap = Map<ScorecardGroup, { issues: number; lines: number }>;
+
+function foldTasks(groups: Groups, ctxs: Map<string, TaskCtx>, strict: boolean): ShapeMap {
+  const shape: ShapeMap = new Map();
   for (const { score, noCheck } of ctxs.values()) {
     if (score.attempts.length === 0 && score.doer.lane === null) continue;
     if (strict && noDoer(score.doer)) continue;
@@ -295,13 +307,15 @@ function foldLimits(events: ActivityEvent[], slices: Slice[]): Scorecard['limits
       .reduce((sum, s) => sum + s.tokens.fresh, 0);
     before.push({ at: e.at, fresh });
   }
-  const hitsByDay = [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, hits]) => ({ day, hits }));
+  const hitsByDay = [...days]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, hits]) => ({ day, hits }));
   return { hitsByDay, tokensBeforeHit: before };
 }
 
 function finishGroups(
   groups: ScorecardGroup[],
-  shape: Map<ScorecardGroup, { issues: number; lines: number }>,
+  shape: ShapeMap,
   limit: Thresholds,
 ): void {
   for (const g of groups) {
@@ -311,7 +325,9 @@ function finishGroups(
     const s = shape.get(g);
     if (s) g.shapePer100Lines = Math.round((s.issues / s.lines) * 1000) / 10;
   }
-  groups.sort((a, b) => b.tasks - a.tasks || JSON.stringify(a.key).localeCompare(JSON.stringify(b.key)));
+  groups.sort(
+    (a, b) => b.tasks - a.tasks || JSON.stringify(a.key).localeCompare(JSON.stringify(b.key)),
+  );
 }
 
 /** Folds events and plan tasks into per-task scores and grouped scorecard. Pure and deterministic. */
@@ -321,7 +337,10 @@ export function foldScorecard(
   by: ScorecardBy = 'both',
   recorded?: RecordedDoers,
   thresholds: Thresholds = DEFAULT_THRESHOLDS,
+  options: { strict?: boolean } = {},
 ): FoldResult {
+  // Strict drops tasks with no known doer; on by default when doers were recorded.
+  const strict = options.strict ?? recorded !== undefined;
   const events = rawEvents
     .map((e, i) => ({ e, i }))
     .sort((a, b) => a.e.at.localeCompare(b.e.at) || a.i - b.i)
@@ -333,11 +352,11 @@ export function foldScorecard(
   applyFindings(events, ctxs);
   applyFixes(tasks, ctxs);
   const groups = new Groups(by);
-  const shape = foldTasks(groups, ctxs, recorded !== undefined);
+  const shape = foldTasks(groups, ctxs, strict);
   const unattributed = foldViolations(groups, events, ctxs, infos);
   foldCost(groups, slices, infos);
   foldDecisions(groups, events);
-  const missing = notRecordedIds(events, tasks, ctxs, recorded !== undefined);
+  const missing = notRecordedIds(events, tasks, ctxs, strict);
   const list = groups.all();
   finishGroups(list, shape, thresholds);
   const scorecard: Scorecard = {
