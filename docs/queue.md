@@ -75,7 +75,7 @@ When every task of a milestone is settled and merged, the queue runs three steps
 1. **Check.** Every task's own check runs on the milestone branch, then a verifier reviews the
    milestone. A failed check gets one automatic fix round (`queue.maxFixRounds`); a second failure
    holds the queue.
-2. **Documenter.** A haiku documenter task updates the docs listed in `queue.docFiles`. By default
+2. **Documenter.** The documenter task, run on the model in `roles.documenter`, updates the docs listed in `queue.docFiles`. By default
    those are `README.md`, `CHANGELOG.md` and `docs/`, when each exists.
 3. **Archive.** The milestone is archived with the regression command, `queue.regressionCommand` when
    set, then the queue moves to the next milestone. It waits for you only when
@@ -123,8 +123,6 @@ Set the queue in `.nativ/config.json` under `queue`. Every key is optional:
   "queue": {
     "concurrency": 2,
     "branchPrefix": "nativ/",
-    "checkModel": "sonnet",
-    "fixModel": "sonnet",
     "maxFixRounds": 1,
     "docFiles": ["README.md", "CHANGELOG.md", "docs/"],
     "regressionCommand": "npm test",
@@ -137,11 +135,11 @@ Set the queue in `.nativ/config.json` under `queue`. Every key is optional:
 | :--- | :--- | :--- |
 | `concurrency` | `2` | Workers at once, 1 to 4. `--concurrency` overrides it |
 | `branchPrefix` | `nativ/` | Prefix of the milestone branches |
-| `checkModel` | `sonnet` | Model for the milestone verifier |
-| `fixModel` | `sonnet` | Model for the fix round after a failed check |
 | `maxFixRounds` | `1` | Automatic fix rounds per milestone, 0 to 3 |
 | `docFiles` | `README.md`, `CHANGELOG.md`, `docs/` | Files the documenter may change |
 | `regressionCommand` | none | Suite run before each milestone is archived |
 | `pauseBetweenMilestones` | `false` | Wait for you after each archived milestone |
+
+The milestone verifier and the fix round use the models in `roles.verifier` and `roles.worker`. The old `queue.checkModel` and `queue.fixModel` keys are ignored; `nativ doctor` names their replacements.
 
 A value out of range stops the queue at start, and the message names the key.

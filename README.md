@@ -105,13 +105,13 @@ Seven roles. Each one has a single job and hands a concrete result to the next.
 
 | Role | Job | Runs on | Never |
 | :--- | :--- | :--- | :--- |
-| **Explorer** | Maps components, routes, models, conventions and drift from the contracts. Has only Read, Grep and Glob | Sonnet · Haiku for quick lookups | Edits, designs or decides |
-| **Architect** | Designs the database, API and UI contracts; resolves escalations | Opus | Writes application code |
+| **Explorer** | Maps components, routes, models, conventions and drift from the contracts. Has only Read, Grep and Glob | The provider and model in `roles.explorer` | Edits, designs or decides |
+| **Architect** | Designs the database, API and UI contracts; resolves escalations | The provider and model in `roles.architect` | Writes application code |
 | **Project Manager** | Runs the task loop, delegates, reports back to you | Your main Claude Code session | Edits contracts or does tasks itself |
-| **Workers** | Build one task each: backend, frontend, database, QA, Flutter, DevOps, security, migration | Picked per task: Haiku, Sonnet or Opus | Touch files outside the task, or contracts |
-| **Verifier** | Reruns the checks and reviews the diff against the contracts | Haiku | Edits anything |
-| **Researcher** | Answers one outside question (library docs, versions, the web) and reports its sources and confidence | Sonnet · Haiku for a single lookup | Edits anything, or puts project names, paths or code in a search |
-| **Documenter** | Updates README, CHANGELOG and `docs/` after a milestone check passes, describing only what shipped | Haiku | Edits anything outside doc paths |
+| **Workers** | Build one task each: backend, frontend, database, QA, Flutter, DevOps, security, migration | The provider and model in `roles.worker` | Touch files outside the task, or contracts |
+| **Verifier** | Reruns the checks and reviews the diff against the contracts | The provider and model in `roles.verifier` | Edits anything |
+| **Researcher** | Answers one outside question (library docs, versions, the web) and reports its sources and confidence | The provider and model in `roles.researcher` | Edits anything, or puts project names, paths or code in a search |
+| **Documenter** | Updates README, CHANGELOG and `docs/` after a milestone check passes, describing only what shipped | The provider and model in `roles.documenter` | Edits anything outside doc paths |
 
 - **One rulebook.** Every agent follows `AGENTS.md`; `CLAUDE.md` and `GEMINI.md` point at it.
 - **The researcher answers, it does not edit.** It is a Claude Code agent, not a task role. It returns its report to the architect, and its web searches pass the [web guard](#web-guard).
@@ -128,7 +128,7 @@ Seven roles. Each one has a single job and hands a concrete result to the next.
 | :--- | :--- | :--- |
 | 1. Explore | run the **explorer** (existing code only) | A map of components, routes, models and conventions, plus drift from the contracts. The architect saves it as `.ai/codebase_map.md`. |
 | 2. Design | use the **architect** | Experience-First or Data-First track, design brief, style tiles, wireframes, component map. It stops for your approval after each contract. |
-| 3. Plan | let the architect add tasks | Each task has `targetFiles`, `acceptanceCriteria`, `specRefs` and a `complexity` that picks the worker's model. |
+| 3. Plan | let the architect add tasks | Each task has `targetFiles`, `acceptanceCriteria`, `specRefs` and a `complexity` level. |
 | 4. Build | run `nativ task next` and delegate to a **worker** | The worker gets only what it needs: contract slices, settled escalations and approved lessons. |
 | 5. Check | let the worker complete the task | The gatekeeper runs your verify phases, then the task's command, then a code-style check. |
 | 6. Review | ask for a **verifier** pass | An independent read of the diff against the contracts. |
@@ -391,7 +391,7 @@ With `--json`, the task carries everything a worker needs:
 | Field | Contents |
 | :--- | :--- |
 | `roleGuide`, `recommendedContractSlice` | Which guide and which contracts the role reads |
-| `recommendedModel` | `haiku`, `sonnet` or `opus`, from the task's `complexity` |
+| `recommendedModel` | The model in `roles.worker` (`roles.documenter` for documenter tasks). Omitted when that role has no model |
 | `specSlices`, `specWarnings` | The referenced contract sections, size-capped, and any refs that did not resolve |
 | `priorEscalations` | The task's settled escalations with their resolution notes (last 3) |
 | `learnings` | Approved lessons that fit the task's role and files (at most 5) |
@@ -428,7 +428,7 @@ nativ task add <title> [targetDir] [options]
 | `-m, --milestone <id>` | Target milestone (default: the active one) |
 | `--deps <ids>` | Comma-separated dependency task IDs |
 | `--spec-refs <refs>` | Contract anchors, e.g. `ui_specs.md#appointment-list` or `api_contracts.json#GET /appointments` |
-| `--complexity <level>` | `simple`, `standard` or `complex` (routes the worker's model) |
+| `--complexity <level>` | `simple`, `standard` or `complex` |
 | `--accept <text>` | "Done when" line; repeatable, each value kept whole |
 | `--fast-path` | Route to the fast-path milestone for quick fixes |
 | `--kind <kind>` | Verification kind: `unit`, `integration`, `static-config`, `docs`, `probe` or `manual`. `docs` defaults the check to `nativ check docs` |
@@ -745,7 +745,7 @@ nativ digest seen <id|all>     # you only, interactive terminal
 - **Undo.** You can undo any entry for 30 days with `nativ digest undo <id>`. It restores the record to waiting, held for you, so no agent decides it again. An undo is refused with one sentence when the work has moved on, for example when a task is already in progress or done. Agents cannot undo or mark entries seen.
 - **Still yours.** Releasing a task blocked after three failed checks, dropping a task, a destructive database change, a credential, and anything an agent cannot classify. Also `learn approve` and `reject`, `plan approve` and `reject`, and `style decide` as owner overrides.
 - **Studio.** The Review page shows the queue and the digest. Reviews start on their own a few seconds after a proposal is filed, unless `review.auto` is `false` in `.nativ/config.json`. With it off, run `nativ review` yourself.
-- **Models.** `review.models` in `.nativ/config.json` sets the model per kind (default `sonnet` for each).
+- **Models.** Reviews use the model set in `roles.<role>` in `.nativ/config.json`. The old `review.models` key is ignored, and `nativ doctor` names its replacement.
 
 The limits, plainly: the separation is enforced in nativ's code: the decider is started by nativ, nothing accepts a verdict from a caller, and the rules run before any model. It is convention where a process on your own account can bypass nativ: it can import nativ or edit `.ai/` directly (the hook flags this for Claude Code agents), and a fake `claude` on your `PATH` could answer reviews. A proposal's text can also try to sway a decider; the rules and the digest with undo are the protection, not the model's judgement alone.
 
@@ -1010,7 +1010,6 @@ Written by `setup`; every key is optional.
 {
   "profile": "solo",
   "enforcement": "warn",
-  "workerModels": { "simple": "haiku", "standard": "sonnet", "complex": "opus" },
   "verifyPhases": [{ "name": "types", "run": "npx tsc --noEmit" }],
   "codeStyle": { "mode": "warn", "maxLineLength": 120, "maxCommentLines": 2 },
   "roles": {
@@ -1049,7 +1048,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `regressionCommand` | none | The test suite `nativ milestone archive` runs before archiving; `--check` sets it |
 | `notify` | off | `webhook`, `command` and `events` for human notifications. See [`nativ notify test`](#nativ-notify-test) |
 | `transcripts` | `true` | Set `false` to stop recording agent runs. See [`nativ runs`](#nativ-runs) |
-| `queue` | defaults | Queue settings: `concurrency`, `branchPrefix`, `checkModel`, `fixModel`, `maxFixRounds`, `docFiles`, `regressionCommand`, `pauseBetweenMilestones`. See [docs/queue.md](docs/queue.md#configuration) |
+| `queue` | defaults | Queue settings: `concurrency`, `branchPrefix`, `maxFixRounds`, `docFiles`, `regressionCommand`, `pauseBetweenMilestones`. See [docs/queue.md](docs/queue.md#configuration) |
 | `verify.timeoutMs` | none | Gate time limit in ms (1000 to 3600000) for every task without its own `--verify-timeout`. Without it, a full-suite command gets 15 minutes and other checks 2 minutes |
 
 ### Environment variables
@@ -1262,7 +1261,7 @@ The older id `gemini` is read as `gemini-api`.
 
 **Access.** nativ checks each route without reading any secret. For a CLI route it looks for the CLI on the PATH, then asks Claude Code, Codex CLI or Antigravity for its sign-in status, or checks that Gemini CLI's sign-in file exists without opening it. An API route checks that its key is saved or its `NATIV_*` variable is set. Each route is `connected`, `signed out`, `sign-in expired`, `not installed` or `could not be checked`. Access results are cached for 60 seconds in `.nativ/provider-state.json`.
 
-**API keys.** nativ looks at the `NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY` or `NATIV_GEMINI_API_KEY` variable first, then its own entry in the operating system's credential store. Saving a key there from nativ (Connect) is not available in a command or Studio screen yet. nativ never uses the generic names such as `ANTHROPIC_API_KEY`, or keys in `.env`, to call a provider. `nativ models --disconnect <provider>` removes a saved key. `nativ models` names where a key was found and never prints the value. Your credentials never leave your machine, except a provider key sent in the header of a call to that provider's official API. Set the `NATIV_` variable in the environment that runs nativ; nativ does not read it from `.env`. [SECURITY.md](SECURITY.md) says what is and is not protected.
+**API keys.** nativ looks at the `NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY` or `NATIV_GEMINI_API_KEY` variable first, then its own entry in the operating system's credential store. No command or Studio screen saves a key there yet, so set the `NATIV_` variable. nativ never uses the generic names such as `ANTHROPIC_API_KEY`, or keys in `.env`, to call a provider. `nativ models --disconnect <provider>` removes a saved key. `nativ models` names where a key was found and never prints the value. Your credentials never leave your machine, except a provider key sent in the header of a call to that provider's official API. Set the `NATIV_` variable in the environment that runs nativ; nativ does not read it from `.env`. [SECURITY.md](SECURITY.md) says what is and is not protected.
 
 **Sign-in.** Sign in with each CLI's own command: `claude auth login`, `codex login`, or run `agy` once for Antigravity. nativ's provider code can start these sign-ins and refuses to do so without a person at a terminal, but no command or Studio screen calls it yet. nativ never sees the sign-in tokens.
 
@@ -1270,11 +1269,12 @@ The older id `gemini` is read as `gemini-api`.
 
 - `codex-cli` reads `codex debug models`. Entries marked hidden are left out, and each model's effort levels come from its entry.
 - `claude-api` reads `GET /v1/models`; effort levels come from each model's capabilities.
-- `openai-api` reads `GET /v1/models` and lists every id the API returns.
+- `openai-api` reads `GET /v1/models` and keeps chat models only.
 - `gemini-api` lists models that can generate content, and leaves out media, embedding and similar families by name.
 - `antigravity-cli` reads `agy models` and groups effort variants under their base model.
-- `claude-cli` has no list command, so its list comes from `data/model-prices.json`.
-- `gemini-cli` has no model list in this release. `nativ models` reports its list as empty with an error, which is a known gap.
+- `claude-cli` and `gemini-cli` have no list command, so their lists come from `data/model-prices.json`, with no error.
+
+A failed API listing shows no models and the error.
 
 Lists are cached for 24 hours in `.nativ/models-cache.json`. `nativ models --refresh` asks each provider again. A route that is not connected shows its last known models marked `(locked)`.
 
