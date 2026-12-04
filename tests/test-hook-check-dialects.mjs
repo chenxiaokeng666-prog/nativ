@@ -81,4 +81,8 @@ assert.equal(await run('claude', spawn('some-other-model'), { mode: 'warn' }), n
 const blocked = await run('claude', spawn('some-other-model'), { mode: 'block' });
 // With no worker model configured the spawn passes; with one it must deny.
 assert.ok(blocked === null || /Helpers use the worker's model/.test(JSON.stringify(blocked)));
+import { normalizeHookInput } from '../dist/core/hooks/dialect.js';
+const withId = normalizeHookInput('claude', { ...claude('Task', {}), tool_use_id: 'toolu_x' });
+assert.equal(withId.toolUseId, 'toolu_x');
+assert.equal(withId.rawTool, 'Task');
 console.log('hook check dialects ok');

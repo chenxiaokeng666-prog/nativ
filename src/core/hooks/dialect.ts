@@ -17,6 +17,7 @@ export interface NormalizedHookInput {
   toolInput: Record<string, unknown>;
   cwd: string;
   session: string;
+  toolUseId: string;
   agent: string;
   agentType: string;
 }
@@ -137,6 +138,7 @@ function normalizeAntigravity(payload: Record<string, unknown>): NormalizedHookI
     toolInput: readAntigravityInput(call.args),
     cwd: text(payload.cwd),
     session: text(payload.conversationId),
+    toolUseId: text(payload.toolUseId ?? call.id),
     agent: text(payload.agentId),
     agentType: text(payload.agentType),
   };
@@ -160,6 +162,7 @@ export function normalizeHookInput(
     toolInput: readToolInput(dialect, rawTool, payload.tool_input),
     cwd: text(payload.cwd),
     session: text(payload.session_id),
+    toolUseId: text(payload.tool_use_id),
     agent: text(payload.agent_id),
     agentType: text(payload.agent_type),
   };

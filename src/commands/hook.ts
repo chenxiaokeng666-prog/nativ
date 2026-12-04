@@ -75,11 +75,18 @@ function withEvent(dialect: string, payload: unknown): unknown {
   return { ...p, hook_event_name: dialect === 'gemini' ? 'BeforeTool' : 'PreToolUse' };
 }
 
+// Claude Code payloads keep their own name (Task or Agent); other CLIs get the Claude name.
+function claudeToolName(n: NormalizedHookInput): string {
+  if (n.tool === 'spawn' && (n.rawTool === 'Task' || n.rawTool === 'Agent')) return n.rawTool;
+  return CLAUDE_NAME[n.tool] ?? n.rawTool;
+}
+
 function toClaudeShape(n: NormalizedHookInput, fallbackCwd: string): Raw {
   const paths = Array.isArray(n.toolInput.paths) ? (n.toolInput.paths as string[]) : [];
   return {
     hook_event_name: 'PreToolUse',
-    tool_name: CLAUDE_NAME[n.tool] ?? n.rawTool,
+    tool_name: claudeToolName(n),
+    tool_use_id: n.toolUseId,
     tool_input: { ...n.toolInput },
     cwd: n.cwd || fallbackCwd,
     session_id: n.session,
@@ -107,7 +114,7 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
     }
     const dialect = options.cli && isDialect(options.cli) ? options.cli : detectDialect(parsed);
     const normalized = normalizeHookInput(dialect, withEvent(dialect, parsed));
-    if (!normalized) return;
+    if (!normalized || normalized.event === 'post-tool') return;
     const fallbackCwd = targetDirArg ? path.resolve(targetDirArg) : process.env.CLAUDE_PROJECT_DIR || process.cwd();
     const answer = await decide(toClaudeShape(normalized, fallbackCwd), fallbackCwd, options);
     const line = formatHookAnswer(dialect, answer);
@@ -215,7 +222,7 @@ function secretReason(p: Raw, fallbackCwd: string): string | null {
 
 /** A worker's helper on another model: recorded in warn mode, denied in block mode. */
 function helperAnswer(p: Raw, fallbackCwd: string, options: HookCheckOptions): HookAnswer | null {
-  if (p.tool_name !== 'Agent') return null;
+  if (p.tool_name !== 'Agent' && p.tool_name !== 'Task') return null;
   const root = rootOf(p, fallbackCwd);
   const mode = options.mode ?? loadEnforcementMode(root);
   if (mode === 'off') return null;
