@@ -131,9 +131,10 @@ const req = { prompt: 'x', model: 'm' };
     withFetch(status(429, { 'retry-after': '7' })).complete(req, root),
     (e) => e.code === 'RATE_LIMITED' && e.retryAfterMs === 7000,
   );
-  const body = JSON.stringify({ data: [{ id: 'x' }, { id: 'y' }] });
+  const ids = ['gpt-z', 'o9-mini', 'text-embedding-z', 'whisper-z', 'tts-z', 'dall-e-z', 'gpt-z-tts'];
+  const body = JSON.stringify({ data: ids.map((id) => ({ id })) });
   const list = await listOpenAiModels(root, { env, fetch: async () => new Response(body) });
-  assert.deepEqual(list, ['x', 'y']);
+  assert.deepEqual(list, ['gpt-z', 'o9-mini']);
 }
 fs.rmSync(root, { recursive: true, force: true });
 console.log('provider-openai ok');

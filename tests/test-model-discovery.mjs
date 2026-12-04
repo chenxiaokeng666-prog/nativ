@@ -102,4 +102,8 @@ const gem2 = await listModels(gRoot, 'gemini-api', {
   ] })),
 });
 assert.deepEqual(gem2.models.map((m) => m.id), ['g-chat']);
+// gemini-cli has no list command: price-file source, never a listError.
+const gcli = await listModels(root, 'gemini-cli', { ...base, refresh: true });
+assert.equal(gcli.source, 'prices');
+assert.equal(gcli.listError, undefined);
 console.log('model discovery ok');
