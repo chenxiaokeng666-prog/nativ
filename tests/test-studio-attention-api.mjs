@@ -6,6 +6,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { startStudioServer } from '../dist/server/studio-server.js';
 import { STUDIO_KEY_COOKIE, createStudioSession } from '../dist/server/studio-session.js';
+import { handleAttentionAct } from '../dist/server/routes/attention-routes.js';
 import { listCards, raiseCard } from '../dist/core/attention.js';
 
 let failures = 0;
@@ -97,8 +98,11 @@ await test('move_provider changes only the named roles and resolves', async () =
       kind: 'provider_auth', provider: 'claude-cli', message: 'm', actions: [], roles: ['worker'], taskIds: ['t1'],
     });
     const body = { cardId: card.id, action: 'move_provider', provider: 'codex-cli' };
-    const res = await request(studio.url, 'POST', BASE + '/act', { cookie, body });
-    assert.equal(res.status, 200);
+    // The route has no deps hook over HTTP: call it with codex reported as connected.
+    const spawn = async () => ({ code: 0, stdout: '', stderr: '', notFound: false, timedOut: false });
+    const connected = { hasBinary: () => true, spawn, env: {}, readOnly: true };
+    const res = await handleAttentionAct(cwd, body, { resume: async () => ({}) }, connected);
+    assert.equal(res.ok, true);
     const cfg = JSON.parse(fs.readFileSync(path.join(cwd, '.nativ', 'config.json'), 'utf8'));
     assert.equal(cfg.roles.worker.provider, 'codex-cli');
     assert.equal(cfg.roles.verifier, undefined);

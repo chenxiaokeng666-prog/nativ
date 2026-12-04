@@ -1,7 +1,7 @@
 import { listCards, resolveCard, type AttentionCard } from '../../core/attention.js';
 import { loadSettings, writeSettings } from '../../core/settings/load.js';
 import { checkRoleModels, type AccessMap, type CatalogMap } from '../../core/settings/role-check.js';
-import { ROLES, type SettingsRole } from '../../core/settings/schema.js';
+import { ROLES, type Settings, type SettingsRole } from '../../core/settings/schema.js';
 import { listModels, type DiscoveryDeps } from '../../providers/discovery.js';
 import {
   PROVIDER_IDS, normalizeProviderId, providerFamily, type CurrentProviderId,
@@ -58,7 +58,20 @@ function signIn(card: AttentionCard) {
   return { card, message: hint };
 }
 
-async function moveProvider(root: string, card: AttentionCard, body: Record<string, unknown>, sup: Resumer) {
+// Same check the settings save runs, limited to the roles being moved.
+async function refuseLocked(
+  root: string, settings: Settings, roles: Record<string, unknown>, deps: DiscoveryDeps,
+) {
+  const next = { ...settings, roles: { ...settings.roles, ...roles } } as Settings;
+  const { access, catalog } = await loadAll(root, deps);
+  const issues = checkRoleModels(next, access, catalog).filter((i) => i.role in roles);
+  if (issues.length === 0) return;
+  throw new HttpError(400, 'LOCKED_MODEL', issues[0].message);
+}
+
+async function moveProvider(
+  root: string, card: AttentionCard, body: Record<string, unknown>, sup: Resumer, deps: DiscoveryDeps,
+) {
   const target = normalizeProviderId(body.provider);
   if (!target) throw new HttpError(400, 'VALIDATION_ERROR', 'provider must be a known provider id');
   if (card.kind !== 'provider_auth' || card.roles.length === 0) {
@@ -70,6 +83,7 @@ async function moveProvider(root: string, card: AttentionCard, body: Record<stri
   for (const role of card.roles.filter(isRole)) {
     roles[role] = { provider: target, model: donor?.model ?? null, effort: donor?.effort ?? null };
   }
+  await refuseLocked(root, settings, roles, deps);
   writeSettings(root, { roles });
   const resumed = await resumeTasks(sup, card.taskIds);
   const done = resolveCard(root, card.id);
@@ -112,7 +126,7 @@ export async function handleAttentionAct(
   const card = findCard(root, body);
   if (body.action === 'sign_in') return { ok: true, ...signIn(card) };
   if (body.action === 'move_provider') {
-    return { ok: true, ...(await moveProvider(root, card, body, supervisor)) };
+    return { ok: true, ...(await moveProvider(root, card, body, supervisor, deps)) };
   }
   if (body.action === 'use_fallback') {
     return { ok: true, ...(await useFallback(root, card, supervisor, deps)) };
