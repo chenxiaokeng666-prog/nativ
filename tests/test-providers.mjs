@@ -231,7 +231,7 @@ const keys = { NATIV_GEMINI_API_KEY: 'g-key-1234', NATIV_ANTHROPIC_API_KEY: 'sk-
 
   fs.writeFileSync(path.join(root, '.env'), 'ANTHROPIC_API_KEY="sk-ant-x-1234567890"\nGEMINI_API_KEY="g-key-1234"\n', 'utf8');
   assert.deepEqual(resolveProviderChain('triage', root, { deps: registryDeps() }).map((p) => p.id), ['claude-cli'], 'no automatic fallback: only the role provider');
-  const withFallback = { providers: { fallback: 'gemini-api' } };
+  const withFallback = { providers: { fallback: 'gemini-api' }, models: { 'gemini-api': 'g-own' } };
   assert.deepEqual(resolveProviderChain('triage', root, { config: withFallback, deps: registryDeps() }).map((p) => p.id), ['claude-cli'], 'generic keys in .env do not make the fallback available');
   assert.deepEqual(resolveProviderChain('triage', root, { config: withFallback, deps: registryDeps({ env: keys }) }).map((p) => p.id), ['claude-cli', 'gemini-api'], 'an explicit fallback extends the chain when the nativ key exists');
   assert.equal(resolveProvider('architect', root, { deps: registryDeps() }).id, 'claude-cli');
@@ -245,7 +245,7 @@ const keys = { NATIV_GEMINI_API_KEY: 'g-key-1234', NATIV_ANTHROPIC_API_KEY: 'sk-
   assert.deepEqual(resolveProviderChain('verifier', root, { deps: registryDeps({ env: keys }) }).map((p) => p.id), ['claude-api'], 'claude-api is a real provider with its nativ key');
 
   fs.writeFileSync(path.join(root, '.nativ', 'config.json'), '{not json', 'utf8');
-  assert.equal(resolveProviderChain('triage', root, { deps: registryDeps({ env: keys }) }).length, 1, 'a corrupt config never breaks resolution');
+  assert.throws(() => resolveProviderChain('triage', root, { deps: registryDeps({ env: keys }) }), /not valid JSON/, 'a corrupt config fails with the settings error');
 
   assert.equal(resolveProvider('triage', tempRoot(), { deps: registryDeps({ hasBinary: () => false }) }), null, 'nothing available resolves to null');
   fs.rmSync(root, { recursive: true, force: true });
@@ -257,7 +257,7 @@ const keys = { NATIV_GEMINI_API_KEY: 'g-key-1234', NATIV_ANTHROPIC_API_KEY: 'sk-
   const root = tempRoot();
   let clock = 5_000_000;
   const deps = registryDeps({ now: () => clock, env: keys });
-  const config = { providers: { fallback: 'gemini-api' } };
+  const config = { providers: { fallback: 'gemini-api' }, models: { 'gemini-api': 'g-own' } };
 
   assert.equal(providerCooldownRemaining(root, 'claude-cli', clock), 0);
   setProviderCooldown(root, 'claude-cli', 60_000, clock);
@@ -347,6 +347,62 @@ const keys = { NATIV_GEMINI_API_KEY: 'g-key-1234', NATIV_ANTHROPIC_API_KEY: 'sk-
   assert.equal(transientBackoffMs(1, () => 1), 1500);
   fs.rmSync(root, { recursive: true, force: true });
   console.log('✔ Test 10: network errors and 5xx are retried twice with jittered backoff; other failures are not');
+}
+
+// Test 11: the role's model and effort go to its provider only; a fallback uses its own default
+{
+  const root = tempRoot();
+  const geminiOk = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'g' }] } }] }), { status: 200 });
+  const flag = (args, name) => args[args.indexOf(name) + 1];
+
+  const ok = okSpawn(cliJson({ result: 'c' }));
+  const roleConfig = { roles: { triage: { provider: 'claude-cli', model: 'opus', effort: 'high' } }, providers: { fallback: 'gemini-api' }, models: { 'gemini-api': 'g-own' } };
+  const first = await completeWithChain('triage', root, { prompt: 'p' }, { config: roleConfig, deps: registryDeps({ spawn: ok.spawn, env: keys }) });
+  assert.equal(first.model, 'opus');
+  assert.equal(flag(ok.calls[0].args, '--model'), 'opus');
+  assert.equal(flag(ok.calls[0].args, '--effort'), 'high');
+
+  const unset = okSpawn(cliJson({ result: 'c' }));
+  await completeWithChain('triage', root, { prompt: 'p' }, { config: {}, deps: registryDeps({ spawn: unset.spawn }) });
+  assert.ok(!unset.calls[0].args.includes('--effort') && !unset.calls[0].args.includes('--model'), 'no effort and no model when unset');
+
+  const limited = async () => ({ code: 1, stdout: cliJson({ is_error: true, result: 'usage limit reached' }), stderr: '', timedOut: false });
+  const urls = [];
+  const fell = await completeWithChain('triage', root, { prompt: 'p', model: 'opus' }, {
+    config: roleConfig,
+    deps: registryDeps({ spawn: limited, env: keys, fetch: async (url) => { urls.push(String(url)); return geminiOk(); } }),
+  });
+  assert.equal(fell.provider, 'gemini-api');
+  assert.ok(fell.model === 'g-own' && !urls[0].includes('opus'), 'the fallback does not get the role model');
+
+  const legacy = okSpawn(cliJson({ result: 'c' }));
+  await completeWithChain('triage', tempRoot(), { prompt: 'p' }, { config: { providers: { triage: 'claude-cli' }, models: { 'claude-cli': 'sonnet' } }, deps: registryDeps({ spawn: legacy.spawn }) });
+  assert.equal(flag(legacy.calls[0].args, '--model'), 'sonnet');
+
+  const gem = await completeWithChain('triage', tempRoot(), { prompt: 'p' }, {
+    config: { roles: { triage: { provider: 'gemini-api', model: 'g-role' } } },
+    deps: registryDeps({ env: keys, fetch: async (url) => { urls.push(String(url)); return geminiOk(); } }),
+  });
+  assert.equal(gem.model, 'g-role', 'a role on gemini-api gets its model');
+  assert.ok(urls.at(-1).includes('/models/g-role:'));
+
+  assert.throws(() => resolveProviderChain('triage', root, { config: { roles: { triage: { effort: 'huge' } } }, deps: registryDeps() }), /roles.triage.effort/);
+  fs.rmSync(root, { recursive: true, force: true });
+  console.log('✔ Test 11: role provider, model and effort apply to that provider only');
+}
+
+// Test 12: writing a cooldown keeps the other keys in provider-state.json
+{
+  const root = tempRoot();
+  fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
+  const file = path.join(root, '.nativ', 'provider-state.json');
+  fs.writeFileSync(file, JSON.stringify({ access: { 'claude-cli': { ok: true } } }));
+  setProviderCooldown(root, 'claude-cli', 1000, 5);
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(state.access, { 'claude-cli': { ok: true } });
+  assert.equal(state.cooldownUntil['claude-cli'], 1005);
+  fs.rmSync(root, { recursive: true, force: true });
+  console.log('✔ Test 12: cooldown writes keep the access results');
 }
 
 console.log('\n🎉 ALL PROVIDER ADAPTER TESTS PASSED!');

@@ -47,6 +47,9 @@ interface CliResult {
   subtype?: string;
 }
 
+/** A request that may carry the role's reasoning effort. */
+type ClaudeCliRequest = CompleteRequest & { effort?: string };
+
 export function createClaudeCliProvider(deps: ProviderDeps = {}): Provider {
   const run = deps.spawn ?? defaultSpawn;
   const hasBinary = deps.hasBinary ?? defaultHasBinary;
@@ -64,7 +67,7 @@ export function createClaudeCliProvider(deps: ProviderDeps = {}): Provider {
       return hasBinary('claude');
     },
 
-    async complete(request: CompleteRequest): Promise<string> {
+    async complete(request: ClaudeCliRequest): Promise<string> {
       if (baseEnv[PROVIDER_CHILD_ENV] === '1') {
         throw new ProviderError('NO_CREDENTIALS', 'Refusing to start Claude from inside a nativ provider call.');
       }
@@ -78,6 +81,7 @@ export function createClaudeCliProvider(deps: ProviderDeps = {}): Provider {
       ];
       // No model set: the CLI uses its own default.
       if (request.model) args.push('--model', request.model);
+      if (request.effort) args.push('--effort', request.effort);
       if (request.system) args.push('--system-prompt', request.system);
 
       const result = await run('claude', args, {
