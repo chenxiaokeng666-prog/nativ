@@ -59,9 +59,11 @@ async function settle(sup, taskId, wanted) {
   throw new Error(`${taskId} did not reach ${wanted}: ${JSON.stringify(sup.getRun(taskId))}`);
 }
 
+const supervisors = [];
 try {
   setProvider('gemini-cli');
   const sup = makeSup(fakeSelect);
+  supervisors.push(sup);
   await sup.dispatch({ taskId: 't-gemini', useWorktree: false });
   const gemini = await settle(sup, 't-gemini', ['completed']);
   assert.equal(gemini.provider, 'gemini-cli');
@@ -90,6 +92,7 @@ try {
     cwd: dir, transcripts: false, queueOwnsResume: true,
     launch: { access: async () => ({ access: { 'gemini-cli': { state: 'expired' } }, catalog: {} }) },
   });
+  supervisors.push(lockedSup);
   await lockedSup.dispatch({ taskId: 't-lock', useWorktree: false });
   await settle(lockedSup, 't-lock', ['paused']);
   assert.equal(started.length, before, 'locked model spawned nothing');
@@ -103,6 +106,7 @@ try {
     cwd: dir, transcripts: false, queueOwnsResume: true,
     launch: { access: async () => ({ access: { 'codex-cli': { state: 'connected' } }, catalog: {} }) },
   });
+  supervisors.push(codexSup);
   await codexSup.dispatch({ taskId: 't-codex', useWorktree: false });
   const codex = await settle(codexSup, 't-codex', ['paused']);
   assert.equal(codex.provider, 'codex-cli');
@@ -113,6 +117,7 @@ try {
   // A custom command keeps running through the claude-cli path.
   setProvider('claude-cli');
   const cmdSup = new AgentSupervisor({ cwd: dir, transcripts: false });
+  supervisors.push(cmdSup);
   const script = path.join(dir, 'ok.mjs');
   fs.writeFileSync(script, 'process.stdin.resume(); process.stdin.on("end", () => console.log("ok"));');
   await cmdSup.dispatch({ taskId: 't-cmd', runnerCommand: `node "${script}"`, useWorktree: false });
@@ -122,5 +127,8 @@ try {
   cmdSup.shutdown();
   console.log('Supervisor launch tests passed.');
 } finally {
-  fs.rmSync(dir, { recursive: true, force: true });
+  for (const s of supervisors) s.shutdown();
+  // Let child processes and pending writes release the folder on Windows.
+  await new Promise((r) => setTimeout(r, 300));
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
