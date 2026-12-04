@@ -122,10 +122,12 @@ export function stampManaged(content: string): string {
   return `${body}\n\n${MANAGED_PREFIX}${shortHash(body)} -->\n`;
 }
 
-export function managedState(content: string): ManagedState {
+/** A body that equals any template nativ shipped counts as untouched, even when its stamp is stale. */
+export function managedState(content: string, shippedHashes: readonly string[] = []): ManagedState {
   const lf = toLf(content);
   const match = MANAGED_PATTERN.exec(lf);
   if (!match) return 'unmanaged';
   const body = lf.slice(0, match.index).replace(/\s+$/, '');
-  return shortHash(body) === match[1] ? 'pristine' : 'modified';
+  const hash = shortHash(body);
+  return hash === match[1] || shippedHashes.includes(hash) ? 'pristine' : 'modified';
 }

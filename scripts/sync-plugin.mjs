@@ -18,6 +18,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,6 +33,31 @@ const json = (value) => JSON.stringify(value, null, 2) + '\n';
 /** Generated files are always LF. A Windows checkout with core.autocrlf hands us CRLF, which is not a change. */
 const toLf = (text) => text.replace(/^﻿/, '').replace(/\r\n/g, '\n');
 const readLf = (file) => toLf(fs.readFileSync(file, 'utf8'));
+
+const HISTORY_FILE = path.join('templates', 'managed-history.json');
+const bodyHash = (text) => crypto.createHash('sha256').update(toLf(text).replace(/\s+$/, '')).digest('hex').slice(0, 12);
+
+/** Templates that get a managed stamp, keyed by path under templates/. */
+function managedTemplates(root) {
+  const keys = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', ...AGENT_FILES.map((f) => 'claude-agents/' + f)];
+  return keys.map((key) => [key, bodyHash(readLf(path.join(root, 'templates', key)))]);
+}
+
+/** Returns the history with the current hashes added, and the keys whose current hash was missing. */
+export function mergeHistory(root = repoRoot) {
+  const file = path.join(root, HISTORY_FILE);
+  const history = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  const missing = [];
+  for (const [key, hash] of managedTemplates(root)) {
+    const list = history[key] ?? [];
+    if (!list.includes(hash)) {
+      missing.push(key);
+      list.push(hash);
+    }
+    history[key] = list;
+  }
+  return { history, missing, file };
+}
 
 /** `git+https://github.com/owner/repo.git` -> { url: 'https://github.com/owner/repo', owner: 'owner' } */
 function parseRepository(pkg) {
@@ -168,14 +194,20 @@ async function main() {
       fs.writeFileSync(target, content, 'utf8');
     }
   }
+  const merged = mergeHistory(repoRoot);
+  if (!check && merged.missing.length) fs.writeFileSync(merged.file, json(merged.history), 'utf8');
   const stale = findStaleFiles(outRoot, new Set(files.keys()));
   if (!check) for (const rel of stale) fs.rmSync(path.join(outRoot, ...rel.split('/')), { force: true });
 
   if (check) {
+    if (merged.missing.length) {
+      console.error('templates/managed-history.json lacks the current hash of: ' + merged.missing.join(', ') + '. Run npm run sync-plugin.');
+      process.exitCode = 1;
+    }
     if (drift.length || stale.length) {
       console.error(`Plugin files are out of sync. Run \`npm run sync-plugin\`.\n  changed: ${drift.join(', ') || 'none'}\n  stale: ${stale.join(', ') || 'none'}`);
       process.exitCode = 1;
-    } else console.log(`Plugin is in sync (${files.size} files).`);
+    } else if (!merged.missing.length) console.log(`Plugin is in sync (${files.size} files).`);
     return;
   }
   console.log(drift.length || stale.length ? `Plugin synced: ${drift.length} written, ${stale.length} stale removed (${files.size} files).` : `Plugin already in sync (${files.size} files).`);

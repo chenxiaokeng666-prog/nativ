@@ -85,6 +85,12 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
 }
 
 /** Computes what `nativ setup` would do, without touching disk. */
+/** Short hashes of every shipped version of each managed template, keyed by path under templates/. */
+function readManagedHistory(templatesDir: string): Record<string, string[]> {
+  const text = readText(path.join(templatesDir, 'managed-history.json'));
+  return text === null ? {} : (JSON.parse(text) as Record<string, string[]>);
+}
+
 export function planSetup(rootArg: string, options: SetupOptions & { clis?: string[] } = {}): SetupPlan {
   const root = path.resolve(rootArg);
   const invocation = options.command?.trim()
@@ -197,6 +203,9 @@ export function planSetup(rootArg: string, options: SetupOptions & { clis?: stri
     );
   }
 
+  const history = readManagedHistory(templatesDir);
+  const shipped = (key: string): string[] => history[key] ?? [];
+
   // .claude/agents/*.md: written only when missing, pristine, or forced
   for (const file of AGENT_FILES) {
     const rel = `.claude/agents/${file}`;
@@ -212,7 +221,7 @@ export function planSetup(rootArg: string, options: SetupOptions & { clis?: stri
       record(rel, existing, next);
       continue;
     }
-    const state = managedState(existing);
+    const state = managedState(existing, shipped('claude-agents/' + file));
     if (state === 'pristine' || options.force) record(rel, existing, next, state === 'pristine' ? 'template updated' : 'forced');
     else skip(rel, state === 'modified' ? 'was edited by hand; not overwritten (use --force to replace).' : 'exists and is not managed by nativ; not overwritten (use --force to replace).');
   }
@@ -225,7 +234,7 @@ export function planSetup(rootArg: string, options: SetupOptions & { clis?: stri
     const next = stampManaged(agents);
     const existing = readText(path.join(root, 'AGENTS.md'));
     if (existing === null || existing === next) record('AGENTS.md', existing, next);
-    else if (managedState(existing) === 'pristine' || options.force) record('AGENTS.md', existing, next, 'template updated');
+    else if (managedState(existing, shipped('AGENTS.md')) === 'pristine' || options.force) record('AGENTS.md', existing, next, 'template updated');
     else skip('AGENTS.md', 'exists and was not written by nativ (or was edited); not overwritten (use --force to replace).');
   }
   for (const [file, title] of [['CLAUDE.md', 'Claude Code'], ['GEMINI.md', 'Gemini / Antigravity']] as const) {
