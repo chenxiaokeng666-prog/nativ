@@ -19,6 +19,9 @@ export interface Lane {
   kind: LaneKind;
   role: string | null;
   model: string | null;
+  /** Absent when no event recorded it; never guessed. */
+  provider?: string;
+  effort?: string;
   status: LaneStatus;
   startedAt: string;
   lastAt: string;
@@ -199,6 +202,14 @@ function ownModel(g: Group): string | null {
   return null;
 }
 
+function optionalField(g: Group, field: 'provider' | 'effort'): { provider?: string; effort?: string } {
+  for (let i = g.events.length - 1; i >= 0; i--) {
+    const value = g.events[i].lane[field];
+    if (value) return { [field]: value };
+  }
+  return {};
+}
+
 // Pairs spawns and subagent starts in order per session and agent type.
 function spawnModels(groups: Group[]): Map<string, string | null> {
   const spawns = new Map<string, (string | null)[]>();
@@ -252,6 +263,8 @@ function buildLane(g: Group, ctx: { now: number; titles: Map<string, string>; mo
     kind: g.kind,
     role: g.kind === 'cli' ? null : latestRole(g),
     model: ownModel(g) ?? ctx.models.get(g.id) ?? null,
+    ...optionalField(g, 'provider'),
+    ...optionalField(g, 'effort'),
     status,
     startedAt: first.at,
     lastAt: last.at,

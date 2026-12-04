@@ -20,6 +20,8 @@ export interface RunnerToolEvent {
 interface RunInfo {
   role?: string;
   model?: string;
+  provider?: string;
+  effort?: string;
   pending: Map<string, RunnerToolEvent>;
 }
 
@@ -71,6 +73,8 @@ export function attachActivityLog(supervisor: EventEmitter, root: string): () =>
     const out: EventLane = { id: `run:${runId}`, runId };
     if (entry.role) out.role = entry.role;
     if (entry.model) out.model = entry.model;
+    if (entry.provider) out.provider = entry.provider;
+    if (entry.effort) out.effort = entry.effort;
     return out;
   };
   const writeTool = (e: RunnerToolEvent, ok: boolean): void => {
@@ -89,6 +93,10 @@ export function attachActivityLog(supervisor: EventEmitter, root: string): () =>
   const onStatus = (record: RunnerRecord & { at?: string }): void => {
     const entry = info(record.runId, record.taskId);
     entry.model = record.model ?? entry.model;
+    // Records from newer launchers may carry a provider; older ones do not.
+    const provider = (record as { provider?: string | null }).provider;
+    entry.provider = provider ?? entry.provider;
+    entry.effort = record.thinking?.effort ?? entry.effort;
     if (TERMINAL.has(record.status)) flush(entry);
     const data: RunData = { runId: record.runId, status: record.status, engine: record.engine };
     if (record.model) data.model = record.model;

@@ -11,6 +11,8 @@ export interface EventLane {
   role?: string;
   helperOf?: string;
   model?: string;
+  provider?: string;
+  effort?: string;
   runId?: string;
 }
 
