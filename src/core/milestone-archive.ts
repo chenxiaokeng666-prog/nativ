@@ -5,6 +5,8 @@ import { parseJsonLoose } from './enforcement.js';
 import { loadPlan, savePlan, withFileLock, writeJsonAtomicSync } from './lock-manager.js';
 import { isSettled } from './plan-status.js';
 import { resolveMainRoot } from './root-resolver.js';
+import { loadSettings } from './settings/load.js';
+import { SETTINGS_DEFAULTS } from './settings/schema.js';
 import { resolveVerifyTimeout, isTimeout, type VerifyTimeout } from './verify-timeout.js';
 import { executeVerification } from './verifier/executor.js';
 import { digestOutput } from './verifier/output-digest.js';
@@ -22,7 +24,7 @@ import {
 } from '../scanner/types.js';
 
 /** Archives run beside other agents, so a full suite gets twice the gate's default. */
-export const DEFAULT_SUITE_TIMEOUT_MS = 1_800_000;
+export const DEFAULT_SUITE_TIMEOUT_MS = SETTINGS_DEFAULTS.checks.archiveSuiteMinutes * 60_000;
 
 /** An expected "no": the message is written for the person running the command. */
 export class ArchiveRefusal extends Error {}
@@ -216,11 +218,13 @@ async function runSuite(command: string, targetDir: string, limit: VerifyTimeout
   throw new ArchiveRefusal(`The test suite failed: ${result.error ?? command}\n${detail}`);
 }
 
-/** The archive suite limit: --timeout, then verify.timeoutMs, else the archive default. */
+/** The archive suite limit: --timeout, then verify.timeoutMs, else checks.archiveSuiteMinutes. */
 export function suiteLimit(targetDir: string, suite: string, override?: number): VerifyTimeout {
   const limit = resolveVerifyTimeout(targetDir, { verificationCommand: suite }, override);
   const isFallback = limit.source === 'default' || limit.source === 'full-suite default';
-  return isFallback ? { ms: DEFAULT_SUITE_TIMEOUT_MS, source: 'full-suite default' } : limit;
+  if (!isFallback) return limit;
+  const minutes = loadSettings(resolveMainRoot(targetDir)).checks.archiveSuiteMinutes;
+  return { ms: minutes * 60_000, source: 'full-suite default' };
 }
 
 /** Writes the archive and proves it can be read back whole; the plan depends on this. */
