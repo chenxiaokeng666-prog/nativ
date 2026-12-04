@@ -1,6 +1,11 @@
-export { agentRow } from './agent-row.js';
-export { usageRing } from './usage-ring.js';
-export { statTile, formatPrice } from './stat-tile.js';
-export { progressTile } from './progress-tile.js';
-export { feedRow } from './feed-row.js';
-export { tileFrame } from './tile-frame.js';
+import { agentRowScript } from './agent-row.js';
+import { usageRingScript } from './usage-ring.js';
+import { statTileScript } from './stat-tile.js';
+import { progressTileScript } from './progress-tile.js';
+import { feedRowScript } from './feed-row.js';
+import { tileFrameScript } from './tile-frame.js';
+
+// All shared tile renderers as one client script chunk.
+export const tilesScript = [
+  agentRowScript, usageRingScript, statTileScript, progressTileScript, feedRowScript, tileFrameScript,
+].join('');

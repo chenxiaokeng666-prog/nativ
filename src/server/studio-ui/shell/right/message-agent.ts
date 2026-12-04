@@ -1,85 +1,77 @@
-import type { InboxMessage } from '../../../../core/inbox.js';
-import { esc } from './escape.js';
+// Pure right-panel chunk: Studio.right.messageAgent (+ sendWithRollback).
+export const messageAgentScript = String.raw`  // ─── Right panel: message an agent (pure) ───────────────────────────────────
+  Studio.right = Studio.right || {};
 
-export interface AgentChip {
-  key: string;
-  label: string;
-}
-
-export interface ThreadMessage extends InboxMessage {
-  sending?: boolean;
-}
-
-export interface MessageAgentProps {
-  agents: AgentChip[];
-  selected: string;
-  messages: ThreadMessage[];
-  agentStep: number;
-  hasKey: boolean;
-  error?: string;
-}
-
-export type PostFn = (agent: string, text: string) => Promise<InboxMessage>;
-
-function chipHtml(chip: AgentChip, selected: string): string {
-  const pressed = chip.key === selected;
-  return `<button type="button" class="chip" data-agent="${esc(chip.key)}"`
-    + ` aria-pressed="${pressed}">${esc(chip.label)}</button>`;
-}
-
-function bubbleHtml(m: ThreadMessage): string {
-  const state = m.sending ? ' <span class="muted">Sending...</span>' : '';
-  return `<div class="bubble owner" data-id="${esc(m.id)}">${esc(m.text)}${state}</div>`;
-}
-
-function deliveryLine(messages: ThreadMessage[], agentStep: number): string {
-  const sent = messages.filter((m) => !m.sending);
-  if (sent.length === 0) return '';
-  const last = sent[sent.length - 1];
-  const text = last.deliveredAt
-    ? `Delivered at step ${last.deliveredStep ?? agentStep}`
-    : "Waiting: hasn't checked in";
-  return `<div class="delivery muted">${esc(text)}</div>`;
-}
-
-function inputHtml(props: MessageAgentProps): string {
-  if (!props.hasKey) return '<p class="muted">Sign in to the session to send messages.</p>';
-  const label = props.agents.find((a) => a.key === props.selected)?.label ?? props.selected;
-  return `<form class="msg-form"><label for="msg-input">Message to ${esc(label)}</label>`
-    + '<input id="msg-input" name="text" maxlength="2000"'
-    + ' placeholder="Ask or steer this agent...">'
-    + '<button type="submit" class="btn primary" aria-label="Send message">Send</button></form>';
-}
-
-export function messageAgentHtml(props: MessageAgentProps): string {
-  const chips = props.agents.map((a) => chipHtml(a, props.selected)).join('');
-  const thread = props.messages.map(bubbleHtml).join('');
-  const error = props.error ? `<p class="bad" role="alert">${esc(props.error)}</p>` : '';
-  return '<section class="message-agent"><h3>Message an agent</h3>'
-    + `<div class="chips">${chips}</div><div class="thread">${thread}</div>`
-    + `${deliveryLine(props.messages, props.agentStep)}${error}${inputHtml(props)}</section>`;
-}
-
-/** Show the text at once as sending; swap in the saved message, or roll back on failure. */
-export async function sendWithRollback(
-  props: MessageAgentProps,
-  text: string,
-  post: PostFn,
-  render: (next: MessageAgentProps) => void,
-): Promise<MessageAgentProps> {
-  const draft: ThreadMessage = {
-    id: `draft-${Date.now()}`, at: '', from: 'owner', text,
-    deliveredAt: null, deliveredStep: null, via: null, sending: true,
-  };
-  render({ ...props, error: undefined, messages: [...props.messages, draft] });
-  try {
-    const saved = await post(props.selected, text);
-    const done = { ...props, error: undefined, messages: [...props.messages, saved] };
-    render(done);
-    return done;
-  } catch (err) {
-    const failed = { ...props, error: `Not sent: ${(err as Error).message}` };
-    render(failed);
-    return failed;
+  function msgChipHtml(chip, selected) {
+    return '<button type="button" class="chip" data-agent="' + esc(chip.key) + '"' +
+      ' aria-pressed="' + (chip.key === selected) + '">' + esc(chip.label) + '</button>';
   }
-}
+
+  function msgBubbleHtml(m) {
+    var state = m.sending ? ' <span class="muted">Sending...</span>' : '';
+    return '<div class="bubble owner" data-id="' + esc(m.id) + '">' + esc(m.text) + state + '</div>';
+  }
+
+  function msgDeliveryLine(messages, agentStep) {
+    var sent = messages.filter(function (m) { return !m.sending; });
+    if (sent.length === 0) return '';
+    var last = sent[sent.length - 1];
+    var step = last.deliveredStep == null ? agentStep : last.deliveredStep;
+    var text = last.deliveredAt ? 'Delivered at step ' + step : "Waiting: hasn't checked in";
+    return '<div class="delivery muted">' + esc(text) + '</div>';
+  }
+
+  function msgInputHtml(props) {
+    if (!props.hasKey) return '<p class="muted">Sign in to the session to send messages.</p>';
+    var label = props.selected;
+    props.agents.forEach(function (a) { if (a.key === props.selected) label = a.label; });
+    return '<form class="msg-form"><label for="msg-input">Message to ' + esc(label) + '</label>' +
+      '<input id="msg-input" name="text" maxlength="2000"' +
+      ' placeholder="Ask or steer this agent...">' +
+      '<button type="submit" class="btn primary" aria-label="Send message">Send</button></form>';
+  }
+
+  /**
+   * props = { agents: { key, label }[], selected, messages: InboxMessage[] (sending?: true),
+   *   agentStep, hasKey, error? }.
+   */
+  Studio.right.messageAgent = function (props) {
+    var chips = props.agents.map(function (a) { return msgChipHtml(a, props.selected); }).join('');
+    var thread = props.messages.map(msgBubbleHtml).join('');
+    var error = props.error ? '<p class="bad" role="alert">' + esc(props.error) + '</p>' : '';
+    return '<section class="message-agent"><h3>Message an agent</h3>' +
+      '<div class="chips">' + chips + '</div><div class="thread">' + thread + '</div>' +
+      msgDeliveryLine(props.messages, props.agentStep) + error + msgInputHtml(props) + '</section>';
+  };
+
+  function msgWith(props, changes) {
+    var next = {};
+    Object.keys(props).forEach(function (k) { next[k] = props[k]; });
+    Object.keys(changes).forEach(function (k) { next[k] = changes[k]; });
+    return next;
+  }
+
+  /**
+   * Shows the text at once as sending; swaps in the saved message, or rolls back on failure.
+   * post(agent, text) returns a promise of the saved message; render(props) repaints.
+   */
+  Studio.right.sendWithRollback = function (props, text, post, render) {
+    var draft = {
+      id: 'draft-' + Date.now(), at: '', from: 'owner', text: text,
+      deliveredAt: null, deliveredStep: null, via: null, sending: true
+    };
+    render(msgWith(props, { error: undefined, messages: props.messages.concat([draft]) }));
+    return Promise.resolve().then(function () {
+      return post(props.selected, text);
+    }).then(function (saved) {
+      var done = msgWith(props, { error: undefined, messages: props.messages.concat([saved]) });
+      render(done);
+      return done;
+    }, function (err) {
+      var failed = msgWith(props, { error: 'Not sent: ' + err.message });
+      render(failed);
+      return failed;
+    });
+  };
+
+`;

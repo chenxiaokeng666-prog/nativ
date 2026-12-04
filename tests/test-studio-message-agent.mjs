@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
-import { messageAgentHtml, sendWithRollback } from '../dist/server/studio-ui/shell/right/message-agent.js';
+import { createStudio, run } from './helpers/studio-harness.mjs';
+
+const ctx = createStudio();
+const messageAgentHtml = (p) => {
+  ctx.__arg = p;
+  return run(ctx, 'Studio.right.messageAgent(__arg)');
+};
+const sendWithRollback = (props, text, post, render) => {
+  Object.assign(ctx, { __p: props, __t: text, __post: post, __render: render });
+  return run(ctx, 'Studio.right.sendWithRollback(__p, __t, __post, __render)');
+};
 
 const msg = (o = {}) => ({ id: 'm1', at: 't', from: 'owner', text: 'hi <b>', deliveredAt: null,
   deliveredStep: null, via: null, ...o });

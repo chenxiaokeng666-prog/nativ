@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
-import { agentRow, usageRing, statTile, formatPrice, progressTile, feedRow, tileFrame }
-  from '../dist/server/studio-ui/shell/tiles/index.js';
+import { createStudio, run } from './helpers/studio-harness.mjs';
 
 // Run with `npx tsx tests/test-studio-tiles.mjs`.
 console.log('--- Studio shared tile renderers ---');
+
+const ctx = createStudio();
+const call = (name, arg) => {
+  ctx.__arg = arg;
+  return run(ctx, `Studio.tiles.${name}(__arg)`);
+};
+const agentRow = (p) => call('agentRow', p);
+const usageRing = (p) => call('usageRing', p);
+const statTile = (p) => call('stat', p);
+const formatPrice = (v) => call('formatPrice', v);
+const progressTile = (p) => call('progress', p);
+const feedRow = (p) => call('feedRow', p);
+const tileFrame = (p) => call('frame', p);
 
 const props = { name: 'w', provider: 'claude', model: 'opus', effort: 'high' };
 assert.ok(agentRow(props).includes('claude · opus · high'));

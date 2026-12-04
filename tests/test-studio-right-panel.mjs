@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
-import { needsYouHtml } from '../src/server/studio-ui/shell/right/needs-you.ts';
-import { reviewSummaryHtml } from '../src/server/studio-ui/shell/right/review-summary.ts';
+import { createStudio, run } from './helpers/studio-harness.mjs';
 
 // Run with `npx tsx tests/test-studio-right-panel.mjs`.
 console.log('--- Studio right panel ---');
+const ctx = createStudio();
+const call = (name, arg) => {
+  ctx.__arg = arg;
+  return run(ctx, `Studio.right.${name}(__arg)`);
+};
+const needsYouHtml = (p) => call('needsYou', p);
+const reviewSummaryHtml = (p) => call('reviewSummary', p);
 const card = {
   id: 'att-1', kind: 'provider_auth', provider: 'Claude', model: null, roles: [], runIds: [],
   taskIds: [], message: 'Sign-in <expired>', raisedAt: 'x', resolvedAt: null,

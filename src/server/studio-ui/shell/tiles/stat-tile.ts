@@ -1,23 +1,20 @@
-import { esc } from './escape.js';
+// Pure tile renderer chunk: Studio.tiles.stat and Studio.tiles.formatPrice.
+export const statTileScript = String.raw`  // ─── Tile: stat (pure) ──────────────────────────────────────────────────────
+  Studio.tiles = Studio.tiles || {};
 
-export interface StatTileProps {
-  label: string;
-  value: number | string | null | undefined;
-  unit?: string;
-  hint?: string;
-}
+  /** Money is never shown as $0 when the price is unknown. */
+  Studio.tiles.formatPrice = function (value) {
+    if (value == null || isNaN(value)) return 'price unknown';
+    return '$' + value.toFixed(2);
+  };
 
-// Money is never shown as $0 when the price is unknown.
-export function formatPrice(value: number | null | undefined): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return 'price unknown';
-  return `$${value.toFixed(2)}`;
-}
+  /** props = { label, value, unit?, hint? }. */
+  Studio.tiles.stat = function (props) {
+    var empty = props.value == null || props.value === '';
+    var value = empty ? '-' : esc(props.value) + (props.unit ? esc(props.unit) : '');
+    var hint = props.hint ? '<div class="stat-hint">' + esc(props.hint) + '</div>' : '';
+    return '<div class="stat-tile"><div class="stat-label">' + esc(props.label) + '</div>' +
+      '<div class="stat-value">' + value + '</div>' + hint + '</div>';
+  };
 
-// A labelled number.
-export function statTile(props: StatTileProps): string {
-  const empty = props.value === null || props.value === undefined || props.value === '';
-  const value = empty ? '-' : `${esc(props.value)}${props.unit ? esc(props.unit) : ''}`;
-  const hint = props.hint ? `<div class="stat-hint">${esc(props.hint)}</div>` : '';
-  return `<div class="stat-tile"><div class="stat-label">${esc(props.label)}</div>`
-    + `<div class="stat-value">${value}</div>${hint}</div>`;
-}
+`;

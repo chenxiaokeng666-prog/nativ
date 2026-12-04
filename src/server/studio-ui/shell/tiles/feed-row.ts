@@ -1,17 +1,14 @@
-import { esc } from './escape.js';
+// Pure tile renderer chunk: Studio.tiles.feedRow.
+export const feedRowScript = String.raw`  // ─── Tile: feed row (pure) ──────────────────────────────────────────────────
+  Studio.tiles = Studio.tiles || {};
 
-export interface FeedRowProps {
-  title: string;
-  detail?: string;
-  time?: string;
-  kind?: string;
-}
+  /** props = { title, detail?, time?, kind? }. */
+  Studio.tiles.feedRow = function (props) {
+    var kind = props.kind ? ' feed-' + esc(props.kind) : '';
+    var detail = props.detail ? '<span class="feed-detail">' + esc(props.detail) + '</span>' : '';
+    var time = props.time ? '<time class="feed-time">' + esc(props.time) + '</time>' : '';
+    return '<div class="feed-row' + kind + '"><span class="feed-title">' + esc(props.title) + '</span>' +
+      detail + time + '</div>';
+  };
 
-// One line in an activity feed.
-export function feedRow(props: FeedRowProps): string {
-  const kind = props.kind ? ` feed-${esc(props.kind)}` : '';
-  const detail = props.detail ? `<span class="feed-detail">${esc(props.detail)}</span>` : '';
-  const time = props.time ? `<time class="feed-time">${esc(props.time)}</time>` : '';
-  return `<div class="feed-row${kind}"><span class="feed-title">${esc(props.title)}</span>`
-    + `${detail}${time}</div>`;
-}
+`;

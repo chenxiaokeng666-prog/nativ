@@ -1,31 +1,28 @@
-import { esc } from './escape.js';
+// Pure tile renderer chunk: Studio.tiles.frame.
+export const tileFrameScript = String.raw`  // ─── Tile: frame (pure) ─────────────────────────────────────────────────────
+  Studio.tiles = Studio.tiles || {};
 
-export type TileState = 'ready' | 'loading' | 'empty' | 'error';
-
-export interface TileFrameProps {
-  title: string;
-  state: TileState;
-  body?: string;
-  emptyText?: string;
-  errorText?: string;
-  size?: 'span2' | 'row2' | 'full';
-}
-
-function stateBody(props: TileFrameProps): string {
-  if (props.state === 'loading') return '<div class="skel"></div><div class="skel"></div>';
-  if (props.state === 'empty') {
-    return `<p class="tile-empty">${esc(props.emptyText ?? 'Nothing here yet.')}</p>`;
+  function tileStateBody(props) {
+    if (props.state === 'loading') return '<div class="skel"></div><div class="skel"></div>';
+    if (props.state === 'empty') {
+      var empty = props.emptyText == null ? 'Nothing here yet.' : props.emptyText;
+      return '<p class="tile-empty">' + esc(empty) + '</p>';
+    }
+    if (props.state === 'error') {
+      var text = esc(props.errorText == null ? 'This tile could not load.' : props.errorText);
+      return '<p class="tile-error">' + text + '</p><button class="tile-retry" data-act="retry">Retry</button>';
+    }
+    return props.body || '';
   }
-  if (props.state === 'error') {
-    const text = esc(props.errorText ?? 'This tile could not load.');
-    return `<p class="tile-error">${text}</p><button class="tile-retry" data-act="retry">Retry</button>`;
-  }
-  return props.body ?? '';
-}
 
-// Frame for one tile; its state never affects sibling tiles.
-export function tileFrame(props: TileFrameProps): string {
-  const size = props.size ? ` ${props.size}` : '';
-  return `<section class="tile${size}" data-state="${props.state}"><h3>${esc(props.title)}</h3>`
-    + `${stateBody(props)}</section>`;
-}
+  /**
+   * props = { title, state: ready|loading|empty|error, body?, emptyText?, errorText?, size? }.
+   * A tile's state never affects its siblings.
+   */
+  Studio.tiles.frame = function (props) {
+    var size = props.size ? ' ' + props.size : '';
+    return '<section class="tile' + size + '" data-state="' + props.state + '"><h3>' + esc(props.title) +
+      '</h3>' + tileStateBody(props) + '</section>';
+  };
+
+`;
