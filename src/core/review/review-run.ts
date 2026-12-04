@@ -13,6 +13,7 @@ import { completeWithChain } from '../../providers/registry.js';
 import { ProviderError, type CompleteRequest, type ProviderRole } from '../../providers/types.js';
 import { notifyHuman } from '../notify.js';
 import { resolveRole } from '../model-routing.js';
+import { loadSettings } from '../settings/load.js';
 import type { Decider, ReviewReason, ReviewState } from '../decider.js';
 import type { MasterPlan } from '../../scanner/types.js';
 import { asEscalation, runHardRules, type EscalationReview, type ReviewRecord } from './hard-rules.js';
@@ -51,7 +52,6 @@ export interface ReviewOptions {
 type ReviewerRole = 'architect' | 'verifier';
 
 const LOCK_STALE_MS = 10 * 60 * 1000;
-const TIMEOUT_MS = 120_000;
 const STOP_CODES = new Set(['NO_CREDENTIALS', 'RATE_LIMITED']);
 
 class StopRun extends Error {}
@@ -144,8 +144,10 @@ async function hold(ctx: Ctx, r: ReviewRecord, reason: ReviewReason, review: Par
 
 /** One fresh tool-less provider call; stop codes end the run, other failures hold the record. */
 async function callReviewer(ctx: Ctx, r: ReviewRecord, role: ReviewerRole, prompt: string) {
+  // Read outside the try: a bad setting throws, it is not a held review.
+  const timeoutMs = loadSettings(ctx.root).review.timeoutSeconds * 1000;
   const req: CompleteRequest = {
-    system: SYSTEM_PROMPTS[r.kind], prompt, json: true, timeoutMs: TIMEOUT_MS,
+    system: SYSTEM_PROMPTS[r.kind], prompt, json: true, timeoutMs,
     model: resolveRole(ctx.root, role).model ?? undefined,
   };
   try {

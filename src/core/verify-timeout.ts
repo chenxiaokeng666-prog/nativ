@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveMainRoot } from './root-resolver.js';
 import { parseJsonLoose } from './enforcement.js';
+import { loadSettings } from './settings/load.js';
 
 export type TimeoutSource = 'flag' | 'task' | 'config' | 'full-suite default' | 'default';
 export interface VerifyTimeout {
@@ -43,8 +44,12 @@ export function resolveVerifyTimeout(
   if (inRange(task.verifyTimeoutMs)) return { ms: task.verifyTimeoutMs, source: 'task' };
   const fromConfig = configTimeout(root);
   if (fromConfig !== undefined) return { ms: fromConfig, source: 'config' };
-  if (runsFullSuite(task.verificationCommand)) return { ms: 900_000, source: 'full-suite default' };
-  return { ms: 120_000, source: 'default' };
+  // An invalid checks.* value throws the settings error naming the key.
+  const checks = loadSettings(resolveMainRoot(root)).checks;
+  if (runsFullSuite(task.verificationCommand)) {
+    return { ms: checks.fullSuiteGateSeconds * 1000, source: 'full-suite default' };
+  }
+  return { ms: checks.timeoutSeconds * 1000, source: 'default' };
 }
 
 export function formatDuration(ms: number): string {
