@@ -98,6 +98,8 @@ export class QueueRunner {
   private probing = false;
   private pauseNoticed = false;
   private holdKey = '';
+  // The agent id each active task was claimed under; a resumed run reuses it.
+  private readonly agents = new Map<string, string>();
   private ticking = false;
 
   constructor(private readonly deps: QueueDeps) {}
@@ -340,7 +342,8 @@ export class QueueRunner {
     task: QueueTask, state: QueueState, claim: boolean, prompt?: string,
   ): Promise<void> {
     const runId = this.deps.newRunId();
-    const agent = `run:${runId}`;
+    const agent = (!claim && this.agents.get(task.id)) || `run:${runId}`;
+    this.agents.set(task.id, agent);
     const milestoneId = requireMilestoneId(state);
     const baseRef = state.branches?.[milestoneId];
     this.active.set(task.id, task);
