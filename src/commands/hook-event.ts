@@ -101,14 +101,6 @@ function payloadCwd(payload: any): string {
   return typeof payload?.cwd === 'string' ? payload.cwd : '';
 }
 
-// bin/cli.js fast-paths this command without commander, so read the flag from argv too.
-function cliFromArgv(): string | undefined {
-  const at = process.argv.indexOf('--cli');
-  const inline = process.argv.find((a) => a.startsWith('--cli='));
-  if (inline) return inline.slice('--cli='.length) || undefined;
-  return at === -1 ? undefined : process.argv[at + 1];
-}
-
 async function record(targetDir?: string, cli?: string): Promise<void> {
   if (process.env.NATIV_RUN_ID) return;
   const text = await readStdin();
@@ -131,7 +123,7 @@ async function record(targetDir?: string, cli?: string): Promise<void> {
 export async function runHookEvent(targetDir?: string, cli?: string): Promise<void> {
   const timer = setTimeout(() => process.exit(0), GIVE_UP_MS);
   try {
-    await record(targetDir, cli ?? cliFromArgv());
+    await record(targetDir, cli);
   } catch {
     // A hook must never fail the call it observes.
   }

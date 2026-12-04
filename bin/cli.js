@@ -26,7 +26,11 @@ if (group === 'hook' && (subcommand === 'check' || subcommand === 'context')) {
   // Same fast path; the activity recorder imports no CLI framework or database driver.
   try {
     const { runHookEvent } = await import('../dist/commands/hook-event.js');
-    await runHookEvent(rest.find((arg) => !arg.startsWith('-')));
+    const at = rest.indexOf('--cli');
+    const inline = rest.find((arg) => arg.startsWith('--cli='));
+    const cli = inline ? inline.slice(6) || undefined : rest[at + 1];
+    const positional = rest.filter((arg, i) => !arg.startsWith('-') && i !== at + 1);
+    await runHookEvent(positional[0], cli);
   } catch {
     // Recording is best effort and silent.
   }
