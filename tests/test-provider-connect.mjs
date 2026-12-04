@@ -142,4 +142,23 @@ const noUndo2 = await connect(root5, 'openai-api', { apiKey: KEY }, deps(s7, { s
 }, keySource: never }));
 assert.equal(noUndo2.state, 'failed');
 assert.match(noUndo2.reason, /may not be back/);
+
+// The cache snapshot and restore pair, with and without an existing file.
+const { snapshotAccessCache, restoreAccessCache } = await import('../dist/providers/access.js');
+const root7 = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-connect-snap-'));
+const cache7 = path.join(root7, '.nativ', 'provider-state.json');
+assert.equal(snapshotAccessCache(root7), null);
+restoreAccessCache(root7, null);
+assert.ok(!fs.existsSync(cache7));
+fs.mkdirSync(path.dirname(cache7));
+fs.writeFileSync(cache7, '{"keep":true}');
+const snap7 = snapshotAccessCache(root7);
+fs.writeFileSync(cache7, '{"changed":true}');
+restoreAccessCache(root7, snap7);
+assert.equal(fs.readFileSync(cache7, 'utf8'), '{"keep":true}');
+restoreAccessCache(root7, null);
+assert.ok(!fs.existsSync(cache7));
+fs.rmSync(path.join(root7, '.nativ'), { recursive: true });
+restoreAccessCache(root7, Buffer.from('{"a":1}'));
+assert.equal(fs.readFileSync(cache7, 'utf8'), '{"a":1}');
 console.log('provider connect ok');

@@ -1,8 +1,12 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { refuseHeadless } from '../core/human-gate.js';
 import { deleteApiKey, saveApiKey } from '../core/credential-store.js';
-import { apiKeyVariable, checkAccess, type AccessResult } from './access.js';
+import {
+  apiKeyVariable,
+  checkAccess,
+  restoreAccessCache,
+  snapshotAccessCache,
+  type AccessResult,
+} from './access.js';
 import { listModels, type DiscoveredModel, type DiscoveryDeps } from './discovery.js';
 import { startLogin, type LoginDeps, type LoginState } from './login.js';
 import type { CurrentProviderId } from './types.js';
@@ -71,8 +75,7 @@ async function connectApi(
   const refuse = deps.refuse ?? ((c: string) => refuseHeadless(c));
   if (refuse(`connect ${id}`)) return { state: 'failed' };
   if (typeof input.apiKey !== 'string') return { state: 'failed' };
-  const cacheFile = path.join(root, '.nativ', 'provider-state.json');
-  const cacheBefore = fs.existsSync(cacheFile) ? fs.readFileSync(cacheFile) : null;
+  const cacheBefore = snapshotAccessCache(root);
   let undo: () => void;
   try {
     undo = (deps.saveKey ?? ((p, v) => saveApiKey(p, v)))(id, input.apiKey).undo;
@@ -87,7 +90,7 @@ async function connectApi(
   }
   if (checked?.state === 'connected') return { state: 'connected' };
   const undone = rollbackKey(undo);
-  restoreCache(cacheFile, cacheBefore);
+  restoreAccessCache(root, cacheBefore);
   if (!undone) return { state: 'failed', reason: UNDO_FAILED };
   if (checked === null) return { state: 'failed', reason: CHECK_FAILED };
   return { state: 'failed' };
@@ -104,11 +107,6 @@ function rollbackKey(undo: () => void): boolean {
   } catch {
     return false;
   }
-}
-
-function restoreCache(cacheFile: string, before: Buffer | null): void {
-  if (before === null) fs.rmSync(cacheFile, { force: true });
-  else fs.writeFileSync(cacheFile, before);
 }
 
 export interface DisconnectDeps extends ConnectDeps {

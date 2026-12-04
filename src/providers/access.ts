@@ -192,3 +192,19 @@ export async function checkAccess(
   writeCache(root, cache);
   return result;
 }
+
+/** The cache file's raw bytes, or null when it does not exist yet. */
+export function snapshotAccessCache(root: string): Buffer | null {
+  const file = cachePath(root);
+  return fs.existsSync(file) ? fs.readFileSync(file) : null;
+}
+
+/** Puts the cache back as a snapshot found it; a null snapshot removes the file. */
+export function restoreAccessCache(root: string, before: Buffer | null): void {
+  if (before === null) {
+    fs.rmSync(cachePath(root), { force: true });
+    return;
+  }
+  fs.mkdirSync(path.dirname(cachePath(root)), { recursive: true });
+  fs.writeFileSync(cachePath(root), before);
+}
