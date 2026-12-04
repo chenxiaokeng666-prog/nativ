@@ -49,6 +49,7 @@ import {
 import {
   handleProviders, handleSettings, handleSettingsSave,
 } from './routes/settings-routes.js';
+import { handleAgents } from './routes/agents-routes.js';
 import { handlePlanChangeDecide, handlePlanChanges } from './routes/plan-change-routes.js';
 import { ActivityFeed } from './activity-feed.js';
 import { handleActivity, handleRunTranscript, handleTaskChanges } from './routes/activity-routes.js';
@@ -362,6 +363,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'POST /api/pipeline/queue/stop':
           requireHuman(req, human);
           return sendJson(res, 200, handleQueueStop(root, await readJsonBody(req)));
+        case 'GET /api/pipeline/agents':
+          return sendJson(res, 200, handleAgents(root, feed));
         case 'GET /api/pipeline/providers':
           return sendJson(res, 200, await handleProviders(root, false));
         case 'POST /api/pipeline/providers/refresh':
@@ -396,7 +399,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/style/decide', '/api/pipeline/tasks/release',
           '/api/pipeline/scorecard', '/api/pipeline/scorecard/task', '/api/pipeline/usage',
           '/api/pipeline/queue', '/api/pipeline/queue/start', '/api/pipeline/queue/stop', '/api/pipeline/queue/pause', '/api/pipeline/stop',
-          '/api/pipeline/providers', '/api/pipeline/providers/refresh', '/api/pipeline/settings',
+          '/api/pipeline/agents', '/api/pipeline/providers',
+          '/api/pipeline/providers/refresh', '/api/pipeline/settings',
         ];
         if (known.includes(url.pathname.replace(/\/+$/, ''))) throw new HttpError(405, 'METHOD_NOT_ALLOWED', `${req.method} not allowed on ${url.pathname}`);
         throw new HttpError(404, 'NOT_FOUND', `No route for ${url.pathname}`);
