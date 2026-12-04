@@ -35,6 +35,12 @@
 - **Credential guard.** The Claude Code hook denies a Bash or PowerShell command that reads the system credential store or prints nativ's key variables, in every mode. The architect-only commands and the owner's stop flag now cover PowerShell too. Run `nativ setup` or `nativ doctor --fix` to update an existing project's hook matcher. The native runner's shell applies the same check. It matches known commands and variable names, so it is a guard, not a sandbox.
 - **Generic key warning in `nativ doctor`.** Names `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` or `GOOGLE_API_KEY` when one is set in the environment or a `.env` file, because nativ does not use it. It gives the name and where it sits, never the value.
 - **SECURITY.md.** Says what nativ protects, what it does not, where keys live, and how to report a problem. Releases after 2.10.0 are published from GitHub Actions with `npm publish --provenance`, so `npm audit signatures` can check them.
+- **Studio Home as Mission Control.** Home is a set of tiles you can show or hide, and **Customize home** sets the tiles and comfortable or compact density with a live preview.
+- **Studio Review with Mark all good.** Approves the low-risk lessons and plan changes in one step, with a 10-minute undo. Held items and everything else stay for a decision.
+- **Studio Models and providers.** Each role's provider, model and effort. Models without access are marked "no access", and Save waits until they are changed. Connect starts a CLI's own sign-in. An API key typed in the page is saved in the system credential store, never in the project's `.env`.
+- **Studio Transcript.** Filters for messages, tool calls and file changes, a live tail while a run works, and a download of the run's `.jsonl` file.
+- **Studio Agents page.** Every agent with its role, provider and model.
+- **Pause and sign-in pauses in the Studio.** **Pause all after step** on Home pauses the queue: each running agent stops after its current step and is held, and Run queue resumes them. When a provider's sign-in expires, its agents pause and resume by themselves once sign-in works. The Studio message box delivers a note to one agent before its next step.
 
 ### Changed
 

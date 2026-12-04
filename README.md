@@ -942,16 +942,33 @@ nativ studio [targetDir] [-p, --port <port>] [--no-open]
 
 | Page | Shows |
 | :--- | :--- |
-| **Home** | What needs you, what is running, what just finished |
+| **Home** | Mission Control: what needs you, the agents running, usage and spend, in tiles you can show or hide. Run queue and Pause all are here |
+| **Customize home** | Which Home tiles show, and comfortable or compact density, with a live preview |
 | **Activity** | One lane per agent seen recently, a live feed, and each run's console, transcript or task changes |
+| **Review** | Proposals waiting for a decision, and the digest of applied decisions |
 | **Tasks** | One milestone at a time, newest completed first |
 | **Flow** | How the work connects and how the run actually happened |
-| **Team** | Each agent's tasks, time and cost |
+| **Agents** | Every agent with its role, provider and model |
+| **Models & providers** | Each role's provider, model and effort, and how each provider is connected |
+| **Transcript** | The turn-by-turn record of a run |
+| **Scorecard** | First try, scope, cost and quality per role and model |
 | **Worktrees, Benchmarks, Database** | Branches, performance and schemas |
 
-Press **Ctrl+K** (or Cmd+K or `/`) to find any task by id, title, agent or file. The theme toggle switches light and dark.
+Press **Ctrl+K** (or Cmd+K or `/`) to open the search palette. The theme button switches light and dark.
 
 The **Activity** page sits in the Now group, between Home and Tasks. Its window chips show the last 30 minutes, 2 hours or today. Buttons open a run's console or transcript, or a task's changes, in the inspector. For a chat-run task without a worktree, changes are counted since the task started, so they can include your own edits.
+
+**Review and Mark all good.** Mark all good approves the low-risk proposals in one step: lessons, and plan changes that only edit dependencies or notes. Held items and anything else stay for you to decide one by one. The approval shows an Undo for the next 10 minutes. Each applied decision can still be undone for 30 days with `nativ digest undo <id>`.
+
+**Pause and run.** Pause all after step, on Home, pauses the queue. Each running agent stops after its current step and is held, and nothing new starts. A paused queue shows in the top bar. Run queue on Home resumes it, and the held agents continue. The terminal equivalent is `nativ queue pause --resume`.
+
+**Sign-in pause.** When a provider's sign-in expires, its agents pause and a sign-in card appears. The pause is not a failed attempt. nativ rechecks the sign-in every minute and resumes those agents by itself once it works.
+
+**Inbox.** The message box on the right sends a note to one agent. The agent reads it before its next step (see [Owner inbox](#hooks-on-each-cli)). Sending needs the Studio opened from your own terminal.
+
+**Transcript.** Pick a run to see its steps. Filters show everything, messages, tool calls or file changes. While a run works, new steps appear as they happen. Download saves the run's transcript as a `.jsonl` file.
+
+**Models and providers.** Each role picks a provider, a model and an effort level. A model marked "no access" is locked: nativ found no subscription or API key for its provider. Save stays off until each locked model is changed. Connect starts a CLI's own sign-in (Claude Code, Codex CLI, Gemini CLI or Antigravity) and waits for the browser. An API key you type is saved once in your system credential store, never in the project's `.env`. Disconnect removes that saved key. A key set by a `NATIV_*_API_KEY` environment variable is never written by nativ, and the page names the variable instead of showing its value. Connect, key entry and Disconnect need the Studio opened from your own terminal.
 
 #### `nativ watch`
 
