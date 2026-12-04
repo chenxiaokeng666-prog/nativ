@@ -68,7 +68,7 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
   $('side-nav').addEventListener('click', function (e) {
     var go = e.target.closest('[data-go]');
     if (go) Studio.go(go.getAttribute('data-go'));
-    if (e.target.closest('[data-customize]')) Studio.go('home');
+    if (e.target.closest('[data-customize]')) Studio.go('customize');
   });
 
   $('main').addEventListener('change', function (e) {
