@@ -127,18 +127,26 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
 
   function resetDraft() { m.draft = {}; m.nums = {}; m.allow = null; m.serverIssues = []; }
 
+  // The refusal error has no issues list; the settings GET returns it.
+  function loadServerIssues() {
+    return api('/api/pipeline/settings').then(function (body) {
+      m.serverIssues = body.issues || [];
+    }, function (e) { toast('Could not load the locked models: ' + e.message); });
+  }
+
   function saveModels() {
     if (m.busy || lockedIssues(m).length) return;
     m.busy = true;
     Studio.repaint('models');
-    return fetch('/api/pipeline/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ settings: buildPatch() }) }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (body) {
-        if (res.ok && body.ok !== false) { resetDraft(); toast('Team saved', 'ok'); return loadModels(false); }
-        if (body.code === 'LOCKED_MODEL') { m.serverIssues = body.issues || []; return; }
-        toast(typeof body.error === 'string' ? body.error : 'Could not save the team');
-      });
-    }, function (e) { toast('Could not save the team: ' + e.message); }).then(function () {
+    return api('/api/pipeline/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ settings: buildPatch() }) }).then(function () {
+      resetDraft();
+      toast('Team saved', 'ok');
+      return loadModels(false);
+    }, function (e) {
+      if (e.code === 'LOCKED_MODEL') return loadServerIssues();
+      toast('Could not save the team: ' + e.message);
+    }).then(function () {
       m.busy = false;
       Studio.repaint('models');
     });

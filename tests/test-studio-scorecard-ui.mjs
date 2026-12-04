@@ -9,7 +9,7 @@ for (const [n, t] of [['script', js], ['css', scorecardPage.css]]) {
 }
 assert.equal(scorecardPage.group, 'system');
 const ids = pages.map((p) => p.id);
-assert.equal(ids.indexOf('scorecard'), ids.indexOf('benchmarks') + 1, 'after Benchmarks');
+assert.equal(ids.indexOf('scorecard'), ids.indexOf('models') + 1, 'after Models');
 
 const registered = {};
 let apiCalls = [];

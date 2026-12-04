@@ -72,28 +72,19 @@ export const modelsConnectScript = String.raw`  var conn = {};
     if (patch.phase === 'connected' || patch.phase === 'saved') return loadModels(true);
   }
 
-  function postJson(url, body) {
-    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body) }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (b) { return { ok: res.ok, body: b }; });
-    });
-  }
-
-  function failure(r) {
-    var b = r.body || {};
-    var text = typeof b.error === 'string' ? b.error : b.reason;
-    return { phase: 'failed', reason: text || 'Request failed', store: b.code === 'CREDENTIAL_STORE_UNAVAILABLE' };
+  // The shell helper throws an Error with .code and .status on any failed reply.
+  function failure(e) {
+    return { phase: 'failed', reason: e.message || 'Request failed', store: e.code === 'CREDENTIAL_STORE_UNAVAILABLE' };
   }
 
   function startCli(id) {
     conn[id] = { phase: 'waiting' };
     Studio.repaint('models');
-    return postJson('/api/pipeline/providers/connect', { provider: id }).then(function (r) {
-      if (!r.ok) return afterConnect(id, failure(r));
-      if (r.body.state === 'connected') return afterConnect(id, { phase: 'connected' });
-      if (r.body.state === 'connecting') return afterConnect(id, { phase: 'connecting' });
-      return afterConnect(id, { phase: 'failed', reason: r.body.reason });
-    }, function (e) { return afterConnect(id, { phase: 'failed', reason: e.message }); });
+    return postJson('/api/pipeline/providers/connect', { provider: id }).then(function (body) {
+      if (body.state === 'connected') return afterConnect(id, { phase: 'connected' });
+      if (body.state === 'connecting') return afterConnect(id, { phase: 'connecting' });
+      return afterConnect(id, { phase: 'failed', reason: body.reason });
+    }, function (e) { return afterConnect(id, failure(e)); });
   }
 
   function readKey(el) {
@@ -114,13 +105,10 @@ export const modelsConnectScript = String.raw`  var conn = {};
     }
     conn[id] = { phase: 'saving' };
     Studio.repaint('models');
-    return postJson('/api/pipeline/providers/key', { provider: id, key: key }).then(function (r) {
-      if (r.ok && r.body.ok !== false) {
-        var env = /environment/.test(r.body.source || '');
-        return afterConnect(id, { phase: 'saved', source: env ? 'environment' : 'store' });
-      }
-      return afterConnect(id, failure(r));
-    }, function (e) { return afterConnect(id, { phase: 'failed', reason: e.message }); });
+    return postJson('/api/pipeline/providers/key', { provider: id, key: key }).then(function (body) {
+      var env = /environment/.test(body.source || '');
+      return afterConnect(id, { phase: 'saved', source: env ? 'environment' : 'store' });
+    }, function (e) { return afterConnect(id, failure(e)); });
   }
 
   function disconnectKey(el) {
@@ -128,8 +116,7 @@ export const modelsConnectScript = String.raw`  var conn = {};
     var p = providerOf(m, id);
     var ask = "Remove nativ's saved key for " + (p ? p.label : id) + ' from this computer?';
     if (typeof window !== 'undefined' && !window.confirm(ask)) return;
-    return postJson('/api/pipeline/providers/disconnect', { provider: id }).then(function (r) {
-      if (!r.ok) { toast(typeof r.body.error === 'string' ? r.body.error : 'Could not remove the key'); return; }
+    return postJson('/api/pipeline/providers/disconnect', { provider: id }).then(function () {
       conn[id] = {};
       return loadModels(true);
     }, function (e) { toast('Could not remove the key: ' + e.message); });

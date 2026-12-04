@@ -28,12 +28,18 @@ const Studio = {
   registerPage: (id, p) => { page = p; },
   repaint: () => {},
 };
-const api = (url) => Promise.resolve(url.includes('providers') ? { providers } : { settings, defaults, issues: [] });
-const fetch = (url, opts) => {
-  puts.push(JSON.parse(opts.body));
-  return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+let putFail = null;
+let getIssues = [];
+const api = (url, opts) => {
+  if (opts && opts.method === 'PUT') {
+    puts.push(JSON.parse(opts.body));
+    if (!putFail) return Promise.resolve({ ok: true });
+    return Promise.reject(Object.assign(new Error('locked'), putFail));
+  }
+  return Promise.resolve(url.includes('providers') ? { providers } : { settings, defaults, issues: getIssues });
 };
-const ctx = vm.createContext({ Studio, api, fetch, toast: () => {}, Promise, JSON, Date, Number, Object });
+const postJson = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body) });
+const ctx = vm.createContext({ Studio, api, postJson, toast: () => {}, Promise, JSON, Date, Number, Object });
 vm.runInContext(modelsScript, ctx);
 assert.equal(modelsPage.id, 'models');
 
@@ -66,3 +72,11 @@ await page.actions['models-save']();
 assert.equal(puts.length, 1);
 assert.equal(puts[0].settings.roles.worker.model, 'sonnet');
 console.log('ok save');
+
+putFail = { code: 'LOCKED_MODEL', status: 403 };
+getIssues = [{ role: 'worker', provider: 'codex-cli', model: 'gpt-5', message: "You can't use gpt-5." }];
+page.actions['models-fallback']({ getAttribute: () => 'worker' });
+await page.actions['models-save']();
+assert.equal(puts.length, 2);
+assert.ok(page.render().includes("You can't use gpt-5."), 'server issues shown after refusal');
+console.log('ok locked refusal');

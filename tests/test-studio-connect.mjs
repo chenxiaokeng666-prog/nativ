@@ -20,12 +20,14 @@ const Studio = {
   repaint: () => {},
 };
 const api = (url) => Promise.resolve(url.includes('providers') ? { providers } : { settings: {}, defaults: {} });
-const fetch = (url, opts) => {
-  posts.push({ url, body: JSON.parse(opts.body) });
-  return Promise.resolve({ ok: reply.ok, json: () => Promise.resolve(reply.body) });
+const postJson = (url, body) => {
+  posts.push({ url, body });
+  if (reply.ok) return Promise.resolve(reply.body);
+  const message = reply.body.error || reply.body.reason || 'Request failed';
+  return Promise.reject(Object.assign(new Error(message), { code: reply.body.code, status: 400 }));
 };
 const window = { confirm: () => true };
-const ctx = vm.createContext({ Studio, api, fetch, window, toast: () => {}, pipe: { session: { human: true } },
+const ctx = vm.createContext({ Studio, api, postJson, window, toast: () => {}, pipe: { session: { human: true } },
   Promise, JSON, Date, Number, Object });
 vm.runInContext(modelsScript, ctx);
 page.onShow();
