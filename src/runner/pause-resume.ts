@@ -225,3 +225,12 @@ export class PauseBook {
     resume(record.taskId);
   }
 }
+
+/** Writes a paused or resumed status line into a run's transcript, when it has one. */
+export function writePauseStatus(
+  transcript: { write(type: 'status', fields: Record<string, unknown>): void } | null,
+  state: 'paused' | 'resumed',
+  reason?: string,
+): void {
+  transcript?.write('status', { state, ...(reason ? { reason } : {}) });
+}

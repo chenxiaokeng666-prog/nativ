@@ -46,12 +46,27 @@ export async function runTaskVerificationStep(
   };
 
   await emitRunnerVerifyEvent(rootDir, run, result);
+  writeCheckLine(run, result, error);
 
   const shape = result.codeShape ? formatCodeShapeReport(result.codeShape) : '';
   const output = [result.stdout, result.stderr, shape, result.error].filter(Boolean).join('\n');
   if (output) appendLog(run, 'stdout', `\n[supervisor] verification output:\n${output}\n`);
   if (result.success) return 'pass';
   return timedOut ? 'timeout' : 'fail';
+}
+
+const attempts = new WeakMap<ActiveRun, number>();
+
+/** One check line per gate run in the run's transcript; the writer redacts and caps raw. */
+function writeCheckLine(run: ActiveRun, result: VerificationResult, error?: string): void {
+  const attempt = (attempts.get(run) ?? 0) + 1;
+  attempts.set(run, attempt);
+  const shape = result.codeShape ? formatCodeShapeReport(result.codeShape) : '';
+  const raw = [result.stdout, result.stderr, shape, result.error].filter(Boolean).join('\n');
+  const summary = result.success ? 'Passed' : error || 'Failed';
+  run.transcript?.write('check', {
+    command: result.command, attempt, pass: result.success, summary, raw,
+  });
 }
 
 /** One verify event per gate run, on the run lane. Counts and a hash only. Best effort. */

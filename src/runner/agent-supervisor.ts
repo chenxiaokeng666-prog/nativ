@@ -98,6 +98,7 @@ import {
   loadPausedRuns,
   resumeCommand,
   resumePrompt,
+  writePauseStatus,
   withoutResume,
   type PauseDeps,
 } from './pause-resume.js';
@@ -417,6 +418,12 @@ export class AgentSupervisor extends EventEmitter {
 
   /** Restarts a paused run: `--resume <session>` when there is one, else a fresh dispatch. */
   async resume(taskId: string): Promise<RunnerRecord> {
+    const record = await this.resumeRun(taskId);
+    writePauseStatus(this.active.get(taskId)?.transcript ?? null, 'resumed');
+    return record;
+  }
+
+  private async resumeRun(taskId: string): Promise<RunnerRecord> {
     this.authWatch.release(taskId);
     const prior = this.pauses.take(taskId);
     if (!prior) throw new SupervisorError('TASK_NOT_PAUSED', `Task '${taskId}' is not paused`, 409);
@@ -455,6 +462,7 @@ export class AgentSupervisor extends EventEmitter {
     this.lastResults.delete(record.runId);
     this.active.delete(record.taskId);
     this.appendLog(run, 'stderr', '\n[supervisor] usage limit reached; run paused\n');
+    writePauseStatus(run.transcript, 'paused', auth ? 'owner_or_sign_in' : 'usage_limit');
     if (auth) this.pauses.holdForAuth(record);
     else this.pauses.pause(record, detection, (id) => this.resumeLater(id));
     this.history = [{ ...record }, ...this.history.filter((r) => r.runId !== record.runId)]
