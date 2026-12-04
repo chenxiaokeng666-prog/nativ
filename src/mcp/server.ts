@@ -43,6 +43,7 @@ import { TEST_FRAMEWORKS } from '../core/test-generator-types.js';
 import { packageVersion } from '../core/version.js';
 import { runReview, runDigestList } from '../commands/review.js';
 import { captureOutput } from './capture.js';
+import { inboxAgentKey, takeInboxMessages } from './tools.js';
 import { registerMcpResources, MCP_RESOURCES } from './resources.js';
 
 export { captureOutput } from './capture.js';
@@ -334,6 +335,21 @@ export function createMcpServer(targetDirArg?: string): McpServer {
       captureOutput(() =>
         runLearnPropose(insight, targetDir, { details, role, files: files?.join(','), task: taskId, json: true }),
       ),
+  );
+
+  registerNativTool(
+    'inbox',
+    {
+      description: 'Return pending messages from the owner and mark them delivered. Check between steps.',
+      inputSchema: {
+        agent: z.string().optional().describe('Your agent id; defaults to the current agent'),
+      },
+    },
+    async ({ agent }) => {
+      const messages = takeInboxMessages(targetDir, inboxAgentKey(agent), 'mcp');
+      const text = messages.length ? messages.join('\n') : 'No new messages from the owner.';
+      return { content: [{ type: 'text' as const, text }] };
+    },
   );
 
   registerNativTool(

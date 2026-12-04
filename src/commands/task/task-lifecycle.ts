@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withArchivedAsDone } from '../../core/milestone-archive.js';
 import pc from 'picocolors';
+import { inboxAgentKey, takeInboxMessages } from '../../mcp/tools.js';
 import { archivedTaskMessage, findArchivedMilestoneId } from './task-show.js';
 import { parseIsolation } from '../verify.js';
 import { resolveActiveProfileSettings } from '../../core/profiles.js';
@@ -122,6 +123,15 @@ export async function runTaskStart(taskId: string, targetDirArg?: string, option
     console.log(pc.green(`\n✔ Task [${pc.bold(taskId)}] marked as `) + pc.yellow('▶ in_progress') + '\n');
   });
   if (started) emitTaskEvent(targetDir, taskId, 'start', agent);
+  if (started) printInbox(targetDir, agent);
+}
+
+/** Print owner messages not yet seen; each prints once. */
+export function printInbox(root: string, agent?: string): void {
+  const mainRoot = resolveMainRoot(root);
+  for (const line of takeInboxMessages(mainRoot, inboxAgentKey(agent), 'task-cli')) {
+    console.log(pc.cyan(line));
+  }
 }
 
 /** The task's worktree when it has one, so its start commit is that branch's HEAD. */
@@ -485,6 +495,7 @@ export async function runTaskComplete(
   }
 
   console.log(pc.green(`\n✔ Task [${pc.bold(taskId)}] successfully marked as `) + pc.green('✔ completed') + '\n');
+  printInbox(targetDir);
 }
 
 /** The third failed check blocks the task; only a person releases it. */
