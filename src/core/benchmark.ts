@@ -11,6 +11,8 @@ import {
   recordTaskComplete,
   recordCircuitBreakerTrip,
   estimateTokens,
+  saveTelemetry,
+  MODEL_PRICING,
 } from './telemetry.js';
 import { runTaskStart, runTaskComplete, runTaskAdd } from '../commands/task.js';
 import { MasterPlan, MasterPlanTask } from '../scanner/types.js';
@@ -593,7 +595,9 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
 
     // 1. Estimate tokens
     operations++;
-    const tokens = estimateTokens(sandbox, syntheticTask);
+    // Any priced model works: the first one in the price data keeps the cost above zero.
+    const pricedModel = Object.keys(MODEL_PRICING)[0] ?? null;
+    const tokens = estimateTokens(sandbox, syntheticTask, pricedModel);
     if (tokens.inputEstimated > 3500 && tokens.costUsdEstimated !== null && tokens.costUsdEstimated > 0) {
       assertionsPassed++;
     } else {
@@ -612,7 +616,9 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
       errors.push('Telemetry recordTaskStart did not register in_progress record.');
     }
 
-    // 3. Record task complete with verification
+    // 3. Record task complete with verification; the summary prices by the default model
+    tel.modelTierDefault = pricedModel;
+    saveTelemetry(telemetryPath, tel);
     operations++;
     await recordTaskComplete(sandbox, syntheticTask, {
       command: 'npm test',
