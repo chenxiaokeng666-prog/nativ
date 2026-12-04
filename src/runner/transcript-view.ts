@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { transcriptDir, type TranscriptEvent } from './transcript.js';
+import { toV2, transcriptDir, type TranscriptEvent } from './transcript.js';
 
 const EDGE_BYTES = 64 * 1024;
 
@@ -22,25 +22,41 @@ export interface TranscriptSummary {
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
+/** Reads a line as a version 2 event; a version 1 line is mapped onto the new kinds. */
 export function parseEvent(line: string): TranscriptEvent | null {
   try {
-    const event = JSON.parse(line);
-    const ok = event && typeof event === 'object' && typeof event.type === 'string' && typeof event.at === 'string';
-    return ok ? (event as TranscriptEvent) : null;
+    const raw = JSON.parse(line);
+    if (!raw || typeof raw !== 'object' || typeof raw.at !== 'string') return null;
+    if (typeof raw.kind === 'string') return { step: 0, ...raw } as TranscriptEvent;
+    if (typeof raw.type !== 'string') return null;
+    const { type, v: _v, ...rest } = raw;
+    const [kind, fields] = toV2(type, rest);
+    return { ...fields, v: 2, seq: raw.seq, at: raw.at, step: 0, kind } as TranscriptEvent;
   } catch {
     return null;
   }
 }
 
+const isAction = (e: TranscriptEvent): boolean =>
+  e.kind === 'say' || (e.kind === 'tool' && e.result === undefined);
+
 /** Reads every event. A damaged line is counted and skipped, so a crash mid-write loses one line. */
 export function readTranscript(file: string): { events: TranscriptEvent[]; skipped: number } {
   const events: TranscriptEvent[] = [];
   let skipped = 0;
+  let step = 0;
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     const event = parseEvent(line);
-    if (event) events.push(event);
-    else skipped++;
+    if (!event) {
+      skipped++;
+      continue;
+    }
+    // A version 1 file has no step numbers, so count them the way the writer does.
+    if (event.v === 2 && event.step) step = event.step;
+    else if (isAction(event)) event.step = ++step;
+    else event.step = step;
+    events.push(event);
   }
   return { events, skipped };
 }
@@ -69,7 +85,8 @@ export function summarizeTranscript(file: string): TranscriptSummary | null {
     const { first, last, bytes } = edgeLines(file);
     const start = first ? parseEvent(first) : null;
     const end = last ? parseEvent(last) : null;
-    const closing = end?.type === 'run_end' ? end : null;
+    const ended = end?.state === 'done' || end?.state === 'failed';
+    const closing = end && end.kind === 'status' && ended ? end : null;
     const usage = (closing?.usage ?? null) as Record<string, unknown> | null;
     return {
       runId: path.basename(file, '.jsonl'),
@@ -171,44 +188,56 @@ function renderUsage(e: TranscriptEvent, at: string): string {
 function renderEvent(e: TranscriptEvent, startMs: number, full: boolean): string {
   const at = stamp(Date.parse(e.at) - startMs);
   const lines = (maxLines: number, maxChars: number) => (full ? [Infinity, Infinity] : [maxLines, maxChars]);
-  switch (e.type) {
-    case 'run_start':
-      return `${at} start · task ${text(e.taskId)} · ${text(e.engine)} engine · ${text(e.model) || 'default model'}`;
-    case 'prompt':
+  switch (e.kind) {
+    case 'brief':
       return entry(at, `prompt (${text(e.text).length} characters)`, full ? text(e.text) : undefined);
-    case 'session':
-      return `${at} session · model ${text(e.model) || 'default'}${e.tools ? ` · ${n(e.tools)} tools` : ''}`;
-    case 'assistant_text': {
-      const [l, c] = lines(12, 1200);
-      return entry(at, 'says', limit(text(e.text), l, c));
+    case 'say': {
+      if (e.truncated) return `${at} recording stopped: ${text(e.text)}`;
+      const [l, c] = e.thinking ? lines(3, 300) : lines(12, 1200);
+      return entry(at, e.thinking ? 'thinks' : 'says', limit(text(e.text), l, c));
     }
-    case 'thinking': {
-      const [l, c] = lines(3, 300);
-      return entry(at, 'thinks', limit(text(e.text), l, c));
+    case 'tool':
+      return renderTool(e, at, full, lines);
+    case 'edit': {
+      const head = `edit ${text(e.path)} (+${n(e.added)} -${n(e.removed)})`;
+      return entry(at, head, full ? text(e.diff) : undefined);
     }
-    case 'tool_call': {
-      const head = `call ${text(e.name)}: ${describeInput(e.input)}`;
-      return entry(at, head, full ? JSON.stringify(e.input, null, 2) : undefined);
+    case 'owner':
+      return entry(at, `owner message (step ${n(e.deliveredStep)})`, limit(text(e.text), 3, 300));
+    case 'check': {
+      const head = `check ${text(e.command)} attempt ${n(e.attempt)} ${e.pass ? 'passed' : 'FAILED'}`;
+      return entry(at, head, full ? text(e.raw) : limit(text(e.summary), 3, 300) || undefined);
     }
-    case 'tool_result': {
-      const [l, c] = lines(4, 400);
-      const head = `result ${e.isError ? 'ERROR' : 'ok'}${n(e.latencyMs) ? ` (${n(e.latencyMs)} ms)` : ''}`;
-      return entry(at, head, limit(text(e.output), l, c) || undefined);
-    }
-    case 'usage':
-      return renderUsage(e, at);
-    case 'note':
-      return entry(at, 'note', limit(text(e.text), 3, 300));
-    case 'truncated':
-      return `${at} recording stopped: ${text(e.reason)}`;
-    case 'run_end': {
-      const seconds = n(e.durationMs) ? ` · ${Math.round(n(e.durationMs) / 1000)}s` : '';
-      const error = text(e.error) ? `\n        ${limit(text(e.error), 3, 300)}` : '';
-      return `${at} end · ${text(e.status)}${seconds}${error}`;
-    }
+    case 'status':
+      return renderStatus(e, at);
     default:
-      return `${at} ${e.type}`;
+      return `${at} ${e.kind}`;
   }
+}
+
+type LineLimit = (maxLines: number, maxChars: number) => number[];
+
+function renderTool(e: TranscriptEvent, at: string, full: boolean, lines: LineLimit): string {
+  if (e.result === undefined) {
+    const head = `call ${text(e.tool)}: ${text(e.target) || describeInput(e.input)}`;
+    return entry(at, head, full && e.input ? JSON.stringify(e.input, null, 2) : undefined);
+  }
+  const [l, c] = lines(4, 400);
+  const head = `result ${e.ok === false ? 'ERROR' : 'ok'}${n(e.latencyMs) ? ` (${n(e.latencyMs)} ms)` : ''}`;
+  return entry(at, head, limit(text(e.result), l, c) || undefined);
+}
+
+function renderStatus(e: TranscriptEvent, at: string): string {
+  if (e.state === 'running' && e.scope) return renderUsage(e, at);
+  if (e.state === 'running' && e.taskId) {
+    return `${at} start · task ${text(e.taskId)} · ${text(e.engine)} engine · ${text(e.model) || 'default model'}`;
+  }
+  if (e.state === 'done' || e.state === 'failed') {
+    const seconds = n(e.durationMs) ? ` · ${Math.round(n(e.durationMs) / 1000)}s` : '';
+    const error = text(e.error) ? `\n        ${limit(text(e.error), 3, 300)}` : '';
+    return `${at} end · ${text(e.status) || text(e.state)}${seconds}${error}`;
+  }
+  return `${at} ${text(e.state)}`;
 }
 
 /** One event per entry, with time since the first event. Long output is cut unless `full`. */
