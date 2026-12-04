@@ -16,6 +16,7 @@ import {
 } from './types.js';
 import { killProcessTree } from './process-utils.js';
 import { blockParts } from './transcript.js';
+import { takeRunMessages } from './inbox-bridge.js';
 import {
   NATIVE_TOOLS,
   ToolInputError,
@@ -153,7 +154,9 @@ export async function runNativeLoop(
         latencyMs: Date.now() - toolStartedAt,
       });
     }
-    messages.push({ role: 'user', content: results });
+    const owner = takeRunMessages(ctx.rootDir, run.record.runId, turn, run.transcript);
+    const notes = owner.map((text) => ({ type: 'text' as const, text }));
+    messages.push({ role: 'user', content: [...results, ...notes] });
   }
 }
 
