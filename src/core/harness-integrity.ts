@@ -1,7 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseJsonLoose } from './enforcement.js';
-import { getTemplatesDir, planTemplateFile } from './setup-assets.js';
+import {
+  buildDesiredConfig,
+  getTemplatesDir,
+  planTemplateFile,
+  resolveCliInvocation,
+  SETUP_CLI_BINARIES,
+} from './setup-assets.js';
+import { nativHookGroups } from './setup/config-merger.js';
+import { geminiHookGroups } from './setup/gemini-hooks.js';
+import { codexHookGroups } from './setup/codex-hooks.js';
 import { loadCodeStyle, styleStaleness } from './style/style-store.js';
 import { canonicalRole, listLearnings, loadLearnings } from './learnings.js';
 import { loadPlanChanges } from './plan-changes.js';
@@ -18,7 +27,7 @@ export interface IntegrityFinding {
   status: CheckStatus;
   message: string;
   /** `guardrail` and `secret` findings decide whether doctor may report the harness as clean. */
-  category: 'guardrail' | 'secret' | 'roles' | 'learnings' | 'specs' | 'style' | 'plans';
+  category: 'guardrail' | 'secret' | 'roles' | 'learnings' | 'specs' | 'style' | 'plans' | 'hooks';
 }
 
 /** Well-known credential shapes only; loose `password=` matches would flag every doc that mentions one. */
@@ -278,6 +287,85 @@ export function checkHarnessIntegrity(root: string, options: { templatesDir?: st
   if (!findings.some((f) => f.category === 'guardrail' || f.category === 'secret')) {
     const message = 'No guardrail overrides and no secrets in files agents read';
     findings.unshift({ id: 'integrity', status: 'ok', category: 'guardrail', message });
+  }
+  return findings;
+}
+
+type HookGroups = Record<string, { kind: string }[]>;
+
+interface CliHookSpec {
+  name: string;
+  label: string;
+  file: string;
+  wanted: HookGroups;
+  /** Plain sentence shown after the hook kinds, when the CLI needs one more step. */
+  note?: string;
+}
+
+function commandsOf(groups: unknown): string[] {
+  if (!Array.isArray(groups)) return [];
+  const list = groups.flatMap((g) => (g && Array.isArray(g.hooks) ? g.hooks : []));
+  return list.map((h) => (h && typeof h.command === 'string' ? h.command : ''));
+}
+
+function missingHookKinds(file: string, wanted: HookGroups): string[] | null {
+  let json: { hooks?: Record<string, unknown> };
+  try {
+    json = parseJsonLoose(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+  const missing = new Set<string>();
+  for (const [event, wants] of Object.entries(wanted)) {
+    const commands = commandsOf(json.hooks?.[event]);
+    for (const { kind } of wants) {
+      if (!commands.some((c) => new RegExp(`hook ${kind}\\b`).test(c))) missing.add(kind);
+    }
+  }
+  return [...missing];
+}
+
+function cliHookFinding(root: string, spec: CliHookSpec): IntegrityFinding {
+  const id = `hooks:${spec.name}`;
+  const base = { id, category: 'hooks' as const };
+  const missing = missingHookKinds(path.join(root, spec.file), spec.wanted);
+  if (missing === null) {
+    const fix = `Run \`nativ update --cli ${spec.name}\`.`;
+    return { ...base, status: 'warn', message: `${spec.label}: ${spec.file} is missing or unreadable. ${fix}` };
+  }
+  if (missing.length) {
+    const fix = `Run \`nativ update --cli ${spec.name}\` to add them.`;
+    return { ...base, status: 'warn', message: `${spec.label}: nativ hooks missing (${missing.join(', ')}). ${fix}` };
+  }
+  const kinds = [...new Set(Object.values(spec.wanted).flatMap((w) => w.map((x) => x.kind)))];
+  return { ...base, status: 'ok', message: `${spec.label}: nativ hooks present (${kinds.join(', ')})` };
+}
+
+/** Per installed CLI: each nativ hook kind in its config file, plus the extra step some CLIs need. */
+export function checkCliHooks(root: string, hasBinary: (name: string) => boolean): IntegrityFinding[] {
+  const desired = buildDesiredConfig(resolveCliInvocation({ hasBinary }));
+  const specs: CliHookSpec[] = [
+    { name: 'claude', label: 'Claude Code', file: '.claude/settings.json', wanted: nativHookGroups(desired) },
+    { name: 'gemini', label: 'Gemini CLI', file: '.gemini/settings.json', wanted: geminiHookGroups(desired) },
+    { name: 'codex', label: 'Codex CLI', file: '.codex/hooks.json', wanted: codexHookGroups(desired) },
+  ];
+  const findings: IntegrityFinding[] = [];
+  for (const spec of specs) {
+    const binary = spec.name === 'claude' ? 'claude' : SETUP_CLI_BINARIES[spec.name];
+    if (!hasBinary(binary)) {
+      const message = `${spec.label} is not installed, so its hooks were skipped`;
+      findings.push({ id: `hooks:${spec.name}`, category: 'hooks', status: 'info', message });
+      continue;
+    }
+    findings.push(cliHookFinding(root, spec));
+  }
+  if (hasBinary(SETUP_CLI_BINARIES.codex)) {
+    const message = "Codex ignores this project's hooks until you trust it: run codex, type /hooks and choose Trust.";
+    findings.push({ id: 'hooks:codex-trust', category: 'hooks', status: 'info', message });
+  }
+  if (hasBinary(SETUP_CLI_BINARIES.gemini)) {
+    const message = 'Gemini documents no hooks-on switch, so nativ cannot check that Gemini runs its hooks.';
+    findings.push({ id: 'hooks:gemini-enabled', category: 'hooks', status: 'info', message });
   }
   return findings;
 }
