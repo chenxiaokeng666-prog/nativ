@@ -14,6 +14,7 @@ import {
   appendAuditLog,
   applyDbPatch,
   applyApiPatch,
+  contractContentChanged,
   atomicWriteJson,
 } from './patch-applier.js';
 import { generateSelfHealingProposal } from './self-healing.js';
@@ -147,12 +148,16 @@ export class ContractGovernor {
     // 5. Handle approval vs rejection
     if ((evalResult.approved && evalResult.blastRadius === 'LOW_ADDITIVE') || (isAutoAdopt && evalResult.blastRadius !== 'HIGH_DESTRUCTIVE')) {
       // Apply patch
+      const before = JSON.parse(JSON.stringify(contractData));
       const patchedData =
         patch.target === 'db_schema'
           ? applyDbPatch(contractData, patch)
           : applyApiPatch(contractData, patch);
 
-      const writeSuccess = atomicWriteJson(contractPath, patchedData);
+      // An API patch that changed nothing is reported, not written.
+      const apiNoOp = patch.target === 'api_contracts' && !contractContentChanged(before, patchedData);
+      const writeSuccess = !apiNoOp && atomicWriteJson(contractPath, patchedData);
+      const noOpError = `PATCH_NOT_APPLIED: '${patch.path}' matched nothing, the contract is unchanged.`;
       CircuitBreaker.incrementPatchCount(targetDir, patch.taskId);
       CircuitBreaker.recordSuccess(targetDir, patch.taskId);
 
@@ -173,8 +178,8 @@ export class ContractGovernor {
         approved: true,
         blastRadius: 'LOW_ADDITIVE',
         ruleId: evalResult.ruleId,
-        message: evalResult.message,
-        violations: [],
+        message: apiNoOp ? noOpError : evalResult.message,
+        violations: apiNoOp ? [noOpError] : [],
         patchApplied: writeSuccess,
         circuitBreaker: CircuitBreaker.getStatus(targetDir, patch.taskId),
         auditEntry,

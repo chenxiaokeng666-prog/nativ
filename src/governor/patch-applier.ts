@@ -67,42 +67,102 @@ export function applyDbPatch(schema: any, patch: ContractPatch): any {
   return schema;
 }
 
+function findKey(obj: any, key: string): string | undefined {
+  return Object.keys(obj).find((k) => k.toLowerCase() === key.toLowerCase());
+}
+
+function isPlainObject(v: any): boolean {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+// Merge an object value into a response body when the path stops at the response or its status.
+function mergeResponseBody(ep: any, rest: string[], value: any): void {
+  ep.responses = ep.responses || {};
+  const status = rest.find((s) => /^\d{3}$/.test(s)) || '200';
+  ep.responses[status] = ep.responses[status] || { description: 'Success', body: {} };
+  if (isPlainObject(value)) {
+    ep.responses[status].body = { ...ep.responses[status].body, ...value };
+  }
+}
+
+// Walk to the object holding the last key; ADD creates missing steps, others stop.
+function walkToParent(ep: any, steps: string[], create: boolean): any {
+  let node = ep;
+  for (const step of steps) {
+    const key = findKey(node, step);
+    if (key !== undefined && isPlainObject(node[key])) {
+      node = node[key];
+    } else if (create && key === undefined) {
+      node[step] = {};
+      node = node[step];
+    } else {
+      return undefined;
+    }
+  }
+  return node;
+}
+
+function applyFieldOp(ep: any, rest: string[], operation: string, value: any): void {
+  const parent = walkToParent(ep, rest.slice(0, -1), operation === 'ADD');
+  if (!parent) return;
+  const last = rest[rest.length - 1];
+  const existing = findKey(parent, last);
+  if (operation === 'ADD') {
+    parent[existing ?? last] = value;
+  } else if (existing === undefined) {
+    return;
+  } else if (operation === 'ALTER') {
+    parent[existing] = value;
+  } else if (operation === 'DROP') {
+    delete parent[existing];
+  } else if (operation === 'RENAME' && typeof value === 'string' && value) {
+    parent[value] = parent[existing];
+    if (value !== existing) delete parent[existing];
+  }
+}
+
+function applyEndpointOp(contracts: any, ep: any, operation: string, value: any): void {
+  if (operation === 'DROP' && ep) {
+    contracts.endpoints.splice(contracts.endpoints.indexOf(ep), 1);
+  } else if (operation === 'ALTER' && ep && isPlainObject(value)) {
+    Object.assign(ep, value);
+  }
+}
+
 export function applyApiPatch(contracts: any, patch: ContractPatch): any {
   const { operation, path: targetPath, value } = patch;
-  const segments = targetPath.toLowerCase().split('.').filter(Boolean);
-  const endpointIdOrPath = segments[0] === 'endpoints' ? segments[1] : segments[0];
+  const parts = targetPath.split('.').filter(Boolean);
+  const skip = parts[0]?.toLowerCase() === 'endpoints' ? 1 : 0;
+  const idOrPath = (parts[skip] || '').toLowerCase();
+  const rest = parts.slice(skip + 1);
+  if (rest[0]?.toLowerCase() === 'response') rest[0] = 'responses';
+  if (rest[0]?.toLowerCase() === 'queryparams') rest.unshift('request');
 
   contracts.endpoints = contracts.endpoints || [];
+  const ep = contracts.endpoints.find(
+    (e: any) => e.id?.toLowerCase() === idOrPath || e.path?.toLowerCase() === idOrPath
+  );
 
-  if (operation === 'ADD') {
-    const isEndpoint = segments.length <= 2 && value?.path && value?.method;
-    if (isEndpoint) {
-      contracts.endpoints.push(value);
-    } else {
-      const ep = contracts.endpoints.find(
-        (e: any) =>
-          e.id?.toLowerCase() === endpointIdOrPath.toLowerCase() ||
-          e.path?.toLowerCase() === endpointIdOrPath.toLowerCase()
-      );
-      if (ep) {
-        if (segments.includes('queryparams')) {
-          ep.request = ep.request || {};
-          ep.request.queryParams = ep.request.queryParams || {};
-          ep.request.queryParams[segments[segments.length - 1]] = value;
-        } else if (segments.includes('responses') || segments.includes('response')) {
-          ep.responses = ep.responses || {};
-          const status = segments.find((s: string) => /^\d{3}$/.test(s)) || '200';
-          ep.responses[status] = ep.responses[status] || { description: 'Success', body: {} };
-          if (typeof value === 'object' && value !== null) {
-            ep.responses[status].body = { ...ep.responses[status].body, ...value };
-          }
-        }
-      }
-    }
+  if (operation === 'ADD' && rest.length <= 1 && value?.path && value?.method) {
+    contracts.endpoints.push(value);
+  } else if (!ep) {
+    // Nothing matches the path; the caller sees an unchanged contract.
+  } else if (rest.length === 0) {
+    applyEndpointOp(contracts, ep, operation, value);
+  } else if (operation === 'ADD' && rest[0].toLowerCase() === 'responses' && rest.length <= 2) {
+    mergeResponseBody(ep, rest, value);
+  } else {
+    applyFieldOp(ep, rest, operation, value);
   }
 
   contracts.updatedAt = new Date().toISOString();
   return contracts;
+}
+
+/** True when two contracts differ in anything but the updatedAt stamp. */
+export function contractContentChanged(before: any, after: any): boolean {
+  const strip = (c: any) => JSON.stringify({ ...c, updatedAt: undefined });
+  return strip(before) !== strip(after);
 }
 
 /** False when the write failed; the shared helper retries Windows sharing violations before giving up. */
