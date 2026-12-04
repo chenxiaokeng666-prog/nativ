@@ -44,10 +44,21 @@ const CODEX_TOOLS: Record<string, HookTool> = {
   Agent: 'spawn',
 };
 
+const ANTIGRAVITY_TOOLS: Record<string, HookTool> = {
+  write_to_file: 'write',
+  write_file: 'write',
+  replace_file_content: 'edit',
+  multi_replace_file_content: 'edit',
+  run_command: 'bash',
+  search_web: 'web-search',
+  read_url_content: 'web-fetch',
+};
+
 export const TOOL_MAPS: Record<string, Record<string, HookTool>> = {
   claude: CLAUDE_TOOLS,
   gemini: GEMINI_TOOLS,
   codex: CODEX_TOOLS,
+  antigravity: ANTIGRAVITY_TOOLS,
 };
 
 export function mapToolName(dialect: string, rawTool: string): HookTool {

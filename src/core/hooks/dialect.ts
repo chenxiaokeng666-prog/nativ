@@ -1,6 +1,6 @@
 import { mapToolName, type HookTool } from './tool-names.js';
 
-export type HookDialect = 'claude' | 'gemini' | 'codex';
+export type HookDialect = 'claude' | 'gemini' | 'codex' | 'antigravity';
 export type HookEvent =
   | 'pre-tool'
   | 'post-tool'
@@ -49,6 +49,7 @@ const EVENT_MAPS: Record<string, Record<string, HookEvent>> = {
   claude: CLAUDE_EVENTS,
   gemini: GEMINI_EVENTS,
   codex: CLAUDE_EVENTS,
+  antigravity: CLAUDE_EVENTS,
 };
 
 // Events a CLI accepts additionalContext on (docs/provider-clis.md).
@@ -59,6 +60,7 @@ const CONTEXT_EVENTS: Record<string, HookEvent[]> = {
   ],
   codex: ['session-start', 'subagent-start', 'pre-step', 'pre-tool', 'post-tool'],
   gemini: ['post-tool', 'pre-step', 'session-start'],
+  antigravity: ['session-start', 'pre-step'],
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -81,6 +83,7 @@ export function isDialect(value: string): value is HookDialect {
 // Without --cli the payload's event name picks the dialect, else claude.
 export function detectDialect(payload: unknown): HookDialect {
   if (!isRecord(payload)) return 'claude';
+  if (typeof payload.hookEventName === 'string') return 'antigravity';
   const name = text(payload.hook_event_name);
   const geminiOnly = name in GEMINI_EVENTS && !(name in CLAUDE_EVENTS);
   return geminiOnly ? 'gemini' : 'claude';
@@ -105,6 +108,32 @@ function readToolInput(dialect: string, rawTool: string, raw: unknown): Record<s
   return input;
 }
 
+// Antigravity args: CommandLine is the shell command, Path or TargetFile the file.
+function readAntigravityInput(raw: unknown): Record<string, unknown> {
+  const input = isRecord(raw) ? { ...raw } : {};
+  const path = text(input.Path) || text(input.TargetFile);
+  if (path) input.file_path = path;
+  if (text(input.CommandLine)) input.command = input.CommandLine;
+  return input;
+}
+
+function normalizeAntigravity(payload: Record<string, unknown>): NormalizedHookInput | null {
+  const event = CLAUDE_EVENTS[text(payload.hookEventName)];
+  if (!event) return null;
+  const call = isRecord(payload.toolCall) ? payload.toolCall : {};
+  const rawTool = text(call.name);
+  return {
+    event,
+    tool: mapToolName('antigravity', rawTool),
+    rawTool,
+    toolInput: readAntigravityInput(call.args),
+    cwd: text(payload.cwd),
+    session: text(payload.conversationId),
+    agent: text(payload.agentId),
+    agentType: text(payload.agentType),
+  };
+}
+
 // Returns null for a payload that is broken or from an event nativ does not handle.
 export function normalizeHookInput(
   dialect: string,
@@ -112,6 +141,7 @@ export function normalizeHookInput(
 ): NormalizedHookInput | null {
   const events = EVENT_MAPS[dialect];
   if (!events || !isRecord(payload)) return null;
+  if (dialect === 'antigravity') return normalizeAntigravity(payload);
   const event = events[text(payload.hook_event_name)];
   if (!event) return null;
   const rawTool = text(payload.tool_name);
@@ -128,7 +158,7 @@ export function normalizeHookInput(
 }
 
 function formatDeny(dialect: string, reason: string): object {
-  if (dialect === 'gemini') return { decision: 'deny', reason };
+  if (dialect === 'gemini' || dialect === 'antigravity') return { decision: 'deny', reason };
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
@@ -140,13 +170,17 @@ function formatDeny(dialect: string, reason: string): object {
 
 function formatContext(dialect: string, event: HookEvent, body: string): object | null {
   if (!CONTEXT_EVENTS[dialect]?.includes(event)) return null;
+  if (dialect === 'antigravity') return { injectSteps: [{ systemMessage: { systemMessage: body } }] };
   const hookEventName = providerEventName(dialect, event);
   return { hookSpecificOutput: { hookEventName, additionalContext: body } };
 }
 
 // Returns the JSON line to print, or null when the CLI needs nothing printed.
 export function formatHookAnswer(dialect: string, answer: HookAnswer): string | null {
-  if (!isDialect(dialect) || answer.kind === 'allow') return null;
+  if (!isDialect(dialect)) return null;
+  if (answer.kind === 'allow') {
+    return dialect === 'antigravity' ? JSON.stringify({ decision: 'auto_approve' }) : null;
+  }
   const out =
     answer.kind === 'deny'
       ? formatDeny(dialect, answer.reason)
