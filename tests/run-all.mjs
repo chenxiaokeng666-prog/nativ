@@ -74,6 +74,11 @@ const TSX_SUITES = [
   'studio-review-shell', 'studio-review-ui', 'studio-home-review', 'studio-review-sidebar',
   'studio-db-bench', 'studio-status-words',
   'studio-queue-api', 'studio-queue-ui', 'studio-scorecard-ui', 'studio-team-scorecard',
+  'studio-agents-api', 'studio-agents', 'studio-attention-api', 'studio-bento-benchmarks', 'studio-bento-layout',
+  'studio-bento-sidebar', 'studio-connect-api', 'studio-connect', 'studio-customize-route', 'studio-customize',
+  'studio-feed-time', 'studio-home-api', 'studio-inbox-api', 'studio-message-agent', 'studio-mission-api-contract',
+  'studio-models', 'studio-plan-decide', 'studio-review-bulk-api', 'studio-right-panel', 'studio-settings-api',
+  'studio-tiles', 'studio-transcript-api', 'studio-transcript',
 ];
 
 const filter = process.argv[2];
