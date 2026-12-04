@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import Anthropic from '@anthropic-ai/sdk';
+import { createClaudeApiLauncher, claudeApiLauncher } from '../dist/runner/launchers/claude-api.js';
+
+console.log('--- Starting Claude API launcher tests ---');
+assert.equal(claudeApiLauncher.id, 'claude-api');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-api-'));
+fs.writeFileSync(path.join(dir, 'a.txt'), 'hello\n');
+const usage = { input_tokens: 10, output_tokens: 5 };
+const replies = [
+  { model: 'm', stop_reason: 'tool_use', usage, content: [
+    { type: 'text', text: 'looking' },
+    { type: 'tool_use', id: 't1', name: 'str_replace_based_edit_tool', input: { command: 'view', path: 'a.txt' } },
+  ] },
+  { model: 'm', stop_reason: 'end_turn', usage, content: [{ type: 'text', text: 'done' }] },
+];
+const fakeClient = (next) => ({ beta: { messages: { stream: () => ({ finalMessage: next }) } } });
+const make = (client, key = 'k') => createClaudeApiLauncher({ resolveKey: () => key, createClient: () => client });
+const request = () => {
+  const seen = { parts: [], usage: [], steps: 0 };
+  const req = {
+    cwd: dir, prompt: 'go', model: 'm', effort: null,
+    onPart: (p) => seen.parts.push(...p), onUsage: (u) => seen.usage.push(u), onStep: () => seen.steps++,
+  };
+  return { seen, req };
+};
+
+{
+  const { seen, req } = request();
+  const out = await make(fakeClient(async () => replies.shift())).start(req).wait();
+  assert.equal(out.reason, 'done');
+  const types = seen.parts.map(([t]) => t);
+  assert.deepEqual(types, ['prompt', 'assistant_text', 'tool_call', 'usage', 'tool_result', 'assistant_text', 'usage']);
+  const result = seen.parts.find(([t]) => t === 'tool_result')[1];
+  assert.ok(result.output.includes('hello') && result.isError === false);
+  assert.equal(seen.steps, 1);
+  assert.equal(seen.usage.at(-1).turns, 2);
+  assert.equal(seen.usage.at(-1).inputTokens, 20);
+}
+
+{
+  const { req } = request();
+  const out = await make(fakeClient(async () => replies.shift()), null).start(req).wait();
+  assert.equal(out.reason, 'auth', 'no key is an auth outcome');
+}
+
+const apiError = (Cls, status, headers = {}) => new Cls(status, { message: 'x' }, 'x', new Headers(headers));
+{
+  const { req } = request();
+  const err = apiError(Anthropic.RateLimitError, 429, { 'retry-after': '30' });
+  const out = await make(fakeClient(async () => { throw err; })).start(req).wait();
+  assert.equal(out.reason, 'limit');
+  assert.ok(out.retryAfterMs > 0 && out.retryAfterMs <= 30_000);
+}
+{
+  const { req } = request();
+  const err = apiError(Anthropic.AuthenticationError, 401);
+  const out = await make(fakeClient(async () => { throw err; })).start(req).wait();
+  assert.equal(out.reason, 'auth');
+}
+{
+  const { req } = request();
+  const out = await make(fakeClient(async () => { throw new Error('boom'); })).start(req).wait();
+  assert.equal(out.reason, 'error');
+}
+
+{
+  const { seen, req } = request();
+  const out = await make(fakeClient(async () => replies.shift())).start({ ...req, model: null }).wait();
+  assert.equal(out.reason, 'error');
+  assert.ok(seen.parts[0][1].text.includes('No model'));
+}
+
+fs.rmSync(dir, { recursive: true, force: true });
+console.log('Claude API launcher tests passed');
