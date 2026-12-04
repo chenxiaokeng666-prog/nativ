@@ -61,28 +61,45 @@ const sec = (html, key) => {
   return html.slice(start, next < 0 ? undefined : next);
 };
 
-// Registers Home with a recording taskAction and returns a trigger for its data-act handlers.
-function withActions(api) {
+// Loads Home with fake route answers (an Error value fails that route) and renders it.
+async function tiles(routes, { human = false, data = calmApi() } = {}) {
   const ctx = createStudio();
-  loadModel(ctx, api);
+  ctx.pipe = { session: { human }, planChanges: [], lessons: [], queue: null };
+  ctx.api = (path) => {
+    const r = routes[path];
+    return r instanceof Error ? Promise.reject(r) : Promise.resolve(r);
+  };
+  loadModel(ctx, data);
   vm.runInContext(wrapPage(homePage.script), ctx);
-  const calls = [];
-  ctx.Studio.taskAction = (name, id) => calls.push([name, id]);
-  const act = (name, id) => ctx.Studio.pages.home.actions[name]({ getAttribute: () => id });
-  return { calls, act };
+  ctx.Studio.repaint = () => {};
+  const def = ctx.Studio.pages.home;
+  def.onShow();
+  await new Promise((r) => setTimeout(r, 0));
+  return def.render({ model: ctx.Studio.model, state: ctx.Studio.state });
 }
 
-let passed = 0;
-const test = (name, fn) => { fn(); passed++; console.log('  ok - ' + name); };
-
-test('sections render in order', () => {
-  const html = renderPage('home', busyApi());
-  const order = ['decisions', 'running', 'next', 'milestone', 'activity']
-    .map((k) => html.indexOf('data-sec="' + k + '"'));
-  assert.ok(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1])), String(order));
+const agent = (extra = {}) => ({
+  key: 'k', role: 'worker', taskId: 'task-1', provider: 'claude', model: 'sonnet-5-5', effort: 'med',
+  state: 'working', step: 7, doing: 'Writing the page', stats: { tasks: 1, firstTryRate: null, costUsd: null },
+  ...extra,
 });
+const routes = {
+  '/api/pipeline/studio/home': { ok: true, tiles: ['agents', 'usage', 'first', 'milestone', 'spend', 'mix', 'feed'] },
+  '/api/pipeline/agents': { ok: true, agents: [agent()] },
+  '/api/pipeline/benchmarks/summary': { ok: true, measures: [{ id: 'firstTry', value: '88%', last: '81%' }] },
+  '/api/pipeline/usage': { ok: true, usage: { share: 0.5, resetsAt: new Date(NOW + 130 * 60_000).toISOString() } },
+  '/api/pipeline/studio/home/stats': { ok: true,
+    spend: { weekUsd: 12.5, highestDay: { day: '2026-09-29', usd: 5 } },
+    mix: { providers: [
+      { provider: 'claude', steps: 3, share: 0.75 },
+      { provider: 'gemini', steps: 1, share: 0.25 },
+    ] } },
+};
 
-test('decision queue shows only when decisions exist', () => {
+let passed = 0;
+const test = async (name, fn) => { await fn(); passed++; console.log('  ok - ' + name); };
+
+await test('decision queue shows only when decisions exist', () => {
   assert.doesNotMatch(renderPage('home', calmApi()), /data-sec="decisions"|Human Decision Required/);
   const q = sec(renderPage('home', busyApi()), 'decisions');
   assert.equal((q.match(/class="need"/g) || []).length, 3);
@@ -94,65 +111,7 @@ test('decision queue shows only when decisions exist', () => {
   assert.equal((q.match(/data-act="home-start"/g) || []).length, 1);
 });
 
-test('now running row with timer, log and Watch live only when a run exists', () => {
-  const noRun = sec(renderPage('home', busyApi()), 'running');
-  assert.doesNotMatch(noRun, /home-console/);
-  assert.doesNotMatch(noRun, /class="dot/);
-  const api = busyApi();
-  api.runs = [{ taskId: 'task-c', runId: 'r1', status: 'running' }];
-  const r = sec(renderPage('home', api), 'running');
-  assert.match(r, /<span class="mono id">task-c<\/span>/);
-  assert.match(r, /Running/);
-  assert.match(r, new RegExp('data-since="' + (NOW - 2 * 60_000) + '">2m 00s<'));
-  assert.match(r, /Writing the home page/);
-  assert.match(r, /data-act="home-console" data-id="task-c">Watch live</);
-});
-
-test('Watch live and Dispatch call the shell task actions', () => {
-  const page = withActions(busyApi());
-  page.act('home-console', 'task-c');
-  page.act('home-dispatch', 'task-f');
-  page.act('home-proposal', 'task-a');
-  assert.deepEqual(page.calls, [['logs', 'task-c'], ['dispatch', 'task-f'], ['proposal', 'task-a']]);
-});
-
-test('idle state offers Dispatch for the next ready task', () => {
-  const r = sec(renderPage('home', calmApi()), 'running');
-  assert.match(r, /No agent is running\./);
-  assert.match(r, /data-act="home-dispatch" data-id="task-9"/);
-});
-
-test('up next: ready tasks dispatch, waiting tasks say how many they wait for', () => {
-  const u = sec(renderPage('home', busyApi()), 'next');
-  assert.match(u, /data-act="home-dispatch" data-id="task-f">Dispatch</);
-  assert.match(u, /Waits for 1 task/);
-  assert.doesNotMatch(u, /data-act="home-dispatch" data-id="task-d"/);
-});
-
-test('milestone progress shows done of total with no filled track', () => {
-  const m = sec(renderPage('home', calmApi()), 'milestone');
-  assert.match(m, /Second milestone/);
-  assert.match(m, /4 of 5/);
-  assert.match(m, /style="width:80%"/);
-  const rule = homePage.css.split('\n').find((l) => l.includes('.progress {'));
-  assert.doesNotMatch(rule, /background/);
-});
-
-test('recent activity: one row per task, titles and state words', () => {
-  const a = sec(renderPage('home', calmApi()), 'activity');
-  const rows = [...a.matchAll(/data-event="([^"]+)"/g)].map((x) => x[1]);
-  assert.equal(rows.length, 7);
-  assert.equal(rows[0], 'task-2');
-  assert.match(a, /class="mono num when"/);
-  assert.match(a, /data-task="task-2">Title of task-2</);
-  assert.match(a, /Done, took 4m 00s/);
-  assert.doesNotMatch(a, />(completed|started)</);
-  const b = sec(renderPage('home', busyApi()), 'activity');
-  assert.match(b, /data-event="task-c"[^]*?Running/);
-  assert.match(b, /data-event="task-e"[^]*?Done, took 4m 00s/);
-});
-
-test('empty plan and loading copy', () => {
+await test('empty plan and loading copy', () => {
   const html = renderPage('home', { milestones: [], runs: [], escalations: [], status: { styleDecisions: [] } });
   assert.match(html, /No plan yet\. Ask the architect to design one\./);
   const ctx = createStudio();
@@ -161,12 +120,12 @@ test('empty plan and loading copy', () => {
   assert.equal((skel.match(/skel-row/g) || []).length, 4);
 });
 
-test('no emojis or long dashes in the page', () => {
+await test('no emojis or long dashes in the page', () => {
   const html = renderPage('home', busyApi()) + homePage.script;
   assert.doesNotMatch(html, /[–—]|\p{Extended_Pictographic}/u);
 });
 
-test('a completed task leaves the queue even if its escalation stays open', () => {
+await test('a completed task leaves the queue even if its escalation stays open', () => {
   const api = busyApi();
   api.escalations.push({ id: 'esc-4', taskId: 'task-e', status: 'pending_review', reason: 'Old question' });
   const q = sec(renderPage('home', api), 'decisions');
@@ -175,7 +134,7 @@ test('a completed task leaves the queue even if its escalation stays open', () =
   assert.doesNotMatch(q, /Old question/);
 });
 
-test('decision items keep their task and reason hooks', () => {
+await test('decision items keep their task and reason hooks', () => {
   const q = sec(renderPage('home', busyApi()), 'decisions');
   assert.match(q, /data-need="task-a"/);
   assert.match(q, /data-need="task-b"/);
@@ -187,7 +146,7 @@ test('decision items keep their task and reason hooks', () => {
   assert.match(q, /<span class="mono">task-a<\/span>/);
 });
 
-test('style decisions join the queue with a copy button and no approve', () => {
+await test('style decisions join the queue with a copy button and no approve', () => {
   const api = busyApi();
   api.status = { styleDecisions: [{ rule: 'raw-sql', title: 'Raw SQL', count: 2, files: [],
     command: 'nativ style decide raw-sql --follow nativ|codebase' }] };
@@ -202,24 +161,7 @@ test('style decisions join the queue with a copy button and no approve', () => {
   assert.doesNotMatch(q.slice(q.indexOf('style:raw-sql')), /home-(start|proposal|ask|dispatch)/);
 });
 
-test('now running lists only running tasks', () => {
-  const r = sec(renderPage('home', busyApi()), 'running');
-  assert.match(r, /1 running/);
-  assert.doesNotMatch(r, /No agent is running/);
-  assert.doesNotMatch(r, /task-a|task-e/);
-  assert.match(r, />Frontend</);
-  assert.doesNotMatch(r, /class="dot/);
-});
-
-test('up next caps rows and puts ready tasks first', () => {
-  const u = sec(renderPage('home', busyApi()), 'next');
-  assert.ok(u.indexOf('task-f') < u.indexOf('task-d'));
-  assert.doesNotMatch(u, /data-task="task-c"|task-e/);
-  const none = sec(renderPage('home', { milestones: [{ id: 'm', name: 'M', tasks: [task('x', 'completed')] }], status: { styleDecisions: [] } }), 'next');
-  assert.match(none, /Nothing is waiting\./);
-});
-
-test('styles follow the Ink rules', () => {
+await test('styles follow the Ink rules', () => {
   const css = homePage.css;
   assert.match(css, /\.decisions \{[^}]*border-left: 3px solid var\(--warn\)/);
   assert.match(css, /\.decisions \{[^}]*box-shadow: var\(--shadow\)/);
@@ -231,13 +173,97 @@ test('styles follow the Ink rules', () => {
   assert.doesNotMatch(css, /border-radius: 12px/);
 });
 
-test('page source parses and has no backticks or template placeholders', () => {
+await test('page source parses and has no backticks or template placeholders', () => {
   assert.ok(!homePage.script.includes('`'));
   assert.ok(!homePage.script.includes('${'));
   assert.ok(!homePage.css.includes('`'));
   new vm.Script(wrapPage(homePage.script));
   const loose = homePage.css.split('\n').filter((l) => /^[#.a-z]/i.test(l) && !l.startsWith('#panel-home'));
   assert.deepEqual(loose, []);
+});
+
+await test('header names Mission Control and keeps the old section ids out', async () => {
+  const html = await tiles(routes);
+  assert.match(html, /<h1>Mission Control<\/h1>/);
+  assert.match(html, /class="bento-grid"/);
+  assert.doesNotMatch(html, /data-sec="(running|next|milestone|activity)"/);
+});
+
+await test('queue buttons show only with the key', async () => {
+  const none = await tiles(routes, { human: false });
+  assert.doesNotMatch(none, /Pause all after step|Run queue<\/button>/);
+  const html = await tiles(routes, { human: true });
+  assert.match(html, /data-act="home-pause"[^>]*>Pause all after step</);
+  assert.match(html, /data-act="home-run"[^>]*>Run queue</);
+});
+
+await test('hidden tiles do not render', async () => {
+  const html = await tiles({ ...routes, '/api/pipeline/studio/home': { ok: true, tiles: ['agents', 'feed'] } });
+  assert.match(html, /data-tile="agents"/);
+  assert.match(html, /data-tile="feed"/);
+  for (const id of ['usage', 'first', 'milestone', 'spend', 'mix', 'worktrees']) {
+    assert.doesNotMatch(html, new RegExp('data-tile="' + id + '"'));
+  }
+});
+
+await test('one failing tile does not blank the others', async () => {
+  const html = await tiles({ ...routes, '/api/pipeline/agents': new Error('boom') });
+  assert.match(html, /data-tile="agents" class="tile span2 row2" data-state="error"/);
+  assert.match(html, /boom/);
+  assert.match(html, /data-act="retry"/);
+  assert.match(html, /data-tile="first" class="tile" data-state="ready"/);
+  assert.match(html, /88%/);
+  assert.match(html, /data-tile="usage" class="tile" data-state="ready"/);
+});
+
+await test('agents tile shows the provider chip and the empty sentence', async () => {
+  const html = await tiles(routes);
+  assert.match(html, /Worker · task-1/);
+  assert.match(html, /claude · sonnet-5-5 · med/);
+  assert.match(html, /Writing the page · step 7/);
+  const idle = await tiles({ ...routes, '/api/pipeline/agents': { ok: true, agents: [agent({ state: 'idle' })] } });
+  assert.match(idle, /No agents running\. Run queue to start\./);
+});
+
+await test('usage tile reads the usage route and says when it resets', async () => {
+  const html = await tiles(routes);
+  assert.match(html, /50%/);
+  assert.match(html, /Resets in 2h 10m/);
+  const none = await tiles({ ...routes, '/api/pipeline/usage': { ok: true, usage: { share: null, resetsAt: null } } });
+  assert.match(none, /Usage share not measured yet/);
+});
+
+await test('spend and mix tiles read the stats route', async () => {
+  const html = await tiles(routes);
+  assert.match(html, /\$12\.50/);
+  assert.match(html, /Highest day 2026-09-29 \$5\.00/);
+  assert.match(html, /claude[^]*75%/);
+  assert.match(html, /gemini[^]*25%/);
+  const bare = await tiles({ ...routes, '/api/pipeline/studio/home/stats': { ok: true,
+    spend: { weekUsd: null, highestDay: null }, mix: { providers: [] } } });
+  assert.match(bare, /price unknown/);
+  assert.doesNotMatch(bare, /\$0/);
+  assert.match(bare, /No steps yet today\./);
+});
+
+await test('milestone tile shows progress and counts', async () => {
+  const html = await tiles(routes);
+  assert.match(html, /data-tile="milestone"/);
+  assert.match(html, /Second milestone/);
+  assert.match(html, /80%/);
+  assert.match(html, /4 done · 0 running · 1 waiting/);
+  assert.match(html, /width:80%/);
+});
+
+await test('feed tile lists the latest tasks with state words', async () => {
+  const html = await tiles(routes);
+  const feed = html.slice(html.indexOf('data-tile="feed"'));
+  assert.match(feed, /Title of task-2/);
+  assert.match(feed, /Done, took 4m 00s/);
+  assert.equal((feed.match(/class="feed-row/g) || []).length, 7);
+  assert.doesNotMatch(feed, />(completed|started)</);
+  const busy = await tiles(routes, { data: busyApi() });
+  assert.match(busy, /Title of task-c[^]*?Running/);
 });
 
 console.log('\n' + passed + ' Studio Home checks passed');

@@ -1,16 +1,7 @@
 // Home page client script: one pure render from the shared model, sections stacked top to bottom.
 export const homeScript = String.raw`  var esc = Studio.ui.esc;
-  var UP_NEXT_CAP = 6;
   var ACTIVITY_CAP = 8;
 
-  function head() {
-    return '<div class="page-head"><h1>Home</h1></div>';
-  }
-
-  function section(key, title, right, body) {
-    return '<section class="home-sec" data-sec="' + key + '"><div class="sec-head"><h2>' + esc(title) +
-      '</h2>' + (right || '') + '</div>' + body + '</section>';
-  }
   function rightText(text) { return '<span class="right">' + esc(text) + '</span>'; }
 
   function actBtn(act, id, label, busy, cls) {
@@ -384,91 +375,6 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
       ')</summary>' + rows.join('') + '</details>';
   }
 
-  function readyTasks(model) {
-    return model.tasks.filter(Studio.status.isReady);
-  }
-
-  function dispatchBtn(id, label, cls) {
-    return '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-act="home-dispatch" data-id="' +
-      esc(id) + '">' + esc(label) + '</button>';
-  }
-
-  function taskCells(t) {
-    return '<span class="mono id">' + esc(t.id) + '</span>' +
-      '<button type="button" class="t link" data-task="' + esc(t.id) + '">' + esc(t.title) + '</button>' +
-      '<span class="agent">' + esc(Studio.agentInfo(t.agent).label) + '</span>';
-  }
-
-  function runRow(t) {
-    var since = t.startT ? ' data-since="' + t.startT + '">' + Studio.fmt.dur(Studio.now() - t.startT) : '>';
-    var row = '<div class="row run-row">' + taskCells(t) +
-      '<span class="state">Running</span>' +
-      '<span class="mono num timer"' + since + '</span></div>';
-    var log = '<span class="mono log">' + esc(t.latestLog || '') + '</span>';
-    var watch = t.run ? '<button type="button" class="btn" data-act="home-console" data-id="' +
-      esc(t.id) + '">Watch live</button>' : '';
-    return row + '<div class="row sub-row">' + log + watch + '</div>';
-  }
-
-  // The page also renders without the shell queue helpers, as in the pure tests.
-  function queueNow() { return typeof pipe !== 'undefined' ? pipe.queue : null; }
-
-  function queueDetail(q) {
-    if (q.state === 'done' && q.milestoneId && q.branch) {
-      var cmd = 'git merge ' + q.branch;
-      return '<span>' + esc(q.milestoneId) + ' is ready on <span class="mono">' + esc(q.branch) +
-        '</span></span><span class="copy-wrap"><span class="tooltip">Copied!</span>' +
-        '<button type="button" class="btn" data-act="home-copy-merge" data-cmd="' + esc(cmd) +
-        '">Copy</button></span>';
-    }
-    var out = q.milestoneId ? '<span>' + esc(q.milestoneId) + '</span>' : '';
-    if (q.branch) out += '<span class="mono">' + esc(q.branch) + '</span>';
-    var paused = q.state === 'paused_limit' || q.state === 'paused_owner';
-    if (paused && q.resumeAt) out += '<span>resumes at ' + esc(Studio.queueClock(q.resumeAt)) + '</span>';
-    return out;
-  }
-
-  function queueLine() {
-    var q = queueNow();
-    if (!q || !Studio.queueChip) return '';
-    return section('queue', 'Queue', '', '<div class="row calm">' + Studio.queueChip(q) +
-      queueDetail(q) + '</div>');
-  }
-
-  function nowRunning(model) {
-    var r = model.running;
-    if (r.length) return section('running', 'Now running', rightText(r.length + ' running'), r.map(runRow).join(''));
-    var next = readyTasks(model)[0];
-    var btn = next ? dispatchBtn(next.id, 'Dispatch ' + next.id, 'primary') : '';
-    return section('running', 'Now running', '', '<div class="row calm"><span>No agent is running.</span>' + btn + '</div>');
-  }
-
-  function nextRow(t) {
-    var end = Studio.status.isReady(t) ? dispatchBtn(t.id, 'Dispatch') :
-      '<span class="wait">' + esc(Studio.status.waitText(t)) + '</span>';
-    return '<div class="row next-row">' + taskCells(t) + end + '</div>';
-  }
-
-  function upNext(model) {
-    var list = model.tasks.filter(function (t) { return t.status === 'pending'; });
-    var ready = list.filter(Studio.status.isReady);
-    var waiting = list.filter(function (t) { return !Studio.status.isReady(t); });
-    var rows = ready.concat(waiting).slice(0, UP_NEXT_CAP);
-    var body = rows.length ? rows.map(nextRow).join('') :
-      '<div class="row calm">Nothing is waiting.</div>';
-    return section('next', 'Up next', '', body);
-  }
-
-  function milestoneProgress(model) {
-    var m = model.milestones.filter(function (x) { return x.id === model.activeMilestoneId; })[0];
-    if (!m) return '';
-    var pct = m.total ? Math.round((m.done / m.total) * 100) : 0;
-    var body = '<div class="row ms-row" data-ms="' + esc(m.id) + '"><span class="mono id">' + esc(m.id) + '</span>' +
-      '<span class="t">' + esc(m.name) + '</span><span class="mono num">' + m.done + ' of ' + m.total + '</span></div>' +
-      '<div class="progress"><i style="width:' + pct + '%"></i></div>';
-    return section('milestone', 'Milestone', '', body);
-  }
-
   // One event per task that has started or finished; the state word comes from its status now.
   function activityEvents(model) {
     var out = [];
@@ -485,33 +391,19 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     return word + took;
   }
 
-  function activityRow(e) {
-    var t = e.task;
-    return '<div class="row act-row" data-event="' + esc(t.id) + '"><span class="mono num when">' +
-      Studio.ui.when(e.at) + '</span><button type="button" class="t link" data-task="' + esc(t.id) + '">' +
-      esc(t.title) + '</button><span class="state">' + esc(activityState(t)) + '</span></div>';
-  }
-
-  function recentActivity(model) {
-    var list = activityEvents(model);
-    var body = list.length ? list.map(activityRow).join('') : '<div class="row calm">Nothing has happened yet.</div>';
-    return section('activity', 'Recent activity', '', body);
-  }
-
   function skeleton() {
     var row = '<div class="row skel-row"><div class="skel"></div></div>';
-    return '<div class="home">' + head() + '<section class="home-sec" aria-busy="true">' +
+    return '<div class="home">' + bentoHead() + '<section class="home-sec" aria-busy="true">' +
       row + row + row + row + '</section></div>';
   }
 
   function render(ctx) {
     var model = ctx.model;
     if (!model.milestones.length) {
-      return '<div class="home">' + head() +
+      return '<div class="home">' + bentoHead() +
         '<div class="row calm">No plan yet. Ask the architect to design one.</div></div>';
     }
-    return '<div class="home">' + head() + decisionQueue(model) + queueLine() + nowRunning(model) + upNext(model) +
-      milestoneProgress(model) + recentActivity(model) + '</div>';
+    return '<div class="home">' + bentoHead() + decisionQueue(model) + bentoGrid(model) + '</div>';
   }
 
   function copyStyle(el) { copyText(el.getAttribute('data-cmd'), el); }
@@ -526,7 +418,10 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     deps: ['status', 'tasks', 'telemetry', 'runs', 'escalations', 'planChanges', 'session', 'lessons', 'queue'],
     render: render,
     skeleton: skeleton,
+    onShow: function () { loadBento(); },
     actions: {
+      'retry': retryTile, 'home-pause': queueCall('home-pause', '/api/pipeline/queue/pause'),
+      'home-run': queueCall('home-run', '/api/pipeline/queue/start'),
       'home-start': forward('start'), 'home-proposal': forward('proposal'), 'home-ask': forward('ask'),
       'home-console': forward('logs'), 'home-copy-style': copyStyle, 'home-copy-merge': copyStyle, 'home-dispatch': forward('dispatch'),
       'home-plan-ask-approve': askPlan('approve'), 'home-plan-ask-reject': askPlan('reject'),
