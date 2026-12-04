@@ -82,7 +82,7 @@ import {
 } from './routes/queue-routes.js';
 import { queueOwnsLoop } from '../runner/orchestrator.js';
 import {
-  handleBenchmarksSummary, handleScorecard, handleScorecardTask, handleUsage,
+  handleBenchmarksSummary, handleHomeStats, handleScorecard, handleScorecardTask, handleUsage,
 } from './routes/scorecard-routes.js';
 import { handleHome, handleHomeSave } from './routes/home-routes.js';
 import {
@@ -400,6 +400,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, handleBenchmarksSummary(root, url.searchParams));
         case 'GET /api/pipeline/studio/home':
           return sendJson(res, 200, handleHome(root));
+        case 'GET /api/pipeline/studio/home/stats':
+          return sendJson(res, 200, handleHomeStats(root));
         case 'PUT /api/pipeline/studio/home':
           requireHuman(req, human);
           return sendJson(res, 200, handleHomeSave(root, await readJsonBody(req)));
@@ -437,6 +439,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/attention', '/api/pipeline/attention/act', '/api/pipeline/providers',
           '/api/pipeline/providers/refresh', '/api/pipeline/settings',
           '/api/pipeline/benchmarks/summary', '/api/pipeline/studio/home',
+          '/api/pipeline/studio/home/stats',
         ];
         if (known.includes(url.pathname.replace(/\/+$/, ''))) throw new HttpError(405, 'METHOD_NOT_ALLOWED', `${req.method} not allowed on ${url.pathname}`);
         throw new HttpError(404, 'NOT_FOUND', `No route for ${url.pathname}`);

@@ -6,6 +6,7 @@ import { foldScorecard } from '../../core/scorecard/fold.js';
 import { loadSettings } from '../../core/settings/load.js';
 import { recordedDoers, scoresWithRollup } from '../../core/scorecard/rollup.js';
 import type { ScorecardBy, TaskScore } from '../../core/scorecard/types.js';
+import { homeStats } from '../../core/scorecard/home-stats.js';
 import { usageWindow } from '../../core/scorecard/usage-window.js';
 import { HttpError } from '../http-utils.js';
 import { readPlan } from '../plan-utils.js';
@@ -58,6 +59,11 @@ export function handleScorecardTask(root: string, params: URLSearchParams) {
 /** GET /api/pipeline/usage: share of the limit window spent, read-only. */
 export function handleUsage(root: string) {
   return { ok: true, usage: usageWindow(readEvents(root).events, new Date()) };
+}
+
+/** GET /api/pipeline/studio/home/stats: spend this week and today's model mix, read-only. */
+export function handleHomeStats(root: string) {
+  return { ok: true, ...homeStats(readEvents(root).events, new Date()) };
 }
 
 function priceMap(root: string): Record<string, ModelPricing> {

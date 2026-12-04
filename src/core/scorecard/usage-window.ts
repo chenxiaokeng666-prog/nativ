@@ -11,6 +11,7 @@ export interface UsageWindow {
   share: number | null;
   basis: 'observed' | 'not-measured';
   lastHitAt: string | null;
+  resetsAt: string | null;
 }
 
 /** Latest limit resumeAt already in the past, else the last five hours. */
@@ -36,9 +37,10 @@ export function usageWindow(events: ActivityEvent[], now: Date): UsageWindow {
   const observedLimit = before.length === 0 ? null : Math.max(...before.map((h) => h.fresh));
   if (!observedLimit) {
     return { windowStart: start.toISOString(), freshTokens, observedLimit: null,
-      share: null, basis: 'not-measured', lastHitAt };
+      share: null, basis: 'not-measured', lastHitAt, resetsAt: null };
   }
+  const resetsAt = new Date(start.getTime() + WINDOW_MS).toISOString();
   const share = Math.min(1, freshTokens / observedLimit);
   return { windowStart: start.toISOString(), freshTokens, observedLimit,
-    share, basis: 'observed', lastHitAt };
+    share, basis: 'observed', lastHitAt, resetsAt };
 }
