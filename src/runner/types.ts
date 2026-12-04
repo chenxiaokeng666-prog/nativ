@@ -173,8 +173,10 @@ export interface AgentSupervisorOptions {
   maxHistory?: number;
   /** Engine used when a dispatch omits `runnerEngine`. Defaults to `NATIV_RUNNER_ENGINE`, then `cli`. */
   defaultEngine?: RunnerEngine;
-  /** Model used by native runs that omit `model`. Defaults to `NATIV_NATIVE_MODEL`, then `DEFAULT_NATIVE_MODEL`. */
+  /** Last-resort model for native runs, after the explicit and the role's model. Default: `NATIV_NATIVE_MODEL`. */
   defaultNativeModel?: string;
+  /** Effort levels a native model supports (null: none); defaults to provider discovery. */
+  modelEfforts?: (model: string) => Promise<string[] | null>;
   /** Hard cap on API round-trips per native run. */
   nativeMaxTurns?: number;
   /** Per-command budget for the native bash tool. */
@@ -213,8 +215,6 @@ export const DEFAULT_MAX_LOG_BUFFER_BYTES = 512 * 1024;
 export const DEFAULT_KILL_GRACE_MS = 5_000;
 export const DEFAULT_MAX_HISTORY = 50;
 export const DEFAULT_RUNNER_ENGINE: RunnerEngine = 'cli';
-export const DEFAULT_NATIVE_MODEL = 'claude-opus-5-5';
-export const DEFAULT_NATIVE_EFFORT: ThinkingEffort = 'medium';
 export const DEFAULT_NATIVE_MAX_TURNS = 150;
 export const DEFAULT_NATIVE_TOOL_TIMEOUT_MS = 10 * 60 * 1000;
 export const NATIVE_MAX_OUTPUT_TOKENS = 64_000;

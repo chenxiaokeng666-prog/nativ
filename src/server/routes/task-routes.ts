@@ -264,7 +264,7 @@ export function parseThinkingBudget(value: unknown): number | undefined {
 export function parseModel(value: unknown): string | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value !== 'string' || !MODEL_ID_PATTERN.test(value.trim())) {
-    throw new HttpError(400, 'VALIDATION_ERROR', '"model" must be a model ID such as claude-opus-5-5');
+    throw new HttpError(400, 'VALIDATION_ERROR', '"model" must be a model ID from your provider');
   }
   return value.trim();
 }

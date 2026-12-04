@@ -6,18 +6,12 @@ import { learningsForTask } from '../core/learnings.js';
 import { taskStyleLines } from './cli-config.js';
 import type { LimitDetection } from './limit.js';
 import {
-  DEFAULT_NATIVE_EFFORT,
   NATIVE_MAX_OUTPUT_TOKENS,
   SupervisorError,
   type RunnerEngine,
   type RunnerThinking,
   type ThinkingEffort,
 } from './types.js';
-
-/** Models that predate adaptive thinking and still take `thinking.budget_tokens`. */
-export function usesLegacyThinkingBudget(model: string): boolean {
-  return /^claude-(3-|haiku-4-5|sonnet-4-5|opus-4-5|opus-4-1|(sonnet|opus)-4-\d{8})/.test(model);
-}
 
 /**
  * Buckets a token budget into an effort level. Current models reject `budget_tokens`, so the
@@ -33,20 +27,34 @@ export function thinkingBudgetToEffort(budget: number): ThinkingEffort {
   return 'max';
 }
 
-export function defaultNativeEffort(model: string): ThinkingEffort {
-  return model === 'claude-opus-5-5' ? 'medium' : DEFAULT_NATIVE_EFFORT;
+const EFFORT_ORDER: readonly ThinkingEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/** The wanted effort, or the nearest lower one the model supports (else its lowest). */
+function capEffort(wanted: ThinkingEffort, supported: string[]): ThinkingEffort | null {
+  const known = EFFORT_ORDER.filter((level) => supported.includes(level));
+  if (known.length === 0) return null;
+  if (known.includes(wanted)) return wanted;
+  const lower = known.filter((level) => EFFORT_ORDER.indexOf(level) < EFFORT_ORDER.indexOf(wanted));
+  return lower.length > 0 ? lower[lower.length - 1] : known[0];
 }
 
-export function resolveNativeThinking(model: string, budget: number | null): RunnerThinking {
-  if (usesLegacyThinkingBudget(model)) {
+/**
+ * `efforts` are the levels the model reports; none means it takes a literal budget_tokens.
+ * With no budget the role's effort applies, or no effort at all.
+ */
+export function resolveNativeThinking(
+  budget: number | null,
+  efforts: string[] | null,
+  roleEffort: string | null = null,
+): RunnerThinking {
+  if (!efforts || efforts.length === 0) {
     // budget_tokens must be >= 1024 and below max_tokens; no budget (or 0) means no thinking.
     const budgetTokens =
       budget === null || budget <= 0 ? null : Math.min(Math.max(Math.floor(budget), 1024), NATIVE_MAX_OUTPUT_TOKENS - 1);
     return { budget, effort: null, budgetTokens };
   }
-  let effort = budget === null ? defaultNativeEffort(model) : thinkingBudgetToEffort(budget);
-  // xhigh arrived with Opus 4.7; the 4.6 generation tops out below it.
-  if (effort === 'xhigh' && /-4-6(\b|$)/.test(model)) effort = 'high';
+  const wanted = budget === null ? (roleEffort as ThinkingEffort | null) : thinkingBudgetToEffort(budget);
+  const effort = wanted ? capEffort(wanted, efforts) : null;
   return { budget, effort, budgetTokens: null };
 }
 
@@ -192,7 +200,7 @@ export function normalizeThinkingBudget(value: unknown): number | null {
 export function normalizeModel(value: unknown): string | null {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string' || !/^[A-Za-z0-9][\w.:@-]{0,127}$/.test(value.trim())) {
-    throw new SupervisorError('VALIDATION_ERROR', '"model" must be a model ID such as claude-opus-5');
+    throw new SupervisorError('VALIDATION_ERROR', '"model" must be a model ID from your provider');
   }
   return value.trim();
 }

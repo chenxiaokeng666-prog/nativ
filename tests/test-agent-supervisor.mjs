@@ -271,6 +271,7 @@ const usage = (input, output, cacheCreate, cacheRead, thinking) => ({
   output_tokens_details: { thinking_tokens: thinking },
 });
 
+const testEfforts = async () => ['low', 'medium', 'high', 'xhigh', 'max'];
 const closeTo = (actual, expected, label, epsilon = 1e-9) =>
   assert.ok(Math.abs(actual - expected) < epsilon, `${label}: expected ${expected}, got ${actual}`);
 
@@ -636,13 +637,16 @@ try {
   assert.equal(thinkingBudgetToEffort(8193), 'xhigh');
   assert.equal(thinkingBudgetToEffort(32768), 'xhigh');
   assert.equal(thinkingBudgetToEffort(32769), 'max');
-  assert.deepEqual(resolveNativeThinking('claude-haiku-4-5', 0), { budget: 0, effort: null, budgetTokens: null }, 'a zero budget means no thinking on legacy models');
-  assert.equal(resolveNativeThinking('claude-opus-5-5', null).effort, 'medium', 'Opus 5.5 starts at medium effort');
-  assert.equal(resolveNativeThinking('claude-opus-5', null).effort, 'medium');
-  assert.equal(resolveNativeThinking('claude-opus-4-6', 32000).effort, 'high', 'the 4.6 generation has no xhigh');
-  assert.deepEqual(resolveNativeThinking('claude-haiku-4-5', 500), { budget: 500, effort: null, budgetTokens: 1024 }, 'legacy budgets clamp to the 1024 minimum');
-  assert.deepEqual(resolveNativeThinking('claude-haiku-4-5', null), { budget: null, effort: null, budgetTokens: null }, 'legacy models without a budget do not think');
-
+  const all = ['low', 'medium', 'high', 'xhigh', 'max'];
+  const upToHigh = ['low', 'medium', 'high'];
+  assert.deepEqual(resolveNativeThinking(0, null), { budget: 0, effort: null, budgetTokens: null }, 'a zero budget means no thinking without efforts');
+  assert.equal(resolveNativeThinking(null, all, 'medium').effort, 'medium', 'no budget uses the role effort');
+  assert.equal(resolveNativeThinking(null, all, null).effort, null, 'no budget and no role effort means none');
+  assert.equal(resolveNativeThinking(32000, upToHigh).effort, 'high', 'effort is capped to what the model supports');
+  assert.equal(resolveNativeThinking(32000, all).effort, 'xhigh');
+  assert.deepEqual(resolveNativeThinking(500, null), { budget: 500, effort: null, budgetTokens: 1024 }, 'budgets clamp to the 1024 minimum');
+  assert.deepEqual(resolveNativeThinking(null, null, 'high'), { budget: null, effort: null, budgetTokens: null }, 'a model that takes no effort gets none, even with a role effort');
+  assert.equal(resolveNativeThinking(500, null, 'high').budgetTokens, 1024, 'a budget with unknown levels stays budget_tokens');
   const allow = new Set(DEFAULT_NATIVE_ALLOWED_COMMANDS);
   const allowed = [
     'npx tsx tests/test-agent-supervisor.mjs',
@@ -698,6 +702,7 @@ try {
     toolUse('tu8', 'bash', { command: 'curl https://example.com' }),
   ];
   const nativeSup = new AgentSupervisor({
+    modelEfforts: testEfforts, defaultNativeModel: 'test-model',
     cwd: dir,
     killGraceMs: 200,
     anthropicClientFactory: scriptedClient(
@@ -838,7 +843,7 @@ try {
 
   // ── 15. Native abort and timeout interrupt the in-flight stream ───────────
   console.log('15. Testing native abort and timeout killswitches...');
-  const hangSup = new AgentSupervisor({ cwd: dir, killGraceMs: 200, anthropicClientFactory: scriptedClient(['hang'], []) });
+  const hangSup = new AgentSupervisor({ cwd: dir, modelEfforts: testEfforts, defaultNativeModel: 'test-model', killGraceMs: 200, anthropicClientFactory: scriptedClient(['hang'], []) });
   const nativeHangRunning = waitForStatus(hangSup, 'task-native-hang', 'running');
   await hangSup.dispatch({ taskId: 'task-native-hang', runnerEngine: 'native', useWorktree: false, timeoutSeconds: 60 });
   await nativeHangRunning;
@@ -860,7 +865,7 @@ try {
   // ── 16. Native failure modes ──────────────────────────────────────────────
   console.log('16. Testing native API failures, refusals and truncated tool calls...');
   const failRun = async (taskId, turns) => {
-    const sup = new AgentSupervisor({ cwd: dir, anthropicClientFactory: scriptedClient(turns, []) });
+    const sup = new AgentSupervisor({ cwd: dir, modelEfforts: testEfforts, defaultNativeModel: 'test-model', anthropicClientFactory: scriptedClient(turns, []) });
     const failed = waitForStatus(sup, taskId, ['failed', 'completed']);
     await sup.dispatch({ taskId, runnerEngine: 'native', useWorktree: false, timeoutSeconds: 30 });
     const record = await failed;
@@ -890,6 +895,7 @@ try {
   console.log('17. Testing native dispatch validation and legacy budget_tokens...');
   const legacyRequests = [];
   const legacySup = new AgentSupervisor({
+    modelEfforts: async (model) => (model === 'budget-model' ? null : ['low', 'medium', 'high']),
     cwd: dir,
     anthropicClientFactory: scriptedClient([{ stop: 'end_turn', content: [{ type: 'text', text: 'ok' }], usage: usage(10, 10, 0, 0, 0) }], legacyRequests),
   });
@@ -897,18 +903,18 @@ try {
   await expectError(legacySup.dispatch({ taskId: 'task-native-legacy', runnerEngine: 'native', thinkingBudget: -1 }), 'VALIDATION_ERROR');
   await expectError(legacySup.dispatch({ taskId: 'task-native-legacy', runnerEngine: 'native', model: 'rm -rf /' }), 'VALIDATION_ERROR');
   assert.equal(legacyRequests.length, 0, 'rejected dispatches never reach the API');
-  const noCredentials = new AgentSupervisor({ cwd: dir, anthropicClientFactory: () => { throw new Error('no key configured'); } });
+  const noCredentials = new AgentSupervisor({ cwd: dir, modelEfforts: testEfforts, defaultNativeModel: 'test-model', anthropicClientFactory: () => { throw new Error('no key configured'); } });
   await expectError(noCredentials.dispatch({ taskId: 'task-native-legacy', runnerEngine: 'native', useWorktree: false }), 'ANTHROPIC_CREDENTIALS_MISSING');
   noCredentials.shutdown();
   if (process.platform === 'win32') {
     // Without Git Bash the model's POSIX commands would all fail under cmd.exe: refuse up front.
-    const noBash = new AgentSupervisor({ cwd: dir, nativeShell: true, anthropicClientFactory: scriptedClient([], legacyRequests) });
+    const noBash = new AgentSupervisor({ cwd: dir, modelEfforts: testEfforts, defaultNativeModel: 'test-model', nativeShell: true, anthropicClientFactory: scriptedClient([], legacyRequests) });
     await expectError(noBash.dispatch({ taskId: 'task-native-legacy', runnerEngine: 'native', useWorktree: false }), 'BASH_NOT_FOUND');
     noBash.shutdown();
   }
 
   const legacyDone = waitForStatus(legacySup, 'task-native-legacy', ['completed', 'failed']);
-  const legacyRecord = await legacySup.dispatch({ taskId: 'task-native-legacy', runnerEngine: 'native', model: 'claude-haiku-4-5', thinkingBudget: 500, useWorktree: false });
+  const legacyRecord = await legacySup.dispatch({ taskId: 'task-native-legacy', runnerEngine: 'native', model: 'budget-model', thinkingBudget: 500, useWorktree: false });
   assert.deepEqual(legacyRecord.thinking, { budget: 500, effort: null, budgetTokens: 1024 });
   assert.equal((await legacyDone).status, 'completed');
   assert.deepEqual(legacyRequests[0].thinking, { type: 'enabled', budget_tokens: 1024 }, 'legacy models get a literal budget_tokens');
@@ -917,13 +923,42 @@ try {
   // Budget 0 (the Studio's "None") asks current models for the least thinking: low effort.
   const fastRequests = [];
   const fastSup = new AgentSupervisor({
+    modelEfforts: async (model) => (model === 'budget-model' ? null : ['low', 'medium', 'high']),
     cwd: dir,
     anthropicClientFactory: scriptedClient([{ stop: 'end_turn', content: [{ type: 'text', text: 'ok' }], usage: usage(10, 10, 0, 0, 0) }], fastRequests),
   });
   const fastDone = waitForStatus(fastSup, 'task-native-legacy', ['completed', 'failed']);
-  const fastRecord = await fastSup.dispatch({ taskId: 'task-native-legacy', runnerEngine: 'native', model: 'claude-opus-5-5', thinkingBudget: 0, useWorktree: false });
+  const fastRecord = await fastSup.dispatch({ taskId: 'task-native-legacy', runnerEngine: 'native', model: 'effort-model', thinkingBudget: 0, useWorktree: false });
   assert.deepEqual(fastRecord.thinking, { budget: 0, effort: 'low', budgetTokens: null });
   await fastDone;
+  // The effort lookup is async: it must not open a window for a second start or a late shutdown.
+  const okTurn = () => scriptedClient([{ stop: 'end_turn', content: [{ type: 'text', text: 'ok' }], usage: usage(10, 10, 0, 0, 0) }], []);
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const raceSup = new AgentSupervisor({
+    cwd: dir, defaultNativeModel: 'test-model', anthropicClientFactory: okTurn(),
+    modelEfforts: async () => { await gate; return ['low', 'medium']; },
+  });
+  const raceArgs = { taskId: 'task-native-legacy', runnerEngine: 'native', useWorktree: false };
+  const first = raceSup.dispatch(raceArgs);
+  const second = raceSup.dispatch(raceArgs);
+  release();
+  const settled = await Promise.allSettled([first, second]);
+  assert.equal(settled.filter((r) => r.status === 'fulfilled').length, 1, 'exactly one concurrent dispatch starts');
+  assert.equal(settled.find((r) => r.status === 'rejected').reason.code, 'TASK_ALREADY_RUNNING');
+  await raceSup.shutdown();
+
+  let release2;
+  const gate2 = new Promise((resolve) => { release2 = resolve; });
+  const lateSup = new AgentSupervisor({
+    cwd: dir, defaultNativeModel: 'test-model', anthropicClientFactory: okTurn(),
+    modelEfforts: async () => { await gate2; return null; },
+  });
+  const late = lateSup.dispatch(raceArgs);
+  const down = lateSup.shutdown();
+  release2();
+  await down;
+  await expectError(late, 'SHUTTING_DOWN');
   assert.deepEqual(fastRequests[0].output_config, { effort: 'low' });
   fastSup.shutdown();
   legacySup.shutdown();

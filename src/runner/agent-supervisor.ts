@@ -23,7 +23,9 @@ import {
   safeUnlinkWorktreeNodeModules,
 } from '../core/root-resolver.js';
 import type { MasterPlanTask } from '../scanner/types.js';
-import { resolveWorkerModel } from '../core/model-routing.js';
+import { resolveRole, roleForTask } from '../core/model-routing.js';
+import { resolveModelEfforts } from '../core/prices.js';
+import { listModels } from '../providers/discovery.js';
 import { secretsToRedact } from '../providers/redact-keys.js';
 import { resolveApiKey } from '../providers/api-key.js';
 
@@ -34,7 +36,6 @@ import {
   DEFAULT_MAX_LOG_BUFFER_BYTES,
   DEFAULT_NATIVE_ALLOWED_COMMANDS,
   DEFAULT_NATIVE_MAX_TURNS,
-  DEFAULT_NATIVE_MODEL,
   DEFAULT_NATIVE_TOOL_TIMEOUT_MS,
   DEFAULT_RUNNER_COMMAND,
   DEFAULT_RUNNER_ENGINE,
@@ -158,7 +159,8 @@ export class AgentSupervisor extends EventEmitter {
   private readonly idleTimeoutMs: number;
   private readonly maxHistory: number;
   private readonly defaultEngine: RunnerEngine;
-  private readonly defaultNativeModel: string;
+  private readonly defaultNativeModel: string | null;
+  private readonly modelEfforts: (model: string) => Promise<string[] | null>;
   private readonly nativeMaxTurns: number;
   private readonly nativeToolTimeoutMs: number;
   private readonly nativeAllowedCommands: ReadonlySet<string>;
@@ -189,7 +191,8 @@ export class AgentSupervisor extends EventEmitter {
       DEFAULT_RUNNER_ENGINE,
     );
     this.defaultNativeModel =
-      normalizeModel(options.defaultNativeModel ?? process.env.NATIV_NATIVE_MODEL) ?? DEFAULT_NATIVE_MODEL;
+      normalizeModel(options.defaultNativeModel ?? process.env.NATIV_NATIVE_MODEL);
+    this.modelEfforts = options.modelEfforts ?? ((model) => this.discoverEfforts(model));
     this.nativeMaxTurns = options.nativeMaxTurns ?? DEFAULT_NATIVE_MAX_TURNS;
     this.nativeToolTimeoutMs = options.nativeToolTimeoutMs ?? DEFAULT_NATIVE_TOOL_TIMEOUT_MS;
     this.nativeAllowedCommands = new Set(options.nativeAllowedCommands ?? DEFAULT_NATIVE_ALLOWED_COMMANDS);
@@ -209,6 +212,13 @@ export class AgentSupervisor extends EventEmitter {
 
   // ─── Dispatch ───────────────────────────────────────────────────────────────
 
+  private async discoverEfforts(model: string): Promise<string[] | null> {
+    const list = await listModels(this.rootDir, 'claude-api');
+    const found = list.models.find((entry) => entry.id === model);
+    // Listed: its levels as they are (null takes none). Unlisted: the family rules decide.
+    return found ? found.efforts : resolveModelEfforts(model, this.rootDir);
+  }
+
   async dispatch(options: QueueDispatchOptions, resume?: ResumePlan): Promise<RunnerRecord> {
     if (this.closed) throw new SupervisorError('SHUTTING_DOWN', 'Supervisor is shutting down', 503);
 
@@ -220,13 +230,12 @@ export class AgentSupervisor extends EventEmitter {
 
     const task = this.requireTask(taskId);
     this.assertDependenciesMet(task);
-    // A manual dispatch replaces a pause; its timer must not fire later.
-    this.pauses.take(taskId);
 
     const engine = normalizeEngine(options.runnerEngine, this.defaultEngine);
     const thinkingBudget = normalizeThinkingBudget(options.thinkingBudget);
     const explicitModel = normalizeModel(options.model);
-    const routedModel = explicitModel ? null : resolveWorkerModel(this.rootDir, task);
+    const role = resolveRole(this.rootDir, roleForTask(task), task);
+    const routedModel = explicitModel ? null : role.model;
     const requestedModel = explicitModel ?? (routedModel && engine === 'cli' ? routedModel : null);
     const timeoutSeconds = this.normalizeTimeout(options.timeoutSeconds);
     const useWorktree = options.useWorktree !== false;
@@ -244,10 +253,15 @@ export class AgentSupervisor extends EventEmitter {
           'The native engine runs the model\'s commands in bash, which was not found. Install Git for Windows (it ships Git Bash) or set NATIV_BASH_PATH to bash.exe.',
         );
       }
-      const model =
-        requestedModel ??
-        (routedModel ?? this.defaultNativeModel);
-      thinking = resolveNativeThinking(model, thinkingBudget);
+      const model = requestedModel ?? routedModel ?? this.defaultNativeModel;
+      if (!model) {
+        throw new SupervisorError(
+          'VALIDATION_ERROR',
+          'No model for this native run: set one on the worker role or pass "model", a model ID from your provider',
+        );
+      }
+      const efforts = await this.modelEfforts(model);
+      thinking = resolveNativeThinking(thinkingBudget, efforts, role.effort);
       native = {
         client: this.createAnthropicClient(),
         model,
@@ -279,6 +293,14 @@ export class AgentSupervisor extends EventEmitter {
       // 0 ("no extra thinking") leaves Claude Code on its own default rather than exporting MAX_THINKING_TOKENS=0.
       if (thinkingBudget !== null) thinking = { budget: thinkingBudget, effort: null, budgetTokens: thinkingBudget > 0 ? thinkingBudget : null };
     }
+
+    // The effort lookup awaited: re-check, then take the pause with no await before active.set.
+    if (this.closed) throw new SupervisorError('SHUTTING_DOWN', 'Supervisor is shutting down', 503);
+    if (this.active.has(taskId)) {
+      throw new SupervisorError('TASK_ALREADY_RUNNING', `Task '${taskId}' already has a runner in flight`);
+    }
+    // A manual dispatch replaces a pause; its timer must not fire later.
+    this.pauses.take(taskId);
 
     const record: RunnerRecord = {
       runId: options.runId ?? randomUUID(),

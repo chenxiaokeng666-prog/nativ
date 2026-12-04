@@ -178,7 +178,7 @@ try {
   const before = Date.now();
   supB.shutdown();
   const c = fakePause();
-  const supC = new AgentSupervisor({ cwd: dir, pause: c.deps, anthropicClientFactory: client });
+  const supC = new AgentSupervisor({ cwd: dir, pause: c.deps, defaultNativeModel: 'test-model', modelEfforts: async () => ['low', 'medium'], anthropicClientFactory: client });
   await supC.dispatch({ taskId: 'task-native', runnerEngine: 'native', useWorktree: false });
   const nativePaused = await waitFor(supC, 'task-native', 'paused');
   assert.ok(nativePaused.resumeAt >= before + 120_000 + RESUME_MARGIN_MS);
