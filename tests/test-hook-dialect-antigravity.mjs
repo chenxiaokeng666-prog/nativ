@@ -36,6 +36,11 @@ assert.deepEqual(
   JSON.parse(formatHookAnswer('antigravity', ctx)),
   { injectSteps: [{ systemMessage: { systemMessage: 'hi' } }] },
 );
+const pre = normalizeHookInput('antigravity', { ...base, hookEventName: 'PreInvocation' });
+assert.equal(pre.event, 'pre-step');
+assert.equal(normalizeHookInput('antigravity', { ...base, hookEventName: 'PostInvocation' }), null);
+const preAnswer = formatHookAnswer('antigravity', { ...ctx, event: 'pre-step' });
+assert.deepEqual(JSON.parse(preAnswer), { injectSteps: [{ systemMessage: { systemMessage: 'hi' } }] });
 for (const event of ['pre-tool', 'post-tool']) {
   assert.equal(formatHookAnswer('antigravity', { ...ctx, event }), null);
 }

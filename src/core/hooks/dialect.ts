@@ -44,12 +44,20 @@ const GEMINI_EVENTS: Record<string, HookEvent> = {
   AfterAgent: 'stop',
 };
 
+const ANTIGRAVITY_EVENTS: Record<string, HookEvent> = {
+  PreToolUse: 'pre-tool',
+  PostToolUse: 'post-tool',
+  SessionStart: 'session-start',
+  PreInvocation: 'pre-step',
+  Stop: 'stop',
+};
+
 // Provider event name to the shared event, per dialect. Codex shares Claude's names.
 const EVENT_MAPS: Record<string, Record<string, HookEvent>> = {
   claude: CLAUDE_EVENTS,
   gemini: GEMINI_EVENTS,
   codex: CLAUDE_EVENTS,
-  antigravity: CLAUDE_EVENTS,
+  antigravity: ANTIGRAVITY_EVENTS,
 };
 
 // Events a CLI accepts additionalContext on (docs/provider-clis.md).
@@ -118,7 +126,7 @@ function readAntigravityInput(raw: unknown): Record<string, unknown> {
 }
 
 function normalizeAntigravity(payload: Record<string, unknown>): NormalizedHookInput | null {
-  const event = CLAUDE_EVENTS[text(payload.hookEventName)];
+  const event = ANTIGRAVITY_EVENTS[text(payload.hookEventName)];
   if (!event) return null;
   const call = isRecord(payload.toolCall) ? payload.toolCall : {};
   const rawTool = text(call.name);
