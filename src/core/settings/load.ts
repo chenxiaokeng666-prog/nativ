@@ -2,20 +2,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isRecord, parseSettings, type Settings } from './schema.js';
 
-const cache = new Map<string, { mtimeMs: number; settings: Settings }>();
+const cache = new Map<string, { text: string | null; settings: Settings }>();
 
 function configPath(root: string): string {
   return path.join(root, '.nativ', 'config.json');
 }
 
-function readRaw(file: string): unknown {
-  let text: string;
+function readText(file: string): string | null {
   try {
-    text = fs.readFileSync(file, 'utf-8');
+    return fs.readFileSync(file, 'utf-8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw err;
   }
+}
+
+function parseText(text: string | null, file: string): unknown {
+  if (text === null) return {};
   try {
     return JSON.parse(text);
   } catch {
@@ -23,14 +26,18 @@ function readRaw(file: string): unknown {
   }
 }
 
-// Cached by file mtime. Imports nothing heavy: the hook path calls it.
+function readRaw(file: string): unknown {
+  return parseText(readText(file), file);
+}
+
+// Cached by file content, so rewrites inside one mtime tick are seen.
 export function loadSettings(root: string): Settings {
   const file = configPath(root);
-  const mtimeMs = fs.existsSync(file) ? fs.statSync(file).mtimeMs : -1;
+  const text = readText(file);
   const hit = cache.get(file);
-  if (hit && hit.mtimeMs === mtimeMs) return hit.settings;
-  const settings = parseSettings(readRaw(file));
-  cache.set(file, { mtimeMs, settings });
+  if (hit && hit.text === text) return hit.settings;
+  const settings = parseSettings(parseText(text, file));
+  cache.set(file, { text, settings });
   return settings;
 }
 

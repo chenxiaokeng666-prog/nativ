@@ -177,5 +177,22 @@ function segmentFile(root) {
   console.log('  ok prune error handling');
 }
 
+// Regression: rewrites with an identical mtime must still be seen
+{
+  const { loadSettings } = await import('../dist/core/settings/load.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-settings-'));
+  roots.push(root);
+  fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
+  const cfg = path.join(root, '.nativ', 'config.json');
+  const when = new Date(1_700_000_000_000);
+  fs.writeFileSync(cfg, JSON.stringify({ activity: { retainDays: 3 } }));
+  fs.utimesSync(cfg, when, when);
+  assert.equal(loadSettings(root).activity.retainDays, 3);
+  fs.writeFileSync(cfg, JSON.stringify({ activity: { retainDays: 9 } }));
+  fs.utimesSync(cfg, when, when);
+  assert.equal(loadSettings(root).activity.retainDays, 9, 'same mtime, new content is seen');
+  console.log('  ok settings cache sees same-mtime rewrites');
+}
+
 for (const r of roots) fs.rmSync(r, { recursive: true, force: true });
 console.log('Activity feed tests passed');
