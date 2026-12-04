@@ -50,6 +50,7 @@ import {
   handleProviders, handleSettings, handleSettingsSave,
 } from './routes/settings-routes.js';
 import { handleAgents } from './routes/agents-routes.js';
+import { handleReviewBulk, handleReviewBulkUndo } from './routes/review-bulk-routes.js';
 import { handleAttention, handleAttentionAct } from './routes/attention-routes.js';
 import { handleInbox, handleInboxSend } from './routes/inbox-routes.js';
 import { handlePlanChangeDecide, handlePlanChanges } from './routes/plan-change-routes.js';
@@ -372,6 +373,12 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'POST /api/pipeline/attention/act':
           requireHuman(req, human);
           return sendJson(res, 200, await handleAttentionAct(root, await readJsonBody(req), supervisor));
+        case 'POST /api/pipeline/review/bulk':
+          requireHuman(req, human);
+          return sendJson(res, 200, handleReviewBulk(root, await readJsonBody(req)));
+        case 'POST /api/pipeline/review/bulk/undo':
+          requireHuman(req, human);
+          return sendJson(res, 200, handleReviewBulkUndo(root, await readJsonBody(req)));
         case 'GET /api/pipeline/inbox':
           return sendJson(res, 200, handleInbox(root, url.searchParams));
         case 'POST /api/pipeline/inbox': {
@@ -416,6 +423,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/scorecard', '/api/pipeline/scorecard/task', '/api/pipeline/usage',
           '/api/pipeline/queue', '/api/pipeline/queue/start', '/api/pipeline/queue/stop', '/api/pipeline/queue/pause', '/api/pipeline/stop',
           '/api/pipeline/agents', '/api/pipeline/inbox',
+          '/api/pipeline/review/bulk', '/api/pipeline/review/bulk/undo',
           '/api/pipeline/attention', '/api/pipeline/attention/act', '/api/pipeline/providers',
           '/api/pipeline/providers/refresh', '/api/pipeline/settings',
         ];
