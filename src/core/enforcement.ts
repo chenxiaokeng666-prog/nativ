@@ -23,7 +23,8 @@ export {
 
 export type EnforcementMode = 'off' | 'warn' | 'block';
 export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
-  | 'worktree_escape';
+  | 'worktree_escape'
+  | 'helper_model';
 export type EnforcementDecision = 'allow' | 'warn' | 'deny';
 
 export const DEFAULT_ENFORCEMENT_MODE: EnforcementMode = 'warn';

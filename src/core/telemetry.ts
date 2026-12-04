@@ -85,7 +85,8 @@ export interface TelemetrySummary {
 export interface RoleViolationRecord {
   at: string;
   rule: 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
-    | 'worktree_escape';
+    | 'worktree_escape'
+    | 'helper_model';
   /** `warn` was logged and allowed; `block` was denied. */
   mode: 'warn' | 'block';
   tool: string;

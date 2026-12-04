@@ -148,6 +148,6 @@ export function readStdin(stream: NodeJS.ReadableStream): Promise<string> {
 export async function recordHelperViolation(root: string, payload: unknown, mode: string): Promise<void> {
   if (!fs.existsSync(path.join(root, '.ai'))) return;
   const logged = mode === 'block' ? 'block' : 'warn';
-  await recordRoleViolation(root, { rule: 'role_scope', mode: logged, tool: 'Agent', path: '', taskIds: [] });
+  await recordRoleViolation(root, { rule: 'helper_model', mode: logged, tool: 'Agent', path: '', taskIds: [] });
   emitViolationEvent(root, payload, { rule: 'helper_model', mode: logged, tool: 'Agent', path: '' });
 }

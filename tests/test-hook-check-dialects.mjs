@@ -86,7 +86,7 @@ assert.equal(await run('claude', spawn('some-other-model'), { mode: 'warn' }), n
 const blocked = await run('claude', spawn('some-other-model'), { mode: 'block' });
 assert.match(JSON.stringify(blocked), /Helpers use the worker's model \(own-model\)/);
 const tele = JSON.parse(fs.readFileSync(path.join(proj, '.ai', 'telemetry.json'), 'utf8'));
-assert.ok(tele.violations.some((v) => v.rule === 'role_scope'), 'telemetry records it');
+assert.ok(tele.violations.some((v) => v.rule === 'helper_model'), 'telemetry records it');
 import { normalizeHookInput } from '../dist/core/hooks/dialect.js';
 const withId = normalizeHookInput('claude', { ...claude('Task', {}), tool_use_id: 'toolu_x' });
 assert.equal(withId.toolUseId, 'toolu_x');
