@@ -18,17 +18,33 @@ export interface PipelineWorktree extends WorktreeInfo {
   model: string | null;
   filesChanged: number;
   aheadOfDev: number;
+  gitError: string | null;
   state: 'working' | 'checking' | 'ready';
 }
 
 async function countChanged(cwd: string): Promise<number> {
-  const out = await git(cwd, ['status', '--porcelain', '--untracked-files=all']).catch(() => '');
+  const out = await git(cwd, ['status', '--porcelain', '--untracked-files=all']);
   return out.split('\n').filter(Boolean).length;
 }
 
 async function countAhead(cwd: string): Promise<number> {
-  const out = await git(cwd, ['rev-list', '--count', 'dev..HEAD']).catch(() => '0');
+  const out = await git(cwd, ['rev-list', '--count', 'dev..HEAD']);
   return Number.parseInt(out.trim(), 10) || 0;
+}
+
+interface GitCounts {
+  filesChanged: number;
+  aheadOfDev: number;
+  error: string | null;
+}
+
+// A git failure is reported in `error` so the UI can show it, not hidden as 0.
+async function gitCounts(cwd: string): Promise<GitCounts> {
+  try {
+    return { filesChanged: await countChanged(cwd), aheadOfDev: await countAhead(cwd), error: null };
+  } catch (err) {
+    return { filesChanged: 0, aheadOfDev: 0, error: `git failed: ${(err as Error).message}` };
+  }
 }
 
 function stateOf(taskStatus: string | null, checking: boolean): PipelineWorktree['state'] {
@@ -46,12 +62,12 @@ export function git(cwd: string, args: string[]): Promise<string> {
 
 /** `git diff --no-index` exits 1 when the inputs differ, so stdout is also read from that "error". */
 export function gitNoIndexDiff(cwd: string, file: string): Promise<string> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     execFile(
       'git',
       ['diff', '--no-index', '--', '/dev/null', file],
       { cwd, timeout: 10_000, windowsHide: true, maxBuffer: 1024 * 1024 },
-      (err, stdout) => resolve(!err || (err as { code?: unknown }).code === 1 ? String(stdout) : ''),
+      (err, stdout) => (!err || (err as { code?: unknown }).code === 1 ? resolve(String(stdout)) : reject(err)),
     );
   });
 }
@@ -110,10 +126,11 @@ export async function describeWorktrees(root: string, feed?: ActivityFeed): Prom
     else if (CircuitBreaker.getStatus(root, wt.taskId).tripped) mergeBlockedReason = 'Circuit breaker is tripped; resolve the escalation before merging';
     const agent = (wt.taskId && agentById.get(wt.taskId)) || null;
     const setting = agent ? roles[agent] : undefined;
+    const counts = await gitCounts(wt.path);
     return {
       ...wt, taskStatus, mergeEligible: mergeBlockedReason === null, mergeBlockedReason,
       agent, provider: setting?.provider ?? null, model: setting?.model ?? null,
-      filesChanged: await countChanged(wt.path), aheadOfDev: await countAhead(wt.path),
+      filesChanged: counts.filesChanged, aheadOfDev: counts.aheadOfDev, gitError: counts.error,
       state: stateOf(taskStatus, checkers.has(wt.taskId ?? '')),
     };
   }));
@@ -177,11 +194,19 @@ export async function handleWorktreeDiff(root: string, searchParams: URLSearchPa
   try {
     diff = await git(worktree.path, ['diff', 'HEAD']);
   } catch {
-    diff = await git(worktree.path, ['diff']).catch(() => '');
+    try {
+      diff = await git(worktree.path, ['diff']);
+    } catch {
+      throw new HttpError(400, 'WORKTREE_INVALID', `Failed to read the diff for task "${taskId}"`);
+    }
   }
   // `git diff HEAD` skips untracked files; render them as additions without touching the index.
   for (const file of untracked) {
-    diff += (await gitNoIndexDiff(worktree.path, file)) || `+++ b/${file} (untracked)\n`;
+    try {
+      diff += (await gitNoIndexDiff(worktree.path, file)) || `+++ b/${file} (untracked)\n`;
+    } catch {
+      throw new HttpError(400, 'WORKTREE_INVALID', `Failed to diff untracked file "${file}"`);
+    }
   }
 
   return {

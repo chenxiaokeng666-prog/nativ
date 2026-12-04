@@ -18,11 +18,20 @@ export interface RouteReply {
   body: Record<string, unknown>;
 }
 
-async function loadAll(root: string, deps: DiscoveryDeps) {
+function parseProviderFilter(value: unknown): CurrentProviderId | undefined {
+  if (value === undefined) return undefined;
+  if (PROVIDER_IDS.includes(value as CurrentProviderId)) return value as CurrentProviderId;
+  throw new HttpError(400, 'VALIDATION_ERROR', `"provider" must be one of: ${PROVIDER_IDS.join(', ')}`);
+}
+
+// With `only`, the other providers keep their cached data.
+async function loadAll(root: string, deps: DiscoveryDeps, only?: CurrentProviderId) {
   const access: AccessMap = {};
   const catalog: CatalogMap = {};
   for (const id of PROVIDER_IDS) {
-    const list = await listModels(root, id, deps);
+    const skip = only !== undefined && id !== only;
+    const idDeps = skip ? { ...deps, refresh: false, fresh: false } : deps;
+    const list = await listModels(root, id, idDeps);
     access[id] = list.access;
     catalog[id] = list;
   }
@@ -48,8 +57,14 @@ function keySourceOf(id: CurrentProviderId, deps: DiscoveryDeps): KeySource | un
 }
 
 /** GET /api/pipeline/providers and POST .../providers/refresh. Never carries a secret value. */
-export async function handleProviders(root: string, refresh: boolean, deps: DiscoveryDeps = {}) {
-  const all = await loadAll(root, { ...deps, refresh, fresh: refresh });
+export async function handleProviders(
+  root: string,
+  refresh: boolean,
+  deps: DiscoveryDeps = {},
+  body: Record<string, unknown> = {},
+) {
+  const only = parseProviderFilter(body.provider);
+  const all = await loadAll(root, { ...deps, refresh, fresh: refresh }, only);
   const providers = PROVIDER_IDS.map((id) => {
     const list = all.catalog[id]!;
     const state = list.access.state === 'unreachable' ? 'signed-out' : list.access.state;
