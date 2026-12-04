@@ -1,4 +1,4 @@
-import { DEFAULT_LIMIT_COOLDOWN_MS, LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
+import { LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -117,7 +117,7 @@ export function createCodexCliProvider(deps: ProviderDeps = {}): Provider {
       if (failed) {
         const detail = failureText(events, result.stderr);
         if (LIMIT_PATTERN.test(detail) || /\b429\b/.test(detail)) {
-          const wait = parseLimitRetryAfter(detail, now()) ?? DEFAULT_LIMIT_COOLDOWN_MS;
+          const wait = parseLimitRetryAfter(detail, now());
           throw new ProviderError('RATE_LIMITED', detail.slice(0, 300) || 'Codex usage limit reached.', wait);
         }
         if (AUTH_PATTERN.test(detail)) {

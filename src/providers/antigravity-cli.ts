@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DEFAULT_LIMIT_COOLDOWN_MS, LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
+import { LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
 import { PROVIDER_CHILD_ENV } from './claude-cli.js';
 import { defaultSpawn, findOnPath } from './spawn.js';
 import {
@@ -113,7 +113,7 @@ function failWith(detail: string, now: number, code: number | null): never {
     throw new ProviderError('NO_CREDENTIALS', 'Antigravity is not signed in. Run `agy` once to sign in.');
   }
   if (LIMIT_PATTERN.test(detail) || /\b429\b/.test(detail)) {
-    const wait = parseLimitRetryAfter(detail, now) ?? DEFAULT_LIMIT_COOLDOWN_MS;
+    const wait = parseLimitRetryAfter(detail, now);
     throw new ProviderError('RATE_LIMITED', detail.slice(0, 300) || 'Antigravity limit reached.', wait);
   }
   throw new ProviderError('BAD_RESPONSE', (detail || `agy exited with code ${code}`).slice(0, 300));

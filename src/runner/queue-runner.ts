@@ -61,6 +61,8 @@ export interface QueueDeps {
   reviews?: { pending(): boolean; run(): Promise<LimitDetection> };
   /** One tool-less call; true when the limit is gone. */
   probe: () => Promise<boolean>;
+  /** First probe wait in ms from settings; read when the deps are built. */
+  probeStartMs?: number;
   notify: (event: NotifyEvent, key: string, summary: string) => void;
   event: (data: QueueData) => void;
   sleep?: (ms: number) => Promise<void>;
@@ -240,7 +242,7 @@ export class QueueRunner {
     const now = this.deps.now();
     const state = this.deps.store.read();
     const parsed = detection?.limited === true && detection.resumeAt !== null;
-    const wait = state.probeWaitMs ?? probeWaitMs(0);
+    const wait = state.probeWaitMs ?? probeWaitMs(0, this.deps.probeStartMs);
     const at = parsed ? (detection as { resumeAt: number }).resumeAt : now + wait;
     const earlier = state.state === 'paused_limit' && state.resumeAt ? Date.parse(state.resumeAt) : 0;
     const resumeAt = Math.max(at, earlier);
@@ -270,7 +272,7 @@ export class QueueRunner {
     const ok = await this.deps.probe();
     this.deps.event({ action: 'probe', state: ok ? 'running' : 'paused_limit' });
     if (ok) return true;
-    const next = Math.min((state.probeWaitMs ?? probeWaitMs(0)) * 2, MAX_PROBE_WAIT_MS);
+    const next = Math.min((state.probeWaitMs ?? probeWaitMs(0, this.deps.probeStartMs)) * 2, MAX_PROBE_WAIT_MS);
     this.save({ probeWaitMs: next });
     this.pause(null);
     return false;

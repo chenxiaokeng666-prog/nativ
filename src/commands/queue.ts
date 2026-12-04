@@ -8,9 +8,11 @@ import { loadPlan, withPlanLock } from '../core/lock-manager.js';
 import { resolveRole, resolveWorkerModel } from '../core/model-routing.js';
 import { notifyHuman, type NotifyEvent } from '../core/notify.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
+import { loadSettings } from '../core/settings/load.js';
 import { mergeAgentWorktree } from '../core/worktree-merge.js';
 import { completeWithChain } from '../providers/registry.js';
 import { AgentSupervisor } from '../runner/agent-supervisor.js';
+import { readCooldownMs } from '../runner/limit.js';
 import { attachActivityLog } from '../runner/activity-bridge.js';
 import { checkMilestone, defaultCheckDeps } from '../runner/milestone-check.js';
 import type { CheckOutcome } from '../runner/milestone-check.js';
@@ -62,6 +64,8 @@ function text(key: string, value: unknown): string {
 
 /** `.nativ/config.json` `queue` with defaults; a value out of range fails naming its key. */
 export function loadQueueConfig(root: string, overrides: QueueStartOptions = {}): QueueConfig {
+  // Validate every setting before a caller takes the queue lock; a bad one must not strand it.
+  loadSettings(resolveMainRoot(root));
   const file = path.join(root, '.nativ', 'config.json');
   const raw = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8'))?.queue ?? {} : {};
   const c: QueueConfig = { ...DEFAULTS };
@@ -167,8 +171,11 @@ export function defaultQueueDeps(
   const state = () => readQueueState(root) as QueueState;
   const finish = defaultFinishDeps(print);
   const architectModel = resolveRole(root, 'architect').model ?? undefined;
+  // Read once while the queue starts, where an invalid setting is reported to the caller.
+  const probeStartMs = readCooldownMs(root, resolveRole(root, 'worker').provider);
   let runs = 0;
   return {
+    probeStartMs,
     supervisor,
     milestone: () => activeMilestone(root),
     store: {
