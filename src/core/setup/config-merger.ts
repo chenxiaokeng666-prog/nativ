@@ -31,6 +31,7 @@ export interface DesiredClaudeConfig {
   preToolUse: { matcher: string; command: string; timeout: number };
   sessionStart: { matcher: string; command: string; timeout: number };
   activityHooks: ActivityHook[];
+  inbox: { matcher: string; command: string; timeout: number };
 }
 
 export interface ActivityHook {
@@ -41,7 +42,7 @@ export interface ActivityHook {
   async?: boolean;
 }
 
-export type HookKind = 'check' | 'context' | 'event';
+export type HookKind = 'check' | 'context' | 'event' | 'inbox';
 export interface WantedHook {
   kind: HookKind;
   matcher: string;
@@ -56,6 +57,7 @@ export function nativHookGroups(desired: DesiredClaudeConfig): Record<string, Wa
     PreToolUse: { kind: 'check', ...desired.preToolUse },
     SessionStart: { kind: 'context', ...desired.sessionStart },
   };
+  groups.UserPromptSubmit = { kind: 'inbox', ...desired.inbox };
   for (const { event, ...rest } of desired.activityHooks) groups[event] = { kind: 'event', ...rest };
   return groups;
 }
@@ -88,6 +90,7 @@ export function buildDesiredConfig(invocation: CliInvocation): DesiredClaudeConf
     ask: ['Edit(./.ai/**)', 'Write(./.ai/**)', 'Edit(./.nativ/**)', 'Write(./.nativ/**)'],
     preToolUse: { matcher: PRE_TOOL_USE_MATCHER, command: `${cli} hook check`, timeout: HOOK_TIMEOUT_SECONDS },
     sessionStart: { matcher: SESSION_START_MATCHER, command: `${cli} hook context`, timeout: HOOK_TIMEOUT_SECONDS },
+    inbox: { matcher: '*', command: `${cli} hook inbox --cli claude`, timeout: HOOK_TIMEOUT_SECONDS },
     activityHooks: [
       { event: 'PostToolUse', matcher: POST_TOOL_USE_MATCHER },
       { event: 'SubagentStart', matcher: SUBAGENT_MATCHER },

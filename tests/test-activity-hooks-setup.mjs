@@ -11,7 +11,7 @@ import { evaluateHookPayload } from '../dist/core/enforcement.js';
 console.log('--- Starting Activity Hooks Setup Tests ---');
 
 const desired = buildDesiredConfig(resolveCliInvocation({ command: 'nativ' }));
-const EVENTS = ['PreToolUse', 'SessionStart', 'PostToolUse', 'SubagentStart', 'SubagentStop'];
+const EVENTS = ['PreToolUse', 'SessionStart', 'PostToolUse', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit'];
 
 const groups = nativHookGroups(desired);
 assert.deepEqual(Object.keys(groups).sort(), [...EVENTS].sort());
@@ -29,6 +29,7 @@ for (const event of ['PostToolUse', 'SubagentStart', 'SubagentStop']) {
   assert.equal(hook.async, true);
   assert.equal(hook.timeout, 10);
 }
+assert.equal(fresh.hooks.UserPromptSubmit[0].hooks[0].command, 'nativ hook inbox --cli claude');
 for (const event of ['PreToolUse', 'SessionStart']) {
   assert.equal(fresh.hooks[event][0].hooks[0].async, undefined);
 }
