@@ -45,6 +45,16 @@ try {
   postMessage(root, 'run:r9', 'run msg');
   assert.equal(takeInboxMessages(root, 'run:r9', 'mcp').length, 1);
 
+  postMessage(root, 's:S1/a:foo_a_bar', 'for foo_a_bar');
+  assert.equal(takeInboxMessages(root, 'bar', 'mcp').length, 0, 'suffix is not a match');
+  postMessage(root, 's:S1/a:bar', 'for bar');
+  assert.equal(takeInboxMessages(root, 'bar', 'mcp').length, 1, 'exact lane read');
+  assert.equal(pendingMessages(root, 's:S1/a:foo_a_bar').length, 1, 'other lane untouched');
+  postMessage(root, 's:S2/a:x y', 'one');
+  postMessage(root, 's:S2/a:x_y', 'two');
+  assert.equal(listMessages(root, 's:S2/a:x y').length, 1, 'colliding names stay apart');
+  assert.equal(listMessages(root, 's:S2/a:x_y')[0].text, 'two');
+
   assert.ok(createMcpServer(root), 'server builds with the inbox tool');
   console.log('PASS inbox fallback');
 } finally {

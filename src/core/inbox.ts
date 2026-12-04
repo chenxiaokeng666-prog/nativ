@@ -20,9 +20,24 @@ export interface InboxMessage {
 const LOCK_WAIT_MS = 5000;
 const STALE_LOCK_MS = 10000;
 
+interface InboxFile {
+  key: string;
+  messages: InboxMessage[];
+}
+
+function sanitize(agentKey: string): string {
+  return agentKey.replace(/[^A-Za-z0-9._-]/g, '_');
+}
+
+// The hash keeps keys apart when their sanitized names collide.
+// Files from before the hash are read by exact sanitized name only.
 function inboxFile(root: string, agentKey: string): string {
-  const safe = agentKey.replace(/[^A-Za-z0-9._-]/g, '_');
-  return path.join(root, '.nativ', 'inbox', `${safe}.json`);
+  const dir = path.join(root, '.nativ', 'inbox');
+  const hash = crypto.createHash('sha256').update(agentKey).digest('hex').slice(0, 8);
+  const hashed = path.join(dir, `${sanitize(agentKey)}-${hash}.json`);
+  const legacy = path.join(dir, `${sanitize(agentKey)}.json`);
+  if (!fs.existsSync(hashed) && fs.existsSync(legacy)) return legacy;
+  return hashed;
 }
 
 function sleepMs(ms: number): void {
@@ -61,16 +76,22 @@ function withLock<T>(file: string, work: () => T): T {
   }
 }
 
-function readAll(file: string): InboxMessage[] {
-  if (!fs.existsSync(file)) return [];
+function readFileData(file: string): InboxFile | InboxMessage[] {
   const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (!Array.isArray(parsed)) throw new Error(`Inbox file is not a list: ${file}`);
-  return parsed as InboxMessage[];
+  if (Array.isArray(parsed)) return parsed as InboxMessage[];
+  if (parsed && Array.isArray(parsed.messages) && typeof parsed.key === 'string') return parsed;
+  throw new Error(`Inbox file is not a list: ${file}`);
 }
 
-function writeAll(file: string, messages: InboxMessage[]): void {
+function readAll(file: string): InboxMessage[] {
+  if (!fs.existsSync(file)) return [];
+  const data = readFileData(file);
+  return Array.isArray(data) ? data : data.messages;
+}
+
+function writeAll(file: string, key: string, messages: InboxMessage[]): void {
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(messages, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify({ key, messages }, null, 2));
   fs.renameSync(tmp, file);
 }
 
@@ -89,7 +110,7 @@ export function postMessage(root: string, agentKey: string, text: string): Inbox
     via: null,
   };
   const file = inboxFile(root, agentKey);
-  withLock(file, () => writeAll(file, [...readAll(file), message]));
+  withLock(file, () => writeAll(file, agentKey, [...readAll(file), message]));
   return message;
 }
 
@@ -119,7 +140,7 @@ export function markDelivered(
       found.deliveredAt = new Date().toISOString();
       found.deliveredStep = step;
       found.via = via;
-      writeAll(file, messages);
+      writeAll(file, agentKey, messages);
     }
     return found;
   });
@@ -139,13 +160,25 @@ function recordOwnerEvent(root: string, key: string, id: string, step: number, v
   });
 }
 
+function storedKey(file: string): string | null {
+  const data = readFileData(file);
+  return Array.isArray(data) ? null : data.key;
+}
+
+function laneAgent(key: string): string | null {
+  const match = /^s:.+?\/a:(.+)$/.exec(key);
+  return match ? match[1] : null;
+}
+
 // Inbox keys of sub-agent lanes (s:<session>/a:<agent>) that name this agent.
 export function laneKeysForAgent(root: string, agent: string): string[] {
   const dir = path.join(root, '.nativ', 'inbox');
   if (!fs.existsSync(dir)) return [];
-  const suffix = `_a_${agent.replace(/[^A-Za-z0-9._-]/g, '_')}.json`;
-  return fs
-    .readdirSync(dir)
-    .filter((name) => name.startsWith('s_') && name.endsWith(suffix))
-    .map((name) => name.slice(0, -'.json'.length));
+  const keys: string[] = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.endsWith('.json')) continue;
+    const key = storedKey(path.join(dir, name));
+    if (key !== null && laneAgent(key) === agent) keys.push(key);
+  }
+  return keys;
 }
