@@ -46,10 +46,17 @@ function startPoint(root: string, state: QueueState, milestoneId: string, prefix
   return merged ? base : prevBranch;
 }
 
+/** A removed worktree can leave links or an empty folder behind; git then refuses to add. */
+function clearLeftoverDir(dir: string): void {
+  if (!fs.existsSync(dir)) return;
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+}
+
 function ensureWorktree(root: string, worktreeDir: string, branch: string): void {
   git(root, ['worktree', 'prune']);
   if (!fs.existsSync(path.join(worktreeDir, '.git'))) {
     fs.mkdirSync(path.dirname(worktreeDir), { recursive: true });
+    clearLeftoverDir(worktreeDir);
     const added = git(root, ['worktree', 'add', worktreeDir, branch]);
     if (!added.ok) throw new Error(`Milestone worktree failed: ${added.out}`);
   }
