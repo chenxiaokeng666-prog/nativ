@@ -317,7 +317,13 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     var id = el.getAttribute('data-id');
     var c = planChangeById(id);
     var ui = planUi(id);
-    if (!c || ui.busy || !ui.confirm) return;
+    if (ui.busy || !ui.confirm) return;
+    if (!c || !c.seen) {
+      ui.confirm = null;
+      Studio.repaint('home');
+      toast(id + ' is no longer waiting here. Refresh and try again.');
+      return;
+    }
     var decision = ui.confirm;
     ui.busy = decision;
     Studio.repaint('home');
@@ -328,7 +334,7 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     }, function (e) {
       ui.busy = null;
       ui.confirm = null;
-      toast(e.message || 'Could not decide ' + id);
+      toast(id + ' was not saved: ' + (e.message || 'the request failed'));
     }).then(function () {
       return fetchPipeline(['planChanges', 'tasks', 'status', 'escalations']);
     });
