@@ -60,6 +60,11 @@ const NODE_SUITES = [
   'hook-inbox-antigravity', 'hook-inbox', 'inbox-fallback', 'inbox-owner-event', 'inbox',
   'managed-history',
   'setup-cli-detection', 'setup-cli-options',
+  'attention', 'auth-pause', 'benchmarks-summary', 'codex-trust', 'home-stats', 'lane-provider',
+  'launcher-antigravity', 'launcher-claude-api', 'launcher-claude', 'launcher-codex',
+  'launcher-gemini-api', 'launcher-gemini', 'launcher-openai-api', 'launcher-select',
+  'owner-pause-step-wiring', 'owner-pause-step', 'review-bulk', 'runner-inbox',
+  'supervisor-launch', 'transcript-capture', 'providers-key-source',
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
