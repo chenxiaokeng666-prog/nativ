@@ -295,11 +295,11 @@ const api = {
 // 6. routing
 {
   const ctx = createStudio();
-  const ids = ['home', 'activity', 'tasks', 'flow', 'team', 'worktrees', 'benchmarks', 'database'];
+  const ids = ['home', 'activity', 'tasks', 'flow', 'agents', 'worktrees', 'benchmarks', 'database'];
   const hash = (h) => run(ctx, `Studio.resolveHash(${JSON.stringify(h)}, ${JSON.stringify(ids)})`);
   assert.equal(hash('#overview'), 'home');
   assert.equal(hash('#canvas'), 'flow');
-  assert.equal(hash('#pods'), 'team');
+  assert.equal(hash('#pods'), 'agents');
   assert.equal(hash('#tasks'), 'tasks');
   assert.equal(hash(''), 'home');
   assert.equal(hash('#nonsense'), 'home');
