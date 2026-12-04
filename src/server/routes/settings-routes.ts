@@ -1,0 +1,88 @@
+import { loadSettings, writeSettings } from '../../core/settings/load.js';
+import { checkRoleModels, type AccessMap, type CatalogMap } from '../../core/settings/role-check.js';
+import { isRecord, parseSettings } from '../../core/settings/schema.js';
+import { listModels, type DiscoveryDeps } from '../../providers/discovery.js';
+import { PROVIDER_IDS, providerFamily, type CurrentProviderId } from '../../providers/types.js';
+import { HttpError } from '../http-utils.js';
+
+const LABELS: Record<CurrentProviderId, string> = {
+  'claude-cli': 'Claude CLI', 'claude-api': 'Claude API', 'codex-cli': 'Codex CLI',
+  'openai-api': 'OpenAI API', 'gemini-cli': 'Gemini CLI', 'gemini-api': 'Gemini API',
+  'antigravity-cli': 'Antigravity CLI',
+};
+
+export interface RouteReply {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+async function loadAll(root: string, deps: DiscoveryDeps) {
+  const access: AccessMap = {};
+  const catalog: CatalogMap = {};
+  for (const id of PROVIDER_IDS) {
+    const list = await listModels(root, id, deps);
+    access[id] = list.access;
+    catalog[id] = list;
+  }
+  return { access, catalog };
+}
+
+/** GET /api/pipeline/providers and POST .../providers/refresh. Never carries a secret value. */
+export async function handleProviders(root: string, refresh: boolean, deps: DiscoveryDeps = {}) {
+  const all = await loadAll(root, { ...deps, refresh, fresh: refresh });
+  const providers = PROVIDER_IDS.map((id) => {
+    const list = all.catalog[id]!;
+    const state = list.access.state === 'unreachable' ? 'signed-out' : list.access.state;
+    return {
+      id,
+      family: providerFamily(id),
+      label: LABELS[id],
+      via: list.access.via,
+      state,
+      expiresAt: list.access.expiresAt,
+      models: list.models.map((m) => ({
+        id: m.id, label: m.label, efforts: m.efforts, tier: m.tier, locked: list.locked || !!m.locked,
+      })),
+      fetchedAt: list.fetchedAt,
+    };
+  });
+  return { ok: true, providers };
+}
+
+/** GET /api/pipeline/settings. */
+export function handleSettings(root: string) {
+  return { ok: true, settings: loadSettings(root) };
+}
+
+function merge(base: Record<string, unknown>, patch: Record<string, unknown>) {
+  const out = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    const current = out[key];
+    out[key] = isRecord(value) && isRecord(current) ? merge(current, value) : value;
+  }
+  return out;
+}
+
+/** PUT /api/pipeline/settings: the key check happens in the caller. */
+export async function handleSettingsSave(
+  root: string,
+  body: Record<string, unknown>,
+  deps: DiscoveryDeps = {},
+): Promise<RouteReply> {
+  const patch = body.settings;
+  if (!isRecord(patch)) throw new HttpError(400, 'VALIDATION_ERROR', '"settings" must be an object');
+  let next;
+  try {
+    const current = loadSettings(root) as unknown as Record<string, unknown>;
+    next = parseSettings(merge(current, patch));
+  } catch (err) {
+    throw new HttpError(400, 'VALIDATION_ERROR', (err as Error).message);
+  }
+  const { access, catalog } = await loadAll(root, deps);
+  const issues = checkRoleModels(next, access, catalog);
+  if (issues.length > 0) {
+    const error = `Fix ${issues.length} locked model${issues.length === 1 ? '' : 's'} to save`;
+    return { status: 400, body: { ok: false, error, code: 'LOCKED_MODEL', issues } };
+  }
+  return { status: 200, body: { ok: true, settings: writeSettings(root, patch) } };
+}
