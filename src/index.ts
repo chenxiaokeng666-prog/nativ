@@ -27,6 +27,7 @@ import {
   runWorktreeRemove,
 } from './commands/worktree.js';
 import { runUpdate } from './commands/update.js';
+import { defaultHasBinary } from './core/setup/types.js';
 import { runDbStatus, runDbInspect, runDbDiff, runDbSync, runDbUi } from './commands/db.js';
 import { runMcp } from './commands/mcp.js';
 import { runVerify } from './commands/verify.js';
@@ -64,6 +65,14 @@ function parseGitVisibility(value: string): 'hidden' | 'shared' {
   return value;
 }
 
+function collectCli(value: string, previous: string[]): string[] {
+  // Claude Code hooks are always installed, so --cli claude adds nothing.
+  if (value === 'claude') return previous;
+  return [...previous, value];
+}
+
+const CLI_NAMES_HELP = 'Also install hooks for this CLI (gemini, codex or antigravity); repeatable';
+
 export function createProgram(): Command {
   const program = new Command();
 
@@ -78,8 +87,9 @@ export function createProgram(): Command {
     .option('-f, --force', 'Overwrite existing specification and directive files')
     .option('--design <profile>', 'Design profile: nativ, taste-v1 or taste-v2')
     .option('--git-visibility <mode>', 'Git visibility of generated files: hidden (default) or shared', parseGitVisibility)
+    .option('--cli <name>', CLI_NAMES_HELP, collectCli, [])
     .action(async (targetDir, options) => {
-      await runInit(targetDir, options);
+      await runInit(targetDir, { ...options, detectBinary: defaultHasBinary });
     });
 
   program
@@ -125,8 +135,14 @@ export function createProgram(): Command {
     .description('Refresh directives, role guides and the Claude Code configuration to the latest templates. Files you edited are kept; contracts and the plan are never touched')
     .option('-f, --force', 'Also replace directive and role-guide files that were edited by hand')
     .option('--git-visibility <mode>', 'Git visibility of generated files: hidden (default) or shared', parseGitVisibility)
+    .option('--cli <name>', CLI_NAMES_HELP, collectCli, [])
     .action(async (targetDir, options) => {
-      await runUpdate(targetDir, { force: options.force, gitVisibility: options.gitVisibility });
+      await runUpdate(targetDir, {
+        force: options.force,
+        gitVisibility: options.gitVisibility,
+        cli: options.cli,
+        detectBinary: defaultHasBinary,
+      });
     });
 
   program
