@@ -315,6 +315,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'GET /api/pipeline/worktrees':
           return sendJson(res, 200, { ok: true, worktrees: await describeWorktrees(root, feed) });
         case 'POST /api/pipeline/worktrees/action':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleWorktreeAction(root, await readJsonBody(req)));
         case 'GET /api/pipeline/worktrees/diff':
           return sendJson(res, 200, await handleWorktreeDiff(root, url.searchParams));
@@ -385,9 +386,12 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, handleAgents(root, feed));
         case 'GET /api/pipeline/attention':
           return sendJson(res, 200, handleAttention(root));
-        case 'POST /api/pipeline/attention/act':
+        case 'POST /api/pipeline/attention/act': {
           requireHuman(req, human);
-          return sendJson(res, 200, await handleAttentionAct(root, await readJsonBody(req), supervisor));
+          const reply = await handleAttentionAct(root, await readJsonBody(req), supervisor);
+          events.publishChange('attention_change', { at: new Date().toISOString() });
+          return sendJson(res, 200, reply);
+        }
         case 'POST /api/pipeline/review/bulk':
           requireHuman(req, human);
           return sendJson(res, 200, handleReviewBulk(root, await readJsonBody(req)));
@@ -421,6 +425,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'PUT /api/pipeline/settings': {
           requireHuman(req, human);
           const reply = await handleSettingsSave(root, await readJsonBody(req));
+          if (reply.status === 200) events.publishChange('settings_change', { at: new Date().toISOString() });
           return sendJson(res, reply.status, reply.body);
         }
         case 'POST /api/pipeline/providers/connect': {
