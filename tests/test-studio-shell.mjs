@@ -121,8 +121,6 @@ const api = {
 // 2. sidebar
 {
   const ctx = createStudio();
-  // The harness order has no nav flag; pages that opt out of the sidebar are hidden here.
-  run(ctx, 'Studio.order.forEach(function (p) { if (p.id === "transcripts") p.nav = false; })');
   loadModel(ctx, api);
   const html = run(ctx,
     'Studio.sidebarHtml({ model: Studio.model, view: "tasks", worktreeCount: 2, benchmarkText: "364" })');
