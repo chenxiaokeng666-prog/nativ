@@ -49,6 +49,9 @@ import {
 import {
   handleProviders, handleSettings, handleSettingsSave,
 } from './routes/settings-routes.js';
+import {
+  handleProviderConnect, handleProviderDisconnect, handleProviderKey,
+} from './routes/connect-routes.js';
 import { handleAgents } from './routes/agents-routes.js';
 import { handleReviewBulk, handleReviewBulkUndo } from './routes/review-bulk-routes.js';
 import { handleAttention, handleAttentionAct } from './routes/attention-routes.js';
@@ -210,6 +213,11 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
     }
     if (REVIEW_TRIGGERS.includes(file) && !queueOwnsLoop(root)) scheduleAutoReview();
   });
+
+  // Only called when a provider's state really changed.
+  const publishProviderChange = (): void => {
+    events.publishChange('provider_change', { at: new Date().toISOString() });
+  };
 
   const feed = new ActivityFeed(root, (count) => {
     events.publishChange('activity_change', { at: new Date().toISOString(), count });
@@ -415,6 +423,24 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           const reply = await handleSettingsSave(root, await readJsonBody(req));
           return sendJson(res, reply.status, reply.body);
         }
+        case 'POST /api/pipeline/providers/connect': {
+          requireHuman(req, human);
+          const reply = await handleProviderConnect(root, await readJsonBody(req));
+          if (reply.body.state === 'connected') publishProviderChange();
+          return sendJson(res, reply.status, reply.body);
+        }
+        case 'POST /api/pipeline/providers/key': {
+          requireHuman(req, human);
+          const reply = await handleProviderKey(root, await readJsonBody(req));
+          if (reply.body.ok === true) publishProviderChange();
+          return sendJson(res, reply.status, reply.body);
+        }
+        case 'POST /api/pipeline/providers/disconnect': {
+          requireHuman(req, human);
+          const reply = await handleProviderDisconnect(root, await readJsonBody(req));
+          if (reply.body.removed === true) publishProviderChange();
+          return sendJson(res, reply.status, reply.body);
+        }
         case 'POST /api/pipeline/stop':
           return sendJson(res, 200, handleStop(root, await readJsonBody(req)));
         case 'GET /favicon.ico':
@@ -442,6 +468,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/review/bulk', '/api/pipeline/review/bulk/undo',
           '/api/pipeline/attention', '/api/pipeline/attention/act', '/api/pipeline/providers',
           '/api/pipeline/providers/refresh', '/api/pipeline/settings',
+          '/api/pipeline/providers/connect', '/api/pipeline/providers/key',
+          '/api/pipeline/providers/disconnect',
           '/api/pipeline/benchmarks/summary', '/api/pipeline/studio/home',
           '/api/pipeline/studio/home/stats',
         ];
