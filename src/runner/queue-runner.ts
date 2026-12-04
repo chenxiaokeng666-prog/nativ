@@ -1,3 +1,4 @@
+import { clearStopFlag, setStopFlag } from '../core/stop-flag.js';
 import { matchesTarget } from '../core/enforcement.js';
 import type { NotifyEvent } from '../core/notify.js';
 import type { QueueData } from '../core/activity/event-types.js';
@@ -38,7 +39,12 @@ export interface QueueSupervisor {
   listPaused(): RunnerRecord[];
   getRun(taskId: string): RunnerRecord | null;
   abort(taskId: string, reason?: string): Promise<unknown>;
+  /** Stops a live run after its current step and keeps its session for resume. */
+  stopAfterStep?(taskId: string): void;
 }
+
+/** The queue state with the owner's after-step choice. */
+type OwnerState = QueueState & { afterStep?: boolean };
 
 export interface QueueDeps {
   supervisor: QueueSupervisor;
@@ -65,6 +71,8 @@ export interface QueueDeps {
   probeStartMs?: number;
   notify: (event: NotifyEvent, key: string, summary: string) => void;
   event: (data: QueueData) => void;
+  /** Sets or clears the stop flag that denies chat sessions' next tool. */
+  stopFlag?: { set(): void; clear(): void };
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -79,9 +87,14 @@ export function sharesTarget(a: QueueTask, b: QueueTask): boolean {
 }
 
 /** Sets or clears the owner pause on a running queue; the runner acts on its next tick. */
-export function setOwnerPause(root: string, on: boolean): QueueState {
-  const patch: Partial<QueueState> = { pauseRequested: on };
+export function setOwnerPause(root: string, on: boolean, afterStep = false): QueueState {
+  const patch: Partial<OwnerState> = { pauseRequested: on, afterStep: on && afterStep };
   return heartbeat(root, patch);
+}
+
+/** The stop flag in a project root, for the queue deps. */
+export function rootStopFlag(root: string): { set(): void; clear(): void } {
+  return { set: () => void setStopFlag(root, undefined, new Date(), true), clear: () => void clearStopFlag(root) };
 }
 
 function requireMilestoneId(state: QueueState): string {
@@ -103,6 +116,9 @@ export class QueueRunner {
   // The agent id each active task was claimed under; a resumed run reuses it.
   private readonly agents = new Map<string, string>();
   private ticking = false;
+  // Runs asked to stop after their step, then those held until the owner resumes.
+  private readonly stepStopping = new Set<string>();
+  private readonly ownerHeld = new Set<string>();
 
   constructor(private readonly deps: QueueDeps) {}
 
@@ -133,7 +149,7 @@ export class QueueRunner {
     state = this.deps.store.read();
     if (state.stopRequested) return this.stopping(state);
     if (state.state === 'paused_limit') return this.whilePaused(state);
-    if (this.ownerPaused(state)) return true;
+    if (await this.ownerPaused(state)) return true;
     if (await this.reviewLimited()) return true;
     const m = this.deps.milestone();
     if (!m) return this.finish();
@@ -146,16 +162,40 @@ export class QueueRunner {
   }
 
   /** Owner pause: nothing new is dispatched; active runs finish. Resume clears the flag. */
-  private ownerPaused(state: QueueState): boolean {
+  private async ownerPaused(state: OwnerState): Promise<boolean> {
     if (state.pauseRequested) {
       if (state.state !== 'paused_owner') this.deps.event({ action: 'pause', state: 'paused_owner' });
       this.save({ state: 'paused_owner' });
+      if (state.afterStep) this.stopAfterStep();
       return true;
     }
     if (state.state !== 'paused_owner') return false;
+    this.deps.stopFlag?.clear();
+    await this.resumeOwnerHeld();
     this.save({ state: 'running' });
     this.deps.event({ action: 'resume', state: 'running' });
     return false;
+  }
+
+  /** Each live run stops after its step; chat sessions are denied by the stop flag. */
+  private stopAfterStep(): void {
+    this.deps.stopFlag?.set();
+    for (const id of this.active.keys()) {
+      if (this.stepStopping.has(id)) continue;
+      this.stepStopping.add(id);
+      this.deps.supervisor.stopAfterStep?.(id);
+    }
+  }
+
+  /** Runs the owner paused restart with the continue prompt; not a failed attempt. */
+  private async resumeOwnerHeld(): Promise<void> {
+    const m = this.deps.milestone();
+    for (const id of [...this.ownerHeld]) {
+      this.ownerHeld.delete(id);
+      await this.deps.supervisor.resume(id);
+      const task = m?.tasks.find((t) => t.id === id);
+      if (task) this.active.set(id, task);
+    }
   }
 
   private async stopping(state: QueueState): Promise<boolean> {
@@ -186,6 +226,10 @@ export class QueueRunner {
       const run = this.deps.supervisor.getRun(id);
       if (run && ['spawning_worktree', 'running', 'verifying', 'merging'].includes(run.status)) continue;
       this.active.delete(id);
+      if (this.stepStopping.delete(id) && this.taskStatus(id) === 'in_progress') {
+        this.ownerHeld.add(id);
+        continue;
+      }
       if (run?.status === 'paused') {
         this.pause(run.resumeAt ? { limited: true, resumeAt: run.resumeAt } : null);
         continue;

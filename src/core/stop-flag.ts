@@ -8,14 +8,20 @@ export interface StopFlag {
   v: 1;
   at: string;
   taskId?: string;
+  /** An owner pause after the step: chat sessions stop at their next tool. */
+  afterStep?: boolean;
 }
 
 export function stopFilePath(root: string): string {
   return path.join(root, '.nativ', 'stop.json');
 }
 
-export function setStopFlag(root: string, taskId?: string, now = new Date()): StopFlag {
-  const flag: StopFlag = { v: 1, at: now.toISOString(), ...(taskId ? { taskId } : {}) };
+export function setStopFlag(
+  root: string, taskId?: string, now = new Date(), afterStep = false,
+): StopFlag {
+  const flag: StopFlag = {
+    v: 1, at: now.toISOString(), ...(taskId ? { taskId } : {}), ...(afterStep ? { afterStep } : {}),
+  };
   fs.mkdirSync(path.dirname(stopFilePath(root)), { recursive: true });
   fs.writeFileSync(stopFilePath(root), JSON.stringify(flag, null, 2) + '\n');
   return flag;
@@ -57,6 +63,14 @@ export function stopDenies(
   if (!flag) return null;
   if (flag.taskId && !laneTaskIds.includes(flag.taskId)) return null;
   return flag;
+}
+
+export const PAUSE_STEP_MESSAGE =
+  'The owner paused all agents after this step. Stop here and say what you were doing.';
+
+/** The deny text for a flag: the pause wording for an after-step pause. */
+export function denyMessage(flag: StopFlag, taskId?: string): string {
+  return flag.afterStep ? PAUSE_STEP_MESSAGE : stopMessage(taskId);
 }
 
 export function stopMessage(taskId?: string): string {
