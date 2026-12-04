@@ -102,7 +102,7 @@ export interface ProjectTelemetry {
   version: string;
   projectName: string;
   lastUpdated: string;
-  modelTierDefault: string;
+  modelTierDefault: string | null;
   summary: TelemetrySummary;
   tasks: TaskTelemetryRecord[];
   violations?: RoleViolationRecord[];
@@ -128,6 +128,7 @@ export function priceUsageUsd(
   model: string,
   usage: Pick<ActualTokenUsage, 'inputTokens' | 'outputTokens' | 'cacheCreationTokens' | 'cacheReadTokens'>,
 ): number | null {
+  if (!model) return null;
   const p = findModelPricing(model);
   if (!p) return null;
   const cost =
@@ -152,9 +153,9 @@ function addCost(a: number | null, b: number | null): number | null {
   return Math.round((a + b) * 1_000_000) / 1_000_000;
 }
 
-export function emptyActualUsage(model: string): ActualTokenUsage {
+export function emptyActualUsage(model: string | null): ActualTokenUsage {
   return {
-    model,
+    model: model ?? '',
     turns: 0,
     inputTokens: 0,
     outputTokens: 0,
@@ -185,7 +186,8 @@ export function cacheHitRate(usage: Pick<ActualTokenUsage, 'inputTokens' | 'cach
 }
 
 /** Prices estimated input/output tokens at a model's list rates. */
-export function priceEstimate(model: string, inputEstimated: number, outputEstimated: number): number | null {
+export function priceEstimate(model: string | null, inputEstimated: number, outputEstimated: number): number | null {
+  if (!model) return null;
   const p = findModelPricing(model);
   if (!p) return null;
   const cost = (inputEstimated / 1_000_000) * p.inputPerM + (outputEstimated / 1_000_000) * p.outputPerM;
@@ -253,7 +255,7 @@ export function loadTelemetry(telemetryPath: string, projectName: string = 'proj
     version: '1.0.0',
     projectName,
     lastUpdated: new Date().toISOString(),
-    modelTierDefault: 'claude-opus-5-5',
+    modelTierDefault: null,
     summary: {
       totalTasksCompleted: 0,
       totalDurationMs: 0,
@@ -551,7 +553,7 @@ export function formatTelemetrySummary(telemetry: ProjectTelemetry, plan?: { com
 
   const lines = [
     pc.bold(pc.cyan('\n⚡ Execution & Cost Telemetry')),
-    pc.dim('  Model Tier Benchmark: ') + pc.white(telemetry.modelTierDefault),
+    pc.dim('  Model Tier Benchmark: ') + pc.white(telemetry.modelTierDefault ?? 'not set'),
     pc.dim('  Tasks Completed:      ') +
       pc.green(`${summary.totalTasksCompleted}`) +
       (untracked ? pc.dim(` measured (+${untracked} completed without telemetry)`) : ''),

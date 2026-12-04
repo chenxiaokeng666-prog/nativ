@@ -176,14 +176,17 @@ export async function listModels(
     const listError = `${code} - ${err instanceof ProviderError ? err.message : 'listing failed'}`;
     const rejected = code === 'NO_CREDENTIALS' && id.endsWith('-api');
     const seen: AccessResult = rejected ? { ...access, state: 'signed-out' } : access;
-    return { ...fallback(root, id, seen, false, now), listError };
+    const kept = fallback(root, id, seen, false, now);
+    // A failed API listing shows no models, so none is mistaken for a live result.
+    if (id.endsWith('-api')) return { ...kept, models: [], listError };
+    return { ...kept, listError };
   }
   const fetchedAt = new Date(now).toISOString();
   if (fetched === null) {
     return { models: priceModels(root, id), source: 'prices', fetchedAt, access, locked: false };
   }
   if (fetched.models.length === 0) {
-    const models = priceModels(root, id);
+    const models = id.endsWith('-api') ? [] : priceModels(root, id);
     const listError = 'EMPTY - the provider returned no models';
     return { models, source: 'prices', fetchedAt, access, locked: false, listError };
   }
