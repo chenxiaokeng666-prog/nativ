@@ -4,6 +4,7 @@ import { MasterPlan, MasterPlanTask, MasterPlanMilestone } from '../../scanner/t
 import { checkCodeShape, formatCodeShapeReport, modeForIssue } from '../code-shape.js';
 import { resolveActiveProfileSettings } from '../profiles.js';
 import { resolveMainRoot } from '../root-resolver.js';
+import { resolveVerifyTimeout } from '../verify-timeout.js';
 import {
   NO_ISOLATION, needsRun, openIsolation, runPhasesIn, runInPlan, diagnose,
 } from './isolation.js';
@@ -61,10 +62,16 @@ export function applyCodeShape(
  * first failure, then the task's own command (both in a clean copy when isolation is on),
  * then the code-shape check on the real tree.
  */
+export function verifyLimitMs(task: MasterPlanTask, options: RunOptions): number {
+  const root = options.configDir ?? options.cwd;
+  return resolveVerifyTimeout(root, task, options.timeout).ms;
+}
+
 export async function runTaskVerification(
   task: MasterPlanTask,
-  options: RunOptions,
+  baseOptions: RunOptions,
 ): Promise<VerificationResult> {
+  const options = { ...baseOptions, timeout: verifyLimitMs(task, baseOptions) };
   const configDir = options.configDir ?? options.cwd;
   const settings = resolveActiveProfileSettings(resolveMainRoot(configDir));
   const wanted = options.isolation ?? settings.verifyIsolation;
