@@ -30,6 +30,8 @@ export interface AccessResult {
 export interface AccessDeps extends ProviderDeps {
   /** Skips the cache read; the result is still cached. */
   fresh?: boolean;
+  /** Probes without writing the cache, so no state is recorded. */
+  readOnly?: boolean;
   /** Stat only; the file is never opened. */
   exists?: (file: string) => boolean;
   /** Injected credential store lookup; presence only, never the value. */
@@ -188,6 +190,7 @@ export async function checkAccess(
   const found = await probe(root, id, deps, now);
   if (found.state === 'unreachable' && hit) return hit;
   const result: AccessResult = { id, ...found, checkedAt: new Date(now).toISOString() };
+  if (deps.readOnly) return result;
   cache[id] = result;
   writeCache(root, cache);
   return result;

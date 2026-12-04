@@ -106,7 +106,7 @@ async function accessChecks(root: string, options: DoctorOptions): Promise<Docto
   const checks: DoctorCheck[] = [];
   const access: AccessMap = {};
   for (const id of PROVIDER_IDS) {
-    const result = await checkAccess(root, id, options.providerDeps ?? {});
+    const result = await checkAccess(root, id, { ...options.providerDeps, readOnly: true });
     access[id] = result;
     checks.push({ id: `access:${id}`, status: 'info', message: accessLine(result) });
   }
