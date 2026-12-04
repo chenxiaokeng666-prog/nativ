@@ -85,7 +85,7 @@ export const dispatchScript = String.raw`  // ─── Autonomous dispatch: POS
     if (engine === 'cli') {
       return budget ? 'Passed to Claude Code as MAX_THINKING_TOKENS=' + budget + '.' : 'Claude Code chooses its own thinking budget.';
     }
-    if (!budget) return 'Runs at low effort, the fastest setting (Claude Opus 5.5 cannot switch thinking off entirely).';
+    if (!budget) return 'Runs at low effort, the fastest setting (the model cannot switch thinking off entirely).';
     var effort = budget <= 2048 ? 'medium' : budget <= 8192 ? 'high' : budget <= 32768 ? 'xhigh' : 'max';
     return 'Runs at ' + effort + ' effort: the native engine maps token budgets onto effort levels.';
   }
