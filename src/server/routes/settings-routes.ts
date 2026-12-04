@@ -1,6 +1,8 @@
 import { loadSettings, writeSettings } from '../../core/settings/load.js';
 import { checkRoleModels, type AccessMap, type CatalogMap } from '../../core/settings/role-check.js';
 import { isRecord, parseSettings, SETTINGS_DEFAULTS } from '../../core/settings/schema.js';
+import { apiKeyVariable } from '../../providers/access.js';
+import { apiKeySource, type ApiProvider } from '../../providers/api-key.js';
 import { listModels, type DiscoveryDeps } from '../../providers/discovery.js';
 import { PROVIDER_IDS, providerFamily, type CurrentProviderId } from '../../providers/types.js';
 import { HttpError } from '../http-utils.js';
@@ -27,6 +29,24 @@ async function loadAll(root: string, deps: DiscoveryDeps) {
   return { access, catalog };
 }
 
+type KeySource = 'environment' | 'store';
+
+// Names where an API key comes from; never the key itself.
+function keySourceOf(id: CurrentProviderId, deps: DiscoveryDeps): KeySource | undefined {
+  if (!apiKeyVariable(id)) return undefined;
+  const lookup = deps.keySource ?? apiKeySource;
+  let source: string | null;
+  try {
+    source = lookup(id as ApiProvider, { env: deps.env });
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'CREDENTIAL_STORE_UNAVAILABLE') throw error;
+    return undefined;
+  }
+  if (source === 'nativ environment variable') return 'environment';
+  if (source === 'system credential store') return 'store';
+  return undefined;
+}
+
 /** GET /api/pipeline/providers and POST .../providers/refresh. Never carries a secret value. */
 export async function handleProviders(root: string, refresh: boolean, deps: DiscoveryDeps = {}) {
   const all = await loadAll(root, { ...deps, refresh, fresh: refresh });
@@ -40,6 +60,7 @@ export async function handleProviders(root: string, refresh: boolean, deps: Disc
       via: list.access.via,
       state,
       expiresAt: list.access.expiresAt,
+      keySource: keySourceOf(id, deps),
       models: list.models.map((m) => ({
         id: m.id, label: m.label, efforts: m.efforts, tier: m.tier, locked: list.locked || !!m.locked,
       })),
