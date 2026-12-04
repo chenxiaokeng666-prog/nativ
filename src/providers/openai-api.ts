@@ -92,5 +92,14 @@ export async function listOpenAiModels(root: string, deps: KeyedProviderDeps = {
   }, DEFAULT_TIMEOUT_MS);
   const data = await readJson<{ data?: Array<{ id?: unknown }> }>(res);
   if (!Array.isArray(data.data)) throw new ProviderError('BAD_RESPONSE', 'OpenAI returned no model list.');
-  return data.data.map((m) => m.id).filter((id): id is string => typeof id === 'string');
+  const ids = data.data.map((m) => m.id).filter((id): id is string => typeof id === 'string');
+  return ids.filter(isChatModel);
+}
+
+// The list API has no capability field, so chat models are told apart by family name.
+const CHAT_FAMILY = /^(gpt-|chatgpt-|o\d)/;
+const NON_CHAT = /(embedding|whisper|tts|transcribe|dall-e|image|moderation|audio|realtime|search|instruct|codex)/;
+
+function isChatModel(id: string): boolean {
+  return CHAT_FAMILY.test(id) && !NON_CHAT.test(id);
 }

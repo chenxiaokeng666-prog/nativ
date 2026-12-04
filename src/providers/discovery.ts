@@ -6,7 +6,6 @@ import { listAntigravityModels } from './antigravity-cli.js';
 import { listClaudeApiModelDetails } from './claude-api.js';
 import { listCodexModelDetails } from './codex-cli.js';
 import { listGeminiApiModels } from './gemini.js';
-import { listGeminiCliModels } from './gemini-cli.js';
 import { listOpenAiModels } from './openai-api.js';
 import { providerFamily, ProviderError, type CurrentProviderId } from './types.js';
 
@@ -95,7 +94,6 @@ async function fetchModels(
   if (id === 'gemini-api') {
     return { models: plain(await listGeminiApiModels(root, deps)), source: 'api' };
   }
-  if (id === 'gemini-cli') return { models: plain(listGeminiCliModels()), source: 'cli' };
   if (id === 'antigravity-cli') {
     const found = await listAntigravityModels(deps);
     const models = found.map((m) => ({
