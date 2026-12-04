@@ -50,6 +50,8 @@ export interface SetupOptions {
   /** Whether nativ's files stay out of git (hidden, the default) or are shared with the team. */
   gitVisibility?: GitVisibility;
   hasBinary?: (name: string) => boolean;
+  /** Other CLIs (gemini, codex, antigravity) to install hooks for even when their file is missing. */
+  clis?: string[];
   templatesDir?: string;
 }
 
@@ -88,6 +90,20 @@ export function defaultHasBinary(name: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** CLIs nativ can write hooks for, with the binary each one runs as. */
+export const SETUP_CLI_BINARIES: Record<string, string> = { gemini: 'gemini', codex: 'codex', antigravity: 'agy' };
+
+/** The CLIs named with --cli (validated) plus any whose binary the detector finds. */
+export function resolveSetupClis(named: string[] = [], detect?: (binary: string) => boolean): string[] {
+  const unknown = named.filter((name) => !(name in SETUP_CLI_BINARIES));
+  if (unknown.length) {
+    const known = Object.keys(SETUP_CLI_BINARIES).join(', ');
+    throw new Error(`Unknown --cli ${unknown.join(', ')}. Use one of: ${known}.`);
+  }
+  const found = detect ? Object.keys(SETUP_CLI_BINARIES).filter((n) => detect(SETUP_CLI_BINARIES[n])) : [];
+  return [...new Set([...named, ...found])];
 }
 
 function quoteIfNeeded(part: string): string {

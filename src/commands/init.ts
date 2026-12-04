@@ -5,7 +5,9 @@ import { createHash } from 'node:crypto';
 import pc from 'picocolors';
 import { detectProject } from '../scanner/detector.js';
 import { buildContextContent } from '../scanner/context-builder.js';
-import { runSetup, printSetupResult } from './setup.js';
+import { printSetupResult } from './setup.js';
+import { applySetup } from '../core/setup/setup-planner.js';
+import { resolveSetupClis } from '../core/setup/types.js';
 import { stampManaged } from '../core/setup-assets.js';
 import { DESIGN_PROFILES } from '../core/design-rules.js';
 import { scanStyle } from '../core/style/style-scan.js';
@@ -90,7 +92,8 @@ function scanCodeStyle(targetDir: string): string[] {
 
 export async function runInit(
   targetDirArg?: string,
-  options: { force?: boolean; design?: string; gitVisibility?: 'hidden' | 'shared' } = {},
+  options: { force?: boolean; design?: string; gitVisibility?: 'hidden' | 'shared';
+    cli?: string[]; detectBinary?: (binary: string) => boolean } = {},
 ) {
   if (options.design !== undefined && !(DESIGN_PROFILES as readonly string[]).includes(options.design)) {
     const list = DESIGN_PROFILES.join(', ');
@@ -219,10 +222,9 @@ export async function runInit(
 
   // 10. Claude Code configuration: MCP server, hooks, permissions, agents, AGENTS.md. Merges; never overwrites.
   console.log(pc.yellow('Configuring Claude Code (MCP server, hooks, agents)...'));
-  const setup = await runSetup(targetDir, { quiet: true, gitVisibility: options.gitVisibility });
-  if (setup) {
-    printSetupResult(setup);
-  }
+  const clis = resolveSetupClis(options.cli, options.detectBinary);
+  const setup = applySetup(targetDir, { gitVisibility: options.gitVisibility, clis });
+  printSetupResult(setup);
 
   const pendingRules = scanCodeStyle(targetDir);
 

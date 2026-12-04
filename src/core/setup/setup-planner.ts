@@ -91,7 +91,7 @@ function readManagedHistory(templatesDir: string): Record<string, string[]> {
   return text === null ? {} : (JSON.parse(text) as Record<string, string[]>);
 }
 
-export function planSetup(rootArg: string, options: SetupOptions & { clis?: string[] } = {}): SetupPlan {
+export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPlan {
   const root = path.resolve(rootArg);
   const invocation = options.command?.trim()
     ? resolveCliInvocation({ command: options.command, hasBinary: options.hasBinary })
@@ -276,7 +276,7 @@ export function planSetup(rootArg: string, options: SetupOptions & { clis?: stri
 /** Writes the planned differences. Idempotent: applying twice changes nothing the second time. */
 export function applySetup(
   rootArg: string,
-  options: SetupOptions & { dryRun?: boolean; clis?: string[] } = {},
+  options: SetupOptions & { dryRun?: boolean } = {},
 ): SetupResult {
   const plan = planSetup(rootArg, options);
   if (!options.dryRun) {

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import pc from 'picocolors';
 import { detectProject } from '../scanner/detector.js';
 import { applySetup, getTemplatesDir, planTemplateFile, type AssetChange } from '../core/setup-assets.js';
+import { resolveSetupClis } from '../core/setup/types.js';
 import { printSetupResult } from './setup.js';
 import { runValidate } from './validate.js';
 
@@ -53,6 +54,10 @@ export interface UpdateOptions {
   /** Also replace directive and role-guide files that were edited by hand. */
   force?: boolean;
   gitVisibility?: 'hidden' | 'shared';
+  /** CLIs named with --cli; their hooks are installed even when the binary is not found. */
+  cli?: string[];
+  /** Binary check used to find installed CLIs; no detection when omitted. */
+  detectBinary?: (binary: string) => boolean;
 }
 
 const ICON: Record<string, string> = { created: '+', updated: '~', unchanged: '=', skipped: '!' };
@@ -86,6 +91,7 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
     return;
   }
 
+  const clis = resolveSetupClis(options.cli, options.detectBinary);
   const projectInfo = detectProject(targetDir);
   const timestamp = new Date().toISOString();
 
@@ -123,7 +129,7 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
 
   // 2. Everything `nativ setup` manages: AGENTS.md, .claude/agents/, settings, MCP server
   console.log(pc.bold('\nClaude Code configuration'));
-  const setup = applySetup(targetDir, { force: options.force, gitVisibility: options.gitVisibility });
+  const setup = applySetup(targetDir, { force: options.force, gitVisibility: options.gitVisibility, clis });
   printSetupResult(setup);
 
   // 3. Backfill missing core contracts safely (NEVER overwrite existing project state)
