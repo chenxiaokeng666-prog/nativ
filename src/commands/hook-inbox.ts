@@ -48,6 +48,7 @@ export function runHookInbox(targetDir: string | undefined, options: HookInboxOp
 
 function deliver(targetDir: string | undefined, options: HookInboxOptions): void {
   const dialect = options.cli || detectDialect(options.payload);
+  if (dialect === 'antigravity') return deliverAntigravity(targetDir, options);
   const input = normalizeHookInput(dialect, options.payload);
   if (!input || input.event === 'stop' || input.event === 'subagent-stop') return;
   const root = resolveMainRoot(targetDir ?? (input.cwd || process.cwd()));
@@ -61,4 +62,34 @@ function deliver(targetDir: string | undefined, options: HookInboxOptions): void
   const step = stepCount(root, lane);
   for (const f of found) markDelivered(root, f.key, f.message.id, step, 'hook');
   (options.output ?? ((t: string) => process.stdout.write(t)))(`${line}\n`);
+}
+
+function write(options: HookInboxOptions): (text: string) => void {
+  return options.output ?? ((t: string) => process.stdout.write(t));
+}
+
+// Antigravity: PreInvocation injects a userMessage; Stop asks the agent to continue.
+function deliverAntigravity(targetDir: string | undefined, options: HookInboxOptions): void {
+  const payload = options.payload as Record<string, unknown> | undefined;
+  if (!payload || typeof payload !== 'object') return;
+  const name = payload.hookEventName;
+  if (name !== 'PreInvocation' && name !== 'Stop') return;
+  const conversation = typeof payload.conversationId === 'string' ? payload.conversationId : '';
+  if (!conversation) return;
+  const cwd = typeof payload.cwd === 'string' ? payload.cwd : '';
+  const root = resolveMainRoot(targetDir ?? (cwd || process.cwd()));
+  const lane = laneKey(conversation, '', '');
+  const keys = agentKeys(lane);
+  const found = keys.flatMap((key) => pendingMessages(root, key).map((message) => ({ key, message })));
+  if (!found.length) {
+    if (name === 'PreInvocation') write(options)('{}\n');
+    return;
+  }
+  const text = found.map((f) => frame(f.message)).join('\n');
+  const answer = name === 'Stop'
+    ? { decision: 'continue', reason: text }
+    : { injectSteps: [{ userMessage: text }] };
+  const step = stepCount(root, lane);
+  write(options)(`${JSON.stringify(answer)}\n`);
+  for (const f of found) markDelivered(root, f.key, f.message.id, step, 'hook');
 }
