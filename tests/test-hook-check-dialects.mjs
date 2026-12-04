@@ -6,6 +6,11 @@ import { Readable } from 'node:stream';
 import { runHookCheck } from '../dist/commands/hook.js';
 
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-'));
+fs.mkdirSync(path.join(proj, '.nativ'));
+fs.writeFileSync(
+  path.join(proj, '.nativ', 'config.json'),
+  JSON.stringify({ roles: { worker: { provider: 'claude-cli', model: 'own-model', effort: null } } }),
+);
 fs.mkdirSync(path.join(proj, '.ai'));
 fs.writeFileSync(
   path.join(proj, '.ai', 'master_plan.json'),
@@ -79,8 +84,9 @@ const spawn = (model) => ({
 assert.equal(await run('claude', spawn(undefined)), null, 'no model inherits');
 assert.equal(await run('claude', spawn('some-other-model'), { mode: 'warn' }), null, 'warn allows');
 const blocked = await run('claude', spawn('some-other-model'), { mode: 'block' });
-// With no worker model configured the spawn passes; with one it must deny.
-assert.ok(blocked === null || /Helpers use the worker's model/.test(JSON.stringify(blocked)));
+assert.match(JSON.stringify(blocked), /Helpers use the worker's model \(own-model\)/);
+const tele = JSON.parse(fs.readFileSync(path.join(proj, '.ai', 'telemetry.json'), 'utf8'));
+assert.ok(tele.violations.some((v) => v.rule === 'role_scope'), 'telemetry records it');
 import { normalizeHookInput } from '../dist/core/hooks/dialect.js';
 const withId = normalizeHookInput('claude', { ...claude('Task', {}), tool_use_id: 'toolu_x' });
 assert.equal(withId.toolUseId, 'toolu_x');

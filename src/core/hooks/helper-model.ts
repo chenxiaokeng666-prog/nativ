@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROLE_ENV, worktreeTaskId } from '../enforcement.js';
 import { resolveProjectRoot } from '../root-resolver.js';
+import { recordRoleViolation } from '../telemetry.js';
 import { appendEvent } from '../activity/event-log.js';
 import { agentTypeFields, cleanPath, cleanText, spawnFacts } from '../activity/normalize.js';
 import type { EventLane } from '../activity/event-types.js';
@@ -119,4 +120,34 @@ export function emitSpawnEvent(payload: unknown, fallbackCwd: string): void {
   } catch {
     // Activity logging must never change the hook decision.
   }
+}
+
+/** Payloads are a few hundred bytes; anything past this is not a hook call. */
+const MAX_STDIN_BYTES = 1_000_000;
+
+export function readStdin(stream: NodeJS.ReadableStream): Promise<string> {
+  return new Promise((resolve) => {
+    let data = '';
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      resolve(data);
+    };
+    stream.setEncoding('utf8');
+    stream.on('data', (chunk: string) => {
+      data += chunk;
+      if (data.length > MAX_STDIN_BYTES) done();
+    });
+    stream.on('end', done);
+    stream.on('error', done);
+  });
+}
+
+/** A helper-model violation goes to telemetry and the activity log, in warn and block mode. */
+export async function recordHelperViolation(root: string, payload: unknown, mode: string): Promise<void> {
+  if (!fs.existsSync(path.join(root, '.ai'))) return;
+  const logged = mode === 'block' ? 'block' : 'warn';
+  await recordRoleViolation(root, { rule: 'role_scope', mode: logged, tool: 'Agent', path: '', taskIds: [] });
+  emitViolationEvent(root, payload, { rule: 'helper_model', mode: logged, tool: 'Agent', path: '' });
 }

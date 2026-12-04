@@ -22,29 +22,12 @@ import {
   detectDialect, formatHookAnswer, isDialect, normalizeHookInput,
   type HookAnswer, type NormalizedHookInput,
 } from '../core/hooks/dialect.js';
-import { emitSpawnEvent, emitViolationEvent, helperModelMessage } from '../core/hooks/helper-model.js';
+import {
+  emitSpawnEvent, emitViolationEvent, helperModelMessage, recordHelperViolation, readStdin,
+} from '../core/hooks/helper-model.js';
 
 /** Payloads are a few hundred bytes; anything past this is not a hook call. */
 const MAX_STDIN_BYTES = 1_000_000;
-
-function readStdin(stream: NodeJS.ReadableStream): Promise<string> {
-  return new Promise((resolve) => {
-    let data = '';
-    let settled = false;
-    const done = () => {
-      if (settled) return;
-      settled = true;
-      resolve(data);
-    };
-    stream.setEncoding('utf8');
-    stream.on('data', (chunk: string) => {
-      data += chunk;
-      if (data.length > MAX_STDIN_BYTES) done();
-    });
-    stream.on('end', done);
-    stream.on('error', done);
-  });
-}
 
 export interface HookCheckOptions {
   /** Stdin and stdout are injectable for tests. */
@@ -129,7 +112,7 @@ async function decide(payload: Raw, fallbackCwd: string, options: HookCheckOptio
   const early = stopReason(payload, fallbackCwd) ?? webReason(payload, fallbackCwd)
     ?? secretReason(payload, fallbackCwd);
   if (early) return deny(early);
-  const helper = helperAnswer(payload, fallbackCwd, options);
+  const helper = await helperAnswer(payload, fallbackCwd, options);
   if (helper) return helper;
   const scope = await scopeAnswer(payload, fallbackCwd, options);
   emitSpawnEvent(payload, fallbackCwd);
@@ -221,7 +204,11 @@ function secretReason(p: Raw, fallbackCwd: string): string | null {
 }
 
 /** A worker's helper on another model: recorded in warn mode, denied in block mode. */
-function helperAnswer(p: Raw, fallbackCwd: string, options: HookCheckOptions): HookAnswer | null {
+async function helperAnswer(
+  p: Raw,
+  fallbackCwd: string,
+  options: HookCheckOptions,
+): Promise<HookAnswer | null> {
   if (p.tool_name !== 'Agent' && p.tool_name !== 'Task') return null;
   const root = rootOf(p, fallbackCwd);
   const mode = options.mode ?? loadEnforcementMode(root);
@@ -229,10 +216,7 @@ function helperAnswer(p: Raw, fallbackCwd: string, options: HookCheckOptions): H
   const agentType = String(p.agent_type ?? '');
   const message = helperModelMessage({ root, agentType, toolInput: asRaw(p.tool_input) });
   if (!message) return null;
-  if (fs.existsSync(path.join(root, '.ai'))) {
-    const logged = mode === 'block' ? 'block' : 'warn';
-    emitViolationEvent(root, p, { rule: 'helper_model', mode: logged, tool: 'Agent', path: '' });
-  }
+  await recordHelperViolation(root, p, mode);
   return mode === 'block' ? deny(message) : null;
 }
 
