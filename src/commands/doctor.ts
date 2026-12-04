@@ -9,6 +9,10 @@ import { createProviders, providerCooldownRemaining } from '../providers/index.j
 import { checkHarnessIntegrity } from '../core/harness-integrity.js';
 import { findGenericKeys, genericKeyMessage } from '../core/generic-key-check.js';
 import type { ProviderDeps } from '../providers/index.js';
+import { checkAccess, type AccessResult } from '../providers/access.js';
+import { PROVIDER_IDS } from '../providers/types.js';
+import { loadSettings } from '../core/settings/load.js';
+import { checkRoleModels, type AccessMap } from '../core/settings/role-check.js';
 
 export type { CheckStatus } from '../core/harness-integrity.js';
 import type { CheckStatus } from '../core/harness-integrity.js';
@@ -91,8 +95,78 @@ export function analyzeMcpList(text: string): DoctorCheck[] {
   return checks;
 }
 
+function accessLine(result: AccessResult): string {
+  const via = result.via ? ` via ${result.via}` : '';
+  const expires = result.expiresAt ? `, expires ${result.expiresAt}` : '';
+  return `${result.id}: ${result.state}${via}${expires}`;
+}
+
+/** Reports each provider's access, then a warning per role locked to a provider without access. */
+async function accessChecks(root: string, options: DoctorOptions): Promise<DoctorCheck[]> {
+  const checks: DoctorCheck[] = [];
+  const access: AccessMap = {};
+  for (const id of PROVIDER_IDS) {
+    const result = await checkAccess(root, id, options.providerDeps ?? {});
+    access[id] = result;
+    checks.push({ id: `access:${id}`, status: 'info', message: accessLine(result) });
+  }
+  let issues;
+  try {
+    issues = checkRoleModels(loadSettings(root), access, {});
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    checks.push({ id: 'roles-settings', status: 'warn', message: `Locked roles were not checked: ${why}` });
+    return checks;
+  }
+  for (const issue of issues) {
+    checks.push({ id: `locked:${issue.role}`, status: 'warn', message: issue.message });
+  }
+  return checks;
+}
+
+const LEGACY_KEYS = [
+  { key: ['providers'], replacement: 'roles.<role>.provider', kind: 'read as a fallback' },
+  { key: ['models'], replacement: 'roles.<role>.model', kind: 'read as a fallback' },
+  { key: ['workerModels'], replacement: 'roles.worker.model', kind: 'ignored' },
+  { key: ['review', 'models'], replacement: 'roles.<role>.model', kind: 'ignored' },
+  { key: ['queue', 'checkModel'], replacement: 'roles.verifier.model', kind: 'ignored' },
+  { key: ['queue', 'fixModel'], replacement: 'roles.worker.model', kind: 'ignored' },
+];
+
+function readConfig(root: string): Record<string, unknown> | null {
+  const file = path.join(root, '.nativ', 'config.json');
+  if (!fs.existsSync(file)) return null;
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Names each legacy settings key found in .nativ/config.json and the key that replaces it. */
+function legacyKeyChecks(root: string): DoctorCheck[] {
+  const config = readConfig(root);
+  if (!config) return [];
+  const checks: DoctorCheck[] = [];
+  for (const { key, replacement, kind } of LEGACY_KEYS) {
+    let node: unknown = config;
+    for (const part of key) {
+      node = node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined;
+    }
+    if (node === undefined) continue;
+    const name = key.join('.');
+    checks.push({
+      id: `legacy-key:${name}`,
+      status: 'warn',
+      message: `${name} in .nativ/config.json is ${kind}. Use ${replacement} instead.`,
+    });
+  }
+  return checks;
+}
+
 /** Collects every check without changing anything. */
-export function collectChecks(root: string, options: DoctorOptions = {}): DoctorCheck[] {
+export async function collectChecks(root: string, options: DoctorOptions = {}): Promise<DoctorCheck[]> {
   const checks: DoctorCheck[] = [];
   const add = (id: string, status: CheckStatus, message: string, fixable = false) => checks.push({ id, status, message, fixable });
   const hasBinary = options.hasBinary ?? defaultHasBinary;
@@ -177,25 +251,31 @@ export function collectChecks(root: string, options: DoctorOptions = {}): Doctor
     );
   }
 
+  for (const c of await accessChecks(root, options)) checks.push(c);
+  for (const c of legacyKeyChecks(root)) checks.push(c);
+
   const generic = findGenericKeys(root);
   if (generic.length) add('generic-keys', 'warn', genericKeyMessage(generic));
 
   return checks;
 }
 
-export function runDoctor(targetDirArg?: string, options: DoctorOptions = {}): DoctorReport {
+export async function runDoctor(
+  targetDirArg?: string,
+  options: DoctorOptions = {},
+): Promise<DoctorReport> {
   const root = resolveProjectRoot(targetDirArg);
   const fixed: string[] = [];
 
   if (options.fix) {
-    const before = collectChecks(root, options).filter((c) => c.fixable);
+    const before = (await collectChecks(root, options)).filter((c) => c.fixable);
     if (before.length) {
       const result = applySetup(root, options);
       for (const change of result.changes) if (change.action === 'created' || change.action === 'updated') fixed.push(change.path);
     }
   }
 
-  const checks = collectChecks(root, options);
+  const checks = await collectChecks(root, options);
   const report: DoctorReport = { ok: !checks.some((c) => c.status === 'fail'), root, fixed, checks };
 
   if (options.json) {
