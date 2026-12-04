@@ -14,7 +14,7 @@ export const reviewSummaryScript = String.raw`  // ─── Right panel: review
 
   function reviewApprovedHtml(batch, hasKey) {
     var undo = hasKey
-      ? '<button type="button" class="btn outline" data-undo="' + esc(batch.id) + '">Undo</button>'
+      ? '<button type="button" class="btn outline" data-act="rv-bulk-undo" data-undo="' + esc(batch.id) + '">Undo</button>'
       : '';
     return '<div class="review-summary done"><strong>' + batch.items.length + ' approved</strong>' +
       '<span>Undo for the next 10 minutes</span>' + undo + '</div>';
@@ -24,7 +24,7 @@ export const reviewSummaryScript = String.raw`  // ─── Right panel: review
     var total = p.lessons + p.planChanges;
     if (!total) return '';
     var button = p.hasKey
-      ? '<button type="button" class="btn ok-outline" data-mark-all>Mark all good</button>'
+      ? '<button type="button" class="btn ok-outline" data-act="rv-bulk">Mark all good</button>'
       : '';
     return '<div class="review-summary"><strong>Review · ' + total + ' waiting</strong>' +
       '<span>' + p.lessons + ' lessons · ' + p.planChanges + ' plan changes, all low risk</span>' +

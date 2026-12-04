@@ -87,7 +87,7 @@ const routes = {
   '/api/pipeline/studio/home': { ok: true, tiles: ['agents', 'usage', 'first', 'milestone', 'spend', 'mix', 'feed'] },
   '/api/pipeline/agents': { ok: true, agents: [agent()] },
   '/api/pipeline/benchmarks/summary': { ok: true, measures: [{ id: 'firstTry', value: '88%', last: '81%' }] },
-  '/api/pipeline/usage': { ok: true, usage: { share: 0.5, resetsAt: new Date(NOW + 130 * 60_000).toISOString() } },
+  '/api/pipeline/usage': { ok: true, usage: { share: 0.5 }, resetsAt: new Date(NOW + 130 * 60_000).toISOString() },
   '/api/pipeline/studio/home/stats': { ok: true,
     spend: { weekUsd: 12.5, highestDay: { day: '2026-09-29', usd: 5 } },
     mix: { providers: [
@@ -229,7 +229,7 @@ await test('usage tile reads the usage route and says when it resets', async () 
   const html = await tiles(routes);
   assert.match(html, /50%/);
   assert.match(html, /Resets in 2h 10m/);
-  const none = await tiles({ ...routes, '/api/pipeline/usage': { ok: true, usage: { share: null, resetsAt: null } } });
+  const none = await tiles({ ...routes, '/api/pipeline/usage': { ok: true, usage: { share: null }, resetsAt: null } });
   assert.match(none, /Usage share not measured yet/);
 });
 

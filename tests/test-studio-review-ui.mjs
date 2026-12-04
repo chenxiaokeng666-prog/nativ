@@ -108,8 +108,8 @@ function bulkLoad(extra = {}) {
   };
   ctx2.Studio.right = {
     reviewSummary: (p) => (p.batch
-      ? `<b>${p.batch.items.length} approved</b><button data-undo="${p.batch.id}">Undo</button>`
-      : `<b>${p.lessons + p.planChanges} waiting</b><button data-mark-all>Mark all good</button>`),
+      ? `<b>${p.batch.items.length} approved</b><button data-act="rv-bulk-undo" data-undo="${p.batch.id}">Undo</button>`
+      : `<b>${p.lessons + p.planChanges} waiting</b><button data-act="rv-bulk">Mark all good</button>`),
   };
   ctx2.Studio.go = (v) => { ctx2.went = v; };
   ctx2.Date = Date;

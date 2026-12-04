@@ -152,8 +152,7 @@ export const reviewScript = String.raw`  var esc = Studio.ui.esc;
     var html = Studio.right.reviewSummary({ lessons: lessons, planChanges: low.length - lessons,
       batch: batch, hasKey: !!pipe.session.human, now: Date.now() });
     if (bulkBusy) return '<div class="review-summary"><strong>Approving...</strong></div>';
-    return html.replace('data-mark-all', 'data-act="rv-bulk"')
-      .replace('data-undo=', 'data-act="rv-bulk-undo" data-undo=');
+    return html;
   }
 
   function bulkHtml() {

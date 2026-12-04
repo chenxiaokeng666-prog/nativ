@@ -78,7 +78,9 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     if (u && typeof u.share !== 'number') {
       return frame('usage', 'usage', { state: 'empty', emptyText: 'Usage share not measured yet' });
     }
-    var body = u ? Studio.tiles.usageRing({ used: u.share, limit: 1, label: u.resetsAt ? resetsIn(u.resetsAt) : '' }) : '';
+    var at = bento.data.usage && bento.data.usage.resetsAt;
+    var label = at ? resetsIn(at) : '';
+    var body = u ? Studio.tiles.usageRing({ used: u.share, limit: 1, label: label }) : '';
     return frame('usage', 'usage', { state: 'ready', body: body });
   }
 

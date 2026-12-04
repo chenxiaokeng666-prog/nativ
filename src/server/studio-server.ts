@@ -47,7 +47,7 @@ import {
   runView,
 } from './routes/task-routes.js';
 import {
-  handleProviders, handleSettings, handleSettingsSave,
+  handleProviders, handleSettingsChecked, handleSettingsSave,
 } from './routes/settings-routes.js';
 import {
   handleProviderConnect, handleProviderDisconnect, handleProviderKey,
@@ -417,7 +417,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           requireHuman(req, human);
           return sendJson(res, 200, handleHomeSave(root, await readJsonBody(req)));
         case 'GET /api/pipeline/settings':
-          return sendJson(res, 200, handleSettings(root));
+          return sendJson(res, 200, await handleSettingsChecked(root));
         case 'PUT /api/pipeline/settings': {
           requireHuman(req, human);
           const reply = await handleSettingsSave(root, await readJsonBody(req));
