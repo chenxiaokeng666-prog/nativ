@@ -12,7 +12,7 @@ assert.deepEqual(detectLimit({ stderr: 'Too many requests' }, now), { limited: t
 assert.deepEqual(detectLimit({ resultIsError: true, text: 'tests failed' }, now), { limited: false });
 
 const min = 60_000;
-const waits = [0, 1, 2, 3, 4, 9].map(probeWaitMs);
+const waits = [0, 1, 2, 3, 4, 9].map((n) => probeWaitMs(n));
 assert.deepEqual(waits, [20 * min, 40 * min, 80 * min, 160 * min, 240 * min, 240 * min]);
 
 const init = formatClaudeStreamLine('{"type":"system","subtype":"init","session_id":"abc-1","model":"m"}');

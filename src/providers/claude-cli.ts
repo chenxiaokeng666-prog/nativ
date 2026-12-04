@@ -1,4 +1,4 @@
-import { DEFAULT_LIMIT_COOLDOWN_MS, LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
+import { LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -38,7 +38,7 @@ function defaultHasBinary(name: string): boolean {
   }
 }
 
-export { DEFAULT_LIMIT_COOLDOWN_MS, LIMIT_PATTERN, parseLimitRetryAfter };
+export { LIMIT_PATTERN, parseLimitRetryAfter };
 
 interface CliResult {
   is_error?: boolean;
@@ -110,7 +110,7 @@ export function createClaudeCliProvider(deps: ProviderDeps = {}): Provider {
           throw new ProviderError(
             'RATE_LIMITED',
             detail.slice(0, 300) || 'Claude usage limit reached.',
-            parseLimitRetryAfter(detail, now()) ?? DEFAULT_LIMIT_COOLDOWN_MS,
+            parseLimitRetryAfter(detail, now()),
           );
         }
         if (/not logged in|please run .*login|invalid api key|authentication/i.test(detail)) {

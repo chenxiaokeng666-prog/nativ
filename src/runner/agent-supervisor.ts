@@ -79,7 +79,7 @@ import {
   supportsServerFallback,
 } from './native-engine.js';
 import { runNativeLoop, readRoleGuide } from './native-driver.js';
-import { detectLimit, type LimitDetection } from './limit.js';
+import { detectLimit, readCooldownMs, type LimitDetection } from './limit.js';
 import {
   PauseBook,
   isQuickResumeFail,
@@ -235,6 +235,8 @@ export class AgentSupervisor extends EventEmitter {
     const thinkingBudget = normalizeThinkingBudget(options.thinkingBudget);
     const explicitModel = normalizeModel(options.model);
     const role = resolveRole(this.rootDir, roleForTask(task), task);
+    // Read here, where a bad setting rejects the dispatch; a pause later only looks it up.
+    this.pauses.setProbeStart(taskId, readCooldownMs(this.rootDir, role.provider));
     const routedModel = explicitModel ? null : role.model;
     const requestedModel = explicitModel ?? (routedModel && engine === 'cli' ? routedModel : null);
     const timeoutSeconds = this.normalizeTimeout(options.timeoutSeconds);

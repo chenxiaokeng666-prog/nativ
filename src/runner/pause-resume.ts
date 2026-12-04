@@ -51,9 +51,11 @@ export function isQuickResumeFail(record: RunnerRecord, now: number): boolean {
 }
 
 /** When to try again: a parsed reset plus a margin, else the probe wait for this failure count. */
-export function planResumeAt(detection: LimitDetection, now: number, probeFailures: number): number {
+export function planResumeAt(
+  detection: LimitDetection, now: number, probeFailures: number, startMs?: number,
+): number {
   if (detection.limited && detection.resumeAt !== null) return detection.resumeAt + RESUME_MARGIN_MS;
-  return now + probeWaitMs(probeFailures);
+  return now + probeWaitMs(probeFailures, startMs);
 }
 
 export function pauseNotice(resumeAt: number): string {
@@ -116,6 +118,7 @@ export class PauseBook {
   private readonly manual: boolean;
   private readonly paused = new Map<string, { record: RunnerRecord; timer: TimerHandle | null }>();
   private readonly probeFailures = new Map<string, number>();
+  private readonly probeStarts = new Map<string, number>();
   private readonly stops = new Map<string, number>();
 
   constructor(root: string, deps: PauseDeps = {}) {
@@ -144,7 +147,7 @@ export class PauseBook {
     if (detection.limited && detection.resumeAt === null) this.probeFailures.set(record.taskId, failures + 1);
     record.status = 'paused';
     record.pausedAt = new Date(now).toISOString();
-    record.resumeAt = planResumeAt(detection, now, failures);
+    record.resumeAt = planResumeAt(detection, now, failures, this.probeStarts.get(record.taskId));
     record.pauseReason = 'usage_limit';
     record.pid = null;
     this.schedule(record, resume);
@@ -166,6 +169,11 @@ export class PauseBook {
     entry.timer?.clear();
     this.paused.delete(taskId);
     return entry.record;
+  }
+
+  /** The first probe wait for a task, read from settings when its run starts. */
+  setProbeStart(taskId: string, ms: number): void {
+    this.probeStarts.set(taskId, ms);
   }
 
   /** A run that finished without a limit: the probe wait starts over. */

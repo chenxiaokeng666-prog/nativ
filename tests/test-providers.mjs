@@ -16,7 +16,6 @@ import {
   transientBackoffMs,
   providerCooldownRemaining,
   setProviderCooldown,
-  DEFAULT_LIMIT_COOLDOWN_MS,
   PROVIDER_CHILD_ENV,
 } from '../dist/providers/index.js';
 import { resolveProviderKey } from '../dist/providers/anthropic-key.js';
@@ -119,10 +118,10 @@ const NOW_MS = 1_760_000_000_000;
     assert.ok(err.retryAfterMs > 3_500_000 && err.retryAfterMs <= 3_600_000, `retryAfterMs was ${err.retryAfterMs}`);
     return true;
   });
-  // ...and a default cooldown when it does not
+  // ...and no wait of its own when it does not: the registry applies limits.cooldownMinutes
   await assert.rejects(make({ stdout: cliJson({ is_error: true, result: 'You have hit your usage limit.' }), code: 1 }).complete({ prompt: 'x' }, root), (err) => {
     assert.equal(err.code, 'RATE_LIMITED');
-    assert.equal(err.retryAfterMs, DEFAULT_LIMIT_COOLDOWN_MS);
+    assert.equal(err.retryAfterMs, undefined);
     return true;
   });
   await assert.rejects(make({ stdout: cliJson({ is_error: true, api_error_status: 429, result: 'slow down' }), code: 1 }).complete({ prompt: 'x' }, root), (err) => err.code === 'RATE_LIMITED');
@@ -294,7 +293,7 @@ const keys = { NATIV_GEMINI_API_KEY: 'g-key-1234', NATIV_ANTHROPIC_API_KEY: 'sk-
   assert.equal(first.model, 'model-a', 'reports the model actually called');
   assert.equal(first.text, '{"from":"gemini"}');
   assert.equal(cliCalls, 1);
-  assert.ok(providerCooldownRemaining(root, 'claude-cli', clock) > 0, 'the limit put claude-cli on cooldown');
+  assert.equal(providerCooldownRemaining(root, 'claude-cli', clock), 20 * 60_000, 'no config: the 20 minute default');
 
   const second = await completeWithChain('triage', root, { prompt: 'p' }, { config, deps });
   assert.equal(second.provider, 'gemini-api');

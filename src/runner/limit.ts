@@ -1,5 +1,9 @@
-/** Wait before the first probe when a limit gives no reset time. */
-export const DEFAULT_LIMIT_COOLDOWN_MS = 20 * 60_000;
+import { resolveMainRoot } from '../core/root-resolver.js';
+import { loadSettings } from '../core/settings/load.js';
+import { SETTINGS_DEFAULTS } from '../core/settings/schema.js';
+
+/** First probe wait when no setting is given; matches limits.cooldownMinutes.default. */
+export const DEFAULT_PROBE_START_MS = SETTINGS_DEFAULTS.limits.cooldownMinutes.default * 60_000;
 export const MAX_PROBE_WAIT_MS = 4 * 60 * 60_000;
 
 export const LIMIT_PATTERN = /usage limit|rate.?limit|limit reached|too many requests|overloaded|quota/i;
@@ -34,8 +38,21 @@ export function detectLimit(input: LimitInput, now: number): LimitDetection {
   return { limited: true, resumeAt: wait === undefined ? null : now + wait };
 }
 
-/** Wait before probe number `failures` (0 = first): 20 minutes, doubling, capped at 4 hours. */
-export function probeWaitMs(failures: number): number {
-  const wait = DEFAULT_LIMIT_COOLDOWN_MS * 2 ** Math.max(0, failures);
+/** The wait in ms for a provider: its override, else the default (limits.cooldownMinutes). */
+export function cooldownMsFor(minutes: Record<string, number>, providerId: string): number {
+  return (minutes[providerId] ?? minutes.default) * 60_000;
+}
+
+/**
+ * Reads limits.cooldownMinutes for a provider. An invalid value throws naming the key, so call
+ * this where the caller already handles errors (a run start), not in a timer or a limit handler.
+ */
+export function readCooldownMs(root: string, providerId: string): number {
+  return cooldownMsFor(loadSettings(resolveMainRoot(root)).limits.cooldownMinutes, providerId);
+}
+
+/** Wait before probe number `failures` (0 = first): the start wait, doubling, capped at 4 hours. */
+export function probeWaitMs(failures: number, startMs: number = DEFAULT_PROBE_START_MS): number {
+  const wait = startMs * 2 ** Math.max(0, failures);
   return Math.min(wait, MAX_PROBE_WAIT_MS);
 }

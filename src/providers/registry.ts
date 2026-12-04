@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeJsonAtomicSync } from '../core/lock-manager.js';
+import { cooldownMsFor } from '../runner/limit.js';
+import { resolveMainRoot } from '../core/root-resolver.js';
 import { loadSettings } from '../core/settings/load.js';
 import { parseSettings, type RoleSetting } from '../core/settings/schema.js';
-import { createClaudeCliProvider, DEFAULT_LIMIT_COOLDOWN_MS } from './claude-cli.js';
+import { createClaudeCliProvider } from './claude-cli.js';
 import { createClaudeApiProvider } from './claude-api.js';
 import { createAntigravityCliProvider } from './antigravity-cli.js';
 import { createCodexCliProvider } from './codex-cli.js';
@@ -207,6 +209,11 @@ function modelPicker(role: ProviderRole, root: string, request: ChainRequest, op
   };
 }
 
+function cooldownSettings(root: string, options: RegistryOptions): Record<string, number> {
+  const settings = options.config ? parseSettings(options.config) : loadSettings(resolveMainRoot(root));
+  return settings.limits.cooldownMinutes;
+}
+
 export async function completeWithChain(
   role: ProviderRole,
   root: string,
@@ -217,6 +224,8 @@ export async function completeWithChain(
   if (!chain.length) throw new ProviderError('NO_CREDENTIALS', 'No provider is available (no login, key or all cooling down).');
 
   const pick = modelPicker(role, root, request, options);
+  // Read before any call: an invalid setting fails here, not inside the failure handler below.
+  const cooldowns = cooldownSettings(root, options);
   const now = options.deps?.now ?? Date.now;
   let lastError: ProviderError | null = null;
 
@@ -235,7 +244,7 @@ export async function completeWithChain(
           await sleep(transientBackoffMs(attempt));
           continue;
         }
-        if (failure.code === 'RATE_LIMITED') setProviderCooldown(root, provider.id, failure.retryAfterMs ?? DEFAULT_LIMIT_COOLDOWN_MS, now());
+        if (failure.code === 'RATE_LIMITED') setProviderCooldown(root, provider.id, failure.retryAfterMs ?? cooldownMsFor(cooldowns, provider.id), now());
         break;
       }
     }

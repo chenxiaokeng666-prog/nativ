@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { DEFAULT_LIMIT_COOLDOWN_MS, LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
+import { LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
 import { checkAccess, type AccessResult } from './access.js';
 import { PROVIDER_CHILD_ENV } from './claude-cli.js';
 import { defaultSpawn } from './spawn.js';
@@ -32,7 +32,7 @@ function errorText(parsed: GeminiCliOutput | null, stderr: string): string {
 
 function classifyFailure(detail: string, now: number, exitCode: number | null): ProviderError {
   if (LIMIT_PATTERN.test(detail) || /429|quota|exhausted/i.test(detail)) {
-    const wait = parseLimitRetryAfter(detail, now) ?? DEFAULT_LIMIT_COOLDOWN_MS;
+    const wait = parseLimitRetryAfter(detail, now);
     return new ProviderError('RATE_LIMITED', detail.slice(0, 300) || 'Gemini limit reached.', wait);
   }
   if (AUTH_PATTERN.test(detail)) {
