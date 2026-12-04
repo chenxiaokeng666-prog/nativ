@@ -66,4 +66,106 @@ const psForms = [
 for (const c of psForms) assert.ok(denied(ps(c, 'worker')), c);
 assert.equal(ps('nativ plan edit', 'architect'), null);
 for (const c of ['nativ plan propose', 'Write-Host plan edit', 'Get-ChildItem']) assert.equal(ps(c, 'worker'), null, c);
+
+// PowerShell wrappers: flags before -Command, Invoke-Expression, Start-Process.
+const wrapped = [
+  'powershell -NoProfile -Command "nativ plan edit"',
+  "pwsh -NoProfile -c 'nativ escalation resolve 1'",
+  'POWERSHELL.EXE -ExecutionPolicy Bypass -Command "nativ plan edit"',
+  'pwsh.exe -NoLogo -NonInteractive -ExecutionPolicy Bypass -c "nativ plan edit"',
+  "& 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' -NoProfile -Command \"nativ plan edit\"",
+  'C:\\Program\\pwsh.exe -NoProfile -Command nativ escalation resolve 2',
+  "iex 'nativ plan edit'",
+  'IEX "nativ escalation resolve 1"',
+  "Invoke-Expression 'nativ plan edit'",
+  'invoke-expression "nativ plan edit"',
+  'Start-Process nativ -ArgumentList "plan edit"',
+  "start-process -FilePath nativ -ArgumentList 'plan','edit'",
+  'Start-Process -FilePath "nativ" -ArgumentList "escalation","resolve","1"',
+  'SAPS nativ plan,edit',
+  "start nativ.cmd -ArgumentList 'escalation resolve 1' -Wait",
+  'Start-Process -Wait -FilePath C:\\x\\nativ.exe -ArgumentList plan,edit',
+  'Invoke-Expression -Command "nativ plan edit"',
+  'powershell -NoProfile -Com "nativ plan edit"',
+  'Start-Process nativ "plan edit"',
+  'Start-Process powershell -ArgumentList "-NoProfile","-Command","nativ plan edit"',
+  'Start-Process -WindowStyle Hidden -FilePath nativ -ArgumentList "-C . plan edit"',
+];
+const harmless = [
+  'powershell -NoProfile -Command "nativ plan propose"',
+  'pwsh -ExecutionPolicy Bypass -c "Get-ChildItem"',
+  "iex 'nativ task next'",
+  "Invoke-Expression 'Write-Host plan edit'",
+  'Start-Process nativ -ArgumentList "task next"',
+  'Start-Process notepad -ArgumentList "plan edit"',
+  'saps notepad',
+  'powershell -NoProfile Get-Date',
+];
+const data = [
+  'nativ task add "document the plan edit verb"',
+  'git commit -m "powershell -Command nativ plan edit"',
+  'grep -rn "plan edit" src',
+  'rg "escalation resolve" docs',
+  'echo "Start-Process nativ -ArgumentList plan,edit"',
+  "Write-Host 'iex nativ plan edit'",
+];
+for (const c of wrapped) {
+  assert.ok(denied(ps(c, 'worker')), c);
+  assert.ok(denied(ps(c, 'nativ:worker')), c);
+  assert.ok(denied(ps(c, undefined)), c);
+  assert.ok(denied(run(c, 'worker')), c);
+  assert.equal(ps(c, 'architect'), null, c);
+  assert.equal(ps(c, 'nativ:architect'), null, c);
+}
+for (const c of [...harmless, ...data]) assert.equal(ps(c, 'worker'), null, c);
+
+// Wrappers without -Command, script blocks, @( ), and other flags for cmd and bash.
+const moreDeny = [
+  'powershell nativ plan edit x',
+  'powershell "nativ plan edit x"',
+  'powershell -NoProfile nativ plan edit x',
+  'powershell -NoProfile -ExecutionPolicy Bypass "nativ escalation resolve 1"',
+  'powershell.exe -NoLogo -NonInteractive -Command "nativ plan edit x"',
+  'pwsh -nop -c "cd x; nativ plan edit"',
+  'powershell -Command "& { nativ plan edit x }"',
+  'powershell -Command "& nativ plan edit x"',
+  'iex "nativ plan edit x"',
+  '"nativ plan edit x" | iex',
+  'Start-Process nativ -ArgumentList "plan edit x" -Wait',
+  'Start-Process -FilePath nativ -ArgumentList @("plan","edit","x")',
+  'Start-Process nativ.cmd -Args plan,edit',
+  'start nativ plan edit',
+  'cmd /c start nativ plan edit',
+  'cmd.exe /d /c "nativ plan edit"',
+  'bash -lc "nativ plan edit"',
+];
+const moreAllow = [
+  'powershell -NoProfile -Command "nativ task next"',
+  'powershell -File build.ps1 -Config x',
+  'Start-Process nativ -ArgumentList "studio"',
+  'start chrome http://localhost',
+  'npm start',
+  'git commit -m "Deny powershell -c nativ plan edit"',
+  'nativ task add "x" --description "Start-Process nativ plan edit passes"',
+  'nativ plan propose task-1 --reason "nativ plan edit is for the architect"',
+];
+for (const c of moreDeny) {
+  assert.ok(denied(ps(c, 'worker')), c);
+  assert.ok(denied(run(c, 'worker')), c);
+  assert.ok(denied(run(c, 'nativ:worker')), c);
+  assert.equal(ps(c, 'architect'), null, c);
+  assert.equal(run(c, 'architect'), null, c);
+}
+for (const c of moreAllow) {
+  assert.equal(ps(c, 'worker'), null, c);
+  assert.equal(run(c, 'worker'), null, c);
+}
+
+// Long input stays fast (linear matching).
+const long = 'powershell -NoProfile '.repeat(5000) + '-Command ' + 'iex '.repeat(5000) + '"x"';
+const start = Date.now();
+ps(long, 'worker');
+ps(`Start-Process ${'a,'.repeat(50000)} nativ`, 'worker');
+ps(`${'-c '.repeat(30000)} plan`, 'worker');
+assert.ok(Date.now() - start < 2000, `slow: ${Date.now() - start}ms`);
 console.log('architect verbs guard ok');

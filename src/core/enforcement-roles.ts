@@ -140,15 +140,14 @@ function architectVerb(segment: string): string | null {
   const quoted = /^(['"])([^'"]*[\\/][^'"]*)\1(\s|$)/.exec(segment.trim());
   const text = quoted ? `${quoted[2].replace(/\s/g, '_')} ${segment.trim().slice(quoted[0].length)}` : segment;
   const words = text.trim().split(/\s+/).map((w) => w.replace(/^['"$]+|['"]+$/g, ''));
-  while (words.length && /^[A-Za-z_]\w*=/.test(words[0])) words.shift();
+  while (words.length && (words[0] === '{' || /^[A-Za-z_]\w*=/.test(words[0]))) words.shift();
   const program = (words.shift() ?? '').split(/[\\/]/).pop()!.replace(/\.(cmd|exe|ps1)$/i, '').toLowerCase();
   if (program === 'env' || program === 'npx') return architectVerb(skipWrapperArgs(words, program));
-  const firstFlag = (words[0] ?? '').toLowerCase();
-  const isBashC = (program === 'bash' || program === 'sh') && firstFlag === '-c';
-  const isPowerShellC = ['powershell', 'pwsh'].includes(program) && ['-c', '-command'].includes(firstFlag);
-  if (isBashC || isPowerShellC || (program === 'cmd' && firstFlag === '/c')) {
-    return architectVerb(words.slice(1).join(' '));
+  if (['bash', 'sh', 'cmd', 'powershell', 'pwsh'].includes(program)) return shellWrapperVerb(words);
+  if (program === 'iex' || program === 'invoke-expression') {
+    return architectVerb(words.filter((w) => !PS_COMMAND_FLAG_RE.test(w)).join(' '));
   }
+  if (['start-process', 'saps', 'start'].includes(program)) return startProcessVerb(words);
   const viaNode = program === 'node' && /(^|[\\/])cli\.js$/.test(words[0] ?? '');
   if (program !== 'nativ' && !viaNode) return null;
   if (viaNode) words.shift();
@@ -159,6 +158,30 @@ function architectVerb(segment: string): string | null {
     if (ARCHITECT_VERBS.has(verb)) return verb;
   }
   return null;
+}
+
+const PS_COMMAND_FLAG_RE = /^-c(o(m(m(a(n(d)?)?)?)?)?)?$/i;
+const SCRIPT_FILE_FLAG_RE = /^-f(i(l(e)?)?)?$/i;
+const isNativWord = (w: string) => /^nativ(\.(cmd|exe|ps1))?$/i.test(w.split(/[\\/]/).pop() ?? '');
+
+/** Judges the text from the first nativ-looking word on, whatever flags the wrapper has before it. */
+function verbFromNativWord(words: string[], stopAtFile: boolean): string | null {
+  const at = words.findIndex(isNativWord);
+  if (at < 0) return null;
+  const file = stopAtFile ? words.findIndex((w) => SCRIPT_FILE_FLAG_RE.test(w)) : -1;
+  if (file >= 0 && file < at) return null;
+  return architectVerb(words.slice(at).join(' '));
+}
+
+/** bash, sh, cmd and PowerShell run the command after any flags: -NoProfile, /d /c, -lc. */
+function shellWrapperVerb(words: string[]): string | null {
+  return verbFromNativWord(words, true);
+}
+
+/** Start-Process runs nativ when it is the program; -ArgumentList may be a comma list. */
+function startProcessVerb(words: string[]): string | null {
+  const flat = words.join(' ').replace(/,/g, ' ').split(/\s+/).map((w) => w.replace(/^['"]+|['"]+$/g, ''));
+  return verbFromNativWord(flat, false);
 }
 
 /** Drops env assignments and flags after env or npx so the wrapped command leads. */
@@ -179,7 +202,8 @@ function checkArchitectVerbs(p: Record<string, unknown>): Record<string, unknown
   const input = p.tool_input as { command?: unknown } | null;
   const command = input && typeof input.command === 'string' ? input.command : '';
   if (!ARCHITECT_FAST_RE.test(command)) return null;
-  const joined = command.replace(/`\r?\n\s*/g, ' '); // PowerShell line continuation
+  // PowerShell line continuation, and @( as plain grouping
+  const joined = command.replace(/`\r?\n\s*/g, ' ').replace(/@\(/g, ' ');
   const verb = joined.split(/&&|\|\||[;|&\n()`]/).map(architectVerb).find(Boolean);
   if (!verb) return null;
   const agentType = typeof p.agent_type === 'string' ? p.agent_type.trim() : '';
