@@ -71,3 +71,30 @@ export function resolveModelTier(model: string, root?: string): number | null {
   const rule = loadTierRules(root).find((r) => new RegExp(r.pattern).test(id));
   return rule ? rule.tier : null;
 }
+
+export interface EffortRule {
+  pattern: string;
+  /** Levels the family takes; an empty list means it takes none (null). */
+  efforts: string[];
+}
+
+function readEffortRules(file: string): EffortRule[] {
+  const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+  return parsed.effortRules ?? [];
+}
+
+/** Project rules come first so they override and extend the shipped ones. */
+export function loadEffortRules(root?: string): EffortRule[] {
+  const shipped = readEffortRules(SHIPPED_FILE);
+  const override = root ? path.join(root, '.nativ', 'model-prices.json') : '';
+  if (!override || !fs.existsSync(override)) return shipped;
+  return [...readEffortRules(override), ...shipped];
+}
+
+/** Efforts from the first matching family rule (effort suffix stripped), else null. */
+export function resolveModelEfforts(model: string, root?: string): string[] | null {
+  const id = model.replace(EFFORT_SUFFIX, '');
+  const rule = loadEffortRules(root).find((r) => new RegExp(r.pattern).test(id));
+  if (!rule || rule.efforts.length === 0) return null;
+  return rule.efforts;
+}

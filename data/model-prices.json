@@ -47,6 +47,31 @@
       "tier": 1
     }
   ],
+  "effortRules": [
+    {
+      "pattern": "^claude-(3-|haiku-4-5|sonnet-4-5|opus-4-5|opus-4-1|(sonnet|opus)-4-\\d{8})",
+      "efforts": []
+    },
+    {
+      "pattern": "^claude-(sonnet|opus)-4-6",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "max"
+      ]
+    },
+    {
+      "pattern": "^claude-",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    }
+  ],
   "models": {
     "claude-fable-5-1": {
       "family": "claude",

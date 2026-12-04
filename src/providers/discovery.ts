@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadModelPrices, resolveModelTier } from '../core/prices.js';
+import { loadModelPrices, resolveModelEfforts, resolveModelTier } from '../core/prices.js';
 import { checkAccess, type AccessDeps, type AccessResult } from './access.js';
 import { listAntigravityModels } from './antigravity-cli.js';
 import { listClaudeApiModelDetails } from './claude-api.js';
@@ -108,8 +108,13 @@ async function fetchModels(
   return null;
 }
 
-function withTier(root: string, models: RawModel[]): DiscoveredModel[] {
-  return models.map((m) => ({ ...m, tier: resolveModelTier(m.id, root) }));
+/** Provider efforts win; the data-file family rules only fill a gap. */
+function withRules(root: string, models: RawModel[]): DiscoveredModel[] {
+  return models.map((m) => ({
+    ...m,
+    efforts: m.efforts ?? resolveModelEfforts(m.id, root),
+    tier: resolveModelTier(m.id, root),
+  }));
 }
 
 function priceModels(root: string, id: CurrentProviderId): DiscoveredModel[] {
@@ -119,7 +124,7 @@ function priceModels(root: string, id: CurrentProviderId): DiscoveredModel[] {
     .map(([modelId]) => ({
       id: modelId,
       label: modelId,
-      efforts: null,
+      efforts: resolveModelEfforts(modelId, root),
       tier: resolveModelTier(modelId, root),
     }));
 }
@@ -138,7 +143,7 @@ function fallback(
 ): ModelList {
   const hit = readCache(root)[id];
   if (hit) {
-    const models = lockAll(hit.models, locked);
+    const models = lockAll(withRules(root, hit.models), locked);
     return { models, source: 'cache', fetchedAt: hit.fetchedAt, access, locked };
   }
   const models = lockAll(priceModels(root, id), locked);
@@ -159,7 +164,8 @@ export async function listModels(
   const cache = readCache(root);
   const hit = cache[id];
   if (!deps.refresh && hit && now - Date.parse(hit.fetchedAt) < TTL_MS) {
-    return { models: hit.models, source: 'cache', fetchedAt: hit.fetchedAt, access, locked: false };
+    const models = withRules(root, hit.models);
+    return { models, source: 'cache', fetchedAt: hit.fetchedAt, access, locked: false };
   }
   let fetched: Fetched | null;
   try {
@@ -181,7 +187,7 @@ export async function listModels(
     const listError = 'EMPTY - the provider returned no models';
     return { models, source: 'prices', fetchedAt, access, locked: false, listError };
   }
-  const models = withTier(root, fetched.models);
+  const models = withRules(root, fetched.models);
   cache[id] = { fetchedAt, models };
   writeCache(root, cache);
   return { models, source: fetched.source, fetchedAt, access, locked: false };
