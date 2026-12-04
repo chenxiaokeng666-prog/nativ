@@ -221,6 +221,28 @@ const payload = (root, tool, filePath, extra = {}) => ({
   console.log('✔ Test 7: worktree agents are scoped to their own task');
 }
 
+// Test 7b: a worktree edit is judged by its own task whatever the status
+{
+  const root = project({
+    mode: 'block',
+    tasks: [
+      { id: 'task-a', status: 'in_progress', targetFiles: ['src/a.ts'] },
+      { id: 'task-b', status: 'completed', targetFiles: ['src/b.ts'] },
+    ],
+  });
+  const wt = at(root, '.worktrees', 'task-task-b');
+  fs.mkdirSync(path.join(wt, 'src'), { recursive: true });
+  assert.equal(checkWrite({ filePath: at(wt, 'src', 'b.ts'), toolName: 'Write', cwd: wt }).decision, 'allow');
+  const out = checkWrite({ filePath: at(wt, 'src', 'a.ts'), toolName: 'Write', cwd: wt });
+  assert.deepEqual(out.taskIds, ['task-b'], 'only its own task is named');
+  assert.ok(!out.reason.includes('task-a'), 'no other task is named');
+  const ghost = at(root, '.worktrees', 'task-task-zz');
+  const unknown = checkWrite({ filePath: at(ghost, 'src', 'b.ts'), toolName: 'Write', cwd: ghost });
+  assert.deepEqual(unknown.taskIds, ['task-zz'], 'an unknown worktree id is named');
+  cleanup(root);
+  console.log('✔ Test 7b: worktree scope uses its own task, any status');
+}
+
 // Test 8: outside the project is none of our business
 {
   const root = project({ mode: 'block' });

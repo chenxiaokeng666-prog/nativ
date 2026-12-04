@@ -197,6 +197,10 @@ export function isProtectedContractPath(relPath: string): boolean {
 }
 
 export function loadInProgressTasks(root: string): PlanTaskLite[] {
+  return loadPlanTasks(root).filter((t) => t.status === 'in_progress');
+}
+
+function loadPlanTasks(root: string): PlanTaskLite[] {
   try {
     const plan = parseJsonLoose<{
       milestones?: Array<{ tasks?: Array<{ id?: unknown; status?: unknown; targetFiles?: unknown }> }>;
@@ -204,7 +208,7 @@ export function loadInProgressTasks(root: string): PlanTaskLite[] {
     const tasks: PlanTaskLite[] = [];
     for (const milestone of plan.milestones ?? []) {
       for (const task of milestone.tasks ?? []) {
-        if (typeof task.id === 'string' && task.status === 'in_progress') {
+        if (typeof task.id === 'string' && typeof task.status === 'string') {
           tasks.push({
             id: task.id,
             status: task.status,
@@ -290,14 +294,16 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
 
   if (isArchitect) return allow;
 
-  let tasks = loadInProgressTasks(root);
-  if (!tasks.length) return allow;
-
   const fromWorktree =
     worktreeTaskId(root, input.cwd) ?? worktreeTaskFromPath(path.resolve(input.cwd, input.filePath));
+  let tasks: PlanTaskLite[];
   if (fromWorktree) {
-    const own = tasks.filter((t) => t.id === fromWorktree);
-    if (own.length) tasks = own;
+    // Judge by the worktree's own task whatever its status; an unknown id has no scope.
+    const own = loadPlanTasks(root).find((t) => t.id === fromWorktree);
+    tasks = [own ?? { id: fromWorktree, status: 'unknown', targetFiles: [] }];
+  } else {
+    tasks = loadInProgressTasks(root);
+    if (!tasks.length) return allow;
   }
 
   const taskIds = tasks.map((t) => t.id);
