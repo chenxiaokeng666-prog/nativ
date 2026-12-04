@@ -56,7 +56,7 @@ try {
     assert.throws(() => loadQueueConfig(dir, { concurrency: 9 }), /--concurrency/);
     assert.throws(() => loadQueueConfig(dir, { engine: 'gpu' }), /--engine/);
     const cases = [
-      [{ concurrency: 5 }, /queue\.concurrency/],
+      [{ concurrency: 9 }, /queue\.concurrency/],
       [{ maxFixRounds: -1 }, /queue\.maxFixRounds/],
       [{ branchPrefix: '' }, /queue\.branchPrefix/],
       [{ docFiles: 'README.md' }, /queue\.docFiles/],
@@ -86,7 +86,7 @@ try {
 
   // Bad config fails start before the lock is taken
   {
-    const dir = project({ queue: { concurrency: 7 } });
+    const dir = project({ queue: { concurrency: 9 } });
     const out = await capture(() => runQueueStart(dir, {}));
     assert.match(out, /queue\.concurrency/);
     assert.equal(readQueueState(dir), null);

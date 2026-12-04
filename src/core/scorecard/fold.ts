@@ -8,8 +8,17 @@ import type {
   Doer,
 } from './types.js';
 
-export const MIN_RATE = 5;
-export const FEW_TASKS = 10;
+import { SETTINGS_DEFAULTS } from '../settings/schema.js';
+
+export interface Thresholds {
+  minRate: number;
+  fewTasks: number;
+}
+
+export const DEFAULT_THRESHOLDS: Thresholds = {
+  minRate: SETTINGS_DEFAULTS.benchmarks.minRate,
+  fewTasks: SETTINGS_DEFAULTS.benchmarks.fewTasks,
+};
 const MIN_SHAPE_LINES = 20;
 const WINDOW_MS = 5 * 3600 * 1000;
 
@@ -318,11 +327,15 @@ function foldLimits(events: ActivityEvent[], slices: Slice[]): Scorecard['limits
   return { hitsByDay, tokensBeforeHit: before };
 }
 
-function finishGroups(groups: ScorecardGroup[], shape: Map<ScorecardGroup, { issues: number; lines: number }>): void {
+function finishGroups(
+  groups: ScorecardGroup[],
+  shape: Map<ScorecardGroup, { issues: number; lines: number }>,
+  limit: Thresholds,
+): void {
   for (const g of groups) {
-    g.fewTasks = g.tasks < FEW_TASKS;
+    g.fewTasks = g.tasks < limit.fewTasks;
     const f = g.firstTry;
-    f.percent = f.of >= MIN_RATE ? Math.round((f.passed / f.of) * 100) : null;
+    f.percent = f.of >= limit.minRate ? Math.round((f.passed / f.of) * 100) : null;
     const s = shape.get(g);
     if (s) g.shapePer100Lines = Math.round((s.issues / s.lines) * 1000) / 10;
   }
@@ -335,6 +348,7 @@ export function foldScorecard(
   tasks: ScoreTask[],
   by: ScorecardBy = 'both',
   recorded?: RecordedDoers,
+  thresholds: Thresholds = DEFAULT_THRESHOLDS,
 ): FoldResult {
   const events = rawEvents
     .map((e, i) => ({ e, i }))
@@ -353,7 +367,7 @@ export function foldScorecard(
   foldDecisions(groups, events);
   const missing = notRecordedIds(events, tasks, ctxs, recorded !== undefined);
   const list = groups.all();
-  finishGroups(list, shape);
+  finishGroups(list, shape, thresholds);
   const scorecard: Scorecard = {
     by, groups: list, unattributedViolations: unattributed,
     notRecorded: { count: missing.length, taskIds: missing },
