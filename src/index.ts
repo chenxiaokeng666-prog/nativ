@@ -727,6 +727,16 @@ export function createProgram(): Command {
     });
 
   hook
+    .command('inbox [targetDir]')
+    .description('Hook entry: print pending owner messages in the calling CLI context format')
+    .option(cliOption, cliHelp)
+    .action(async (targetDir, options) => {
+      const payload = await readHookPayload();
+      const { runHookInbox } = await import('./commands/hook-inbox.js');
+      runHookInbox(targetDir, { payload, cli: options.cli });
+    });
+
+  hook
     .command('status [targetDir]')
     .description('Show the enforcement mode, role and active task scope')
     .option('--json', 'Output status as JSON')

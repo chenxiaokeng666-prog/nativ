@@ -1,0 +1,64 @@
+import { readEvents } from '../core/activity/event-log.js';
+import { markDelivered, pendingMessages, type InboxMessage } from '../core/inbox.js';
+import { detectDialect, formatHookAnswer, normalizeHookInput } from '../core/hooks/dialect.js';
+import { resolveMainRoot } from '../core/root-resolver.js';
+import { inboxAgentKey } from '../mcp/tools.js';
+
+export interface HookInboxOptions {
+  payload?: unknown;
+  cli?: string;
+  output?: (text: string) => void;
+}
+
+// The activity lane id of the calling session or sub-agent (same ids as the lane fold).
+function laneKey(session: string, agent: string, agentType: string): string {
+  if (!session) return '';
+  if (agent) return `s:${session}/a:${agent}`;
+  if (agentType) return `s:${session}/t:${agentType}`;
+  return `s:${session}`;
+}
+
+// A message may sit under the lane id or under the key the MCP route uses; read both.
+function agentKeys(lane: string): string[] {
+  const mcpKey = inboxAgentKey();
+  const runKey = mcpKey.startsWith('run:') ? mcpKey : '';
+  const keys = [runKey || lane];
+  if (!keys.includes(mcpKey) && mcpKey !== 'terminal') keys.push(mcpKey);
+  return keys.filter(Boolean);
+}
+
+// A step is one finished tool call of the lane.
+function stepCount(root: string, lane: string): number {
+  if (!lane) return 0;
+  return readEvents(root).events.filter((e) => e.kind === 'tool' && e.lane.id === lane).length;
+}
+
+function frame(message: InboxMessage): string {
+  return `Message from the owner (sent ${message.at}): ${message.text}`;
+}
+
+/** Prints pending owner messages in the CLI's context format and marks them delivered. */
+export function runHookInbox(targetDir: string | undefined, options: HookInboxOptions): void {
+  try {
+    deliver(targetDir, options);
+  } catch {
+    // A hook must never fail the call it rides on.
+  }
+}
+
+function deliver(targetDir: string | undefined, options: HookInboxOptions): void {
+  const dialect = options.cli || detectDialect(options.payload);
+  const input = normalizeHookInput(dialect, options.payload);
+  if (!input || input.event === 'stop' || input.event === 'subagent-stop') return;
+  const root = resolveMainRoot(targetDir ?? (input.cwd || process.cwd()));
+  const lane = laneKey(input.session, input.agent, input.agentType);
+  const found = agentKeys(lane).flatMap((key) =>
+    pendingMessages(root, key).map((message) => ({ key, message })));
+  if (!found.length) return;
+  const text = found.map((f) => frame(f.message)).join('\n');
+  const line = formatHookAnswer(dialect, { kind: 'context', text, event: input.event });
+  if (!line) return;
+  const step = stepCount(root, lane);
+  for (const f of found) markDelivered(root, f.key, f.message.id, step, 'hook');
+  (options.output ?? ((t: string) => process.stdout.write(t)))(`${line}\n`);
+}
