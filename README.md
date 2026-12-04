@@ -33,7 +33,7 @@ cd your-project && nativ init    # scaffold .ai/ and the Claude Code configurati
 ## Why nativ
 
 - **Contracts, not chat.** `.ai/db_schema.json`, `.ai/api_contracts.json` and `.ai/ui_specs.md` are the source of truth. Workers build against them and escalate gaps instead of improvising.
-- **Boundaries enforced by code.** A Claude Code hook checks every file write against the active task, the protected contracts and your secret files. It does not rely on the model remembering a rule.
+- **Boundaries enforced by code.** Hooks for Claude Code, Gemini CLI, Codex CLI and Antigravity check every file write against the active task, the protected contracts and your secret files. They do not rely on the model remembering a rule.
 - **Independent verification.** A gatekeeper re-runs each task's checks before it can complete, and a separate verifier agent reviews the result.
 - **Adaptive ceremony.** Shift seamlessly between `prototype` velocity, balanced `solo` defaults, and strict `enterprise` compliance (`nativ profile`).
 - **A project that remembers.** Settled escalations and human-approved lessons travel with later tasks, so the same gap is not raised twice.
@@ -52,7 +52,7 @@ nativ --version
 
 Releases after 2.10.0 are published from GitHub Actions with npm provenance. `npm audit signatures` checks one after you install it. [SECURITY.md](SECURITY.md) says what nativ protects and what it does not.
 
-**2. Set up a project.** `init` scaffolds `.ai/` and runs `setup`, which writes the Claude Code configuration. Setup merges: it never overwrites your own settings, hooks, MCP servers or edited files.
+**2. Set up a project.** `init` scaffolds `.ai/` and runs `setup`, which writes the Claude Code configuration. Setup merges: it never overwrites your own settings, hooks, MCP servers or edited files. It also installs hooks for each other supported CLI it finds; see [Hooks on each CLI](#hooks-on-each-cli).
 
 ```bash
 cd your-project
@@ -60,7 +60,7 @@ nativ init
 nativ doctor          # confirm everything is wired
 ```
 
-**3. Trust the folder.** Open Claude Code in the project once and accept the workspace trust dialog. Until you do, Claude Code ignores the project's `permissions.allow` entries.
+**3. Trust the folder.** Open Claude Code in the project once and accept the workspace trust dialog. Until you do, Claude Code ignores the project's `permissions.allow` entries. Codex CLI needs one more step: run /hooks in Codex and choose Trust.
 
 **4. Ask Claude to work.** On existing code, start with the explorer; then the architect designs, workers build, and the verifier checks. See [Everyday workflow](#everyday-workflow).
 
@@ -194,7 +194,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`test gen`](#nativ-test-gen) | Generate contract and database tests | You, Agent |
 | [`bench`](#nativ-bench) | Synthetic benchmarks | You, Agent |
 | [`mcp`](#nativ-mcp) | Run the MCP server over stdio | Claude Code |
-| `hook check` / `hook context` | PreToolUse and SessionStart hooks | Hook |
+| `hook check`, `context`, `event` / `inbox` | Hook entry points: PreToolUse, SessionStart, activity and owner inbox | Hook |
 
 [Back to contents](#contents)
 
@@ -207,7 +207,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 Scaffold the workflow (`.ai/`, `AGENTS.md`, directives), scan the stack into `.ai/context.md`, then run `setup`.
 
 ```bash
-nativ init [targetDir] [-f, --force]
+nativ init [targetDir] [-f, --force] [--cli <name>]
 ```
 
 | Option | Description |
@@ -215,6 +215,7 @@ nativ init [targetDir] [-f, --force]
 | `-f, --force` | Overwrite existing specification and directive files |
 | `--design <taste-v1|taste-v2>` | Set the design profile in `.ai/ui_specs.md` and install the taste-skill bundle |
 | `--git-visibility <mode>` | `hidden` (default) adds a managed `.gitignore` block listing only nativ's generated files; `shared` ignores only secret and machine files |
+| `--cli <name>` | Also install hooks for `gemini`, `codex` or `antigravity`. Repeatable. `claude` is accepted and adds nothing. See [Hooks on each CLI](#hooks-on-each-cli) |
 
 #### `nativ design check`
 
@@ -284,6 +285,8 @@ nativ doctor [targetDir] [options]
 
 It also warns when the managed `.gitignore` block is missing (`--fix` adds it) and prints the `git rm --cached` command for nativ files already committed. It never runs that command.
 
+For each CLI it finds, doctor checks that nativ's hook entries are present and says how to fix a gap in plain words, usually `nativ update --cli <name>`. For Codex it reminds you to trust the hooks. For Gemini it says nativ cannot confirm that Gemini runs its hooks, because Gemini documents no switch for them.
+
 Run it after updating Claude Code or nativ.
 
 #### `nativ models`
@@ -320,11 +323,13 @@ Access reads one of: `connected`, `signed out`, `sign-in expired`, `not installe
 
 #### `nativ update`
 
-Refresh directives, role guides, agents and hooks that nativ wrote and you have not edited. Edited files are kept and reported. Contracts and the plan (`db_schema.json`, `api_contracts.json`, `ui_specs.md`, `master_plan.json`, `context.md`) are never touched.
+Refresh directives, role guides, agents and hooks that nativ wrote and you have not edited. Edited files are kept and reported. A directive file that matches any earlier nativ template is refreshed too. Contracts and the plan (`db_schema.json`, `api_contracts.json`, `ui_specs.md`, `master_plan.json`, `context.md`) are never touched.
+
+`update` also installs hooks for each CLI found on your PATH, or named with `--cli <name>` (repeatable). See [Hooks on each CLI](#hooks-on-each-cli).
 
 ```bash
 npm install -g @njeybe/nativ@latest
-nativ update [targetDir] [-f, --force]     # --force also replaces files you edited
+nativ update [targetDir] [-f, --force] [--cli <name>]     # --force also replaces files you edited
 nativ doctor
 ```
 
@@ -352,12 +357,50 @@ nativ status [targetDir] [-t, --telemetry] [--json] [--full]
 
 ```bash
 nativ hook status [targetDir] [--json]    # enforcement mode, role and active task scope
-nativ hook check                          # PreToolUse hook (reads the tool call from stdin)
-nativ hook context                        # SessionStart hook (prints orientation)
-nativ hook event                          # activity hooks (records agent activity, prints nothing)
+nativ hook check [--cli <name>]           # PreToolUse hook (reads the tool call from stdin)
+nativ hook context [--cli <name>]         # SessionStart hook (prints orientation)
+nativ hook event [--cli <name>]           # activity hook (records agent activity, prints nothing)
+nativ hook inbox [--cli <name>]           # prints owner messages waiting for the agent
 ```
 
-`check`, `context` and `event` are wired by `setup`; you do not run them by hand. `setup` registers three more Claude Code hooks, PostToolUse, SubagentStart and SubagentStop, which call `nativ hook event` in the background (`async`), so agents do not wait for them. PreToolUse also matches `Agent` and `Task` to record subagent spawns. Studio-dispatched runs are recorded by the Studio itself. The hooks call the `nativ` on your PATH: after upgrading, rerun `nativ setup` in each project so its `.claude/settings.json` gains the new hooks.
+`--cli` names the calling CLI: `claude`, `gemini`, `codex` or `antigravity`. Without it, the CLI is read from the payload. `init` and `update` wire these hooks into each CLI's settings, so you do not run them by hand. Claude Code's PostToolUse, SubagentStart and SubagentStop hooks call `event` in the background (`async`), so agents do not wait for them. PreToolUse also matches `Agent` and `Task` to record subagent spawns. Studio-dispatched runs are recorded by the Studio itself. The hooks call the `nativ` on your PATH: after upgrading, run `nativ update` (or `nativ setup`) in each project so its settings gain the new hooks.
+
+#### Hooks on each CLI
+
+nativ installs hooks for four agent CLIs. Claude Code always gets them. Gemini CLI, Codex CLI and Antigravity get them when the CLI is found on your PATH, or when you name it with `--cli` on [`init`](#nativ-init) or [`update`](#nativ-update). `--cli` is repeatable, and `--cli claude` adds nothing.
+
+<!-- nativ-check-ignore-start -->
+
+| CLI | Settings file | Hooks nativ registers |
+| :--- | :--- | :--- |
+| Claude Code | `.claude/settings.json` | Scope check before tool calls; orientation at session start; inbox on prompt submit and after each tool call; activity after each tool call and on subagent start and stop |
+| Gemini CLI | `.gemini/settings.json` | Scope check before tool calls; orientation at session start; inbox before each agent turn and after each tool call; activity after each tool call and after each agent turn |
+| Codex CLI | `.codex/hooks.json` | Scope check before tool calls; orientation at session start; inbox on prompt submit and after each tool call; activity after each tool call and on stop |
+| Antigravity | `.agents/hooks.json` | Orientation at session start; scope check before tool calls; activity after each tool call; inbox before each model call; inbox and activity on stop |
+
+<!-- nativ-check-ignore-end -->
+
+The same rules run on every CLI, in the same order: the scope check (writes outside the active task's target files, and into `.ai/`, `.nativ/` and secret files), the stop flag, the web guard, the credential guard and the helper-model guard. A worker's spawn of a helper on another model is denied in `block` mode and only logged otherwise. A payload nativ cannot read fails open: the call is allowed and the reason goes to stderr.
+
+The permission deny list is different. nativ writes it only to Claude Code's settings. It blocks the human-only commands such as `task unlock`, `plan approve` and `db sync`, and secret-store reads. Other CLIs get the hook rules, not that list.
+
+nativ changes only its own entries in each file, and other hooks and settings stay as they are. In hidden git mode, the Codex and Antigravity hook files join the managed `.gitignore` block while they hold only nativ's entries.
+
+**Trust and enable steps**
+
+- **Claude Code:** accept the workspace trust dialog (see [Quick start](#quick-start)).
+- **Codex CLI:** run /hooks in Codex and choose Trust. Rewriting the hooks changes their hash, so trust is needed again after each change nativ makes.
+- **Gemini CLI:** nativ cannot confirm that Gemini runs its hooks, because Gemini documents no switch for them. `nativ doctor` says so.
+- **Antigravity:** nativ writes its hooks switched on. `nativ doctor` lists no trust step for it.
+
+**Owner inbox.** Messages from the owner to an agent are delivered between steps, so a running agent picks them up without a restart. Each message is delivered once.
+
+- **Claude Code:** after each tool call and when a prompt is submitted.
+- **Gemini CLI:** before each agent turn and after each tool call.
+- **Codex CLI:** when a prompt is submitted and after each tool call. Codex's stop hook cannot add context, so a message waits for the next step.
+- **Antigravity:** before each model call. At stop, a pending message makes the agent continue with it.
+
+Where a hook cannot deliver, an agent can call the `nativ_inbox` MCP tool, which AGENTS.md asks it to check between steps. `nativ task start` and `nativ task complete` also print any waiting message. Waiting messages are stored under `.nativ/inbox/`, which hidden git mode ignores.
 
 [Back to contents](#contents)
 
