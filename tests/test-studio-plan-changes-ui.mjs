@@ -147,7 +147,7 @@ await test('failure keeps the row, re-enables it and toasts the reason', async (
   const html = h.html();
   assert.ok(html.includes('plan:pc-02'));
   assert.doesNotMatch(html, /Rejecting\.\.\./);
-  assert.deepEqual(JSON.parse(JSON.stringify(h.ctx.toasts[0])), ['That change was edited']);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.ctx.toasts[0])), ['pc-02 was not saved: That change was edited']);
 });
 
 await test('needsYou skips escalations of dropped tasks', () => {
