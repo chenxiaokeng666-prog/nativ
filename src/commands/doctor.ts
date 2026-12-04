@@ -10,7 +10,7 @@ import { checkCliHooks, checkHarnessIntegrity } from '../core/harness-integrity.
 import { findGenericKeys, genericKeyMessage } from '../core/generic-key-check.js';
 import type { ProviderDeps } from '../providers/index.js';
 import { SETUP_CLI_BINARIES } from '../core/setup/types.js';
-import { ANTIGRAVITY_HOOK_KEY } from '../core/setup/antigravity-hooks.js';
+import { ANTIGRAVITY_HOOK_KEY, firstToken } from '../core/setup/antigravity-hooks.js';
 import { checkAccess, type AccessResult } from '../providers/access.js';
 import { PROVIDER_IDS } from '../providers/types.js';
 import { loadSettings } from '../core/settings/load.js';
@@ -134,6 +134,11 @@ export function checkAntigravityHooks(root: string, hasBinary: (name: string) =>
     agyCommands(entry[event]).some((c) => new RegExp(`hook ${kind}\\b`).test(c));
   const missing = Object.entries(AGY_EVENTS).filter(([e, k]) => !hasKind(e, k)).map(([e]) => e);
   if (missing.length) return agyWarn(`nativ hooks missing for ${missing.join(', ')}. ${AGY_FIX}.`);
+  const relative = Object.keys(AGY_EVENTS).some((e) =>
+    agyCommands(entry[e]).some((c) => !path.isAbsolute(firstToken(c))));
+  if (relative) {
+    return agyWarn(`a nativ hook command is not an absolute path, so it may not run. ${AGY_FIX}.`);
+  }
   return [{ id: 'hooks:antigravity', status: 'ok', message: 'Antigravity: nativ hooks present and on' }];
 }
 

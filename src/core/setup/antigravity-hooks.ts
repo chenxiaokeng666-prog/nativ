@@ -1,4 +1,6 @@
-import { HOOK_TIMEOUT_SECONDS } from './types.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HOOK_TIMEOUT_SECONDS, cliString } from './types.js';
 import { isObject } from './config-merger.js';
 import type { DesiredClaudeConfig, HookKind, Json } from './config-merger.js';
 
@@ -8,11 +10,27 @@ export const ANTIGRAVITY_HOOK_KEY = 'nativ';
 // Antigravity tool names (docs/provider-clis.md): every shell and file write must reach the check.
 const WRITE_MATCHER = 'run_command|write_file|write_to_file|replace_file_content|multi_replace_file_content';
 
+/** First word of a hook command, without quotes. */
+export function firstToken(command: string): string {
+  const quoted = command.match(/^"((?:[^"\\]|\\.)*)"/);
+  return quoted ? quoted[1] : command.split(/\s+/)[0];
+}
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Antigravity may run hooks without nativ on its PATH, so the command must start with an absolute path.
+function absoluteCli(cli: string): string {
+  if (path.isAbsolute(firstToken(cli))) return cli;
+  const self = path.resolve(__dirname, '..', '..', '..', 'bin', 'cli.js').replace(/\\/g, '/');
+  const node = process.execPath.replace(/\\/g, '/');
+  return cliString({ command: node, prefixArgs: [self], portable: false });
+}
+
 /** Builds the `nativ` hook entry. Antigravity timeouts are in seconds. */
 export function antigravityHookEntry(desired: DesiredClaudeConfig): Json {
   const make = (kind: HookKind): Json => ({
     type: 'command',
-    command: `${desired.cli} hook ${kind} --cli antigravity`,
+    command: `${absoluteCli(desired.cli)} hook ${kind} --cli antigravity`,
     timeout: HOOK_TIMEOUT_SECONDS,
   });
   // Tool events take matcher groups; the others take a flat list.

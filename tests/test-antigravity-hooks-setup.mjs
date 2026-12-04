@@ -8,6 +8,7 @@ import { listGeneratedPaths } from '../dist/core/setup/gitignore-block.js';
 
 console.log('--- Starting Antigravity hooks setup tests ---');
 
+const firstToken = (c) => (c.startsWith('"') ? c.slice(1, c.indexOf('"', 1)) : c.split(' ')[0]);
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-ag-hooks-'));
 const base = { command: 'nativ', hasBinary: (n) => n === 'nativ' };
 const file = path.join(root, '.agents', 'hooks.json');
@@ -25,14 +26,18 @@ const first = fs.readFileSync(file, 'utf8');
 const json = JSON.parse(first);
 assert.deepEqual(json.mine, mine);
 const entry = json.nativ;
-assert.equal(entry.SessionStart[0].command, 'nativ hook context --cli antigravity');
-assert.equal(entry.PreToolUse[0].hooks[0].command, 'nativ hook check --cli antigravity');
+assert.ok(path.isAbsolute(firstToken(entry.SessionStart[0].command)));
+assert.ok(entry.SessionStart[0].command.endsWith(' hook context --cli antigravity'));
+assert.ok(path.isAbsolute(firstToken(entry.PreToolUse[0].hooks[0].command)));
+assert.ok(entry.PreToolUse[0].hooks[0].command.endsWith(' hook check --cli antigravity'));
 for (const tool of ['run_command', 'write_file', 'write_to_file', 'replace_file_content',
   'multi_replace_file_content']) {
   assert.ok(entry.PreToolUse[0].matcher.split('|').includes(tool), tool);
 }
-assert.equal(entry.PostToolUse[0].hooks[0].command, 'nativ hook event --cli antigravity');
-assert.equal(entry.PreInvocation[0].command, 'nativ hook inbox --cli antigravity');
+assert.ok(path.isAbsolute(firstToken(entry.PostToolUse[0].hooks[0].command)));
+assert.ok(entry.PostToolUse[0].hooks[0].command.endsWith(' hook event --cli antigravity'));
+assert.ok(path.isAbsolute(firstToken(entry.PreInvocation[0].command)));
+assert.ok(entry.PreInvocation[0].command.endsWith(' hook inbox --cli antigravity'));
 assert.equal(entry.Stop.length, 2);
 assert.equal(entry.Stop[0].timeout, 10);
 

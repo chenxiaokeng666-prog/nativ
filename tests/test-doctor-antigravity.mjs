@@ -22,6 +22,11 @@ applySetup(root, { command: 'nativ', hasBinary: all, clis: ['antigravity'] });
 assert.equal(first().status, 'ok');
 
 const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+const saved = JSON.stringify(json);
+json.nativ.SessionStart[0].command = 'nativ hook context --cli antigravity';
+fs.writeFileSync(file, JSON.stringify(json));
+assert.match(first().message, /not an absolute path/);
+fs.writeFileSync(file, saved);
 json.nativ.enabled = false;
 fs.writeFileSync(file, JSON.stringify(json));
 assert.equal(first().status, 'warn');
