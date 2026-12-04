@@ -101,7 +101,15 @@ function payloadCwd(payload: any): string {
   return typeof payload?.cwd === 'string' ? payload.cwd : '';
 }
 
-async function record(targetDir?: string): Promise<void> {
+// bin/cli.js fast-paths this command without commander, so read the flag from argv too.
+function cliFromArgv(): string | undefined {
+  const at = process.argv.indexOf('--cli');
+  const inline = process.argv.find((a) => a.startsWith('--cli='));
+  if (inline) return inline.slice('--cli='.length) || undefined;
+  return at === -1 ? undefined : process.argv[at + 1];
+}
+
+async function record(targetDir?: string, cli?: string): Promise<void> {
   if (process.env.NATIV_RUN_ID) return;
   const text = await readStdin();
   if (!text) return;
@@ -111,7 +119,7 @@ async function record(targetDir?: string): Promise<void> {
   } catch {
     return;
   }
-  const event = fromDialectPayload(detectDialect(payload), payload, process.env);
+  const event = fromDialectPayload(cli ? cli : detectDialect(payload), payload, process.env);
   if (!event) return;
   await withTranscript(event, payload);
   const cwd = payloadCwd(payload) ? payloadCwd(payload) : process.cwd();
@@ -120,10 +128,10 @@ async function record(targetDir?: string): Promise<void> {
 }
 
 /** Hook entry: records one activity event; prints nothing and never fails. */
-export async function runHookEvent(targetDir?: string): Promise<void> {
+export async function runHookEvent(targetDir?: string, cli?: string): Promise<void> {
   const timer = setTimeout(() => process.exit(0), GIVE_UP_MS);
   try {
-    await record(targetDir);
+    await record(targetDir, cli ?? cliFromArgv());
   } catch {
     // A hook must never fail the call it observes.
   }

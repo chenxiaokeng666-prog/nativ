@@ -721,9 +721,9 @@ export function createProgram(): Command {
     .command('event [targetDir]')
     .description('Hook entry: record one activity event from the payload on stdin')
     .option(cliOption, cliHelp)
-    .action(async (targetDir) => {
+    .action(async (targetDir, options) => {
       const { runHookEvent } = await import('./commands/hook-event.js');
-      await runHookEvent(targetDir);
+      await runHookEvent(targetDir, options.cli);
     });
 
   hook
