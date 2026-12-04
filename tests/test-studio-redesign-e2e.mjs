@@ -3,14 +3,43 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { startStudioServer } from '../src/server/studio-server.ts';
-import { renderStudioHtml } from '../src/server/studio-ui.ts';
-import { paletteScript } from '../src/server/studio-ui/shell/palette.ts';
-import { routerScript } from '../src/server/studio-ui/shell/router.ts';
-import { pulseScript } from '../src/server/studio-ui/shell/pulse.ts';
-import { wrapPage } from '../src/server/studio-ui/shell/pure.ts';
-import { pages } from '../src/server/studio-ui/pages/index.ts';
-import { NOW, createStudio, loadModel, renderPage, run } from './helpers/studio-harness.mjs';
+import { startStudioServer } from '../dist/server/studio-server.js';
+import { renderStudioHtml } from '../dist/server/studio-ui.js';
+import { paletteScript } from '../dist/server/studio-ui/shell/palette.js';
+import { routerScript } from '../dist/server/studio-ui/shell/router.js';
+import { pulseScript } from '../dist/server/studio-ui/shell/pulse.js';
+import { pureScript, wrapPage } from '../dist/server/studio-ui/shell/pure.js';
+import { pages } from '../dist/server/studio-ui/pages/index.js';
+// Local copy of the page harness, importing the built output so plain node can run this file.
+const NOW = Date.parse('2026-09-30T12:00:00.000Z');
+function createStudio({ now = NOW } = {}) {
+  const ctx = vm.createContext({ Date, Math, JSON, Object, Array, String, Number, isNaN, isFinite, parseInt });
+  vm.runInContext(pureScript, ctx, { filename: 'studio-shell.js' });
+  const order = pages.map((p) => ({ id: p.id, group: p.group, label: p.label, icon: p.icon }));
+  vm.runInContext(`Studio.order = ${JSON.stringify(order)}; Studio.now = function () { return ${now}; };`, ctx);
+  return ctx;
+}
+const run = (ctx, code) => vm.runInContext(code, ctx);
+function loadModel(ctx, api) {
+  ctx.__api = api;
+  vm.runInContext('Studio.setModel(Studio.buildModel(__api));', ctx);
+  return vm.runInContext('Studio.model', ctx);
+}
+function renderPage(pageId, api, { state, width = 1200, now = NOW } = {}) {
+  const page = pages.find((p) => p.id === pageId);
+  if (!page) throw new Error(`No page module "${pageId}"`);
+  const ctx = createStudio({ now });
+  loadModel(ctx, api);
+  if (state) Object.assign(ctx.Studio.state, state);
+  vm.runInContext(wrapPage(page.script), ctx, { filename: `page-${pageId}.js` });
+  ctx.__width = width;
+  return vm.runInContext(
+    `(function () { var def = Studio.pages['${pageId}'];
+      return def.render({ model: Studio.model, state: Studio.state, fmt: Studio.fmt,
+        ui: Studio.ui, width: __width }); })()`,
+    ctx,
+  );
+}
 
 // Run with `npx tsx tests/test-studio-redesign-e2e.mjs`.
 // Serves a fixture project through the real Studio server, then renders the new pages from
@@ -114,6 +143,20 @@ const idsIn = (html, col) => {
 };
 const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 
+// Renders the Agents page after its fetch resolved with the given body.
+let agentsHtml = '';
+async function loadAgents(body) {
+  const ctx = createStudio();
+  const empty = { milestones: [], status: { styleDecisions: [] }, telemetry: {}, runs: [] };
+  loadModel(ctx, { ...empty, escalations: [], logTail: {} });
+  ctx.__body = body;
+  run(ctx, 'var api = function () { return Promise.resolve(__body); }; var toast = function () {};');
+  run(ctx, wrapPage(pages.find((p) => p.id === 'agents').script));
+  const def = ctx.Studio.pages.agents;
+  def.onShow();
+  await new Promise((r) => setTimeout(r, 0));
+  return def.render({ model: ctx.Studio.model, state: ctx.Studio.state, fmt: ctx.Studio.fmt, ui: ctx.Studio.ui });
+}
 try {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-studio-e2e-')));
   tempDirs.push(dir);
@@ -157,7 +200,8 @@ try {
   // 1. Served page: sidebar entries, removed pages, no simulation, scripts parse, no emojis, same origin.
   {
     const order = JSON.parse(/Studio\.order = (\[.*?\]);/.exec(served)[1]);
-    same(order.map((p) => p.id), ['home', 'activity', 'review', 'tasks', 'flow', 'team', 'worktrees', 'benchmarks', 'scorecard', 'database'],
+    same(order.map((p) => p.id), ['home', 'activity', 'review', 'tasks', 'flow', 'agents',
+      'worktrees', 'benchmarks', 'scorecard', 'database'],
       'ten sidebar entries');
     same([...new Set(order.map((p) => p.group))].length, 3, 'three groups');
     const ctx = createStudio();
@@ -171,7 +215,9 @@ try {
     ]) {
       ok(!served.includes(gone), `served page has no ${gone}`);
     }
-    for (const id of ['home', 'tasks', 'flow', 'team']) ok(served.includes(`id="panel-${id}"`), `panel-${id} present`);
+    for (const id of ["home", "tasks", "flow", "agents"]) {
+      ok(served.includes(`id="panel-${id}"`), `panel-${id} present`);
+    }
     const scripts = [...served.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     ok(scripts.length > 0, 'inline scripts found');
     for (const code of scripts) assert.doesNotThrow(() => new vm.Script(code), 'inline script parses');
@@ -184,31 +230,28 @@ try {
     console.log('✔ Served page: 8 entries in 3 groups, removed pages gone, scripts parse, same origin');
   }
 
-  // 2. Tasks: active milestone, 5-card cap on Just finished, column contents.
+  // 2. Tasks: active milestone only, lanes by state, notes on each card.
   {
-    const html = renderPage('tasks', api, { state: { tasksView: 'board' } });
+    const html = renderPage('tasks', api);
     match(html, /<option value="m2" selected>/, 'defaults to the active milestone');
-    const board = html.slice(html.indexOf('class="board"'), html.indexOf('Other milestones'));
-    ok(!/data-task="(f-\d|l-1)"/.test(board), 'board shows only the selected milestone');
-    same(idsIn(html, 'pending'), ['e-4', 'e-5', 'e-6']);
-    same(idsIn(html, 'in_progress'), ['e-2']);
-    same(idsIn(html, 'blocked'), ['e-3']);
-    const done = idsIn(html, 'completed');
-    eq(done.length, 5, 'Done lane capped at 5 cards');
-    match(html, /Show all 7/, 'Show all 7');
-    match(html, /Ready to start/);
-    match(html, /Waits for e-2/, 'waiting names its unfinished dependency');
-    match(html, /Waits for e-4/);
-    no(html, /Waits for [^<]*f-1/, 'finished cross-milestone dependency is not waited on');
-    match(html, /Running <span data-since="\d+">/, 'running timer');
-    match(html, /Paused after/, 'stuck card');
-    const page = withActions('tasks', api, { tasksView: 'board' });
-    match(page.render(), /Show all 7/);
-    page.act('tasks-more');
-    const expanded = page.render();
-    eq(idsIn(expanded, 'completed').length, 7, 'Show all reveals all 7 finished tasks');
-    match(expanded, /Show fewer/);
-    console.log('✔ Tasks: active milestone only, Just finished capped at 5 until Show all');
+    const lane = (key) => {
+      const start = html.indexOf(`data-col="${key}"`);
+      const next = html.indexOf('data-col="', start + 10);
+      const part = html.slice(start, next < 0 ? undefined : next);
+      return [...part.matchAll(/data-tid="([^"]+)"/g)].map((m) => m[1]);
+    };
+    ok(!/data-tid="(f-\d|l-1)"/.test(html), 'board shows only the selected milestone');
+    same(lane('waiting'), ['e-3', 'e-4', 'e-5', 'e-6']);
+    same(lane('working'), ['e-2']);
+    same(lane('checking'), []);
+    same(lane('done').length, 7, 'Done lane lists every finished task');
+    match(html, /after e-2/, 'waiting names its unfinished dependency');
+    match(html, /after [^<]*e-4/);
+    no(html, /after [^<]*f-1/, 'finished cross-milestone dependency is not waited on');
+    match(html, /try 1 of/, 'running card shows its attempt');
+    match(html, />paused</, 'stuck card');
+    match(html, /data-act="tasks-open"/, 'a card opens the inspector');
+    console.log('✔ Tasks: active milestone only, lanes by state, notes on each card');
   }
 
   // 3. Flow: one milestone, no cross-milestone link, implied links hidden, timeline gap and untimed.
@@ -240,52 +283,54 @@ try {
     console.log('✔ Flow: selected milestone only, implied links hidden, gap squeezed, untimed listed');
   }
 
-  // 4. Home: stuck task and proposal in the decision queue, calm state without them.
+  // 4. Home: Mission Control tiles for the active milestone, and the next milestone when one is done.
   {
     const html = renderPage('home', api);
-    const sec = between(html, 'data-sec="decisions"', '<section');
-    match(sec, /class="need"/);
-    match(sec, /data-task="e-3"|data-need="e-3"/, 'stuck task is listed');
-    match(sec, /Verification failed after 3 attempts: heading not found./, 'reason from notes');
-    match(sec, /Blocked after 3 failed checks/, 'a stuck task is a release row without a key');
-    eq((sec.match(/class="need"/g) || []).length, 1, 'one item for the task and its proposal');
-    const now = between(html, 'data-sec="running"', '<section');
-    match(now, /e-2/, 'running task shown');
-    match(now, /1 running/);
+    match(html, /<h1>Mission Control<\/h1>/);
+    for (const tile of ['agents', 'usage', 'first', 'milestone', 'spend', 'mix', 'feed']) {
+      match(html, new RegExp(`data-tile="${tile}"`), `${tile} tile`);
+    }
+    const ms = between(html, 'data-tile="milestone"', '</section>');
+    match(ms, /m2/, 'milestone tile names the active milestone');
+    match(ms, /7 done . 1 running . 4 waiting/, 'counts of done, running and waiting');
+    match(ms, /7 of 12/, 'progress count');
     const calm = JSON.parse(JSON.stringify(api));
-    calm.milestones[1].tasks.find((t) => t.id === 'e-3').status = 'completed';
-    calm.milestones[1].tasks.find((t) => t.id === 'e-2').status = 'completed';
-    calm.escalations = [];
-    const calmHtml = renderPage('home', calm);
-    no(calmHtml, /data-sec="decisions"/, 'calm state has no decision queue');
-    match(calmHtml, /No agent is running./);
-    match(html, /data-sec="milestone"/, 'milestone progress section');
-    match(html, /data-sec="activity"/, 'recent activity section');
-    console.log('✔ Home: stuck task and proposal in the decision queue, calm state when none');
+    for (const t of calm.milestones[1].tasks) t.status = 'completed';
+    const calmMs = between(renderPage('home', calm), 'data-tile="milestone"', '</section>');
+    match(calmMs, /m3 Later: polish/, 'tile moves on to the next milestone');
+    match(calmMs, /0 of 1/);
+    console.log('✔ Home: Mission Control tiles and milestone progress');
   }
 
-  // 5. Team: roster rows per agent, hyphens where nothing was recorded.
+  // 5. Agents: a card per live run or idle role, hyphen-free plain stats, transcript for running work.
   {
-    const html = renderPage('team', api);
-    const order = [...html.matchAll(/<tr data-agent="([^"]+)"/g)].map((m) => m[1]);
-    same(order.slice().sort(), ['backend', 'database', 'frontend']);
-    const cells = (agent) => {
-      const s = html.indexOf(`<tr data-agent="${agent}"`);
-      const row = html.slice(s, html.indexOf('</tr>', s));
-      return [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)]
-        .map((m) => m[1].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim());
+    const agent = (role, state, extra = {}) => ({
+      key: role, role, taskId: null, runId: null, provider: 'claude', model: 'sonnet', effort: null,
+      state, step: null, doing: 'Idle', stats: { tasks: 0, firstTryRate: null, costUsd: null }, ...extra,
+    });
+    const body = { ok: true, notRecorded: 0, agents: [
+      agent('frontend', 'working', { key: 'run-e2', taskId: 'e-2', doing: 'Title of e-2',
+        stats: { tasks: 4, firstTryRate: 0.5, costUsd: 0.75 } }),
+      agent('backend', 'idle', { stats: { tasks: 5, firstTryRate: 1, costUsd: null } }),
+      agent('database', 'idle'),
+    ] };
+    agentsHtml = await loadAgents(body);
+    same([...agentsHtml.matchAll(/data-agent="([^"]+)"/g)].map((m) => m[1]).sort(),
+      ['backend', 'database', 'run-e2']);
+    const card = (key) => {
+      const s = agentsHtml.indexOf(`data-agent="${key}"`);
+      return agentsHtml.slice(s, agentsHtml.indexOf('</article>', s));
     };
-    const db = cells('database');
-    same([db[3], db[4], db[6]], ['-', '-', '-'], 'database has no timing, cost or activity: hyphens');
-    ok(cells('backend')[4].startsWith('$'), 'backend shows its recorded cost');
-    ok(cells('frontend')[4].startsWith('$'), 'frontend shows its recorded cost');
-    ok(html.includes('data-tid="e-2"'), 'running agent shows its current task');
-    ok(html.includes('data-act="team-open"'), 'current task opens the inspector');
-    console.log('✔ Team: rows per agent, hyphens for missing values');
+    match(card('database'), /no first-try rate/, 'no data, no rate');
+    no(card('database'), /\$/, 'no cost without a recording');
+    match(card('run-e2'), /\$0\.75/, 'frontend shows its recorded cost');
+    match(card('run-e2'), /data-act="agents-transcript" data-id="e-2"/, 'running agent opens its transcript');
+    no(card('backend'), /agents-transcript/, 'idle role has no transcript');
+    console.log('✔ Agents: cards per role, rates and cost only when recorded');
   }
 
   // 6. All new pages render without emojis or old wording.
-  for (const id of ['home', 'tasks', 'flow', 'team']) {
+  for (const id of ['home', 'tasks', 'flow', 'agents']) {
     const html = renderPage(id, api);
     no(html, emoji, `${id} has no emojis`);
     no(html, /Play Simulation|nav-pods|panel-canvas|Cockpit/, `${id} has no removed features`);
@@ -294,18 +339,18 @@ try {
 
   // 7. New vocabulary: no old words, plain agent names, no middle dot or em dash, quiet pulse.
   {
-    const oldWords = ['Just finished', 'Ready', 'Blocked', 'Waiting', 'Idle', 'Nothing ready', 'Abort'];
-    for (const id of ['home', 'tasks', 'flow', 'team']) {
+    const oldWords = ['Just finished', 'Ready', 'Blocked', 'Nothing ready', 'Abort'];
+    for (const id of ['home', 'tasks', 'flow', 'agents']) {
       const html = renderPage(id, api);
       const text = html.replace(/<[^>]*>/g, ' ').replace(/Blocked after 3 failed checks/g, '');
       for (const w of oldWords) no(text, new RegExp('\\b' + w + '\\b'), `${id} shows no "${w}"`);
-      no(html, / · /, `${id} has no middle dot separator`);
+      if (id === 'tasks' || id === 'flow') no(html, / · /, `${id} has no middle dot separator`);
       no(html, /—/, `${id} has no em dash`);
     }
     const tasksText = renderPage('tasks', api).replace(/<[^>]*>/g, ' ');
     match(tasksText, /\bBackend\b/, 'agent names are plain');
     no(tasksText, /\b(backend|frontend|database)\b/, 'no raw agent ids in cell text');
-    ok(renderPage('team', api).includes('data-agent="backend"'), 'data-agent keeps the raw id');
+    ok(agentsHtml.includes('data-agent="backend"'), 'data-agent keeps the raw id');
     const stub = { addEventListener() {} };
     const pctx = vm.createContext({
       Studio: { onPaint() {} }, pipe: { loaded: {}, escalations: [] },
@@ -415,7 +460,7 @@ try {
     run(ctx, `(function () { ${routerScript}\n })()`);
     ok(typeof listeners.hashchange === 'function', 'router listens for hashchange');
     ctx.Studio.state.view = 'tasks';
-    const cases = [['#canvas', 'flow'], ['#pods', 'team'], ['#overview', 'home']];
+    const cases = [['#canvas', 'flow'], ['#pods', 'home'], ['#overview', 'home']];
     for (const [hash, view] of cases) {
       location.hash = hash;
       listeners.hashchange();
@@ -424,7 +469,7 @@ try {
       eq(els['crumb-view'].textContent, order.find((p) => p.id === view).label, `${hash} updates the crumb`);
       ctx.Studio.state.view = 'tasks';
     }
-    console.log('✔ Old links: #canvas to #flow, #pods to #team, #overview to #home');
+    console.log('✔ Old links: #canvas to #flow, #pods falls back to #home, #overview to #home');
   }
 
   console.log(`\n✔ ${checks} Studio redesign end-to-end assertions passed`);

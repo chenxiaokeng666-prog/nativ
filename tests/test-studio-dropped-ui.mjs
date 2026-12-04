@@ -48,12 +48,13 @@ const render = (extra = {}) => {
   return page.render({ model: S.model, state: { tasksView: 'list', ...extra }, fmt: S.fmt });
 };
 
-test('list: dropped under Done, muted, replaced by, milestone count excludes it', () => {
+test('board: dropped sits in Done with a muted card, milestone stats exclude it', () => {
   const html = render();
-  assert.ok(html.includes('class="trow dropped"') && html.includes('opacity:.6'));
-  assert.ok(html.includes('replaced by task-3'));
-  assert.ok(html.includes('>1 of 2<'), 'count is completed over non-dropped tasks');
-  assert.ok(html.includes('Done <span class="num">3</span>'), 'Done filter includes dropped');
+  assert.ok(html.includes('class="tcard dropped"'), 'dropped card');
+  assert.ok(html.includes('data-act="tasks-tab"') && html.includes('data-col="done"'), 'board shown');
+  assert.ok(html.includes('tasks in m1') && html.includes('done and verified'), 'stats labels');
+  assert.ok(/stat-value">2</.test(html) && /stat-value">1</.test(html), 'counts: 2 live tasks, 1 done');
+  assert.ok(!/stat-value">3</.test(html), 'dropped task not counted');
 });
 
 test('board: dropped cards sit in the Done column', () => {
@@ -61,9 +62,9 @@ test('board: dropped cards sit in the Done column', () => {
   vm.runInContext(wrapPage(tasksPage.script), ctx2);
   ctx2.Studio.repaint = () => {};
   const s2 = ctx2.Studio;
-  const html = s2.pages.tasks.render({ model: s2.model, state: { tasksView: 'board' }, fmt: s2.fmt });
-  const done = html.split('data-col="completed"')[1].split('data-col="blocked"')[0];
-  assert.ok(done.includes('data-task="task-2"') && done.includes('data-task="task-4"'));
+  const html = s2.pages.tasks.render({ model: s2.model, state: {}, fmt: s2.fmt });
+  const done = html.split('data-col="done"')[1];
+  assert.ok(done.includes('data-tid="task-2"') && done.includes('data-tid="task-4"'));
   assert.ok(done.includes('<span class="count">3</span>'));
 });
 

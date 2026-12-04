@@ -1,13 +1,43 @@
 import assert from 'node:assert/strict';
+import { pages } from '../dist/server/studio-ui/pages/index.js';
 import vm from 'node:vm';
-import { createStudio, loadModel, NOW } from './helpers/studio-harness.mjs';
-import { wrapPage } from '../src/server/studio-ui/shell/pure.ts';
-import { homePage } from '../src/server/studio-ui/pages/home/index.ts';
-import { queuePureScript, queueScript } from '../src/server/studio-ui/shell/queue.ts';
-import { syncScript } from '../src/server/studio-ui/shell/sync.ts';
-import { renderStudioHtml } from '../src/server/studio-ui.ts';
+import { pureScript, wrapPage } from '../dist/server/studio-ui/shell/pure.js';
+import { homePage } from '../dist/server/studio-ui/pages/home/index.js';
+import { queuePureScript, queueScript } from '../dist/server/studio-ui/shell/queue.js';
+import { syncScript } from '../dist/server/studio-ui/shell/sync.js';
+import { renderStudioHtml } from '../dist/server/studio-ui.js';
+// Local copy of the page harness, importing the built output so plain node can run this file.
+const NOW = Date.parse('2026-09-30T12:00:00.000Z');
+function createStudio({ now = NOW } = {}) {
+  const ctx = vm.createContext({ Date, Math, JSON, Object, Array, String, Number, isNaN, isFinite, parseInt });
+  vm.runInContext(pureScript, ctx, { filename: 'studio-shell.js' });
+  const order = pages.map((p) => ({ id: p.id, group: p.group, label: p.label, icon: p.icon }));
+  vm.runInContext(`Studio.order = ${JSON.stringify(order)}; Studio.now = function () { return ${now}; };`, ctx);
+  return ctx;
+}
+const run = (ctx, code) => vm.runInContext(code, ctx);
+function loadModel(ctx, api) {
+  ctx.__api = api;
+  vm.runInContext('Studio.setModel(Studio.buildModel(__api));', ctx);
+  return vm.runInContext('Studio.model', ctx);
+}
+function renderPage(pageId, api, { state, width = 1200, now = NOW } = {}) {
+  const page = pages.find((p) => p.id === pageId);
+  if (!page) throw new Error(`No page module "${pageId}"`);
+  const ctx = createStudio({ now });
+  loadModel(ctx, api);
+  if (state) Object.assign(ctx.Studio.state, state);
+  vm.runInContext(wrapPage(page.script), ctx, { filename: `page-${pageId}.js` });
+  ctx.__width = width;
+  return vm.runInContext(
+    `(function () { var def = Studio.pages['${pageId}'];
+      return def.render({ model: Studio.model, state: Studio.state, fmt: Studio.fmt,
+        ui: Studio.ui, width: __width }); })()`,
+    ctx,
+  );
+}
 
-// Run with `npx tsx tests/test-studio-queue-ui.mjs`: queue chip, Home line and banner, no DOM.
+// Run with `npx tsx tests/test-studio-queue-ui.mjs`: queue chip, Home header controls and banner, no DOM.
 console.log('--- Studio queue control ---');
 
 const iso = (ms) => new Date(ms).toISOString();
@@ -61,7 +91,7 @@ test('long pause banner needs more than 24 hours', () => {
   assert.equal(text(queue()), '');
 });
 
-test('Home queue line with the ready-branch copy', () => {
+test('Home header carries the queue controls for the owner only', () => {
   const ctx = createStudio();
   vm.runInContext(queuePureScript, ctx);
   loadModel(ctx, { milestones: [{ id: 'm1', name: 'M', tasks: [] }], runs: [], status: { styleDecisions: [] }, escalations: [], logTail: {},
@@ -72,14 +102,15 @@ test('Home queue line with the ready-branch copy', () => {
     return vm.runInContext(
       "Studio.pages.home.render({ model: Studio.model, state: Studio.state, fmt: Studio.fmt, ui: Studio.ui })", ctx);
   };
-  const running = html({ queue: queue() });
-  assert.match(running, /data-sec="queue"/);
-  assert.match(running, /<span class="mono">nativ\/m27<\/span>/);
-  assert.ok(running.indexOf('data-sec="queue"') < running.indexOf('data-sec="running"'));
-  const ready = html({ queue: queue({ running: false, state: 'done', milestoneId: 'm26', branch: 'nativ/m26' }) });
-  assert.match(ready, /m26 is ready on <span class="mono">nativ\/m26</);
-  assert.match(ready, /data-act="home-copy-merge" data-cmd="git merge nativ\/m26"/);
-  assert.doesNotMatch(html({ queue: null }), /data-sec="queue"/);
+  const owner = html({ queue: queue(), session: { human: true } });
+  const head = owner.slice(0, owner.indexOf('bento-grid'));
+  assert.match(head, /class="head-actions"/);
+  assert.match(head, /data-act="home-pause"[^>]*>Pause all after step</);
+  assert.match(head, /data-act="home-run"[^>]*>Run queue</);
+  assert.ok(head.indexOf('home-pause') < head.indexOf('home-run'));
+  assert.doesNotMatch(owner, /data-sec="queue"/);
+  assert.doesNotMatch(html({ queue: queue(), session: { human: false } }), /home-run|home-pause/);
+  assert.doesNotMatch(html({ queue: null }), /home-run|home-pause/);
 });
 
 test('top bar markup and Dispatch lock', () => {
