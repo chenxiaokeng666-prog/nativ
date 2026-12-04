@@ -308,6 +308,20 @@ function waitForLog(supervisor, taskId, timeoutMs = 30_000) {
   });
 }
 
+// Maps a version 2 transcript line back to the event name the assertions use.
+function v1Type(e) {
+  if (e.kind === 'status') {
+    if (e.state === 'running') return e.scope || e.costUsd !== undefined ? 'usage' : 'run_start';
+    return 'run_end';
+  }
+  if (e.kind === 'tool') return e.result === undefined ? 'tool_call' : 'tool_result';
+  if (e.kind === 'brief') return 'prompt';
+  if (e.thinking) return 'thinking';
+  if (e.kind === 'say' && e.text?.startsWith('Session started')) return 'session';
+  if (e.kind === 'say' && e.text === 'plain warning line') return 'note';
+  return e.kind === 'say' ? 'assistant_text' : e.kind;
+}
+
 async function expectError(promise, code) {
   try {
     await promise;
@@ -823,15 +837,15 @@ try {
     const tFiles = fs.readdirSync(transcriptDir(dir)).map((f) => path.join(transcriptDir(dir), f));
     const nativeT = tFiles.map((f) => readTranscript(f).events).find((evs) => evs[0]?.taskId === 'task-native');
     assert.ok(nativeT, 'the native run left a transcript');
-    const types = nativeT.map((e) => e.type);
+    const types = nativeT.map(v1Type);
     assert.equal(types[0], 'run_start');
     assert.equal(types[types.length - 1], 'run_end');
     assert.equal(nativeT[0].engine, 'native');
     assert.ok(types.includes('prompt'));
     assert.ok(types.includes('thinking'), 'thinking blocks are recorded');
-    assert.equal(nativeT.filter((e) => e.type === 'usage' && e.scope === 'turn').length, 3, 'one usage event per model turn');
-    const calls = nativeT.filter((e) => e.type === 'tool_call');
-    const results = nativeT.filter((e) => e.type === 'tool_result');
+    assert.equal(nativeT.filter((e) => v1Type(e) === 'usage' && e.scope === 'turn').length, 3, 'one usage event per model turn');
+    const calls = nativeT.filter((e) => v1Type(e) === 'tool_call');
+    const results = nativeT.filter((e) => v1Type(e) === 'tool_result');
     assert.equal(calls.length, results.length, 'every tool call has a result');
     assert.ok(results.some((e) => e.isError), 'rejected tools are recorded as errors');
     assert.ok(results.every((e) => typeof e.latencyMs === 'number'), 'tool latency is recorded');
@@ -1152,14 +1166,14 @@ try {
     assert.ok(f, 'the cli run left a transcript');
     const evs = readTranscript(f).events;
     assert.deepEqual(
-      evs.map((e) => e.type),
+      evs.map(v1Type),
       ['run_start', 'prompt', 'session', 'assistant_text', 'tool_call', 'tool_result', 'tool_call', 'tool_result', 'note', 'usage', 'run_end'],
       'the stream became the shared event sequence',
     );
     assert.equal(evs[0].engine, 'cli');
-    assert.equal(evs.find((e) => e.type === 'tool_call').input.command, 'npm test');
-    assert.equal(evs.filter((e) => e.type === 'tool_result')[1].isError, true);
-    assert.equal(evs.find((e) => e.type === 'usage').costUsd, 0.1234);
+    assert.equal(evs.find((e) => v1Type(e) === 'tool_call').input.command, 'npm test');
+    assert.equal(evs.filter((e) => v1Type(e) === 'tool_result')[1].isError, true);
+    assert.equal(evs.find((e) => v1Type(e) === 'usage').costUsd, 0.1234);
     assert.equal(evs[evs.length - 1].status, 'completed');
   }
 
