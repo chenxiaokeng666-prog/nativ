@@ -65,6 +65,8 @@ const NODE_SUITES = [
   'launcher-gemini-api', 'launcher-gemini', 'launcher-openai-api', 'launcher-select',
   'owner-pause-step-wiring', 'owner-pause-step', 'review-bulk', 'runner-inbox',
   'supervisor-launch', 'transcript-capture', 'providers-key-source',
+  'attention-move-provider', 'studio-refresh-provider', 'studio-route-gaps', 'studio-worktree-guard',
+  'transcript-check-status', 'transcript-writers', 'verify-full-suite-timeout',
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
@@ -79,6 +81,7 @@ const TSX_SUITES = [
   'studio-feed-time', 'studio-home-api', 'studio-inbox-api', 'studio-message-agent', 'studio-mission-api-contract',
   'studio-models', 'studio-plan-decide', 'studio-review-bulk-api', 'studio-right-panel', 'studio-settings-api',
   'studio-tiles', 'studio-transcript-api', 'studio-transcript',
+  'studio-bento-responsive', 'studio-home-queue',
 ];
 
 const filter = process.argv[2];
