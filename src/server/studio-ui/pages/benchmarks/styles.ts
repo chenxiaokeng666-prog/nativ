@@ -1,5 +1,18 @@
 // Benchmarks view styles.
 export const benchmarksCss = String.raw`/* Benchmarks */
+.bsum { display: flex; flex-direction: column; gap: 12px; padding: 12px 0; }
+.bsum-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.bsum-card { padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.bsum-card[data-tone="ok"] .bsum-verdict { color: var(--ok); }
+.bsum-card[data-tone="warn"] .bsum-verdict { color: var(--warn); }
+.bsum-card[data-tone="muted"] .bsum-verdict { color: var(--fg-3); }
+.bsum .muted { color: var(--fg-3); }
+.bsum-notrec { font-size: 12.5px; color: var(--fg-3); }
+.bsum-trend { display: flex; align-items: flex-end; gap: 8px; height: 120px; }
+.bsum-bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.bsum-bar span { display: block; background: var(--violet); border-radius: 4px 4px 0 0; }
+.bsum-bar em { font-size: 11px; font-style: normal; color: var(--fg-3); text-align: center; }
+.bsum-suggest { padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px 32px; padding: 22px 0; margin-bottom: 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; transition: opacity .2s; }
 .hero.is-running { opacity: .6; }
 .hero-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }

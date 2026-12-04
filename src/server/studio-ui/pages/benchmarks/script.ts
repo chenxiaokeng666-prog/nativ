@@ -1,5 +1,7 @@
 // Benchmarks view script.
-export const benchmarksScript = String.raw`  // ─── View 4: Synthetic benchmarks ──────────────────────────────────────────
+import { summaryScript } from './summary.js';
+
+export const benchmarksScript = summaryScript + String.raw`  // ─── View 4: Synthetic benchmarks ──────────────────────────────────────────
   var SCENARIOS = [
     { id: 'concurrency', label: 'Multi-Agent Concurrency' },
     { id: 'telemetry', label: 'Telemetry Engine' },
@@ -12,7 +14,7 @@ export const benchmarksScript = String.raw`  // ─── View 4: Synthetic benc
     var running = !!pipe.busy.bench;
     var runBtn = '<button class="btn primary" type="button" data-act="bench-run"' + (running ? ' disabled' : '') + '>' +
       (running ? '<span class="spinner" aria-hidden="true"></span>Running…' : ICON.play + 'Run Benchmark') + '</button>';
-    var head = panelHead('Synthetic Benchmarks', 'Sandboxed stress runs of plan locking, telemetry, the contract governor, the verification gatekeeper and the full agent lifecycle.', runBtn);
+    var head = panelHead('Benchmarks', 'Is the team getting better? Green means on target, amber means worth a look.', runBtn) + benchSummary() + '<h2>Synthetic runs</h2>';
     if (!pipe.loaded.benchmarks) return head + '<div class="card section" aria-hidden="true"><div class="skeleton tall"></div></div><div class="scenario-grid" aria-hidden="true">' + skeletonCards(5, 'scenario') + '</div>';
     if (pipe.errors.benchmarks && !pipe.report) return head + errorCard('benchmark report', pipe.errors.benchmarks, 'benchmarks');
     var r = pipe.report;
@@ -99,7 +101,12 @@ export const benchmarksScript = String.raw`  // ─── View 4: Synthetic benc
 
   Studio.registerPage('benchmarks', {
     deps: ['benchmarks'],
+    onShow: function () { loadSummary(); },
     render: function () { return renderBenchmarks(); },
-    actions: { 'bench-run': function () { runBenchmark(); } }
+    actions: {
+      'bench-run': function () { runBenchmark(); },
+      'bsum-by': function (el) { bsum.by = el.getAttribute('data-by'); loadSummary(); },
+      'bsum-retry': function () { loadSummary(); }
+    }
   });
 `;
