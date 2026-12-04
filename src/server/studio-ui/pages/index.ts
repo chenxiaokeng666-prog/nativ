@@ -10,6 +10,7 @@ import { benchmarksPage } from './benchmarks/index.js';
 import { databasePage } from './database/index.js';
 import { modelsPage } from './models/index.js';
 import { scorecardPage } from './scorecard/index.js';
+import { transcriptPage } from './transcript/index.js';
 
 // Order here is the order of the sidebar and the palette.
 export const pages: PageModule[] = [
@@ -24,4 +25,5 @@ export const pages: PageModule[] = [
   modelsPage,
   scorecardPage,
   databasePage,
+  transcriptPage,
 ];

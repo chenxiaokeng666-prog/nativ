@@ -25,7 +25,7 @@ export const sidebarViewScript = String.raw`  // ─── Sidebar markup (pure)
         (b ? '<span class="nav-badge' + (b[0] ? ' ' + b[0] : '') + '">' + esc(b[1]) + '</span>' : '') + '</button>';
     };
     var groups = NAV_GROUPS.map(function (g) {
-      var items = Studio.order.filter(function (p) { return p.group === g[0]; });
+      var items = Studio.order.filter(function (p) { return p.group === g[0] && p.nav !== false; });
       if (!items.length) return '';
       return '<div class="nav-group"><div class="nav-glabel">' + g[1] + '</div>' + items.map(item).join('') + '</div>';
     }).join('');

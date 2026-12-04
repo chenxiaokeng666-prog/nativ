@@ -23,7 +23,9 @@ export const paletteViewScript = String.raw`  // ─── Command palette (pure
   Studio.paletteItems = function (query) {
     var model = Studio.model;
     var q = String(query || '').replace(/^\s+|\s+$/g, '').toLowerCase();
-    var pages = q ? Studio.order.filter(function (p) { return p.label.toLowerCase().indexOf(q) !== -1; })
+    var pages = q ? Studio.order.filter(function (p) {
+      return p.nav !== false && p.label.toLowerCase().indexOf(q) !== -1;
+    })
       .map(function (p) { return { page: p }; }) : [];
     var tasks = [];
     if (model) {

@@ -15,7 +15,9 @@ const NOW = Date.parse('2026-09-30T12:00:00.000Z');
 function createStudio({ now = NOW } = {}) {
   const ctx = vm.createContext({ Date, Math, JSON, Object, Array, String, Number, isNaN, isFinite, parseInt });
   vm.runInContext(pureScript, ctx, { filename: 'studio-shell.js' });
-  const order = pages.map((p) => ({ id: p.id, group: p.group, label: p.label, icon: p.icon }));
+  const order = pages.map((p) => ({
+    id: p.id, group: p.group, label: p.label, icon: p.icon, nav: p.nav,
+  }));
   vm.runInContext(`Studio.order = ${JSON.stringify(order)}; Studio.now = function () { return ${now}; };`, ctx);
   return ctx;
 }
@@ -200,8 +202,8 @@ try {
   // 1. Served page: sidebar entries, removed pages, no simulation, scripts parse, no emojis, same origin.
   {
     const order = JSON.parse(/Studio\.order = (\[.*?\]);/.exec(served)[1]);
-    same(order.map((p) => p.id), ['home', 'activity', 'review', 'tasks', 'flow', 'agents',
-      'worktrees', 'benchmarks', 'models', 'scorecard', 'database'],
+    same(order.filter((p) => p.nav !== false).map((p) => p.id), [
+      'home', 'activity', 'review', 'tasks', 'flow', 'agents', 'worktrees', 'benchmarks', 'models', 'scorecard', 'database'],
       'eleven sidebar entries');
     same([...new Set(order.map((p) => p.group))].length, 3, 'three groups');
     const ctx = createStudio();
