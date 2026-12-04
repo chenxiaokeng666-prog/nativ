@@ -3,6 +3,8 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { ActualTokenUsage } from '../core/telemetry.js';
 import type { MasterPlanTask } from '../scanner/types.js';
 import type { TranscriptWriter } from './transcript.js';
+import type { LaunchHandle } from './launchers/types.js';
+import type { LaunchDeps } from './supervisor-launch.js';
 
 /**
  * Lifecycle phases broadcast on the `runner_status` channel. These mirror the
@@ -94,6 +96,8 @@ export interface RunnerRecord {
   /** Claude Code session id from the stream's init line, used to resume. */
   sessionId?: string | null;
   resumeCount?: number;
+  /** Provider of the launcher that ran this record; absent on older records. */
+  provider?: string;
   verification: {
     command: string;
     success: boolean;
@@ -192,6 +196,8 @@ export interface AgentSupervisorOptions {
   nativeShell?: string | boolean;
   /** Record each run under `.nativ/runs/transcripts/`. Defaults to the `transcripts` setting, which is on. */
   transcripts?: boolean;
+  /** Test seams for choosing the launcher: access lookup, selection and trust. */
+  launch?: LaunchDeps;
 }
 
 /** Structured failure carrying the `{ code, message }` shape used by the pipeline API. */
@@ -260,4 +266,6 @@ export interface ActiveRun {
   streamModel: string | null;
   /** Turn-by-turn recording of this run, or null when recording is off or could not start. */
   transcript: TranscriptWriter | null;
+  /** Handle of a launcher-run agent; null for native runs and command runs. */
+  launch: LaunchHandle | null;
 }

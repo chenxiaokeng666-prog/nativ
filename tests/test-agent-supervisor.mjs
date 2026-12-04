@@ -1265,7 +1265,8 @@ try {
     const savedAllow = process.env.NATIV_RUNNER_ALLOW;
     process.env.PATH = `${fakeBin}${path.delimiter}${savedPath}`;
     process.env.NATIV_RUNNER_ALLOW = 'Bash(pnpm test *)';
-    const permSup = new AgentSupervisor({ cwd: dir });
+    // Access is faked: this test checks the command, not the sign-in state.
+    const permSup = new AgentSupervisor({ cwd: dir, launch: { access: async () => ({ access: {}, catalog: {} }) } });
     try {
       const done = waitForStatus(permSup, 'task-verify', 'completed');
       await permSup.dispatch({ taskId: 'task-verify', useWorktree: false, timeoutSeconds: 30, allowedTools: ['Bash(make lint *)'] });
