@@ -3,9 +3,10 @@ export const triageScript = String.raw`  // ─── Tier 1 AI Strategist (/api
   /** Decision-card selection for the escalation on screen; survives re-renders from live updates. */
   var t1Choice = { escalationId: null, index: 0, custom: '' };
 
-  /** "gemini-3.8-flash" -> "Gemini 3.8 Flash". */
-  function modelName(id) {
-    return String(id || 'gemini').split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+  /** Provider and model from status; "provider default" when no model is set. */
+  function modelName(provider, id) {
+    var name = id || 'provider default';
+    return provider ? provider + ' ' + name : name;
   }
   function triageRunningCount() { return Object.keys(pipe.triageRunning).length; }
   /** Pending escalations whose stored Tier 1 verdict asks the product owner to decide. */
@@ -25,17 +26,18 @@ export const triageScript = String.raw`  // ─── Tier 1 AI Strategist (/api
 
   function renderTriageChip() {
     var t = pipe.triage;
-    var model = (t && t.model) || 'gemini-3.8-flash';
+    var provider = (t && t.provider) || '';
+    var label = modelName(provider, t && t.model);
     var waiting = awaitingDecision().length;
     var state = triageRunningCount() ? 'triaging' : waiting ? 'attention' : 'idle';
     var chip = $('t1-chip');
     chip.setAttribute('data-state', state);
     chip.title = state === 'triaging' ? 'Tier 1 AI Strategist is assessing an escalation'
       : state === 'attention' ? waiting + ' escalation' + (waiting === 1 ? ' needs' : 's need') + ' your decision' : 'Tier 1 AI Strategist';
-    $('t1-chip-model').textContent = modelName(model);
-    $('t1-model').textContent = model;
+    $('t1-chip-model').textContent = label;
+    $('t1-model').textContent = label;
     var last = lastTriage();
-    $('t1-latency').textContent = last ? fmtMs(last.latencyMs) + ', ' + modelName(last.model || model) : 'No evaluations yet';
+    $('t1-latency').textContent = last ? fmtMs(last.latencyMs) + ', ' + modelName(provider, last.model || (t && t.model)) : 'No evaluations yet';
     $('t1-key').textContent = pipe.errors.triage && !t ? 'Status unavailable' : !t ? 'Checking' : t.hasApiKey ? 'Configured' : 'Not set (offline rules)';
     var sw = $('t1-auto');
     var on = !!(t && t.autoTriageEnabled);

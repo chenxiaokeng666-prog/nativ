@@ -261,7 +261,7 @@ try {
     );
     assert.match(
       decodeEntities(chip.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' '),
-      /Tier 1 AI: Gemini 3\.8 Flash/,
+      /Tier 1 AI: Provider default/,
     );
     assert.match(chip, /<svg\b/, 'chip glyphs are inline SVG, not emoji');
     assert.match(chip, /aria-haspopup=["']dialog["']/);
@@ -272,7 +272,7 @@ try {
     assert.match(menu, /\bhidden\b/, 'the dropdown starts closed');
     const menuText = decodeEntities(menu);
     for (const label of [
-      'gemini-3.8-flash', 'Last evaluation', 'Autonomous Auto-Triage', 'Evaluated',
+      'provider default', 'Last evaluation', 'Autonomous Auto-Triage', 'Evaluated',
       'Auto-resolved', 'Human-escalated',
       'Always halts on destructive database operations & major API contract breaks.',
     ]) {
