@@ -14,13 +14,15 @@ import {
   type EnforcementMode,
 } from '../core/enforcement.js';
 import { resolveProjectRoot } from '../core/root-resolver.js';
-import { appendEvent } from '../core/activity/event-log.js';
-import { agentTypeFields, cleanPath, cleanText, spawnFacts } from '../core/activity/normalize.js';
-import type { EventLane } from '../core/activity/event-types.js';
 import { stopDenies, stopMessage } from '../core/stop-flag.js';
 import { checkWebCall } from '../core/web-guard.js';
 import { credentialReadReason } from '../core/credential-read-guard.js';
 import { recordRoleViolation } from '../core/telemetry.js';
+import {
+  detectDialect, formatHookAnswer, isDialect, normalizeHookInput,
+  type HookAnswer, type NormalizedHookInput,
+} from '../core/hooks/dialect.js';
+import { emitSpawnEvent, emitViolationEvent, helperModelMessage } from '../core/hooks/helper-model.js';
 
 /** Payloads are a few hundred bytes; anything past this is not a hook call. */
 const MAX_STDIN_BYTES = 1_000_000;
@@ -51,208 +53,180 @@ export interface HookCheckOptions {
   /** Forces a mode instead of reading .nativ/config.json. */
   mode?: EnforcementMode;
   role?: string;
+  /** The calling CLI; without it the payload picks the dialect. */
+  cli?: string;
+}
+
+type Raw = Record<string, unknown>;
+const asRaw = (v: unknown): Raw => (v && typeof v === 'object' ? (v as Raw) : {});
+const deny = (reason: string): HookAnswer => ({ kind: 'deny', reason });
+
+// Name each tool the way Claude Code does, so one set of rules serves every CLI.
+const CLAUDE_NAME: Record<string, string> = {
+  read: 'Read', write: 'Write', edit: 'Edit', bash: 'Bash',
+  'web-search': 'WebSearch', 'web-fetch': 'WebFetch', spawn: 'Agent',
+};
+
+// A hook check call is always a PreToolUse, so a payload without an event name still counts.
+function withEvent(dialect: string, payload: unknown): unknown {
+  const p = asRaw(payload);
+  if (dialect === 'antigravity') return p.hookEventName ? p : { ...p, hookEventName: 'PreToolUse' };
+  if (p.hook_event_name) return p;
+  return { ...p, hook_event_name: dialect === 'gemini' ? 'BeforeTool' : 'PreToolUse' };
+}
+
+function toClaudeShape(n: NormalizedHookInput, fallbackCwd: string): Raw {
+  const paths = Array.isArray(n.toolInput.paths) ? (n.toolInput.paths as string[]) : [];
+  return {
+    hook_event_name: 'PreToolUse',
+    tool_name: CLAUDE_NAME[n.tool] ?? n.rawTool,
+    tool_input: { ...n.toolInput },
+    cwd: n.cwd || fallbackCwd,
+    session_id: n.session,
+    agent_id: n.agent,
+    agent_type: n.agentType,
+    paths,
+  };
 }
 
 /**
- * `nativ hook check`: the PreToolUse hook entry point. Reads Claude Code's JSON from stdin and prints the
- * hook decision to stdout. It always exits 0 and fails open: a broken payload, unreadable state or a bug
- * here must never stop an agent's tool call. Only `block` mode ever denies, and only on a real violation.
+ * `nativ hook check`: the PreToolUse hook entry point. Reads the CLI's JSON from stdin and prints the
+ * hook decision in that CLI's format. It always exits 0 and fails open: a broken payload, unreadable state
+ * or a bug here must never stop an agent's tool call. Only `block` mode denies, and only on a real violation.
  */
 export async function runHookCheck(targetDirArg?: string, options: HookCheckOptions = {}): Promise<void> {
   const write = options.output ?? ((text: string) => process.stdout.write(text));
   try {
     const raw = await readStdin(options.input ?? process.stdin);
-    let payload: unknown;
+    let parsed: unknown;
     try {
-      payload = raw.trim() ? JSON.parse(raw) : null;
+      parsed = raw.trim() ? JSON.parse(raw) : null;
     } catch {
       process.stderr.write('nativ hook check: stdin was not JSON; allowing.\n');
       return;
     }
-
+    const dialect = options.cli && isDialect(options.cli) ? options.cli : detectDialect(parsed);
+    const normalized = normalizeHookInput(dialect, withEvent(dialect, parsed));
+    if (!normalized) return;
     const fallbackCwd = targetDirArg ? path.resolve(targetDirArg) : process.env.CLAUDE_PROJECT_DIR || process.cwd();
-    if (runStopFlag(payload, fallbackCwd, write)) return;
-    if (runWebGuard(payload, fallbackCwd, write)) return;
-    if (runCredentialGuard(payload, fallbackCwd, write)) return;
-    const { output, result } = evaluateHookPayload(payload, { mode: options.mode, role: options.role, fallbackCwd });
-
-    if (result && result.decision !== 'allow' && result.rule && result.relPath && fs.existsSync(path.join(result.root, '.ai'))) {
-      const toolName = (payload as { tool_name?: string }).tool_name ?? 'unknown';
-      await recordRoleViolation(result.root, {
-        rule: result.rule,
-        mode: result.mode === 'block' ? 'block' : 'warn',
-        tool: toolName,
-        path: result.relPath,
-        taskIds: result.taskIds,
-      });
-      emitViolationEvent(result.root, payload, {
-        rule: result.rule,
-        mode: result.mode === 'block' ? 'block' : 'warn',
-        tool: toolName,
-        path: result.relPath,
-      });
-    }
-    emitSpawnEvent(payload, fallbackCwd);
-    if (output) write(JSON.stringify(output));
+    const answer = await decide(toClaudeShape(normalized, fallbackCwd), fallbackCwd, options);
+    const line = formatHookAnswer(dialect, answer);
+    if (line) write(line);
   } catch (err) {
     process.stderr.write(`nativ hook check: ${err instanceof Error ? err.message : String(err)}; allowing.\n`);
   }
 }
 
-/** Denies writes while the owner's stop flag is fresh; returns true when it did. */
-function runStopFlag(payload: unknown, fallbackCwd: string, write: (t: string) => void): boolean {
-  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
-  if (typeof p.tool_name !== 'string') return false;
+// Every rule in order: stop flag, web, secret read, helper model, then file scope.
+async function decide(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
+  const early = stopReason(payload, fallbackCwd) ?? webReason(payload, fallbackCwd)
+    ?? secretReason(payload, fallbackCwd);
+  if (early) return deny(early);
+  const helper = helperAnswer(payload, fallbackCwd, options);
+  if (helper) return helper;
+  const scope = await scopeAnswer(payload, fallbackCwd, options);
+  emitSpawnEvent(payload, fallbackCwd);
+  return scope;
+}
+
+// Codex patches may touch several files; each path goes through the scope check.
+async function scopeAnswer(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
+  const paths = payload.paths as string[];
+  const targets: Array<string | undefined> = paths.length > 1 ? paths : [undefined];
+  let warning: HookAnswer = { kind: 'allow' };
+  for (const target of targets) {
+    const input = target ? { ...asRaw(payload.tool_input), file_path: target } : payload.tool_input;
+    const answer = await scopeOne({ ...payload, tool_input: input }, fallbackCwd, options);
+    if (answer.kind === 'deny') return answer;
+    if (answer.kind === 'context') warning = answer;
+  }
+  return warning;
+}
+
+async function scopeOne(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
+  const { output, result } = evaluateHookPayload(payload, { mode: options.mode, role: options.role, fallbackCwd });
+  const open = result && result.decision !== 'allow' && result.rule && result.relPath;
+  if (result && result.rule && result.relPath && open && fs.existsSync(path.join(result.root, '.ai'))) {
+    const mode = result.mode === 'block' ? 'block' : 'warn';
+    const tool = String(payload.tool_name ?? 'unknown');
+    await recordRoleViolation(result.root, {
+      rule: result.rule, mode, tool, path: result.relPath, taskIds: result.taskIds,
+    });
+    emitViolationEvent(result.root, payload, { rule: result.rule, mode, tool, path: result.relPath });
+  }
+  return answerFromOutput(output);
+}
+
+// Turns the Claude-shaped enforcement output into a shared answer.
+function answerFromOutput(output: object | null): HookAnswer {
+  const out = asRaw(asRaw(output).hookSpecificOutput);
+  if (out.permissionDecision === 'deny') return deny(String(out.permissionDecisionReason ?? ''));
+  if (typeof out.additionalContext === 'string') {
+    return { kind: 'context', text: out.additionalContext, event: 'pre-tool' };
+  }
+  return { kind: 'allow' };
+}
+
+function rootOf(payload: Raw, fallbackCwd: string): string {
+  const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : fallbackCwd;
+  return resolveProjectRoot(cwd);
+}
+
+/** The stop flag's deny text while the owner's flag is fresh, else null. */
+function stopReason(p: Raw, fallbackCwd: string): string | null {
+  if (typeof p.tool_name !== 'string') return null;
   const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : fallbackCwd;
   const root = resolveProjectRoot(cwd);
-  const input = (p.tool_input && typeof p.tool_input === 'object' ? p.tool_input : {}) as Record<string, unknown>;
+  const input = asRaw(p.tool_input);
   const written = typeof input.file_path === 'string' ? path.resolve(cwd, input.file_path) : null;
   const worktreeTask = worktreeTaskId(root, cwd) ?? (written ? worktreeTaskFromPath(written) : null);
   const laneTasks = worktreeTask ? [worktreeTask] : loadInProgressTasks(root).map((t) => t.id);
   const flag = stopDenies(root, p.tool_name, laneTasks);
-  if (!flag) return false;
-  write(
-    JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason: stopMessage(laneTasks[0]),
-      },
-    }),
-  );
-  return true;
+  return flag ? stopMessage(laneTasks[0]) : null;
 }
 
-/** Denies a leaking web call in every mode; returns true when it did. The query is never logged. */
-function runWebGuard(payload: unknown, fallbackCwd: string, write: (t: string) => void): boolean {
-  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+/** A leaking web call is denied in every mode. The query is never logged. */
+function webReason(p: Raw, fallbackCwd: string): string | null {
   const tool = p.tool_name;
-  if (tool !== 'WebSearch' && tool !== 'WebFetch') return false;
-  const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : fallbackCwd;
-  const root = resolveProjectRoot(cwd);
+  if (tool !== 'WebSearch' && tool !== 'WebFetch') return null;
+  const root = rootOf(p, fallbackCwd);
   const verdict = checkWebCall(root, tool, p.tool_input);
-  if (verdict.allow) return false;
+  if (verdict.allow) return null;
   if (fs.existsSync(path.join(root, '.ai'))) {
-    emitViolationEvent(root, payload, { rule: 'web_leak', mode: 'deny', tool, path: verdict.check });
+    emitViolationEvent(root, p, { rule: 'web_leak', mode: 'deny', tool, path: verdict.check });
   }
-  const output = {
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'deny',
-      permissionDecisionReason: verdict.message,
-    },
-  };
-  write(JSON.stringify(output));
-  return true;
+  return verdict.message;
 }
 
-/** Denies a shell command that reads the credential store, for every role and mode. */
-function runCredentialGuard(payload: unknown, fallbackCwd: string, write: (t: string) => void): boolean {
-  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+/** A shell command that reads the secret store is denied for every role and mode. */
+function secretReason(p: Raw, fallbackCwd: string): string | null {
   const tool = p.tool_name;
-  if (tool !== 'Bash' && tool !== 'PowerShell') return false;
-  const input = (p.tool_input && typeof p.tool_input === 'object' ? p.tool_input : {}) as Record<string, unknown>;
-  if (typeof input.command !== 'string') return false;
-  const reason = credentialReadReason(input.command);
-  if (!reason) return false;
-  const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : fallbackCwd;
-  const root = resolveProjectRoot(cwd);
+  if (tool !== 'Bash' && tool !== 'PowerShell') return null;
+  const command = asRaw(p.tool_input).command;
+  if (typeof command !== 'string') return null;
+  const reason = credentialReadReason(command);
+  if (!reason) return null;
+  const root = rootOf(p, fallbackCwd);
   if (fs.existsSync(path.join(root, '.ai'))) {
-    emitViolationEvent(root, payload, { rule: 'credential_read', mode: 'deny', tool, path: 'credential-store' });
+    emitViolationEvent(root, p, { rule: 'credential_read', mode: 'deny', tool, path: 'credential-store' });
   }
-  const output = {
-    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
-  };
-  write(JSON.stringify(output));
-  return true;
+  return reason;
 }
 
-const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
-
-// Same lane rules as the activity normaliser, kept here so the hook path imports nothing heavier.
-function violationLane(payload: unknown): EventLane {
-  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
-  const session = cleanText(p.session_id);
-  const agent = cleanText(p.agent_id);
-  const agentType = cleanText(p.agent_type);
-  if (!session) return { id: 'cli:terminal' };
-  if (!agent && !agentType) {
-    return { id: `s:${session}`, session, role: cleanText(process.env[ROLE_ENV]) ?? 'main' };
+/** A worker's helper on another model: recorded in warn mode, denied in block mode. */
+function helperAnswer(p: Raw, fallbackCwd: string, options: HookCheckOptions): HookAnswer | null {
+  if (p.tool_name !== 'Agent') return null;
+  const root = rootOf(p, fallbackCwd);
+  const mode = options.mode ?? loadEnforcementMode(root);
+  if (mode === 'off') return null;
+  const agentType = String(p.agent_type ?? '');
+  const message = helperModelMessage({ root, agentType, toolInput: asRaw(p.tool_input) });
+  if (!message) return null;
+  if (fs.existsSync(path.join(root, '.ai'))) {
+    const logged = mode === 'block' ? 'block' : 'warn';
+    emitViolationEvent(root, p, { rule: 'helper_model', mode: logged, tool: 'Agent', path: '' });
   }
-  const id = agent ? `s:${session}/a:${agent}` : `s:${session}/t:${agentType}`;
-  const lane: EventLane = { id, session };
-  if (agent) lane.agent = agent;
-  if (agentType) {
-    lane.agentType = agentType;
-    Object.assign(lane, agentTypeFields(session, agentType));
-  }
-  return lane;
-}
-
-function runLane(runId: string): EventLane {
-  const lane: EventLane = { id: `run:${runId}`, runId };
-  const role = cleanText(process.env[ROLE_ENV]);
-  if (role) lane.role = role;
-  return lane;
-}
-
-// A runner run gets its run lane and env task; a chat call gets its payload lane.
-function violationOwner(root: string, payload: unknown) {
-  const runId = cleanText(process.env.NATIV_RUN_ID);
-  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
-  const cwd = text(p.cwd) ?? root;
-  const wtTask = cleanText(worktreeTaskId(root, cwd));
-  const envTask = runId ? cleanText(process.env.NATIV_TASK_ID) : undefined;
-  const id = wtTask ?? envTask;
-  const via = wtTask ? ('worktree' as const) : ('env' as const);
-  return { lane: runId ? runLane(runId) : violationLane(payload), task: id ? { id, via } : undefined };
-}
-
-function emitViolationEvent(
-  root: string,
-  payload: unknown,
-  data: { rule: string; mode: string; tool: string; path: string },
-): void {
-  try {
-    const tool = cleanText(data.tool) ?? 'unknown';
-    const safePath = cleanPath(data.path);
-    const useId = cleanText((payload as { tool_use_id?: unknown }).tool_use_id);
-    const { lane, task } = violationOwner(root, payload);
-    appendEvent(root, {
-      v: 1,
-      at: new Date().toISOString(),
-      src: process.env.NATIV_RUN_ID ? 'runner' : 'hook',
-      lane,
-      ...(task ? { task } : {}),
-      kind: 'violation',
-      data: { rule: data.rule, mode: data.mode, tool, path: safePath ?? '', ...(useId ? { useId } : {}) },
-    });
-  } catch {
-    // Activity logging must never change the hook decision.
-  }
-}
-
-// A chat spawn is recorded here, at PreToolUse, and not at PostToolUse.
-function emitSpawnEvent(payload: unknown, fallbackCwd: string): void {
-  if (process.env.NATIV_RUN_ID) return;
-  try {
-    const facts = spawnFacts(payload);
-    if (!facts) return;
-    const cwd = text((payload as { cwd?: unknown }).cwd) ?? fallbackCwd;
-    const root = resolveProjectRoot(cwd);
-    if (!fs.existsSync(path.join(root, '.ai'))) return;
-    appendEvent(root, {
-      v: 1,
-      at: new Date().toISOString(),
-      src: 'hook',
-      lane: violationLane(payload),
-      ...(facts.task ? { task: facts.task } : {}),
-      kind: 'tool',
-      data: facts.data,
-    });
-  } catch {
-    // Activity logging must never change the hook decision.
-  }
+  return mode === 'block' ? deny(message) : null;
 }
 
 export interface HookStatus {
@@ -274,14 +248,16 @@ export function getHookStatus(targetDirArg?: string): HookStatus {
     for (const milestone of plan.milestones ?? []) {
       for (const task of milestone.tasks ?? []) {
         if (task.status === 'in_progress' && typeof task.id === 'string') {
-          activeTasks.push({ id: task.id, targetFiles: task.targetFiles ?? [], unlocked: isTaskUnlocked(root, task.id) });
+          const unlocked = isTaskUnlocked(root, task.id);
+          activeTasks.push({ id: task.id, targetFiles: task.targetFiles ?? [], unlocked });
         }
       }
     }
   } catch {
     // No plan: nothing is in progress.
   }
-  return { ok: true, root, mode: loadEnforcementMode(root), role: (process.env[ROLE_ENV] ?? '').toLowerCase() || 'worker', activeTasks };
+  const role = (process.env[ROLE_ENV] ?? '').toLowerCase() || 'worker';
+  return { ok: true, root, mode: loadEnforcementMode(root), role, activeTasks };
 }
 
 export function runHookStatus(targetDirArg?: string, options: { json?: boolean } = {}): HookStatus {
@@ -304,4 +280,16 @@ export function runHookStatus(targetDirArg?: string, options: { json?: boolean }
     console.log('');
   }
   return status;
+}
+
+/** The JSON on stdin for a hook that may or may not get one; undefined when absent or broken. */
+export async function readHookPayload(): Promise<unknown> {
+  if (process.stdin.isTTY) return undefined;
+  const wait = new Promise<string>((resolve) => setTimeout(() => resolve(''), 1000).unref());
+  const raw = await Promise.race([readStdin(process.stdin), wait]);
+  try {
+    return raw.trim() ? JSON.parse(raw) : undefined;
+  } catch {
+    return undefined;
+  }
 }

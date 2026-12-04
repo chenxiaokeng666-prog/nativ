@@ -15,7 +15,7 @@ import {
   runTaskUnlock,
 } from './commands/task.js';
 import { runTaskShow } from './commands/task/task-show.js';
-import { runHookCheck, runHookStatus } from './commands/hook.js';
+import { runHookCheck, runHookStatus, readHookPayload } from './commands/hook.js';
 import { runSetup } from './commands/setup.js';
 import { runDoctor } from './commands/doctor.js';
 import { runModels, runModelsDisconnect } from './commands/models.js';
@@ -697,23 +697,30 @@ export function createProgram(): Command {
     .command('hook')
     .description('Claude Code hook entry points for role enforcement');
 
+  const cliOption = '--cli <name>';
+  const cliHelp = 'Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)';
+
   hook
     .command('check [targetDir]')
     .description('PreToolUse hook: read the tool call from stdin and warn or deny writes outside the active task scope')
-    .action(async (targetDir) => {
-      await runHookCheck(targetDir);
+    .option(cliOption, cliHelp)
+    .action(async (targetDir, options) => {
+      await runHookCheck(targetDir, { cli: options.cli });
     });
 
   hook
     .command('context [targetDir]')
-    .description('SessionStart hook: print a short orientation for a new Claude Code session')
-    .action((targetDir) => {
-      runSessionContext(targetDir);
+    .description('SessionStart hook: print a short orientation for a new CLI session')
+    .option(cliOption, cliHelp)
+    .action(async (targetDir, options) => {
+      const payload = await readHookPayload();
+      runSessionContext(targetDir, undefined, { dialect: options.cli, payload });
     });
 
   hook
     .command('event [targetDir]')
     .description('Hook entry: record one activity event from the payload on stdin')
+    .option(cliOption, cliHelp)
     .action(async (targetDir) => {
       const { runHookEvent } = await import('./commands/hook-event.js');
       await runHookEvent(targetDir);
@@ -723,6 +730,7 @@ export function createProgram(): Command {
     .command('status [targetDir]')
     .description('Show the enforcement mode, role and active task scope')
     .option('--json', 'Output status as JSON')
+    .option(cliOption, cliHelp)
     .action((targetDir, options) => {
       runHookStatus(targetDir, { json: options.json });
     });
