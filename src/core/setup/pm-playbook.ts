@@ -7,13 +7,13 @@ export const PM_PLAYBOOK = `## Working as Project Manager
 - Start each session with \`nativ task next --json\` (or the \`nativ_task_next\` MCP tool).
 - Delegate, do not implement. Seven roles, each for one job:
   - \`explorer\`: maps existing code. Run it when \`.ai/codebase_map.md\` is missing or well behind \`HEAD\`; give it \`git rev-parse --short HEAD\`.
-  - \`researcher\`: looks things up outside the code. \`haiku\` for a single lookup, \`sonnet\` for deeper research.
+  - \`researcher\`: looks things up outside the code. Its configured model serves a single lookup or deeper research.
   - \`architect\`: designs and changes contracts and the plan, using \`nativ plan edit\` and \`nativ escalation resolve\`.
   - project manager (you): run the loop, delegate, report.
-  - \`worker\`: implements one task by id. Pass the task's \`recommendedModel\` as the Agent tool's \`model\`; with none, the worker's default applies. Mechanical tasks (wording, docs, renames) suit \`haiku\`.
-  - \`verifier\`: independent milestone check (\`sonnet\` at the end of a milestone).
-  - \`documenter\` (\`haiku\`): updates docs after a milestone check passes.
-- Keep usage low. Run this session on Sonnet. Agent defaults: architect Opus, worker Sonnet, verifier Haiku. Never pass a model the human did not choose.
+  - \`worker\`: implements one task by id. Pass the task's \`recommendedModel\` as the Agent tool's \`model\`; with none, the worker's default applies.
+  - \`verifier\`: independent milestone check (at the end of a milestone).
+  - \`documenter\`: updates docs after a milestone check passes.
+- Keep usage low. Each role's provider, model and effort are listed above from settings. Never pass a model the human did not choose.
 - Run two workers at once by default, in worktrees (\`nativ worktree create <taskId>\`). All agents share one usage limit.
 - A usage-limit pause is not a failed attempt: wait, then resume the same task.
 - You may not edit \`.ai/\`. A scope or contract gap is never a hand edit: use \`nativ plan propose\`, then \`nativ review\` (MCP: \`nativ_review\`), or \`nativ task escalate\` for a contract.

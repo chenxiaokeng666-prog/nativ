@@ -4,6 +4,8 @@ import { ROLE_ENV, loadEnforcementMode, parseJsonLoose } from '../enforcement.js
 import { resolveProjectRoot } from '../root-resolver.js';
 import { loadEscalationFile } from '../../governor/store.js';
 import { DEFAULT_STALE_HOURS, claimAgeHours, isStaleClaim } from '../task-claims.js';
+import { resolveRole } from '../model-routing.js';
+import type { SettingsRole } from '../settings/schema.js';
 import { PM_PLAYBOOK } from './pm-playbook.js';
 
 interface PlanTask {
@@ -62,6 +64,22 @@ function openItems(root: string, tasks: PlanTask[]): string | null {
   return `Open: ${parts.join('; ')}.`;
 }
 
+const TABLE_ROLES: SettingsRole[] = ['architect', 'worker', 'explorer', 'researcher', 'verifier', 'documenter'];
+
+/** One line per role from settings; one error line when the settings are invalid. */
+function roleTable(root: string): string {
+  try {
+    const rows = TABLE_ROLES.map((name) => {
+      const { provider, model, effort } = resolveRole(root, name);
+      return `${name}: ${provider}, ${model ?? 'provider default'}, ${effort ?? 'provider default'}`;
+    });
+    return ['Role models (provider, model, effort):', ...rows].join('\n');
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return `Role models unavailable: ${reason.split('\n')[0]}`;
+  }
+}
+
 /** A few lines of orientation for a new Claude Code session, or null when this is not a nativ project. */
 export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = process.env): string | null {
   const root = resolveProjectRoot(cwd);
@@ -87,7 +105,7 @@ export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = proces
   const open = openItems(root, tasks);
   if (open) lines.push(open);
   lines.push('Prefer the nativ_* MCP tools (or the `nativ` CLI). Do not edit .ai/ directly: escalate contract gaps with `nativ task escalate`.');
-  if (role === 'project manager') lines.push('', PM_PLAYBOOK);
+  if (role === 'project manager') lines.push('', roleTable(root), '', PM_PLAYBOOK);
   return lines.join('\n');
 }
 
