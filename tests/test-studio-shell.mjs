@@ -323,4 +323,13 @@ const api = {
   console.log('✔ fmt and ui helpers');
 }
 
+// 8. bento tokens and layout reach the page
+{
+  const html = renderStudioHtml({ version: '1.2.3' });
+  assert.match(html, /--surface-0: #141414/);
+  assert.match(html, /#bento-right-panel/);
+  assert.match(html, /max-width: 719px/);
+  console.log('✔ Bento tokens and layout are in the page');
+}
+
 console.log('\nALL STUDIO SHELL TESTS PASSED');

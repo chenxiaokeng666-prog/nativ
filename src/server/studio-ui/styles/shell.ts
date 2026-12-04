@@ -58,6 +58,57 @@ export const shellCss = String.raw`/* Layout */
 .page-view { min-width: 0; display: flex; flex-direction: column; gap: 22px; }
 #panel-worktrees, #panel-benchmarks, #panel-database { display: block; }
 
+/* Bento: three panels and the tile grid. Breakpoints live in responsive.ts. */
+.bento-app {
+  display: grid;
+  grid-template-columns: var(--bento-side-w) minmax(0, 1fr) var(--bento-right-w);
+  min-height: 100vh;
+}
+.bento-side {
+  background: var(--surface-0);
+  border-right: 1px solid var(--line);
+  padding: 16px 12px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  min-width: 0;
+}
+.bento-main { min-width: 0; padding: 24px; }
+#bento-right-panel {
+  background: var(--surface-0);
+  border-left: 1px solid var(--line);
+  padding: 16px;
+  min-width: 0;
+  overflow-y: auto;
+}
+.bento-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 20px;
+}
+.bento-context { margin: 0; color: var(--fg-3); font-size: 12.5px; }
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--bento-cols), minmax(0, 1fr));
+  grid-auto-flow: dense;
+  gap: var(--bento-gap);
+}
+.tile {
+  min-width: 0;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  overflow-x: auto;
+}
+.tile.span2 { grid-column: span 2; }
+.tile.row2 { grid-row: span 2; }
+.tile.full { grid-column: 1 / -1; }
+
 /* Shared helpers for pages */
 .num { font-variant-numeric: tabular-nums; }
 .faint { color: var(--fg-3); }

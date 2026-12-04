@@ -6,6 +6,9 @@ const DARK = `--bg: #0f0f0f; --surface: #1a1a1a; --surface-2: #242424; --line: #
   --bad: #f87171; --bad-soft: #2c1414; --warn: #fbbf24; --warn-soft: #2a210b;
   --ag-backend: var(--fg-3); --ag-frontend: var(--fg-3); --ag-qa: var(--fg-3); --ag-flutter: var(--fg-3);
   --ag-architect: var(--fg-3); --ag-devops: var(--fg-3); --ag-database: var(--fg-3); --ag-security: var(--fg-3);
+  --surface-0: #141414; --violet: #a78bfa; --violet-soft: #1f1a33;
+  --prov-claude: #f0a27a; --prov-claude-soft: #2a1a12; --prov-openai: var(--ok); --prov-openai-soft: var(--ok-soft);
+  --prov-gemini: var(--run); --prov-gemini-soft: var(--run-soft);
   --shadow: 0 8px 24px color-mix(in srgb, var(--fg) 12%, transparent); color-scheme: dark;`;
 
 export const tokensBaseCss = String.raw`:root {
@@ -22,6 +25,11 @@ export const tokensBaseCss = String.raw`:root {
   --ag-backend: var(--fg-3); --ag-frontend: var(--fg-3); --ag-qa: var(--fg-3); --ag-flutter: var(--fg-3);
   --ag-architect: var(--fg-3); --ag-devops: var(--fg-3); --ag-database: var(--fg-3); --ag-security: var(--fg-3);
   --shadow: 0 8px 24px color-mix(in srgb, var(--fg) 12%, transparent);
+  --surface-0: #f2f2f3; --violet: #6d28d9; --violet-soft: #efeafd;
+  --prov-claude: #b45309; --prov-claude-soft: #fbeee4; --prov-openai: var(--ok); --prov-openai-soft: var(--ok-soft);
+  --prov-gemini: var(--run); --prov-gemini-soft: var(--run-soft);
+  --r-tile: 14px; --r-btn: 8px; --r-chip: 99px; --bento-gap: 14px; --bento-cols: 4;
+  --bento-side-w: 240px; --bento-right-w: 360px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, Menlo, monospace;
   color-scheme: light;
