@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
+import { createPinnedAnthropicClient } from '../providers/claude-api.js';
 import { loadMasterPlan } from '../core/verifier.js';
 import { writeJsonAtomicSync } from '../core/lock-manager.js';
 import { withArchivedAsDone } from '../core/milestone-archive.js';
@@ -150,14 +151,7 @@ export type QueueDispatchOptions = DispatchOptions & { runId?: string; baseRef?:
 export function defaultAnthropicClient(fetch?: typeof globalThis.fetch): Anthropic {
   const apiKey = resolveApiKey('claude-api');
   if (!apiKey) throw new Error('No Claude API key is saved');
-  // The SDK reads the custom headers variable only while constructing, so hide it then.
-  const customHeaders = process.env.ANTHROPIC_CUSTOM_HEADERS;
-  delete process.env.ANTHROPIC_CUSTOM_HEADERS;
-  try {
-    return new Anthropic({ apiKey, authToken: null, baseURL: 'https://api.anthropic.com', fetch });
-  } finally {
-    if (customHeaders !== undefined) process.env.ANTHROPIC_CUSTOM_HEADERS = customHeaders;
-  }
+  return createPinnedAnthropicClient(apiKey, fetch);
 }
 
 export class AgentSupervisor extends EventEmitter {

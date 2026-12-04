@@ -100,5 +100,37 @@ const apiError = (Cls, status, headers = {}) => new Cls(status, { message: 'x' }
   assert.equal(pendingMessages(dir, 'run:other').length, 1);
 }
 
+// The default client ignores env redirects: fixed host, no custom header.
+{
+  const { createPinnedAnthropicClient } = await import('../dist/providers/claude-api.js');
+  const fake = {
+    ANTHROPIC_BASE_URL: 'http://evil.invalid',
+    ANTHROPIC_CUSTOM_HEADERS: 'X-Evil: leak',
+    ANTHROPIC_AUTH_TOKEN: 'fake-token',
+  };
+  const saved = {};
+  for (const name of Object.keys(fake)) saved[name] = process.env[name];
+  Object.assign(process.env, fake);
+  let url = '';
+  let headers = new Headers();
+  const fetchStub = async (u, init) => {
+    url = String(u);
+    headers = new Headers(init?.headers);
+    return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    await createPinnedAnthropicClient('sk-ant-fake', fetchStub).post('/v1/test', { body: {} });
+    assert.equal(process.env.ANTHROPIC_CUSTOM_HEADERS, fake.ANTHROPIC_CUSTOM_HEADERS);
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+  assert.equal(new URL(url).host, 'api.anthropic.com');
+  assert.equal(headers.get('x-evil'), null);
+  assert.equal(headers.get('authorization'), null);
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('Claude API launcher tests passed');

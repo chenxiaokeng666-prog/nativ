@@ -2,7 +2,21 @@ import { checkAccess, type AccessResult } from './access.js';
 import { noKeyMessage, resolveProviderKey, type KeyedProviderDeps } from './anthropic-key.js';
 import { ProviderError, stripJsonFence, type CompleteRequest, type Provider, type ProviderDeps } from './types.js';
 
+import Anthropic from '@anthropic-ai/sdk';
+
 const API = 'https://api.anthropic.com/v1';
+
+// The only place the SDK client is built: pinned to the official host, key from nativ.
+export function createPinnedAnthropicClient(apiKey: string, fetch?: typeof globalThis.fetch): Anthropic {
+  // The SDK reads the custom headers variable only while constructing, so hide it then.
+  const customHeaders = process.env.ANTHROPIC_CUSTOM_HEADERS;
+  delete process.env.ANTHROPIC_CUSTOM_HEADERS;
+  try {
+    return new Anthropic({ apiKey, authToken: null, baseURL: 'https://api.anthropic.com', fetch });
+  } finally {
+    if (customHeaders !== undefined) process.env.ANTHROPIC_CUSTOM_HEADERS = customHeaders;
+  }
+}
 const API_VERSION = '2023-06-01';
 const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_TOKENS = 4096;

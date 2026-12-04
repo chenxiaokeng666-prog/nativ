@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { computeActualCostUsd } from '../../core/telemetry.js';
 import { resolveProviderKey } from '../../providers/anthropic-key.js';
+import { createPinnedAnthropicClient } from '../../providers/claude-api.js';
 import type { ClaudeStreamResult } from '../cli-config.js';
 import { NATIVE_SYSTEM_PROMPT, nativeLimit, resolveNativeThinking } from '../native-engine.js';
 import { runBashTool } from '../native-driver.js';
@@ -83,7 +84,7 @@ async function runLoop(
   // The Claude API provider has no default model (defaultModel is empty); a role must set one.
   const secret = (deps.resolveKey ?? (() => resolveProviderKey('claude-api')))();
   if (!secret) return outcome('auth', null);
-  const client = deps.createClient ? deps.createClient(secret) : new Anthropic({ apiKey: secret });
+  const client = deps.createClient ? deps.createClient(secret) : createPinnedAnthropicClient(secret);
   const model = request.model;
   if (!model) {
     request.onPart([['note', { text: 'No model set for the claude-api provider. Set the role model in settings.' }]]);

@@ -65,6 +65,9 @@ for (const file of files) {
     if (CALL_RE.test(line) && !CALL_SITE_FILES[file] && !DB_DRIVER_FILES.has(file)) {
       violations.push(`${where} outbound call in a file not on the allow list`);
     }
+    if (/new Anthropic\(/.test(line) && file !== 'src/providers/claude-api.ts') {
+      violations.push(`${where} unpinned SDK client; use createPinnedAnthropicClient`);
+    }
     for (const m of line.matchAll(URL_RE)) {
       const host = m[1].toLowerCase();
       if (ALLOWED_HOSTS.has(host)) continue;
