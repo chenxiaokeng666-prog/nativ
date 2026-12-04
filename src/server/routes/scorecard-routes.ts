@@ -1,9 +1,11 @@
+import { loadModelPrices, type ModelPricing } from '../../core/prices.js';
+import { NOT_RECORDED, summarizeBenchmarks, type Suggestion } from '../../core/scorecard/benchmarks.js';
 import { readEvents } from '../../core/activity/event-log.js';
 import { scoreTasksOf } from '../../core/milestone-archive.js';
 import { foldScorecard } from '../../core/scorecard/fold.js';
 import { loadSettings } from '../../core/settings/load.js';
 import { recordedDoers, scoresWithRollup } from '../../core/scorecard/rollup.js';
-import type { ScorecardBy } from '../../core/scorecard/types.js';
+import type { ScorecardBy, TaskScore } from '../../core/scorecard/types.js';
 import { usageWindow } from '../../core/scorecard/usage-window.js';
 import { HttpError } from '../http-utils.js';
 import { readPlan } from '../plan-utils.js';
@@ -56,4 +58,50 @@ export function handleScorecardTask(root: string, params: URLSearchParams) {
 /** GET /api/pipeline/usage: share of the limit window spent, read-only. */
 export function handleUsage(root: string) {
   return { ok: true, usage: usageWindow(readEvents(root).events, new Date()) };
+}
+
+function priceMap(root: string): Record<string, ModelPricing> {
+  return loadModelPrices(root);
+}
+
+function rateOf(scores: TaskScore[]): number | null {
+  const known = scores.filter((s) => s.firstTry !== null);
+  if (known.length === 0) return null;
+  return known.filter((s) => s.firstTry).length / known.length;
+}
+
+function suggestionText(s: Suggestion | null): string | null {
+  if (!s) return null;
+  const saving = s.savingsPercent === null ? '' : `, about ${s.savingsPercent}% cheaper`;
+  return `${s.role} could use ${s.to} instead of ${s.from}${saving}`;
+}
+
+/** GET /api/pipeline/benchmarks/summary: verdicts, first-try rows, trend and one suggestion. */
+export function handleBenchmarksSummary(root: string, params: URLSearchParams) {
+  const by = params.get('by') ?? 'model';
+  if (by !== 'model' && by !== 'role') {
+    throw new HttpError(400, 'VALIDATION_ERROR', '"by" must be one of model, role');
+  }
+  const plan = requirePlan(root);
+  const scores = scoresWithRollup(root, readEvents(root).events, scoreTasksOf(plan));
+  const ids = plan.milestones.map((m) => m.id);
+  const milestoneId = plan.activeMilestoneId ?? null;
+  const at = milestoneId === null ? -1 : ids.indexOf(milestoneId);
+  const lastMilestoneId = at > 0 ? ids[at - 1] : null;
+  const { minRate, targets } = loadSettings(root).benchmarks;
+  const summary = summarizeBenchmarks({
+    scores, milestoneId, lastMilestoneId, settings: { minRate, targets }, by, prices: priceMap(root),
+  });
+  const measures = Object.entries(summary.measures).map(([id, m]) => ({ id, ...m }));
+  const rows = summary.rows
+    .filter((r) => r.key !== NOT_RECORDED)
+    .map((r) => ({
+      label: r.key, passed: r.firstTry.passed, total: r.firstTry.of,
+      rate: r.firstTry.percent === null ? null : r.firstTry.percent / 100,
+    }));
+  const notRecorded = summary.rows.find((r) => r.key === NOT_RECORDED)?.tasks ?? 0;
+  const trend = ids
+    .map((id) => ({ milestoneId: id, rate: rateOf(scores.filter((s) => s.milestoneId === id)) }))
+    .filter((t) => t.rate !== null);
+  return { ok: true, measures, rows, notRecorded, trend, suggestion: suggestionText(summary.suggestion) };
 }

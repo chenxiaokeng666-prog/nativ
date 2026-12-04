@@ -81,7 +81,10 @@ import {
   handleQueuePause, handleQueueStart, handleQueueStatus, handleQueueStop, handleStop, stopStudioQueue,
 } from './routes/queue-routes.js';
 import { queueOwnsLoop } from '../runner/orchestrator.js';
-import { handleScorecard, handleScorecardTask, handleUsage } from './routes/scorecard-routes.js';
+import {
+  handleBenchmarksSummary, handleScorecard, handleScorecardTask, handleUsage,
+} from './routes/scorecard-routes.js';
+import { handleHome, handleHomeSave } from './routes/home-routes.js';
 import {
   handleLearningDecide, handleLearnings, handleStyleDecide, handleTaskRelease,
 } from './routes/decide-routes.js';
@@ -393,6 +396,13 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'POST /api/pipeline/providers/refresh':
           requireHuman(req, human);
           return sendJson(res, 200, await handleProviders(root, true));
+        case 'GET /api/pipeline/benchmarks/summary':
+          return sendJson(res, 200, handleBenchmarksSummary(root, url.searchParams));
+        case 'GET /api/pipeline/studio/home':
+          return sendJson(res, 200, handleHome(root));
+        case 'PUT /api/pipeline/studio/home':
+          requireHuman(req, human);
+          return sendJson(res, 200, handleHomeSave(root, await readJsonBody(req)));
         case 'GET /api/pipeline/settings':
           return sendJson(res, 200, handleSettings(root));
         case 'PUT /api/pipeline/settings': {
@@ -426,6 +436,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/review/bulk', '/api/pipeline/review/bulk/undo',
           '/api/pipeline/attention', '/api/pipeline/attention/act', '/api/pipeline/providers',
           '/api/pipeline/providers/refresh', '/api/pipeline/settings',
+          '/api/pipeline/benchmarks/summary', '/api/pipeline/studio/home',
         ];
         if (known.includes(url.pathname.replace(/\/+$/, ''))) throw new HttpError(405, 'METHOD_NOT_ALLOWED', `${req.method} not allowed on ${url.pathname}`);
         throw new HttpError(404, 'NOT_FOUND', `No route for ${url.pathname}`);
