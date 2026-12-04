@@ -22,7 +22,9 @@ import {
   acquireOrchestrator, heartbeat, queueOwnsLoop, readQueueState, releaseOrchestrator, requestStop,
   type QueueState,
 } from '../runner/orchestrator.js';
-import { QueueRunner, setOwnerPause, type QueueDeps, type QueueMilestone } from '../runner/queue-runner.js';
+import {
+  QueueRunner, rootStopFlag, setOwnerPause, type QueueDeps, type QueueMilestone,
+} from '../runner/queue-runner.js';
 import { runTaskBlock, runTaskStart } from './task/task-lifecycle.js';
 
 export interface QueueConfig {
@@ -177,6 +179,7 @@ export function defaultQueueDeps(
   return {
     probeStartMs,
     supervisor,
+    stopFlag: rootStopFlag(root),
     milestone: () => activeMilestone(root),
     store: {
       read: state,
@@ -319,7 +322,7 @@ export function runQueueStop(targetDirArg?: string, options: QueueStopOptions = 
   else console.log(message);
 }
 
-export interface QueuePauseOptions { resume?: boolean; json?: boolean }
+export interface QueuePauseOptions { resume?: boolean; afterStep?: boolean; json?: boolean }
 
 export function pauseMessage(resume: boolean): string {
   if (resume) return 'Resumed: the queue dispatches again.';
@@ -330,7 +333,7 @@ export function runQueuePause(targetDirArg?: string, options: QueuePauseOptions 
   const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
   if (!queueOwnsLoop(root)) return notRunning(options.json);
   const resume = options.resume === true;
-  setOwnerPause(root, !resume);
+  setOwnerPause(root, !resume, options.afterStep === true);
   const message = pauseMessage(resume);
   if (options.json) console.log(JSON.stringify({ ok: true, paused: !resume, message }));
   else console.log(message);

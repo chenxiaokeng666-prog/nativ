@@ -183,6 +183,7 @@ export class AgentSupervisor extends EventEmitter {
   private closed = false;
   private readonly pauses: PauseBook;
   private readonly authWatch: AuthWatch;
+  private readonly stepStops = new Set<string>();
   private readonly readers = new WeakMap<ActiveRun, ClaudeStreamReader>();
   private readonly lastResults = new Map<string, ClaudeStreamResult>();
   private readonly runOptions = new Map<string, DispatchOptions>();
@@ -505,6 +506,14 @@ export class AgentSupervisor extends EventEmitter {
     } catch (err: any) {
       this.finalize(run, 'failed', { error: `Fresh dispatch after resume failed: ${err.message}` });
     }
+  }
+
+  /** Stops a live run after its step; the outcome holds it paused with its session. */
+  stopAfterStep(taskId: string): void {
+    const run = this.active.get(taskId);
+    if (!run?.launch) return;
+    this.stepStops.add(taskId);
+    run.launch.stop({ afterStep: true });
   }
 
   // ─── Abort ──────────────────────────────────────────────────────────────────
@@ -874,6 +883,10 @@ export class AgentSupervisor extends EventEmitter {
     }
     if (outcome.reason === 'stopped' && this.authWatch.takeStopping(record.taskId)) {
       this.pauseForAuth(run, { ...outcome, message: 'Paused: the provider sign-in expired' });
+      return;
+    }
+    if (outcome.reason === 'stopped' && this.stepStops.delete(record.taskId)) {
+      this.pauseRun(run, { limited: true, resumeAt: null }, true);
       return;
     }
     if (outcome.reason === 'stopped') {

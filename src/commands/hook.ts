@@ -14,7 +14,7 @@ import {
   type EnforcementMode,
 } from '../core/enforcement.js';
 import { resolveProjectRoot } from '../core/root-resolver.js';
-import { stopDenies, stopMessage } from '../core/stop-flag.js';
+import { denyMessage, stopDenies } from '../core/stop-flag.js';
 import { checkWebCall } from '../core/web-guard.js';
 import { credentialReadReason } from '../core/credential-read-guard.js';
 import { recordRoleViolation } from '../core/telemetry.js';
@@ -172,7 +172,7 @@ function stopReason(p: Raw, fallbackCwd: string): string | null {
   const worktreeTask = worktreeTaskId(root, cwd) ?? (written ? worktreeTaskFromPath(written) : null);
   const laneTasks = worktreeTask ? [worktreeTask] : loadInProgressTasks(root).map((t) => t.id);
   const flag = stopDenies(root, p.tool_name, laneTasks);
-  return flag ? stopMessage(laneTasks[0]) : null;
+  return flag ? denyMessage(flag, laneTasks[0]) : null;
 }
 
 /** A leaking web call is denied in every mode. The query is never logged. */

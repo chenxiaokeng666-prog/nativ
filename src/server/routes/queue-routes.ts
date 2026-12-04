@@ -106,9 +106,12 @@ export function handleQueuePause(root: string, body: Record<string, unknown>) {
   if (body.resume !== undefined && typeof body.resume !== 'boolean') {
     throw new HttpError(400, 'VALIDATION_ERROR', '"resume" must be a boolean');
   }
+  if (body.afterStep !== undefined && typeof body.afterStep !== 'boolean') {
+    throw new HttpError(400, 'VALIDATION_ERROR', '"afterStep" must be a boolean');
+  }
   if (!queueOwnsLoop(root)) throw new HttpError(400, 'QUEUE_NOT_RUNNING', NOT_RUNNING);
   const resume = body.resume === true;
-  setOwnerPause(root, !resume);
+  setOwnerPause(root, !resume, body.afterStep === true);
   return { ok: true, queue: queueView(root), message: pauseMessage(resume) };
 }
 

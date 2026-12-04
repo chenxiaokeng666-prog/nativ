@@ -478,6 +478,7 @@ export function createProgram(): Command {
     .command('pause [targetDir]')
     .description('Pause the running queue after its active runs, or resume it')
     .option('--resume', 'Clear the pause request')
+    .option('--after-step', 'Also stop live agents after their current step')
     .option('--json', 'Output as JSON')
     .action((targetDir, options) => {
       runQueuePause(targetDir, options);
