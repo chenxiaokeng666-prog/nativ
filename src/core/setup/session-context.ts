@@ -6,6 +6,7 @@ import { loadEscalationFile } from '../../governor/store.js';
 import { DEFAULT_STALE_HOURS, claimAgeHours, isStaleClaim } from '../task-claims.js';
 import { resolveRole } from '../model-routing.js';
 import type { SettingsRole } from '../settings/schema.js';
+import { detectDialect, formatHookAnswer } from '../hooks/dialect.js';
 import { PM_PLAYBOOK } from './pm-playbook.js';
 
 interface PlanTask {
@@ -115,6 +116,10 @@ export const FROM_PLUGIN_FLAG = '--from-plugin';
 export interface SessionContextOptions {
   /** Set by the plugin's hook: stay silent when the project already runs the hook. */
   fromPlugin?: boolean;
+  /** The CLI's hook dialect; when unset it is detected from `payload`, else claude. */
+  dialect?: string;
+  /** The parsed hook payload from stdin, when the caller read one. */
+  payload?: unknown;
 }
 
 /** True when .claude/settings.json already runs `nativ hook context` without the plugin flag. */
@@ -143,7 +148,10 @@ export function runSessionContext(
     // With both installs, the project hook prints the orientation and the plugin's copy stays quiet.
     if (options.fromPlugin && projectHasNativSessionHook(resolveProjectRoot(cwd))) return;
     const context = buildSessionContext(cwd);
-    if (context) write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } }));
+    if (!context) return;
+    const dialect = options.dialect ?? detectDialect(options.payload);
+    const line = formatHookAnswer(dialect, { kind: 'context', text: context, event: 'session-start' });
+    if (line) write(line);
   } catch {
     // Orientation is a convenience; a failure must never disturb session start.
   }
