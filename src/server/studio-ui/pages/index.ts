@@ -4,7 +4,7 @@ import { activityPage } from './activity/index.js';
 import { reviewPage } from './review/index.js';
 import { tasksPage } from './tasks/index.js';
 import { flowPage } from './flow/index.js';
-import { teamPage } from './team/index.js';
+import { agentsPage } from './agents/index.js';
 import { worktreesPage } from './worktrees/index.js';
 import { benchmarksPage } from './benchmarks/index.js';
 import { databasePage } from './database/index.js';
@@ -17,7 +17,7 @@ export const pages: PageModule[] = [
   reviewPage,
   tasksPage,
   flowPage,
-  teamPage,
+  agentsPage,
   worktreesPage,
   benchmarksPage,
   scorecardPage,
