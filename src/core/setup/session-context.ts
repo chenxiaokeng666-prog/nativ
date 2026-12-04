@@ -7,6 +7,8 @@ import { DEFAULT_STALE_HOURS, claimAgeHours, isStaleClaim } from '../task-claims
 import { resolveRole } from '../model-routing.js';
 import type { SettingsRole } from '../settings/schema.js';
 import { detectDialect, formatHookAnswer } from '../hooks/dialect.js';
+import { normalizeHookInput } from '../hooks/dialect.js';
+import { recordConversation } from '../hooks/conversation-map.js';
 import { PM_PLAYBOOK } from './pm-playbook.js';
 
 interface PlanTask {
@@ -137,6 +139,18 @@ export function projectHasNativSessionHook(root: string): boolean {
   });
 }
 
+/** Records the Antigravity conversation against its task; a failure never blocks the briefing. */
+function mapConversation(cwd: string, payload: unknown): void {
+  try {
+    const input = normalizeHookInput('antigravity', payload);
+    if (!input?.session) return;
+    const agentId = process.env.NATIV_AGENT_ID;
+    recordConversation(resolveProjectRoot(cwd), input.session, input.cwd || cwd, agentId);
+  } catch {
+    // Mapping is best effort.
+  }
+}
+
 /** `nativ hook context`: prints the SessionStart hook output. Never throws and always prints valid JSON or nothing. */
 export function runSessionContext(
   targetDirArg?: string,
@@ -150,6 +164,7 @@ export function runSessionContext(
     const context = buildSessionContext(cwd);
     if (!context) return;
     const dialect = options.dialect ?? detectDialect(options.payload);
+    if (dialect === 'antigravity') mapConversation(cwd, options.payload);
     const line = formatHookAnswer(dialect, { kind: 'context', text: context, event: 'session-start' });
     if (line) write(line);
   } catch {
