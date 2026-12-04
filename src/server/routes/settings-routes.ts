@@ -1,6 +1,6 @@
 import { loadSettings, writeSettings } from '../../core/settings/load.js';
 import { checkRoleModels, type AccessMap, type CatalogMap } from '../../core/settings/role-check.js';
-import { isRecord, parseSettings } from '../../core/settings/schema.js';
+import { isRecord, parseSettings, SETTINGS_DEFAULTS } from '../../core/settings/schema.js';
 import { listModels, type DiscoveryDeps } from '../../providers/discovery.js';
 import { PROVIDER_IDS, providerFamily, type CurrentProviderId } from '../../providers/types.js';
 import { HttpError } from '../http-utils.js';
@@ -49,9 +49,17 @@ export async function handleProviders(root: string, refresh: boolean, deps: Disc
   return { ok: true, providers };
 }
 
-/** GET /api/pipeline/settings. */
+/** GET /api/pipeline/settings, without the provider check (issues stay empty). */
 export function handleSettings(root: string) {
-  return { ok: true, settings: loadSettings(root) };
+  return { ok: true, settings: loadSettings(root), defaults: SETTINGS_DEFAULTS, issues: [] };
+}
+
+/** GET /api/pipeline/settings with locked-model issues; the server should await this. */
+export async function handleSettingsChecked(root: string, deps: DiscoveryDeps = {}) {
+  const settings = loadSettings(root);
+  const { access, catalog } = await loadAll(root, deps);
+  const issues = checkRoleModels(settings, access, catalog);
+  return { ok: true, settings, defaults: SETTINGS_DEFAULTS, issues };
 }
 
 function merge(base: Record<string, unknown>, patch: Record<string, unknown>) {

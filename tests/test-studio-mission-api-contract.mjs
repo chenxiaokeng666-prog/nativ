@@ -89,8 +89,9 @@ await test('read routes are served with the contract fields', async () => {
     }
     const settings = await call(studio, 'GET', '/settings');
     assert.equal(settings.status, 200);
-    // Contract also lists defaults and issues; the server sends only settings (filed as a finding).
     assert.ok(settings.body.settings);
+    assert.ok(settings.body.defaults);
+    assert.ok(Array.isArray(settings.body.issues));
     const agents = await call(studio, 'GET', '/agents');
     assert.equal(agents.status, 200);
     assert.ok(Array.isArray(agents.body.agents));
@@ -123,8 +124,9 @@ await test('usage carries resetsAt, null without an observed limit', async () =>
   await withStudio(async (studio) => {
     const r = await call(studio, 'GET', '/usage');
     assert.equal(r.status, 200);
-    // Contract puts resetsAt beside usage; the server nests it in usage (filed as a finding).
-    const resetsAt = 'resetsAt' in r.body ? r.body.resetsAt : r.body.usage.resetsAt;
+    assert.ok('resetsAt' in r.body);
+    assert.ok(!('resetsAt' in r.body.usage));
+    const resetsAt = r.body.resetsAt;
     assert.ok(resetsAt === null || isStr(resetsAt));
     if (r.body.usage.basis !== 'observed') assert.equal(resetsAt, null);
   });
@@ -167,7 +169,7 @@ await test('review/bulk with nothing to approve answers the contract fields', as
     assert.equal(r.status, 200);
     assert.ok(Array.isArray(r.body.approved));
     assert.ok(Array.isArray(r.body.skipped));
-    // Contract says strings; the server sends null when nothing is approved (filed as a finding).
+    // Null when nothing was approved; ids are never invented.
     assert.ok(r.body.batchId === null || isStr(r.body.batchId));
     assert.ok(r.body.undoUntil === null || isStr(r.body.undoUntil));
   });

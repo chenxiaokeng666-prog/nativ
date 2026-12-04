@@ -58,7 +58,8 @@ export function handleScorecardTask(root: string, params: URLSearchParams) {
 
 /** GET /api/pipeline/usage: share of the limit window spent, read-only. */
 export function handleUsage(root: string) {
-  return { ok: true, usage: usageWindow(readEvents(root).events, new Date()) };
+  const { resetsAt, ...usage } = usageWindow(readEvents(root).events, new Date());
+  return { ok: true, usage, resetsAt };
 }
 
 /** GET /api/pipeline/studio/home/stats: spend this week and today's model mix, read-only. */
