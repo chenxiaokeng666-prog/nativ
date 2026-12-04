@@ -37,6 +37,14 @@ try {
   assert.equal(takeInboxMessages(root, 'agent-a', 'mcp').length, 1);
   assert.equal(listMessages(root, 'agent-a')[1].via, 'mcp');
 
+  postMessage(root, 's:sess1/a:agent-c', 'lane msg');
+  const lane = takeInboxMessages(root, 'agent-c', 'mcp');
+  assert.equal(lane.length, 1, 'lane inbox read');
+  assert.equal(takeInboxMessages(root, 'agent-c', 'mcp').length, 0, 'not twice');
+  assert.equal(listMessages(root, 's:sess1/a:agent-c')[0].via, 'mcp');
+  postMessage(root, 'run:r9', 'run msg');
+  assert.equal(takeInboxMessages(root, 'run:r9', 'mcp').length, 1);
+
   assert.ok(createMcpServer(root), 'server builds with the inbox tool');
   console.log('PASS inbox fallback');
 } finally {

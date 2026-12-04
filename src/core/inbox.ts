@@ -138,3 +138,14 @@ function recordOwnerEvent(root: string, key: string, id: string, step: number, v
     data: { messageId: id, via, step },
   });
 }
+
+// Inbox keys of sub-agent lanes (s:<session>/a:<agent>) that name this agent.
+export function laneKeysForAgent(root: string, agent: string): string[] {
+  const dir = path.join(root, '.nativ', 'inbox');
+  if (!fs.existsSync(dir)) return [];
+  const suffix = `_a_${agent.replace(/[^A-Za-z0-9._-]/g, '_')}.json`;
+  return fs
+    .readdirSync(dir)
+    .filter((name) => name.startsWith('s_') && name.endsWith(suffix))
+    .map((name) => name.slice(0, -'.json'.length));
+}
