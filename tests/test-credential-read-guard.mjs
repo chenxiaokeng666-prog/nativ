@@ -4,7 +4,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mod = pathToFileURL(path.join(repoRoot, 'dist', 'core', 'credential-read-guard.js')).href;
-const { credentialReadReason } = await import(mod);
+const guard = await import(mod);
+// Compare the fixed message; the rule suffix is checked separately.
+const credentialReadReason = (c) => guard.credentialReadReason(c)?.split(' Rule matched:')[0] ?? null;
 
 const REASON = "Reading the system credential store or nativ's API keys is reserved for nativ.";
 
@@ -142,6 +144,19 @@ allowQuoted.push(
 );
 for (const c of denyQuoted)assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
 for (const c of allowQuoted) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+const TS = 'export function f() {\n  return 1;\n}\n';
+const allowHeredoc = [
+  `cat > a.ts <<'EOF'\n${TS}EOF`, `cat <<'EOF' > a.ts\n${TS}EOF`,
+  `node <<'EOF'\n${TS}EOF`, `node - <<'EOF'\nexport const x = 1;\nEOF`,
+  `python3 - <<'EOF'\nprint('set env export')\nEOF`,
+];
+for (const c of allowHeredoc) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+const shellExport = `bash <<'EOF'\nexport\nEOF`;
+assert.equal(credentialReadReason(shellExport), REASON, 'shell heredoc export dump');
+const named = guard.credentialReadReason(shellExport);
+assert.match(named, /Rule matched: environment dump command/);
+assert.ok(!named.includes('export'), 'reason must not echo the command');
+assert.match(guard.credentialReadReason(`echo $${K}`), /Rule matched: /);
 assert.equal(credentialReadReason(''), null);
 // Long inputs with many heredoc markers must stay fast: this runs on every command.
 const heavy = [

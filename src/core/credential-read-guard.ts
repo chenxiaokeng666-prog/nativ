@@ -1,5 +1,6 @@
 // Classifies shell commands that would read the OS credential store or nativ API keys.
 const REASON = "Reading the system credential store or nativ's API keys is reserved for nativ.";
+const because = (rule: string): string => `${REASON} Rule matched: ${rule}.`;
 
 const KEY_VAR = 'NATIV_[A-Z0-9_]*API_KEY';
 const KEY_RE = new RegExp(KEY_VAR, 'i');
@@ -58,7 +59,9 @@ const BARE_TAIL = '(\\.exe)?(\\s+(-s|-))?\\s*';
 const INTERP = `([^\\s;&|]*[\\\\/])?(${RUN_WORDS})${BARE_TAIL}`;
 const PIPE_TO_INTERP = new RegExp(`\\|\\s*${INTERP}($|[;&|)<>])`, 'i');
 const FEEDS_INTERP = new RegExp(`(^|[;&|(]\\s*)${INTERP}$`, 'i');
-const MARKER = /<<(-?)[ \t]*(["']?)(\\?)(\w+)\2/y;
+const DATA_WORDS = 'node|nodejs|python[\\d.]*|py|perl|ruby|php|deno|bun';
+const DATA_INTERP = new RegExp(`(^|[\\s;&|(/\\\\])(${DATA_WORDS})(\\.exe)?(\\s+(-s|-))?$`, 'i');
+const MARKER =/<<(-?)[ \t]*(["']?)(\\?)(\w+)\2/y;
 // Where a heredoc body is plain data: a file write, a commit or issue message, nativ.
 const CAT_FILE = /^\s*cat\b[^|]*>/;
 const TEE_FILE = /^\s*tee\b(\s+-\w+)*\s+[^-\s|]/;
@@ -218,6 +221,8 @@ interface Stdin {
   text: string;
   isCode: boolean;
   expands: boolean;
+  // False when only a non-shell interpreter reads the heredoc, so shell words are plain text.
+  shellWords: boolean;
 }
 
 function lastLine(text: string): string {
@@ -229,11 +234,14 @@ function readStdin(command: string): Stdin {
   let text = command;
   let isCode = PIPE_TO_INTERP.test(command.replace(/['"]/g, ''));
   let expands = false;
+  let shellWords = isCode;
   const docs = findHeredocs(command);
   for (const doc of docs) {
     const feeds = FEEDS_INTERP.test(doc.before.trimEnd())
       || PIPE_TO_INTERP.test(doc.rest.replace(/['"]/g, ''));
     isCode = isCode || feeds;
+    const dataOnly = feeds && DATA_INTERP.test(doc.before.trimEnd());
+    shellWords = shellWords || (feeds && !dataOnly);
   }
   // Only a lone, closed heredoc feeding a known data sink is cut out.
   if (docs.length === 1 && docs[0].closed && docs[0].sink) {
@@ -243,8 +251,11 @@ function readStdin(command: string): Stdin {
     text = command.slice(0, doc.lineEnd) + command.slice(doc.bodyEnd);
   }
   const here = command.indexOf('<<<');
-  if (here >= 0 && FEEDS_INTERP.test(lastLine(command.slice(0, here)).trimEnd())) isCode = true;
-  return { text, isCode, expands };
+  if (here >= 0 && FEEDS_INTERP.test(lastLine(command.slice(0, here)).trimEnd())) {
+    isCode = true;
+    shellWords = true;
+  }
+  return { text, isCode, expands, shellWords };
 }
 
 function normalize(command: string): string {
@@ -264,15 +275,22 @@ function readsKey(simple: string): boolean {
 export function credentialReadReason(command: string): string | null {
   const raw = command.replace(/\s+/g, ' ').trim();
   const full = normalize(command);
-  if (STORE_PATTERNS.some((p) => p.test(full) || p.test(raw))) return REASON;
+  if (STORE_PATTERNS.some((p) => p.test(full) || p.test(raw))) {
+    return because('credential store command');
+  }
   const stdin = readStdin(command);
-  if (stdin.expands) return REASON;
+  if (stdin.expands) return because('key or command substitution in an expanding heredoc');
   const piped = stdin.isCode;
   const view = stripDataQuotes(stdin.text, piped).replace(/\s+/g, ' ').trim();
   const plain = normalize(view);
-  if (ACTIVE_PATTERNS.some((p) => p.test(plain) || p.test(view))) return REASON;
-  if (ENV_DUMP.test(plain)) return REASON;
-  if (piped && PAYLOAD.test(plain)) return REASON;
-  if (plain.split(/[;&|]+/).some(readsKey)) return REASON;
+  if (ACTIVE_PATTERNS.some((p) => p.test(plain) || p.test(view))) {
+    return because('key variable or environment dump');
+  }
+  if (ENV_DUMP.test(plain)) return because('environment dump command');
+  if (piped && stdin.shellWords && PAYLOAD.test(plain)) {
+    return because('environment dump word or key name in code run by a shell');
+  }
+  if (piped && KEY_RE.test(plain)) return because('key name in code run by an interpreter');
+  if (plain.split(/[;&|]+/).some(readsKey)) return because('key name printed or searched');
   return null;
 }
