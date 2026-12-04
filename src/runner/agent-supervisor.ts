@@ -23,6 +23,7 @@ import {
   safeUnlinkWorktreeNodeModules,
 } from '../core/root-resolver.js';
 import type { MasterPlanTask } from '../scanner/types.js';
+import { ClaudeStreamReader, type StreamLineEvent } from './launchers/claude-cli.js';
 import { resolveRole, roleForTask } from '../core/model-routing.js';
 import { resolveModelEfforts } from '../core/prices.js';
 import { listModels } from '../providers/discovery.js';
@@ -171,6 +172,7 @@ export class AgentSupervisor extends EventEmitter {
   private history: RunnerRecord[] = [];
   private closed = false;
   private readonly pauses: PauseBook;
+  private readonly readers = new WeakMap<ActiveRun, ClaudeStreamReader>();
   private readonly lastResults = new Map<string, ClaudeStreamResult>();
   private readonly runOptions = new Map<string, DispatchOptions>();
 
@@ -286,7 +288,7 @@ export class AgentSupervisor extends EventEmitter {
         const settingsFile = writeRunnerSettings(
           this.runsDir, taskId, buildRunnerPermissions(task, this.rootDir, extraAllowed, worktreeDir),
         );
-        rawCommand = buildDefaultClaudeCommand(task, requestedModel, settingsFile);
+        rawCommand = buildDefaultClaudeCommand(task, requestedModel, settingsFile, role.effort);
       }
       command = rawCommand
         .replace(/\{taskId\}/g, taskId)
@@ -350,6 +352,7 @@ export class AgentSupervisor extends EventEmitter {
       streamModel: null,
       transcript: null,
     };
+    this.readers.set(run, new ClaudeStreamReader((event) => this.handleStreamLine(run, event)));
     this.active.set(taskId, run);
     this.runOptions.set(taskId, options);
     // A resumed run appends to the paused run's log.
@@ -683,12 +686,8 @@ export class AgentSupervisor extends EventEmitter {
       this.appendLog(run, 'stderr', `\n[supervisor] spawn error: ${err.message}\n`);
     });
     child.on('close', (code, signal) => {
-      if (run.streamJson && run.lineBuffer) {
-        // The final event may arrive without a trailing newline.
-        const rest = run.lineBuffer;
-        run.lineBuffer = '';
-        this.handleStreamLine(run, rest);
-      }
+      // The final event may arrive without a trailing newline.
+      this.readers.get(run)?.flush();
       void this.handleExit(run, task, options, code, signal);
     });
 
@@ -844,29 +843,18 @@ export class AgentSupervisor extends EventEmitter {
 
   private consumeStreamJson(run: ActiveRun, chunk: string): void {
     run.lastActivity = Date.now();
-    run.lineBuffer += chunk;
-    let newline: number;
-    while ((newline = run.lineBuffer.indexOf('\n')) !== -1) {
-      const line = run.lineBuffer.slice(0, newline).replace(/\r$/, '');
-      run.lineBuffer = run.lineBuffer.slice(newline + 1);
-      this.handleStreamLine(run, line);
-    }
+    const raw = this.readers.get(run)?.push(chunk, this.maxLogBufferBytes);
     // A runaway line without newlines must not grow without bound; show it raw instead.
-    if (run.lineBuffer.length > this.maxLogBufferBytes) {
-      const raw = run.lineBuffer;
-      run.lineBuffer = '';
-      this.appendLog(run, 'stdout', `${raw}\n`);
-    }
+    if (raw) this.appendLog(run, 'stdout', `${raw}
+`);
   }
 
-  private handleStreamLine(run: ActiveRun, line: string): void {
-    const parsed = formatClaudeStreamLine(line);
+  private handleStreamLine(run: ActiveRun, { line: parsed, parts }: StreamLineEvent): void {
     if (parsed.model) run.streamModel = parsed.model;
     if (parsed.sessionId) run.record.sessionId = parsed.sessionId;
     if (parsed.result) this.lastResults.set(run.record.runId, parsed.result);
     if (parsed.text) this.appendLog(run, 'stdout', parsed.text);
     if (parsed.result) this.recordStreamUsage(run, parsed.result);
-    const parts = streamLineParts(line);
     run.transcript?.writeParts(parts);
     this.emitStreamTools(run, parts);
   }

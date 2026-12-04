@@ -132,11 +132,18 @@ export function buildRunnerPrompt(task: MasterPlanTask, rootDir?: string): strin
  * It runs in `acceptEdits` mode with the rules in `settingsFile` (see buildRunnerPermissions); it does not bypass
  * permissions. Without a settings file only the file-edit tools and read-only commands are pre-approved.
  */
-export function buildDefaultClaudeCommand(_task: MasterPlanTask, model?: string | null, settingsFile?: string): string {
+export function buildDefaultClaudeCommand(
+  _task: MasterPlanTask | null,
+  model?: string | null,
+  settingsFile?: string,
+  effort?: string | null,
+): string {
   const modelFlag = model ? ` --model ${model}` : '';
-  // Plain `claude -p` prints nothing until it finishes; stream-json emits every message and tool call as it happens.
+  const effortFlag = effort ? ` --effort ${effort}` : '';
+  // Plain `claude -p` prints nothing until it finishes; stream-json emits every step as it happens.
   const settingsFlag = settingsFile ? ` --settings "${settingsFile}"` : '';
-  return `claude -p${modelFlag} --output-format stream-json --verbose --permission-mode acceptEdits${settingsFlag}`;
+  const mode = '--output-format stream-json --verbose --permission-mode acceptEdits';
+  return `claude -p${modelFlag}${effortFlag} ${mode}${settingsFlag}`;
 }
 
 /** True when a runner command asks Claude Code for its line-delimited JSON event stream. */
