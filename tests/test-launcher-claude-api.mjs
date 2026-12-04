@@ -75,5 +75,30 @@ const apiError = (Cls, status, headers = {}) => new Cls(status, { message: 'x' }
   assert.ok(seen.parts[0][1].text.includes('No model'));
 }
 
+{
+  const { postMessage, pendingMessages } = await import('../dist/core/inbox.js');
+  postMessage(dir, 'run:r1', 'use tabs');
+  postMessage(dir, 'run:other', 'not mine');
+  const { seen, req } = request();
+  const bodies = [];
+  const queue = [
+    { model: 'm', stop_reason: 'tool_use', usage, content: [
+      { type: 'tool_use', id: 't1', name: 'str_replace_based_edit_tool', input: { command: 'view', path: 'a.txt' } },
+    ] },
+    { model: 'm', stop_reason: 'end_turn', usage, content: [{ type: 'text', text: 'ok' }] },
+  ];
+  const client = { beta: { messages: { stream: (body) => {
+    bodies.push(JSON.stringify(body.messages));
+    return { finalMessage: async () => queue.shift() };
+  } } } };
+  const env = { NATIV_RUN_ID: 'r1', NATIV_PROJECT_ROOT: dir };
+  await make(client).start({ ...req, env }).wait();
+  assert.ok(!bodies[0].includes('use tabs'));
+  assert.ok(bodies[1].includes('Message from the owner') && bodies[1].includes('use tabs'));
+  assert.ok(seen.parts.some(([t, f]) => t === 'owner' && f.text === 'use tabs'));
+  assert.equal(pendingMessages(dir, 'run:r1').length, 0);
+  assert.equal(pendingMessages(dir, 'run:other').length, 1);
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('Claude API launcher tests passed');

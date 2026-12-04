@@ -5,7 +5,8 @@ import type { ClaudeStreamResult } from '../cli-config.js';
 import { NATIVE_SYSTEM_PROMPT } from '../native-engine.js';
 import { runBashTool } from '../native-driver.js';
 import { ToolInputError, resolveToolShell, runEditorCommand } from '../native-tools.js';
-import type { TranscriptPart } from '../transcript.js';
+import { takeRunMessages } from '../inbox-bridge.js';
+import type { TranscriptPart, TranscriptWriter } from '../transcript.js';
 import {
   DEFAULT_NATIVE_ALLOWED_COMMANDS,
   DEFAULT_NATIVE_MAX_TURNS,
@@ -142,7 +143,9 @@ async function runLoop(
     if (!candidate || finish === 'MAX_TOKENS' || finish === 'SAFETY') return outcome('error', 1);
     if (calls.length === 0) return outcome('done', 0);
     contents.push({ role: 'model', parts });
-    contents.push({ role: 'user', parts: await runTools(request, deps, calls, turn, controller) });
+    const results = await runTools(request, deps, calls, turn, controller);
+    const owner = ownerTexts(request, turn).map((text) => ({ text }));
+    contents.push({ role: 'user', parts: [...results, ...owner] });
     request.onStep();
     if (state.afterStep) throw new StopSignal();
   }
@@ -267,6 +270,15 @@ function runBash(request: LaunchRequest, deps: GeminiApiDeps, input: Record<stri
     },
     input,
   );
+}
+
+/** Owner messages queued for this run, logged to the transcript through onPart. */
+function ownerTexts(request: LaunchRequest, step: number): string[] {
+  const runId = request.env?.NATIV_RUN_ID;
+  const root = request.env?.NATIV_PROJECT_ROOT;
+  if (!runId || !root) return [];
+  const sink = { write: (type: TranscriptPart[0], fields: TranscriptPart[1]) => request.onPart([[type, fields]]) };
+  return takeRunMessages(root, runId, step, sink as unknown as TranscriptWriter);
 }
 
 function outcome(reason: LaunchReason, code: number | null, retryAfterMs: number | null = null): LaunchOutcome {

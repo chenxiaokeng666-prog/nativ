@@ -84,5 +84,27 @@ const request = () => {
   assert.ok(seen.parts[0][1].text.includes('No model'));
 }
 
+{
+  const { postMessage, pendingMessages } = await import('../dist/core/inbox.js');
+  postMessage(dir, 'run:r1', 'use tabs');
+  postMessage(dir, 'run:other', 'not mine');
+  const replies = [
+    reply({ content: 'x', tool_calls: [call('t1', { command: 'view', path: 'a.txt' })] }, 'tool_calls'),
+    reply({ content: 'done' }, 'stop'),
+  ];
+  const bodies = [];
+  const { seen, req } = request();
+  const env = { NATIV_RUN_ID: 'r1', NATIV_PROJECT_ROOT: dir };
+  await make(async (url, init) => {
+    bodies.push(String(init.body));
+    return json(replies.shift());
+  }).start({ ...req, env }).wait();
+  assert.ok(!bodies[0].includes('use tabs'));
+  assert.ok(bodies[1].includes('Message from the owner') && bodies[1].includes('use tabs'));
+  assert.ok(seen.parts.some(([t, f]) => t === 'owner' && f.text === 'use tabs'));
+  assert.equal(pendingMessages(dir, 'run:r1').length, 0);
+  assert.equal(pendingMessages(dir, 'run:other').length, 1);
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('OpenAI API launcher tests passed');

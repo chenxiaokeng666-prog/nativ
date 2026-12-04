@@ -10,7 +10,8 @@ import {
   resolveToolShell,
   runEditorCommand,
 } from '../native-tools.js';
-import { blockParts, type TranscriptPart } from '../transcript.js';
+import { takeRunMessages } from '../inbox-bridge.js';
+import { blockParts, type TranscriptPart, type TranscriptWriter } from '../transcript.js';
 import {
   DEFAULT_NATIVE_ALLOWED_COMMANDS,
   DEFAULT_NATIVE_MAX_TURNS,
@@ -113,7 +114,9 @@ async function runLoop(
     if (message.stop_reason !== 'pause_turn' && toolUses.length === 0) return outcome('done', 0);
     messages.push({ role: 'assistant', content: message.content });
     if (toolUses.length === 0) continue;
-    messages.push({ role: 'user', content: await runTools(request, deps, toolUses, controller) });
+    const results = await runTools(request, deps, toolUses, controller);
+    const owner = ownerTexts(request, turn).map((text) => ({ type: 'text' as const, text }));
+    messages.push({ role: 'user', content: [...results, ...owner] });
     request.onStep();
     if (state.afterStep) throw new StopSignal();
   }
@@ -178,6 +181,15 @@ async function runTool(request: LaunchRequest, deps: ClaudeApiDeps, block: ToolU
   } catch (err) {
     return { ...toolResult(block, err instanceof Error ? err.message : String(err)), is_error: true };
   }
+}
+
+/** Owner messages queued for this run, logged to the transcript through onPart. */
+function ownerTexts(request: LaunchRequest, step: number): string[] {
+  const runId = request.env?.NATIV_RUN_ID;
+  const root = request.env?.NATIV_PROJECT_ROOT;
+  if (!runId || !root) return [];
+  const sink = { write: (type: TranscriptPart[0], fields: TranscriptPart[1]) => request.onPart([[type, fields]]) };
+  return takeRunMessages(root, runId, step, sink as unknown as TranscriptWriter);
 }
 
 function toolResult(block: ToolUse, content: string): ToolResult {
