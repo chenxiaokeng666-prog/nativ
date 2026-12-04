@@ -405,7 +405,7 @@ const doctorJson = async (root, options = {}) => {
 
   const providers = (report) => report.checks.find((c) => c.id === 'providers');
   assert.equal(providers(await doctorJson(root)).status, 'warn', 'no provider available is a warning, not a failure');
-  const withClaude = await doctorJson(root, { providerDeps: { hasBinary: () => true, env: {} } });
+  const withClaude = await doctorJson(root, { providerDeps: { hasBinary: () => true, env: {}, spawn: async () => ({ notFound: true, code: null, stdout: "", stderr: "", timedOut: false }) } });
   assert.match(providers(withClaude).message, /claude-cli/);
 
   fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify({ enforcement: 'off' }), 'utf8');

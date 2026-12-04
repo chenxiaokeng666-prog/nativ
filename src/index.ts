@@ -102,8 +102,8 @@ export function createProgram(): Command {
     .option('--command <cli>', 'How Claude Code should start nativ (see setup)')
     .option('--no-deep', 'Skip asking Claude Code itself (`claude mcp list`, a few seconds) whether the MCP server connects')
     .option('--json', 'Output the report as JSON')
-    .action((targetDir, options) => {
-      runDoctor(targetDir, { fix: options.fix, command: options.command, json: options.json, deep: options.deep !== false });
+    .action(async (targetDir, options) => {
+      await runDoctor(targetDir, { fix: options.fix, command: options.command, json: options.json, deep: options.deep !== false });
     });
 
   program
