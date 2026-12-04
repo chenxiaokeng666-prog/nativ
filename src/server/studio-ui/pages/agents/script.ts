@@ -43,7 +43,7 @@ export const agentsScript = String.raw`  var esc = Studio.ui.esc;
     var transcript = '';
     if (a.taskId) {
       transcript = '<button type="button" class="btn small" data-act="agents-transcript" data-id="' +
-        esc(a.taskId) + '">Transcript</button>';
+        esc(a.taskId) + '" data-run="' + esc(a.key) + '">Transcript</button>';
     }
     return '<div class="acts">' + transcript + '<button type="button" class="btn small" ' +
       'data-act="agents-model" data-key="' + esc(a.role) + '">Change model</button></div>';
@@ -107,7 +107,9 @@ export const agentsScript = String.raw`  var esc = Studio.ui.esc;
     onShow: function () { loadAgents(); },
     actions: {
       'agents-filter': setFilter,
-      'agents-transcript': function (el) { Studio.taskAction('logs', el.getAttribute('data-id')); },
+      'agents-transcript': function (el) {
+        Studio.openTranscript(el.getAttribute('data-run'), el.getAttribute('data-id'));
+      },
       'agents-model': function () { toast('Change a role model in your nativ settings.', 'ok'); },
       'agents-bench': function () { Studio.go('benchmarks'); },
       'agents-retry': function () { return loadAgents(); }

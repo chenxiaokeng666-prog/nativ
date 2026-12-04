@@ -59,6 +59,13 @@ assert.equal((html.match(/class="agent-card"/g) || []).length, 1);
 assert.ok(html.includes('data-act="agents-transcript"'));
 console.log('ok working filter');
 
+let opened = null;
+Studio.openTranscript = (run, task) => { opened = [run, task]; };
+const attrs = { 'data-run': 'l1', 'data-id': 'task-241' };
+page.actions['agents-transcript']({ getAttribute: (n) => attrs[n] });
+assert.deepEqual(opened, ['l1', 'task-241']);
+console.log('ok transcript opens screen');
+
 body.notRecorded = 0;
 page.onShow();
 await new Promise((r) => setTimeout(r, 0));
