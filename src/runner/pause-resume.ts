@@ -25,6 +25,8 @@ export interface PauseDeps {
   blockTask?: (taskId: string, reason: string) => Promise<void>;
   /** One tool-less call that answers whether the limit is gone. */
   probe?: () => Promise<boolean>;
+  /** True when a provider's sign-in works again; defaults to the provider access lookup. */
+  authCheck?: (provider: string) => Promise<boolean>;
   /** True when another owner (the queue) resumes and notifies: no timers, no notice. */
   manual?: boolean;
 }
@@ -155,6 +157,17 @@ export class PauseBook {
     this.notify(record.taskId, pauseNotice(record.resumeAt)).catch(() => {
       // A notification failure must not lose the pause; the record already holds resumeAt.
     });
+  }
+
+  /** Holds a record for a sign-in pause: no timer, the auth watch resumes it. */
+  holdForAuth(record: RunnerRecord): void {
+    record.status = 'paused';
+    record.pausedAt = new Date(this.now()).toISOString();
+    record.resumeAt = null;
+    record.pauseReason = 'usage_limit';
+    record.pid = null;
+    this.paused.get(record.taskId)?.timer?.clear();
+    this.paused.set(record.taskId, { record, timer: null });
   }
 
   /** Re-arms a paused record loaded from disk. */

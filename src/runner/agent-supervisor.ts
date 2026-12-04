@@ -7,6 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { loadMasterPlan } from '../core/verifier.js';
 import { writeJsonAtomicSync } from '../core/lock-manager.js';
 import { withArchivedAsDone } from '../core/milestone-archive.js';
+import { AuthWatch } from './auth-pause.js';
 import {
   cacheHitRate,
   computeActualCostUsd,
@@ -181,6 +182,7 @@ export class AgentSupervisor extends EventEmitter {
   private history: RunnerRecord[] = [];
   private closed = false;
   private readonly pauses: PauseBook;
+  private readonly authWatch: AuthWatch;
   private readonly readers = new WeakMap<ActiveRun, ClaudeStreamReader>();
   private readonly lastResults = new Map<string, ClaudeStreamResult>();
   private readonly runOptions = new Map<string, DispatchOptions>();
@@ -214,6 +216,11 @@ export class AgentSupervisor extends EventEmitter {
     this.launchDeps = options.launch ?? {};
     this.restoreHistory();
     this.pauses = new PauseBook(this.rootDir, { ...options.pause, manual: options.queueOwnsResume });
+    this.authWatch = new AuthWatch(this.rootDir, {
+      check: options.pause?.authCheck,
+      setTimer: options.pause?.setTimer,
+      resume: (id) => this.resumeLater(id),
+    });
     for (const record of loadPausedRuns(this.runsDir)) {
       this.pauses.adopt(record, (id) => this.resumeLater(id));
     }
@@ -415,6 +422,7 @@ export class AgentSupervisor extends EventEmitter {
 
   /** Restarts a paused run: `--resume <session>` when there is one, else a fresh dispatch. */
   async resume(taskId: string): Promise<RunnerRecord> {
+    this.authWatch.release(taskId);
     const prior = this.pauses.take(taskId);
     if (!prior) throw new SupervisorError('TASK_NOT_PAUSED', `Task '${taskId}' is not paused`, 409);
     const options: DispatchOptions = {
@@ -444,7 +452,7 @@ export class AgentSupervisor extends EventEmitter {
   }
 
   /** Holds the run at a usage limit: worktree and log stay, the run is not finalized. */
-  private pauseRun(run: ActiveRun, detection: LimitDetection): void {
+  private pauseRun(run: ActiveRun, detection: LimitDetection, auth = false): void {
     const { record } = run;
     run.settled = true;
     this.clearTimers(run);
@@ -452,7 +460,8 @@ export class AgentSupervisor extends EventEmitter {
     this.lastResults.delete(record.runId);
     this.active.delete(record.taskId);
     this.appendLog(run, 'stderr', '\n[supervisor] usage limit reached; run paused\n');
-    this.pauses.pause(record, detection, (id) => this.resumeLater(id));
+    if (auth) this.pauses.holdForAuth(record);
+    else this.pauses.pause(record, detection, (id) => this.resumeLater(id));
     this.history = [{ ...record }, ...this.history.filter((r) => r.runId !== record.runId)]
       .slice(0, this.maxHistory);
     this.persist(record);
@@ -585,6 +594,7 @@ export class AgentSupervisor extends EventEmitter {
   shutdown(reason = 'Supervisor shutdown'): void {
     this.closed = true;
     this.pauses.clearAll();
+    this.authWatch.clear();
     for (const [taskId, run] of [...this.active]) {
       this.clearTimers(run);
       this.interruptNative(run);
@@ -817,7 +827,12 @@ export class AgentSupervisor extends EventEmitter {
       message: outcome.message,
     });
     this.appendLog(run, 'stderr', `\n[supervisor] ${outcome.message ?? 'sign-in needed'}\n`);
-    this.pauseRun(run, { limited: true, resumeAt: null });
+    this.pauseRun(run, { limited: true, resumeAt: null }, true);
+    this.authWatch.hold(record.provider ?? 'unknown', record.taskId);
+    const live = [...this.active.values()].map((r) => ({
+      taskId: r.record.taskId, provider: r.record.provider, launch: r.launch,
+    }));
+    this.authWatch.stopSiblings(record.provider ?? 'unknown', live, record.taskId);
   }
 
   private relativeResume(retryAfterMs: number | null): number | null {
@@ -855,6 +870,10 @@ export class AgentSupervisor extends EventEmitter {
     }
     if (outcome.reason === 'auth') {
       this.pauseForAuth(run, outcome);
+      return;
+    }
+    if (outcome.reason === 'stopped' && this.authWatch.takeStopping(record.taskId)) {
+      this.pauseForAuth(run, { ...outcome, message: 'Paused: the provider sign-in expired' });
       return;
     }
     if (outcome.reason === 'stopped') {
