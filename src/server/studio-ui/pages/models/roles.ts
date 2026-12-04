@@ -90,7 +90,8 @@ export const modelsRolesScript = String.raw`  var EFFORTS = ['low', 'medium', 'h
       esc(issue.role) + '">Use ' + esc(issue.fallback.model) + ' instead</button>' : '';
     return '<p class="locked-msg" role="alert">' + esc(issue.message) + '</p><div class="locked-acts">' + use +
       '<a class="btn small" href="docs/provider-clis.md" target="_blank" rel="noreferrer">How to get access</a>' +
-      '<span data-slot="connect" data-role="' + esc(issue.role) + '"></span></div>';
+      '<span data-slot="connect" data-role="' + esc(issue.role) + '">' + connectSlot(m, issue.provider) +
+      '</span></div>';
   }
 
   function roleRow(m, role) {

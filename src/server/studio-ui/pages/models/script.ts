@@ -1,8 +1,9 @@
 // Models and providers page: provider cards, role table and the settings area.
 import { modelsRolesScript } from './roles.js';
+import { modelsConnectScript } from './connect.js';
 
 export const modelsScript = String.raw`  var esc = Studio.ui.esc;
-` + modelsRolesScript + String.raw`
+` + modelsRolesScript + modelsConnectScript + String.raw`
   var m = { providers: null, settings: null, defaults: {}, draft: {}, nums: {}, serverIssues: [],
     error: '', busy: false, allow: null };
   var NUM_FIELDS = [
@@ -38,7 +39,8 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
     return '<article class="prov-card" data-provider="' + esc(p.id) + '"><strong>' + esc(p.label) + '</strong>' +
       '<span class="via">' + esc(p.via || '') + '</span><span class="state" data-tone="' + (ok ? 'ok' : 'warn') +
       '">' + esc(word) + '</span><span class="found">' + p.models.length + ' models found</span>' + action +
-      '<span data-slot="connect" data-provider="' + esc(p.id) + '"></span></article>';
+      '<span data-slot="connect" data-provider="' + esc(p.id) + '">' + connectSlot(m, p.id) +
+      '</span></article>';
   }
 
   function numField(path, label) {
@@ -190,6 +192,9 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
       'models-refresh': function () { return loadModels(true); },
       'models-save': function () { return saveModels(); },
       'models-retry': function () { return loadModels(false); },
+      'models-connect': function (el) { return startCli(el.getAttribute('data-provider')); },
+      'models-save-key': function (el) { return saveKey(el); },
+      'models-disconnect': function (el) { return disconnectKey(el); },
       'models-change': onChange
     }
   });

@@ -21,6 +21,10 @@ export const modelsCss = String.raw`#panel-models .models { display: flex; flex-
 #panel-models .settings { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 #panel-models .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 #panel-models .settings .default { color: var(--fg-3); font-size: 12px; }
+#panel-models [data-slot="connect"] { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#panel-models .conn-state[data-tone="ok"] { color: var(--ok); }
+#panel-models .conn-state[data-tone="bad"] { color: var(--bad); }
+#panel-models .conn-help { color: var(--fg-3); font-size: 12px; flex-basis: 100%; }
 #panel-models .foot-note { color: var(--fg-3); font-size: 12.5px; }
 #panel-models .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 `;
