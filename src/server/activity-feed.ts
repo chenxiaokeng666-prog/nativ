@@ -46,6 +46,7 @@ function isAfter(a: { name: string; offset: number }, b: { name: string; offset:
 
 /** In-memory view of the last 24 hours of the event log, kept fresh by a watcher plus polling. */
 export class ActivityFeed {
+  private lastPruneError: string | null = null;
   private held: Held[] = [];
   private cursor: string | null;
   private watcher: fs.FSWatcher | null = null;
@@ -152,8 +153,17 @@ export class ActivityFeed {
     this.pruneLog();
   }
 
+  // A bad setting must not crash the feed; report it once per distinct message.
   private pruneLog(): void {
-    const plan = readPlan(this.root) ?? ({ milestones: [] } as unknown as MasterPlan);
-    pruneWithRollup(this.root, plan);
+    try {
+      const plan = readPlan(this.root) ?? ({ milestones: [] } as unknown as MasterPlan);
+      pruneWithRollup(this.root, plan);
+      this.lastPruneError = null;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message === this.lastPruneError) return;
+      this.lastPruneError = message;
+      console.error(`Activity log prune skipped: ${message}`);
+    }
   }
 }

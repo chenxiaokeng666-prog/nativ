@@ -147,5 +147,35 @@ function segmentFile(root) {
   console.log('  ok publishChange');
 }
 
+{
+  const root = fixture();
+  const cfg = path.join(root, '.nativ', 'config.json');
+  fs.mkdirSync(path.dirname(cfg));
+  const setRetain = (v) => fs.writeFileSync(cfg, JSON.stringify({ activity: { retainDays: v } }));
+  const seen = [];
+  const origError = console.error;
+  console.error = (...a) => seen.push(a.join(' '));
+  try {
+    setRetain('x');
+    const feed = new ActivityFeed(root, () => {});
+    assert.equal(seen.length, 1, 'constructor reports once and does not throw');
+    assert.match(seen[0], /activity.retainDays/);
+    feed.pruneLog();
+    assert.equal(seen.length, 1, 'same message is not repeated');
+    setRetain('y');
+    feed.pruneLog();
+    assert.equal(seen.length, 1, 'message text unchanged (same setting error)');
+    setRetain(5);
+    feed.pruneLog();
+    setRetain('x');
+    feed.pruneLog();
+    assert.equal(seen.length, 2, 'reported again after a successful prune');
+    feed.close?.();
+  } finally {
+    console.error = origError;
+  }
+  console.log('  ok prune error handling');
+}
+
 for (const r of roots) fs.rmSync(r, { recursive: true, force: true });
 console.log('Activity feed tests passed');
