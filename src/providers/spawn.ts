@@ -13,11 +13,27 @@ export function findOnPath(
   const win = platform === 'win32';
   const dirs = String(env.PATH ?? env.Path ?? '').split(win ? ';' : ':').filter(Boolean);
   const exts = win ? ['', ...String(env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';')] : [''];
+  const names = exts.map((ext) => name + ext);
   for (const dir of dirs) {
-    for (const ext of exts) {
-      const file = path.join(dir, name + ext);
-      if (fs.existsSync(file) && fs.statSync(file).isFile()) return file;
-    }
+    const found = matchInDir(dir, names, win);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Windows file names are case-insensitive, so match by listing the directory on any host.
+function matchInDir(dir: string, names: string[], caseless: boolean): string | null {
+  let entries: string[];
+  try {
+    entries = fs.readdirSync(dir);
+  } catch {
+    return null; // an unreadable PATH entry is skipped
+  }
+  for (const name of names) {
+    const hit = entries.find((e) => (caseless ? e.toLowerCase() === name.toLowerCase() : e === name));
+    if (!hit) continue;
+    const file = path.join(dir, hit);
+    if (fs.statSync(file).isFile()) return file;
   }
   return null;
 }

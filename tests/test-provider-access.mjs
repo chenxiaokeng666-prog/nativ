@@ -99,6 +99,7 @@ const { findOnPath } = await import('../dist/providers/access.js');
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-bin-'));
 fs.writeFileSync(path.join(bin, 'fakecli.cmd'), '');
 assert.ok(findOnPath('fakecli', { PATH: bin, PATHEXT: '.EXE;.CMD' }, 'win32'));
+assert.ok(findOnPath('FAKECLI', { PATH: bin, PATHEXT: '.cmd' }, 'win32'));
 assert.equal(findOnPath('fakecli', { PATH: bin }, 'linux'), null);
 assert.equal(findOnPath('nothere', { PATH: bin }, 'win32'), null);
 later();
