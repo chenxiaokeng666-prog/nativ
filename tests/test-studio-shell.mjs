@@ -127,12 +127,15 @@ const api = {
   const labels = [...html.matchAll(/nav-glabel">([^<]+)</g)].map((m) => m[1]);
   assert.deepEqual(labels, ['Now', 'Project', 'System']);
   const items = [...html.matchAll(/data-go="(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(items, ['home', 'activity', 'review', 'tasks', 'flow', 'agents', 'worktrees', 'benchmarks', 'scorecard', 'database']);
+  assert.deepEqual(items, [
+    'home', 'activity', 'review', 'tasks', 'flow', 'agents',
+    'worktrees', 'benchmarks', 'models', 'scorecard', 'database',
+  ]);
   assert.match(html, /data-go="tasks" aria-current="page"/);
   assert.match(html, /nav-badge warn">1</, 'needs-you badge on Home');
   assert.match(html, /data-go="tasks"[^>]*>.*?nav-badge run">\d+</, 'tasks count badge');
   const navItems = html.match(/<button[^>]*class="nav-item"[^>]*>/g);
-  assert.equal(navItems.length, 10);
+  assert.equal(navItems.length, 11);
   for (const b of navItems) assert.match(b, /aria-label="[^"]+"/, 'nav item aria-label');
   assert.match(renderStudioHtml({ version: '1.2.3' }),
     /@media \(max-width: 1023px\)[^{]*\{\s*:root \{ --sidebar-w: 56px/);

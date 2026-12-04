@@ -8,6 +8,7 @@ import { agentsPage } from './agents/index.js';
 import { worktreesPage } from './worktrees/index.js';
 import { benchmarksPage } from './benchmarks/index.js';
 import { databasePage } from './database/index.js';
+import { modelsPage } from './models/index.js';
 import { scorecardPage } from './scorecard/index.js';
 
 // Order here is the order of the sidebar and the palette.
@@ -20,6 +21,7 @@ export const pages: PageModule[] = [
   agentsPage,
   worktreesPage,
   benchmarksPage,
+  modelsPage,
   scorecardPage,
   databasePage,
 ];
