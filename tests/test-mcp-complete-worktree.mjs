@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { resolveTaskWorktree } = await import(
+const { resolveTaskWorktree, chooseCompleteDir } = await import(
   pathToFileURL(path.join(repoRoot, 'dist', 'mcp', 'server.js')).href
 );
 
@@ -29,4 +29,8 @@ try {
 } catch (e) {
   if (e.code !== 'EPERM') throw e;
 }
+assert.equal(chooseCompleteDir(root, 'task-1'), wt);
+assert.equal(chooseCompleteDir(root, 'task-9'), path.resolve(root));
+assert.equal(chooseCompleteDir(root, 'task-1', wt), wt);
+assert.throws(() => chooseCompleteDir(root, 'task-1', os.tmpdir()));
 console.log('MCP complete worktree checks passed');

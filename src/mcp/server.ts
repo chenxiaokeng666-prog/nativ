@@ -70,6 +70,19 @@ export function resolveTaskWorktree(root: string, taskId: string, requested: str
 }
 
 /**
+ * Folder to gate a task in: an explicit worktree is validated (and may throw); without one,
+ * the task's own worktree if it passes the same checks, else the project root.
+ */
+export function chooseCompleteDir(root: string, taskId: string, requested?: string): string {
+  if (requested) return resolveTaskWorktree(root, taskId, requested);
+  try {
+    return resolveTaskWorktree(root, taskId, path.join('.worktrees', `task-${taskId}`));
+  } catch {
+    return path.resolve(root);
+  }
+}
+
+/**
  * Native MCP (Model Context Protocol) server for Nativ over stdio.
  *
  * stdout is reserved for JSON-RPC frames, so the existing CLI handlers (which print via console.*)
@@ -229,7 +242,7 @@ export function createMcpServer(targetDirArg?: string): McpServer {
         if (skipVerify !== undefined) {
           throw new Error('skipVerify is not allowed over MCP. Only a human at a terminal can skip verification.');
         }
-        const dir = worktree ? resolveTaskWorktree(targetDir, taskId, worktree) : targetDir;
+        const dir = chooseCompleteDir(targetDir, taskId, worktree);
         await runTaskComplete(taskId, dir, { notes });
       }),
   );
