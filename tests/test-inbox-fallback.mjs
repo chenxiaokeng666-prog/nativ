@@ -55,6 +55,20 @@ try {
   assert.equal(listMessages(root, 's:S2/a:x y').length, 1, 'colliding names stay apart');
   assert.equal(listMessages(root, 's:S2/a:x_y')[0].text, 'two');
 
+  const inboxDir = path.join(root, '.nativ', 'inbox');
+  const plain = JSON.stringify([{ id: 'x', at: 'a', from: 'owner', text: 'old', deliveredAt: null }]);
+  fs.writeFileSync(path.join(inboxDir, 'agent-old.json'), plain);
+  fs.writeFileSync(path.join(inboxDir, 's_S9_a_old.json'), plain);
+  fs.writeFileSync(path.join(inboxDir, 'junk.json'), '{not json');
+  fs.writeFileSync(path.join(inboxDir, 'shape.json'), '{"key":5}');
+  assert.equal(listMessages(root, 'agent-old').length, 0, 'plain-array file ignored');
+  assert.equal(takeInboxMessages(root, 'old', 'mcp').length, 0, 'plain lane file ignored');
+  postMessage(root, 'agent-old', 'new');
+  assert.equal(pendingMessages(root, 'agent-old').length, 1, 'new file beside the old one');
+  assert.equal(fs.readFileSync(path.join(inboxDir, 'agent-old.json'), 'utf8'), plain, 'not rewritten');
+  postMessage(root, 's:S9/a:ok', 'still delivered');
+  assert.equal(takeInboxMessages(root, 'ok', 'mcp').length, 1, 'junk files do not break delivery');
+
   assert.ok(createMcpServer(root), 'server builds with the inbox tool');
   console.log('PASS inbox fallback');
 } finally {

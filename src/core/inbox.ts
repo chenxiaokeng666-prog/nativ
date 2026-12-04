@@ -30,14 +30,10 @@ function sanitize(agentKey: string): string {
 }
 
 // The hash keeps keys apart when their sanitized names collide.
-// Files from before the hash are read by exact sanitized name only.
 function inboxFile(root: string, agentKey: string): string {
   const dir = path.join(root, '.nativ', 'inbox');
   const hash = crypto.createHash('sha256').update(agentKey).digest('hex').slice(0, 8);
-  const hashed = path.join(dir, `${sanitize(agentKey)}-${hash}.json`);
-  const legacy = path.join(dir, `${sanitize(agentKey)}.json`);
-  if (!fs.existsSync(hashed) && fs.existsSync(legacy)) return legacy;
-  return hashed;
+  return path.join(dir, `${sanitize(agentKey)}-${hash}.json`);
 }
 
 function sleepMs(ms: number): void {
@@ -76,17 +72,20 @@ function withLock<T>(file: string, work: () => T): T {
   }
 }
 
-function readFileData(file: string): InboxFile | InboxMessage[] {
-  const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (Array.isArray(parsed)) return parsed as InboxMessage[];
-  if (parsed && Array.isArray(parsed.messages) && typeof parsed.key === 'string') return parsed;
-  throw new Error(`Inbox file is not a list: ${file}`);
+// Null for a file that is unreadable or not shaped {key, messages}.
+function readFileData(file: string): InboxFile | null {
+  let parsed: Partial<InboxFile> | null;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed.key !== 'string' || !Array.isArray(parsed.messages)) return null;
+  return parsed as InboxFile;
 }
 
 function readAll(file: string): InboxMessage[] {
-  if (!fs.existsSync(file)) return [];
-  const data = readFileData(file);
-  return Array.isArray(data) ? data : data.messages;
+  return readFileData(file)?.messages ?? [];
 }
 
 function writeAll(file: string, key: string, messages: InboxMessage[]): void {
@@ -160,11 +159,6 @@ function recordOwnerEvent(root: string, key: string, id: string, step: number, v
   });
 }
 
-function storedKey(file: string): string | null {
-  const data = readFileData(file);
-  return Array.isArray(data) ? null : data.key;
-}
-
 function laneAgent(key: string): string | null {
   const match = /^s:.+?\/a:(.+)$/.exec(key);
   return match ? match[1] : null;
@@ -177,8 +171,8 @@ export function laneKeysForAgent(root: string, agent: string): string[] {
   const keys: string[] = [];
   for (const name of fs.readdirSync(dir)) {
     if (!name.endsWith('.json')) continue;
-    const key = storedKey(path.join(dir, name));
-    if (key !== null && laneAgent(key) === agent) keys.push(key);
+    const key = readFileData(path.join(dir, name))?.key;
+    if (key !== undefined && laneAgent(key) === agent) keys.push(key);
   }
   return keys;
 }
