@@ -410,7 +410,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, await handleProviders(root, false));
         case 'POST /api/pipeline/providers/refresh':
           requireHuman(req, human);
-          return sendJson(res, 200, await handleProviders(root, true));
+          return sendJson(res, 200, await handleProviders(root, true, {}, await readJsonBody(req)));
         case 'GET /api/pipeline/benchmarks/summary':
           return sendJson(res, 200, handleBenchmarksSummary(root, url.searchParams));
         case 'GET /api/pipeline/studio/home':
