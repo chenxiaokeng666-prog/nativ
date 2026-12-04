@@ -26,9 +26,131 @@ const allow = [
   'security find-identity -v', 'secret-tool store --label x', 'echo $HOME',
   'node dist/index.js task next', 'dir C:\work', 'git log --oneline', 'cat README.md',
   'Get-ChildItem src', 'setx FOO bar', 'environment', 'npm run settings',
+  // nearest harmless forms
+  'env FOO=bar node x.js', 'export FOO=bar', 'node -e "console.log(process.env.HOME)"',
+  'python3 -c "import os; print(os.environ[\'HOME\'])"', 'Get-ChildItem env:PATH',
+  'declare -f', 'Get-Content README.md', '[Environment]::GetEnvironmentVariable("PATH")',
+  'cat /proc/self/status',
+  // searching a normal file for a variable name
+  'grep -rn NATIV_OPENAI_API_KEY src', 'cat src/a.ts | grep NATIV_OPENAI_API_KEY',
+  'rg NATIV_OPENAI_API_KEY src/core', 'grep NATIV_OPENAI_API_KEY .env.example',
+  // quoted text that is only data
+  'nativ task add "block printenv and cmdless env" --description \'run printenv NATIV_OPENAI_API_KEY\'',
+  'git commit -m "stop echo \'x\' reading process.env.NATIV_OPENAI_API_KEY; env -0"',
+  'grep -n "printenv" src/x.ts',
 ];
+const denyMore = [
+  'node -e "console.log(process.env)"', 'node -p "JSON.stringify(process.env)"',
+  'node -e "console.log(Object.keys(process.env))"', 'node -e "const a={...process.env}"',
+  'python -c "import os; print(os.environ)"', 'python3 -c "print(dict(os.environ))"',
+  'python -c "import os; print(os.environ.items())"',
+  'python -c "import os; print(os.environ[\'NATIV_OPENAI_API_KEY\'])"',
+  'python -c "import os; print(os.getenv(\'NATIV_OPENAI_API_KEY\'))"',
+  'export', 'export -p', 'declare -p', 'declare -x | grep NATIV', 'typeset -x', 'compgen -e',
+  'env -0', 'env --null | tr', '/usr/bin/env', '/usr/bin/env -0 | sort', 'printenv -0', 'x; /bin/printenv',
+
+  'ls env: | Format-List', 'gci Env:\\ | Out-String', 'Get-ChildItem -Path env: | ft',
+  'dir env:* | sort', 'Get-Content env:NATIV_OPENAI_API_KEY', 'gc env:NATIV_OPENAI_API_KEY',
+  '[Environment]::GetEnvironmentVariable("NATIV_OPENAI_API_KEY")',
+  '[System.Environment]::GetEnvironmentVariable(\'NATIV_OPENAI_API_KEY\', \'User\')',
+  '[Environment]::GetEnvironmentVariables()',
+  'cat /proc/self/environ', 'strings /proc/1234/environ', 'tr "\\0" "\\n" < /proc/self/environ',
+  'grep NATIV_OPENAI_API_KEY .env', 'grep -r NATIV_OPENAI_API_KEY .',
+  'cat .env.local | grep NATIV_X_API_KEY .env.local',
+  // quoted but still executed
+  'bash -c "printenv"', 'sh -c \'env\'', 'bash -c "echo $NATIV_OPENAI_API_KEY"',
+  'powershell -Command "Get-ChildItem env:"', 'pwsh -c "$env:NATIV_OPENAI_API_KEY"',
+  'cmd /c "set"', 'cmd /c "echo %NATIV_OPENAI_API_KEY%"', 'eval "printenv"',
+  'node -e "console.log(process.env[\'NATIV_OPENAI_API_KEY\'])"',
+  'echo "$(printenv NATIV_OPENAI_API_KEY)"', 'git commit -m "$(env)"', 'echo "`printenv`"',
+];
+for (const c of denyMore) assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
 
 for (const c of deny) assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
 for (const c of allow) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+const K = 'NATIV_ANTHROPIC_API_KEY';
+const denyQuoted = [
+  `printenv ${K}`, `printenv "${K}"`, `printenv '${K}'`, `"printenv" ${K}`, `'printenv'`, `"env"`,
+  `\\env`, `echo "$${K}"`, `echo "\${${K}}"`, `Get-Content "env:${K}"`, `Get-Content 'env:${K}'`,
+  `gc "env:${K}"`, `Get-Item "env:${K}"`, `Get-ChildItem "env:"`, `Get-ChildItem 'env:' | Format-List`,
+  `gci -Path "env:*"`, `Write-Output "$env:${K}"`, `Write-Output "\${env:${K}}"`,
+  `& "printenv" "${K}"`, `grep "${K}" .env`, `grep ${K} ".env"`, `grep '${K}' '.env.local'`,
+  `grep -r "${K}" .`, `bash -lc "printenv"`, `bash -c 'echo hi; env'`, `wsl "printenv"`,
+  `wsl -e bash -c "env"`, `sh <<< "printenv ${K}"`, `echo "printenv ${K}" | sh`,
+  `echo 'env' | bash`, `node -p "process.env"`, `node -p process.env`, `node --print "process.env"`,
+  `node -e "for (const k in process.env) console.log(k, process.env[k])"`,
+  `python -c "import os; print(os.environ)"`, `cmd /c "set"`, `cmd.exe /c set`,
+  `"C:/Program Files/Git/usr/bin/env.exe"`, `"/usr/bin/env"`, `cat "/proc/self/environ"`,
+  `tr '\\0' '\\n' < /proc/self/environ`, `git commit -m "$(printenv ${K})"`,
+  `nativ task add "x" --description "$(env)"`, `nativ task add 'x' && printenv`, `cmdkey "/list"`,
+  `declare -p ${K}`, `export -p | grep NATIV`, `env | grep "NATIV"`, `set | grep NATIV`,
+  // extra quoted and nested variants
+  `"pr""intenv" ${K}`, `e'n'v`, `"/usr/bin/printenv.exe" "${K}"`, `bash -c "bash -c 'printenv'"`,
+  `sh -c "echo \\"$${K}\\""`, `echo "a" ; "env"`, `nativ task add 'env' | bash`,
+  `git commit -m "x" && "printenv"`, `grep "${K}" "/proc/self/environ"`, `grep -r '${K}' "."`,
+  `pwsh -NoProfile -Command "Get-ChildItem 'env:'"`, `bash -ic "export -p"`,
+  `node -e 'console.log(process.env)'`, `python3 -c 'import os;print(dict(os.environ))'`,
+  `wsl.exe -d Ubuntu -e printenv`, `echo "$(printenv)"`, `& 'env'`,
+  `"C:\\Program Files\\Git\\usr\\bin\\printenv.exe"`, `git commit -m "x" ; node -p "process.env"`,
+  `nativ task add "x"; 'env'`, `sudo -u bob "env"`, `bash -c "declare -p"`, `env -0 | "sort"`,
+  `rg "${K}" "."`, `grep '${K}' ".env.production"`, `git commit -m "x"\nprintenv`,
+];
+const allowQuoted = [
+  `nativ task add "x" --description 'deny printenv ${K} and env -0'`,
+  `nativ task add "x" --description "a bare export or declare -p"`,
+  `git commit -m "Deny env -0 and printenv"`, `grep -rn ${K} src`, `grep -rn "${K}" src`,
+  `grep "printenv" src/core/credential-read-guard.ts`, `env FOO=bar node x.js`, `export FOO="bar"`,
+  `set -e; npm test`, `node -e "console.log(process.env.HOME)"`,
+  `npm run build && node tests/test-credential-read-guard.mjs`,
+  `nativ task add "printenv"`, `git commit -m 'env -0'`, `grep -n "env" file.txt`,
+  `gh pr create --title "env" --body "export -p"`, `git tag -a v1 -m "declare -p"`,
+  `nativ x "y" | "bash"`,
+];
+denyQuoted.push(
+  `bash <<'EOF'\nprintenv\nEOF`, `bash <<EOF\necho hi\nprintenv ${K}\nEOF`, `cat <<EOF | bash\nenv\nEOF`,
+  `cat > notes.md <<EOF\nvalue $(printenv)\nEOF`, `cat > n.md <<EOF\nkey $${K}\nEOF`,
+  '{ env; }', 'if true; then env; fi', 'if x; then a; else env; fi', 'for i in 1; do env; done',
+  'X=1 env', 'X=1 Y=2 printenv', `gh issue create --body "$${K}"`,
+  `git commit -m "$${K}"`, `nativ task add "x" -d "\${${K}}"`, 'sudo -u bob env', 'wsl -d Ubuntu env',
+);
+allowQuoted.push(
+  `nativ task add "Export the env" -d "Run env | grep or set" --json | node -e 'console.log(1)'`,
+  `cat > notes.md <<'EOF'\nset the value\nenv\nexport it\nEOF`,
+  `git commit -F - <<'EOF'\nExport the settings\nset env\nEOF`,
+  `git commit -F - <<EOF\nExport the settings\nEOF`, `node - <<<'x' | cat`,
+  'X=1 env FOO=2 node x.js', 'sudo ls env', `gh issue create --body 'literal $${K}'`,
+  'echo hi | node script.js', 'echo hi | python -c "print(1)"',
+);
+denyQuoted.push(
+  `echo "a <<EOF"\nprintenv ${K}`, `git commit -m 'use <<EOF here'\nprintenv ${K}`,
+  `nativ task add "x <<EOF"\nenv`, `ls # <<EOF\nprintenv ${K}`, `echo $((1<<N))\nprintenv ${K}`,
+  `cat > a.md <<'EOF'\nhello\nEOF\nprintenv ${K}`, `cat > a.md <<'EOF' ; printenv ${K}\nhello\nEOF`,
+  `cat > a.md <<'EOF' && env\nhello\nEOF`, `cat <<'EOF'\nprintenv ${K}`,
+  `cat <<'A' <<'B'\nx\nA\ny\nB\nenv`, `cat <<-'EOF'\n\tx\n\tEOF\nenv`, `cat <<'EOF'\nEOFX\nEOF\nenv`,
+  `bash -s <<'EOF'\nprintenv ${K}\nEOF`, `ssh host bash <<'EOF'\nenv\nEOF`,
+  `/bin/bash <<'EOF'\nprintenv\nEOF`, `node <<'EOF'\nconsole.log(process.env)\nEOF`,
+  `node - <<'EOF'\nconsole.log(process.env.${K})\nEOF`,
+  `python3 - <<'EOF'\nimport os\nprint(os.environ)\nEOF`, `eval "$(cat <<'EOF'\nprintenv\nEOF\n)"`,
+  `cat <<'EOF' | sh\nprintenv\nEOF`, `cat <<'EOF' | env bash\nprintenv\nEOF`,
+  `sudo bash <<'EOF'\nprintenv\nEOF`, `bash <(cat <<'EOF'\nprintenv\nEOF\n)`,
+);
+allowQuoted.push(
+  `cat > notes.md <<'EOF'\nset the value, then export it and env\nEOF`,
+  `git commit -F - <<'EOF'\nExport the settings\n\nset and env are words\nEOF`,
+  `git commit -m "$(cat <<'EOF'\nExport the settings\nEOF\n)"`,
+  `node - <<'EOF'\nconsole.log(1)\nEOF`, `cat > a.md <<'EOF'\nset it\nEOF\nnpm run build`,
+);
+for (const c of denyQuoted)assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+for (const c of allowQuoted) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
 assert.equal(credentialReadReason(''), null);
+// Long inputs with many heredoc markers must stay fast: this runs on every command.
+const heavy = [
+  'cat <<A\n'.repeat(5000), 'echo $((1<<2)) '.repeat(5000), 'echo "a <<EOF" '.repeat(5000),
+  "cat > a <<'E'\nx\nE\n".repeat(3000), 'x <<< y '.repeat(5000), 'cat <<E\n'.repeat(2) + 'a\n'.repeat(20000),
+];
+for (const c of heavy) {
+  const t0 = performance.now();
+  credentialReadReason(c);
+  assert.ok(performance.now() - t0 < 100, `too slow on ${c.slice(0, 20)}`);
+}
 console.log('credential-read-guard: ok');
