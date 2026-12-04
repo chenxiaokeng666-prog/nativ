@@ -1,249 +1,220 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { pureScript, wrapPage } from '../src/server/studio-ui/shell/pure.ts';
+import { wrapPage } from '../src/server/studio-ui/shell/pure.ts';
 import { pages } from '../src/server/studio-ui/pages/index.ts';
-import { NOW, createStudio, loadModel, renderPage } from './helpers/studio-harness.mjs';
+import { createStudio, loadModel } from './helpers/studio-harness.mjs';
 
 // Run with `npx tsx tests/test-studio-tasks-view.mjs`.
 console.log('--- Starting Studio Tasks page verification ---');
 
-const iso = (minsAgo) => new Date(NOW - minsAgo * 60_000).toISOString();
-
-function task(id, status, extra = {}) {
-  return {
-    id, title: `Title of ${id}`, status, assignedSubagent: 'backend',
-    dependencies: extra.deps || [], targetFiles: [], verificationCommand: 'true',
-    notes: extra.notes || '', isAvailable: status === 'pending' && !extra.deps, circuitBreaker: extra.cb,
-  };
-}
-const crumb = (id, minsAgo, durMs = 60_000) => ({
-  taskId: id, completedAt: iso(minsAgo), startedAt: iso(minsAgo + 1), durationMs: durMs,
+const task = (id, status, deps) => ({
+  id, title: `Title of ${id}`, status, assignedSubagent: 'backend', dependencies: deps || [],
+  targetFiles: [], verificationCommand: 'true', notes: '', isAvailable: status === 'pending' && !deps,
 });
-
-// m1 finished, m2 has all four states and 7 finished tasks, m3 is empty of finished work.
-const m1 = { id: 'm1', name: 'Initial Setup: first steps', status: 'completed',
-  tasks: [task('t-1', 'completed'), task('t-2', 'completed')] };
-const m2Done = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((k) => task('d-' + k, 'completed'));
-const m2 = { id: 'm2', name: 'Build: the board', status: 'in_progress', tasks: [
-  ...m2Done,
-  task('p-ready', 'pending', { deps: ['d-a'] }),
-  task('p-wait', 'pending', { deps: ['r-1', 'd-a', 'p-ready'] }),
-  task('r-1', 'in_progress', { cb: { consecutiveFailures: 1, maxThreshold: 3 } }),
-  task('s-1', 'blocked', { cb: { consecutiveFailures: 3, maxThreshold: 3 } }),
-] };
-const m3 = { id: 'm3', name: 'Later', status: 'pending', tasks: [task('z-1', 'pending')] };
-
-// Finish times: d-a oldest of the timed ones, d-g has no time at all.
-const mins = { 'd-a': 50, 'd-b': 40, 'd-c': 10, 'd-d': 30, 'd-e': 20, 'd-f': 5 };
 const api = {
-  milestones: [m1, m2, m3],
-  telemetry: { taskBreakdowns: [
-    ...Object.entries(mins).map(([id, m]) => crumb(id, m, 125_000)),
-    crumb('t-1', 5000, 90_000),
-    { taskId: 'r-1', startedAt: iso(2) },
-  ] },
-  runs: [], escalations: [],
+  milestones: [{ id: 'm1', name: 'Build the board', status: 'in_progress', tasks: [
+    task('d-1', 'completed'), task('w-1', 'in_progress'), task('c-1', 'in_progress'),
+    task('p-1', 'pending'), task('p-2', 'pending', ['w-1']), task('s-1', 'blocked'),
+  ] }],
+  telemetry: { taskBreakdowns: [] },
+  runs: [{ taskId: 'c-1', status: 'verifying', startedAt: new Date().toISOString() }],
+  escalations: [],
 };
+const worktrees = [
+  { taskId: 'w-1', branch: 'agent/task-w-1', isAgentWorktree: true, agent: 'backend', provider: 'claude',
+    model: 'sonnet-5-5', filesChanged: 3, aheadOfDev: 2, state: 'working' },
+  { taskId: 'd-1', branch: 'agent/task-d-1', isAgentWorktree: true, agent: 'frontend', provider: 'codex',
+    model: 'gpt-5', filesChanged: 1, aheadOfDev: 0, state: 'ready' },
+];
 
-const idsIn = (html, col) => {
-  const start = html.indexOf(`data-col="${col}"`);
-  const end = html.indexOf('data-col=', start + 10);
-  const part = html.slice(start, end === -1 ? html.indexOf('Other milestones') : end);
-  return [...part.matchAll(/data-task="([^"]+)"/g)].map((m) => m[1]);
-};
-
-// Default is the first milestone with unfinished work.
-const B = { state: { tasksView: 'board' } };
-let html = renderPage('tasks', api, B);
-assert.match(html, /<option value="m2" selected>/, 'active milestone preselected');
-assert.ok(html.includes('data-ms-select'), 'selector present');
-
-// Board shows only the selected milestone.
-const board = html.slice(html.indexOf('class="board"'), html.indexOf('Other milestones'));
-assert.ok(!board.includes('t-1') && !board.includes('z-1'), 'other milestones stay off the board');
-assert.deepEqual(idsIn(html, 'pending'), ['p-ready', 'p-wait']);
-assert.deepEqual(idsIn(html, 'in_progress'), ['r-1']);
-assert.deepEqual(idsIn(html, 'blocked'), ['s-1']);
-
-// Just finished: newest first, capped at 5, untimed last.
-assert.deepEqual(idsIn(html, 'completed'), ['d-f', 'd-c', 'd-e', 'd-d', 'd-b']);
-assert.ok(html.includes('Show all 7'), 'Show all N link');
-assert.ok(html.includes('took 2m 05s'), 'took duration');
-
-// Card texts.
-assert.ok(html.includes('Ready to start'));
-assert.ok(html.includes('Waits for r-1, p-ready'), 'waiting lists only unfinished deps');
-assert.ok(html.includes('attempt 2 of 3'), 'running attempt');
-assert.ok(/Running <span data-since="\d+">/.test(html), 'live timer');
-assert.ok(html.includes('Paused after 3 of 3 attempts'));
-assert.ok(!/<button[^>]*data-act="task-/.test(html), 'no action buttons on cards');
-
-// A stale claim (over 4 hours, no run) sits in Up next, not Running.
-const staleApi = { milestones: [{ id: 'm8', name: 'Stale', tasks: [
-  { ...task('stale-1', 'in_progress'), claimedAt: iso(300) }] }] };
-html = renderPage('tasks', staleApi, B);
-assert.deepEqual(idsIn(html, 'pending'), ['stale-1'], 'stale claim lands in Up next');
-assert.deepEqual(idsIn(html, 'in_progress'), [], 'stale claim is not running');
-assert.ok(!/data-since|Waits for/.test(html), 'stale card has no timer or waits text');
-
-// Empty columns.
-const lone = { milestones: [{ id: 'm9', name: 'Solo', tasks: [task('x', 'pending')] }] };
-html = renderPage('tasks', lone, B);
-for (const col of ['pending', 'in_progress', 'completed', 'blocked']) {
-  assert.ok(html.includes('data-col="' + col + '"'), 'lane ' + col + ' renders');
-}
-for (const name of ['Up next', 'Running', 'Done', 'Stuck']) assert.ok(html.includes(name), name);
-assert.equal((html.match(/class="col-empty">None</g) || []).length, 3, 'empty lanes show None');
-assert.ok(!html.includes('Empty right now'), 'no empty-lanes note');
-assert.ok(!html.includes('Just finished'), 'lane renamed');
-assert.ok(!html.includes('Other milestones'), 'no other milestones section when alone');
-
-// Selecting another milestone; all-done fallback goes to the last milestone.
-html = renderPage('tasks', api, { state: { milestoneId: 'm1', tasksView: 'board' } });
-assert.deepEqual(idsIn(html, 'completed'), ['t-1', 't-2']);
-assert.ok(!html.includes('Show all'), 'no cap link for two tasks');
-const finished = { milestones: [m1] };
-html = renderPage('tasks', finished, B);
-assert.match(html, /<option value="m1" selected>/);
-
-// Other milestones: newest first, pill, date, work time, cost, collapsed by default.
-html = renderPage('tasks', api, B);
-const others = html.slice(html.indexOf('Other milestones'));
-assert.ok(others.indexOf('data-ms-id="m3"') < others.indexOf('data-ms-id="m1"'), 'newest first');
-assert.ok(!others.includes('data-ms-id="m2"'), 'selected milestone is not repeated');
-assert.equal((others.match(/aria-expanded="false"/g) || []).length, 2);
-assert.ok(others.includes('>2/2</span>') && others.includes('status-pill completed'), 'done pill');
-assert.ok(others.includes('0/1') && others.includes('status-pill in_progress'), 'open pill');
-assert.ok(others.includes('no timing'), 'milestone without timing');
-assert.ok(others.includes('1m 30s work'), 'work time');
-assert.ok(!others.includes('data-task='), 'collapsed rows hide tasks');
-
-// Interaction: Show all, Show fewer, reset on milestone change, expanding a row.
-const sx = createStudio();
-loadModel(sx, api);
-vm.runInContext(wrapPage(pages.find((p) => p.id === 'tasks').script), sx);
-const draw = () => vm.runInContext(
-  "Studio.pages.tasks.render({ model: Studio.model, state: Studio.state, fmt: Studio.fmt, ui: Studio.ui, "
-  + "width: 1200 })", sx);
-const act = (name, attrs = {}) => {
-  sx.__el = { getAttribute: (k) => attrs[k] };
-  vm.runInContext(`Studio.pages.tasks.actions['${name}'](__el, {})`, sx);
-};
-sx.Studio.state.tasksView = 'board';
-sx.Studio.state.milestoneId = 'm2';
-assert.equal(idsIn(draw(), 'completed').length, 5);
-act('tasks-more');
-html = draw();
-assert.equal(idsIn(html, 'completed').length, 7, 'Show all reveals every task');
-assert.deepEqual(idsIn(html, 'completed').slice(-1), ['d-g'], 'untimed last');
-assert.ok(html.includes('Show fewer'));
-sx.Studio.state.milestoneId = 'm1';
-draw();
-sx.Studio.state.tasksView = 'board';
-sx.Studio.state.milestoneId = 'm2';
-assert.equal(idsIn(draw(), 'completed').length, 5, 'cap resets after a milestone change');
-
-act('tasks-hist', { 'data-ms-id': 'm1' });
-html = draw();
-assert.ok(html.includes('data-ms-id="m1" aria-expanded="true"'));
-const rows = html.slice(html.indexOf('hist-tasks'));
-assert.ok(rows.indexOf('data-task="t-1"') < rows.indexOf('data-task="t-2"'), 'newest first, untimed last');
-assert.ok(rows.includes('1m 30s'), 'took column');
-act('tasks-hist', { 'data-ms-id': 'm1' });
-assert.ok(!draw().includes('hist-tasks'), 'collapses again');
-
-// List view: a fresh Studio with a fake localStorage and a recording taskAction.
-function listStudio(fixture = api, stored = null) {
+function setup(stored) {
   const ctx = createStudio();
-  const store = stored == null ? {} : { 'nativ-studio:tasks-view': stored };
+  const store = stored ? { 'nativ-studio:tasks-tab': stored } : {};
   ctx.localStorage = {
     getItem: (k) => (k in store ? store[k] : null),
     setItem: (k, v) => { store[k] = String(v); },
   };
+  ctx.toast = () => {};
+  ctx.api = () => Promise.resolve({ worktrees });
   ctx.__store = store;
-  loadModel(ctx, fixture);
+  loadModel(ctx, api);
   vm.runInContext(wrapPage(pages.find((p) => p.id === 'tasks').script), ctx);
-  vm.runInContext('Studio.calls = []; Studio.openTask = function (id) { Studio.calls.push("open:" + id); }; Studio.taskAction = function (n, id) { Studio.calls.push(n + ":" + id); };'
-    + ' Studio.repaint = function () {};', ctx);
-  const paint = () => vm.runInContext("Studio.pages.tasks.render({ model: Studio.model, state: Studio.state, "
-    + "fmt: Studio.fmt, ui: Studio.ui, width: 1200 })", ctx);
+  vm.runInContext(
+    'Studio.repaint = function () {}; '
+    + 'Studio.pages.flow = { render: function () { return "<i>FLOW</i>"; } };',
+    ctx,
+  );
+  const paint = () => vm.runInContext(
+    'Studio.pages.tasks.render({ model: Studio.model, state: Studio.state, fmt: Studio.fmt, ui: Studio.ui })', ctx);
   const press = (name, attrs = {}) => {
     ctx.__el = { getAttribute: (k) => attrs[k] };
-    vm.runInContext(`Studio.pages.tasks.actions['${name}'](__el, { model: Studio.model })`, ctx);
+    return vm.runInContext(`Studio.pages.tasks.actions['${name}'](__el, {})`, ctx);
   };
   return { ctx, paint, press };
 }
 
-// List is the default, with a header row and the group headers.
-let L = listStudio();
-html = L.paint();
-assert.ok(!html.includes('class="board"'), 'list is the default view');
-assert.ok(html.includes('class="tlist"'), 'list rendered');
-assert.match(html, /data-mode="list" aria-pressed="true"/, 'List toggle pressed');
-assert.ok(html.includes('role="columnheader">Id<'), 'header row with column labels');
-assert.ok(html.includes('7 of 11'), 'group shows done of total');
+const idsIn = (html, col) => {
+  const start = html.indexOf(`data-col="${col}"`);
+  const end = html.indexOf('data-col=', start + 10);
+  const part = html.slice(start, end === -1 ? html.length : end);
+  return [...part.matchAll(/data-tid="([^"]+)"/g)].map((m) => m[1]);
+};
 
-// Filter counts: running r-1, ready p-ready and z-1, blocked s-1, done 9.
-for (const [f, n] of [['all', 14], ['running', 1], ['next', 3], ['stuck', 1], ['done', 9]]) {
-  assert.match(html, new RegExp(`data-filter="${f}" aria-pressed="(true|false)">[A-Za-z ]+ <span class="num">${n}<`),
-    'count for ' + f);
+// Board is the default and has four lanes.
+const S = setup();
+let html = S.paint();
+assert.match(html, /data-tab="board" aria-pressed="true"/, 'Board is default');
+for (const name of ['Waiting', 'Working', 'Checking', 'Done']) assert.ok(html.includes(name), name);
+assert.deepEqual(idsIn(html, 'waiting'), ['p-1', 'p-2', 's-1']);
+assert.deepEqual(idsIn(html, 'working'), ['w-1']);
+assert.deepEqual(idsIn(html, 'checking'), ['c-1']);
+assert.deepEqual(idsIn(html, 'done'), ['d-1']);
+assert.ok(html.includes('after w-1') && html.includes('first try'), 'card notes');
+assert.ok(html.includes('class="scroll-x"'), 'board scrolls sideways');
+assert.ok(html.includes('data-ms-select'), 'milestone select');
+assert.ok(html.includes('stat-tile'), 'stat row uses the shared tile');
+
+// Choice is remembered.
+S.press('tasks-tab', { 'data-tab': 'flow' });
+assert.equal(S.ctx.__store['nativ-studio:tasks-tab'], 'flow', 'tab saved');
+html = S.paint();
+assert.ok(html.includes('<i>FLOW</i>') && html.includes('scroll-x'), 'flow tab scrolls');
+assert.ok(setup('flow').paint().includes('FLOW'), 'stored tab restored');
+
+// Worktrees tab: rows, states, actions, no merge button.
+S.press('tasks-tab', { 'data-tab': 'worktrees' });
+await vm.runInContext('Studio.pages.tasks.onShow()', S.ctx);
+await new Promise((r) => setTimeout(r, 0));
+html = S.paint();
+for (const h of ['Branch', 'Agent and model', 'Files changed', 'Commits', 'State', 'Action']) {
+  assert.ok(html.includes('>' + h + '<'), 'column ' + h);
 }
-assert.equal((html.match(/aria-pressed="true"/g) || []).length, 2, 'one filter and one view pressed');
+assert.ok(html.includes('2 tasks are running side by side'), 'intro');
+assert.ok(html.includes('2 commits ahead') && html.includes('verified'), 'ahead and verified');
+assert.ok(html.includes('Ready to merge') && html.includes('Working'), 'states');
+assert.ok(html.includes('claude') && html.includes('sonnet-5-5'), 'agent and model');
+assert.ok(html.includes('data-act="tasks-wt-log" data-tid="w-1"'), 'Transcript on working');
+assert.ok(html.includes('data-act="tasks-wt-open" data-tid="d-1"'), 'Details on ready');
+assert.ok(!/merge"|>Merge</i.test(html.replace(/Ready to merge|merges a copy/g, '')), 'no merge button');
 
-// Completed milestones start collapsed; toggling opens them.
-assert.match(html, /data-group="m1" aria-expanded="false"/, 'completed milestone collapsed');
-assert.match(html, /data-group="m2" aria-expanded="true"/, 'open milestone expanded');
-assert.ok(!html.includes('data-tid="t-1"'), 'collapsed group hides rows');
-L.press('tasks-group', { 'data-group': 'm1' });
-html = L.paint();
-assert.match(html, /data-group="m1" aria-expanded="true"/, 'group expands on toggle');
-assert.ok(html.includes('data-tid="t-1"'), 'expanded group shows rows');
+// Every worktree field shows, and a failed load shows Retry.
+for (const w of worktrees) {
+  for (const field of [w.branch, w.agent, w.provider, w.model, `${w.filesChanged} files`]) {
+    assert.ok(html.includes(field), `worktree ${w.taskId} shows ${field}`);
+  }
+}
+assert.equal((html.match(/class="wt-row"/g) || []).length, 2, 'one row per worktree');
+assert.ok(!html.includes('data-act="wt-'), 'no old worktree actions');
+const F = setup();
+F.ctx.api = () => Promise.reject(new Error('boom'));
+F.press('tasks-tab', { 'data-tab': 'worktrees' });
+await vm.runInContext('Studio.pages.tasks.onShow()', F.ctx);
+await new Promise((r) => setTimeout(r, 0));
+html = F.paint();
+assert.ok(html.includes('boom') && html.includes('data-act="tasks-wt-retry"'), 'error with Retry');
+const NONE = setup();
+NONE.ctx.api = () => Promise.resolve({ worktrees: [] });
+NONE.press('tasks-tab', { 'data-tab': 'worktrees' });
+await vm.runInContext('Studio.pages.tasks.onShow()', NONE.ctx);
+await new Promise((r) => setTimeout(r, 0));
+assert.ok(NONE.paint().includes('No worktrees open.'), 'empty worktrees');
 
-// Rows: focusable, open the inspector, truncation title, Dispatch only on ready rows.
-assert.match(html, /class="trow" role="row" tabindex="0" data-act="tasks-open" data-tid="r-1"/);
-assert.ok(html.includes('title="Title of r-1"'), 'title attribute keeps the full text');
-assert.ok(!html.includes('class="dot"'), 'no status dot');
-assert.ok(html.includes('data-act="tasks-dispatch" data-tid="p-ready"'), 'ready row has Dispatch');
-assert.ok(!html.includes('data-act="tasks-dispatch" data-tid="p-wait"'), 'waiting row has no Dispatch');
-assert.ok(!html.includes('data-act="tasks-dispatch" data-tid="r-1"'), 'running row has no Dispatch');
-L.press('tasks-open', { 'data-tid': 'r-1' });
-L.press('tasks-dispatch', { 'data-tid': 'p-ready' });
-assert.deepEqual([...L.ctx.Studio.calls], ['open:r-1', 'dispatch:p-ready'], 'row and Dispatch actions');
+// Board cards: each task shows id, title, agent and an open action in its lane.
+const B = setup();
+html = B.paint();
+const lanes = { 'd-1': 'done', 'w-1': 'working', 'c-1': 'checking', 'p-1': 'waiting',
+  'p-2': 'waiting', 's-1': 'waiting' };
+for (const [id, col] of Object.entries(lanes)) {
+  assert.ok(idsIn(html, col).includes(id), `${id} sits in ${col}`);
+  assert.ok(html.includes(`Title of ${id}`), `${id} title`);
+  assert.ok(html.includes(`data-act="tasks-open" data-tid="${id}"`), `${id} opens the inspector`);
+  assert.ok(html.includes('Backend'), `${id} agent label`);
+  assert.ok(!html.includes(`data-act="task-dispatch" data-tid="${id}"`), `${id} has no dispatch`);
+}
+for (const [col, n] of [['waiting', 3], ['working', 1], ['checking', 1], ['done', 1]]) {
+  assert.ok(html.includes(`data-col="${col}"`), `${col} lane renders`);
+  assert.equal(idsIn(html, col).length, n, `${col} count`);
+}
+for (const label of ['tasks in m1', 'done and verified', 'being worked on', 'blocked']) {
+  assert.ok(html.includes(label), `stat ${label}`);
+}
+for (const tab of ['board', 'flow', 'worktrees']) {
+  assert.ok(html.includes(`data-tab="${tab}"`), `tab ${tab}`);
+}
+assert.ok(html.includes('data-act="tasks-add"'), 'Add task button');
+assert.ok(html.includes('paused'), 'blocked card note');
+assert.ok(html.includes('ready'), 'ready card note');
 
-// Filter application and the empty-filter state.
-L.press('tasks-filter', { 'data-filter': 'stuck' });
-html = L.paint();
-assert.match(html, /data-filter="stuck" aria-pressed="true"/);
-assert.ok(html.includes('data-tid="s-1"') && !html.includes('data-tid="r-1"'), 'filter applies to list');
-const noBlock = { milestones: [m3] };
-const E = listStudio(noBlock);
-E.press('tasks-filter', { 'data-filter': 'stuck' });
-html = E.paint();
-assert.ok(html.includes('No tasks match this filter.'), 'empty filter copy');
-assert.ok(html.includes('data-act="tasks-clear">Clear filter<'), 'Clear filter button');
-E.press('tasks-clear');
-assert.ok(E.paint().includes('data-tid="z-1"'), 'clear filter shows rows again');
+// A stored unknown tab falls back to Board, and clicks open the inspector.
+assert.match(setup('nonsense').paint(), /data-tab="board" aria-pressed="true"/, 'unknown tab');
+for (const tab of ['flow', 'worktrees']) {
+  const T = setup(tab);
+  assert.match(T.paint(), new RegExp(`data-tab="${tab}" aria-pressed="true"`), `${tab} restored`);
+  assert.match(T.paint(), /data-tab="board" aria-pressed="false"/, `board not pressed on ${tab}`);
+}
+const O = setup();
+vm.runInContext('Studio.calls = []; Studio.openTask = function (id) { Studio.calls.push("o:" + id); };'
+  + ' Studio.taskAction = function (n, id) { Studio.calls.push(n + ":" + id); };', O.ctx);
+O.press('tasks-open', { 'data-tid': 'w-1' });
+O.press('tasks-wt-open', { 'data-tid': 'd-1' });
+O.press('tasks-wt-log', { 'data-tid': 'w-1' });
+assert.deepEqual([...O.ctx.Studio.calls], ['o:w-1', 'o:d-1', 'logs:w-1'], 'actions route');
+assert.ok(vm.runInContext('Studio.pages.tasks.skeleton()', O.ctx).includes('Tasks'), 'skeleton');
+assert.ok(vm.runInContext('Studio.pages.tasks.render({ model: { milestones: [] }, state: {}, ui: Studio.ui })',
+  O.ctx).includes('No plan yet'), 'no plan copy');
 
-// Studio.taskFilter from the pulse strip is applied once, then cleared.
-const P = listStudio();
-P.ctx.Studio.taskFilter = 'running';
-html = P.paint();
-assert.match(html, /data-filter="running" aria-pressed="true"/, 'pulse filter applied');
-assert.ok(!html.includes('data-tid="s-1"'), 'pulse filter hides others');
-assert.equal(P.ctx.Studio.taskFilter, null, 'pulse filter cleared');
+// Static spot checks on the Board markup and page module.
+const page = pages.find((p) => p.id === 'tasks');
+html = B.paint();
+assert.equal(page.id, 'tasks', 'page id');
+assert.equal(page.label, 'Tasks', 'page label');
+assert.equal(page.group, 'now', 'page group');
+assert.ok(page.css.includes('#panel-tasks'), 'styles are scoped');
+assert.ok(page.css.includes('overflow-x: auto'), 'sideways scroll rule');
+assert.ok(page.css.includes('.board'), 'board styles');
+assert.ok(page.css.includes('.wt-table'), 'worktree table styles');
+assert.ok(!page.css.includes('`'), 'css has no backtick');
+assert.ok(typeof page.script === 'string', 'script is a string');
+assert.ok(page.script.includes("registerPage('tasks'"), 'registers tasks');
+assert.ok(!page.script.includes('wt-merge'), 'no merge hook');
+assert.ok(!page.script.includes('worktrees/action'), 'no merge endpoint');
+assert.ok(!page.script.includes('Merge to'), 'no merge dialog');
+assert.ok(page.script.includes('Studio.tiles.stat'), 'uses the stat tile');
+assert.ok(page.script.includes('Studio.tiles.agentRow'), 'uses the agent row');
+assert.ok(page.script.includes('/api/pipeline/worktrees'), 'reads worktrees');
+assert.ok(page.script.includes('nativ-studio:tasks-tab'), 'storage key');
+assert.ok(html.includes('class="board"'), 'board element');
+assert.ok(html.includes('class="tseg"'), 'segmented tabs');
+assert.ok(html.includes('role="group" aria-label="Tasks view"'), 'tabs are a labelled group');
+assert.ok(html.includes('<h1>Tasks</h1>'), 'heading');
+assert.ok(html.includes('Build the board'), 'milestone name');
+assert.ok(html.includes('class="count">3<'), 'waiting count');
+assert.ok(html.includes('class="count">1<'), 'single counts');
+assert.ok(!html.includes('Up next'), 'old lane names gone');
+assert.ok(!html.includes('Stuck'), 'old stuck lane gone');
+assert.ok(!html.includes('Show all'), 'no cap link');
+assert.ok(!html.includes('Other milestones'), 'no history list');
+assert.ok(!html.includes('data-mode="list"'), 'no list toggle');
+assert.ok(!html.includes('<table'), 'board has no table');
+assert.ok(!/>Merge</.test(html), 'board has no merge button');
+assert.ok(!html.includes('Dispatch'), 'board has no dispatch button');
+assert.ok(html.includes('try 1 of 3'), 'running note');
+assert.ok(html.includes('Backend'), 'agent label on cards');
+assert.ok(html.includes('class="tstats"'), 'stat row');
+assert.ok(html.includes('data-act="tasks-tab" data-tab="flow"'), 'flow tab action');
+assert.ok(html.includes('data-act="tasks-tab" data-tab="worktrees"'), 'worktrees tab action');
+assert.ok(html.includes('+ Add task'), 'add task label');
+assert.ok(html.includes('class="col-empty"') === false, 'no empty lane in the fixture');
+assert.ok(typeof page.script === 'string' && page.script.length > 1000, 'script is substantial');
+assert.equal(S.ctx.__store['nativ-studio:tasks-tab'], 'worktrees', 'last tab choice stored');
+assert.equal(typeof S.ctx.Studio.pages.tasks.actions['tasks-tab'], 'function', 'tab action registered');
+assert.equal(typeof S.ctx.Studio.pages.tasks.actions['tasks-add'], 'function', 'add action registered');
+assert.equal(typeof S.ctx.Studio.pages.tasks.actions['tasks-wt-retry'], 'function', 'retry registered');
+assert.equal(S.ctx.Studio.pages.tasks.deps.slice().sort().join(), 'escalations,runs,tasks', 'deps');
 
-// Toggle persistence: Board is saved and restored; the filter also applies to the board.
-L.press('tasks-view', { 'data-mode': 'board' });
-assert.equal(L.ctx.__store['nativ-studio:tasks-view'], 'board', 'view saved');
-html = L.paint();
-assert.ok(html.includes('class="board"'), 'board shown after toggle');
-assert.deepEqual(idsIn(html, 'in_progress'), [], 'board honours the blocked filter');
-const R = listStudio(api, 'board');
-assert.ok(R.paint().includes('class="board"'), 'stored board view restored');
-
-// No plan, skeleton, and source hygiene.
-assert.ok(listStudio({ milestones: [] }).paint().includes('No plan yet. Ask the architect to design one.'));
-assert.ok(vm.runInContext('Studio.pages.tasks.skeleton()', L.ctx).includes('tskel'), 'skeleton rows');
+// Empty plan and source hygiene.
+const E = createStudio();
+loadModel(E, { milestones: [] });
 const src = pages.find((p) => p.id === 'tasks').script;
 assert.ok(!src.includes('`') && !src.includes('${'), 'no backticks or dollar-brace in client code');
 assert.doesNotThrow(() => new vm.Script(wrapPage(src)), 'script parses');
