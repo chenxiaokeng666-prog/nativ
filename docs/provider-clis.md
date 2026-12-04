@@ -346,7 +346,12 @@ for unpaid-tier and Google One users (G-HEAD, G-REF, G-AUTH). nativ has an `anti
   - PreInvocation and PostInvocation: `{injectSteps?, terminationBehavior?}`, where
     `terminationBehavior` can be `"terminate"`.
   - Stop: `{decision: "continue", reason?}` re-enters the loop, with `reason` as a system message.
-  - `injectSteps` items: `{systemMessage: {systemMessage}}`, `{userMessage}` or `{errorMessage}`.
+  - `injectSteps` items (AG-HOOKS). Only SessionStart, PreInvocation and PostInvocation accept them.
+    - `{"systemMessage": {"systemMessage": "<text>", "metadata"?: {...}}}`
+    - `{"userMessage": "<text>"}`, where the value is a plain string.
+    - `{"errorMessage": {"userMessage": "<text>"}}`. Shown without sending it to the model. It
+      marks the turn errored and stops only with `"terminationBehavior": "terminate"`.
+    - `ephemeralMessage` (string) is deprecated in favour of `systemMessage`.
     Injected steps stay in history (AG-HOOKS).
 - Tool names for matchers, partial list: `view_file`, `write_file`, `replace_file_content`,
   `multi_replace_file_content`, `list_dir`, `find_by_name`, `grep_search`, `search_web`,
