@@ -24,6 +24,9 @@ import {
 import { applyBlock, listGeneratedPaths, trackedNativPaths } from './gitignore-block.js';
 import type { GitVisibility } from './gitignore-block.js';
 import { loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
+import { loadSettings } from '../settings/load.js';
+import { renderAgentTemplate } from './template-planner.js';
+import type { SettingsRole } from '../settings/schema.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -85,6 +88,8 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
     : configuredInvocation(root) ?? resolveCliInvocation({ hasBinary: options.hasBinary });
   const desired = buildDesiredConfig(invocation);
   const templatesDir = options.templatesDir ?? getTemplatesDir();
+  // Throws the settings error (naming the key) before anything is planned or written.
+  const roleSettings = loadSettings(root);
   const changes: AssetChange[] = [];
   const warnings: string[] = [];
   const writes = new Map<string, string>();
@@ -156,7 +161,8 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
       skip(rel, `template templates/claude-agents/${file} is missing from this nativ install.`);
       continue;
     }
-    const next = stampManaged(template);
+    const role = roleSettings.roles[file.replace(/\.md$/, '') as SettingsRole];
+    const next = stampManaged(renderAgentTemplate(template, role));
     const existing = readText(path.join(root, rel));
     if (existing === null || existing === next) {
       record(rel, existing, next);

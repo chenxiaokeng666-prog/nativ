@@ -2,7 +2,6 @@
 name: researcher
 description: Answers one research question for the architect from the web, library docs and the codebase, and returns a findings report. Never edits. Pass model haiku for a single lookup.
 tools: Read, Grep, Glob, WebSearch, WebFetch
-model: sonnet
 maxTurns: 30
 ---
 
