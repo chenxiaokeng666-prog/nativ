@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import { GitChangesError, taskChanges } from '../../core/activity/git-changes.js';
+import path from 'node:path';
+import { transcriptDir } from '../../runner/transcript.js';
 import { findTranscript, formatTranscript, readTranscript } from '../../runner/transcript-view.js';
 import type { ActivityFeed } from '../activity-feed.js';
 import { HttpError } from '../http-utils.js';
@@ -64,12 +66,39 @@ export function handleRunTranscript(root: string, params: URLSearchParams) {
   if ('error' in found) throw new HttpError(400, 'RUN_NOT_FOUND', found.error);
   const { summary } = found;
   if (!fs.existsSync(summary.file)) throw new HttpError(400, 'RUN_NOT_FOUND', `No recorded run matches "${run}"`);
+  const kinds = kindsParam(params);
   const { events } = readTranscript(summary.file);
+  const shown = kinds ? events.filter((e) => kinds.includes(e.kind)) : events;
   return {
     ok: true,
     runId: summary.runId,
     taskId: summary.taskId,
-    events: events.length,
-    text: formatTranscript(events, { full }),
+    events: shown.length,
+    text: formatTranscript(shown, { full }),
   };
+}
+
+const KIND_NAMES = ['brief', 'say', 'tool', 'edit', 'owner', 'check', 'status'];
+
+function kindsParam(params: URLSearchParams): string[] | null {
+  const raw = params.get('kinds');
+  if (!raw) return null;
+  const kinds = raw.split(',').map((k) => k.trim()).filter(Boolean);
+  const bad = kinds.find((k) => !KIND_NAMES.includes(k));
+  if (bad) throw new HttpError(400, 'VALIDATION_ERROR', `"kinds" has an unknown kind "${bad}"`);
+  return kinds;
+}
+
+/** GET /api/pipeline/transcripts/lane: version 2 events of one CLI session lane. */
+export function handleLaneTranscript(root: string, params: URLSearchParams) {
+  const id = (params.get('id') ?? '').trim();
+  if (!id || id.length > MAX_RUN_ID_LENGTH) throw new HttpError(400, 'VALIDATION_ERROR', '"id" is required: a lane id');
+  const after = intParam(params, 'after', 0, Number.MAX_SAFE_INTEGER, 0);
+  const kinds = kindsParam(params);
+  const file = path.join(transcriptDir(root), `${id.replace(/[^\w.-]/g, '_').slice(0, 100)}.jsonl`);
+  if (!fs.existsSync(file)) throw new HttpError(404, 'TRANSCRIPT_NOT_FOUND', `No transcript for lane "${id}"`);
+  const events = readTranscript(file).events
+    .filter((e) => e.seq > after)
+    .filter((e) => !kinds || kinds.includes(e.kind));
+  return { ok: true, events };
 }

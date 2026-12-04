@@ -55,7 +55,9 @@ import { handleAttention, handleAttentionAct } from './routes/attention-routes.j
 import { handleInbox, handleInboxSend } from './routes/inbox-routes.js';
 import { handlePlanChangeDecide, handlePlanChanges } from './routes/plan-change-routes.js';
 import { ActivityFeed } from './activity-feed.js';
-import { handleActivity, handleRunTranscript, handleTaskChanges } from './routes/activity-routes.js';
+import {
+  handleActivity, handleLaneTranscript, handleRunTranscript, handleTaskChanges,
+} from './routes/activity-routes.js';
 import {
   describeWorktrees,
   handleWorktreeAction,
@@ -298,10 +300,12 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, handleActivity(feed, url.searchParams));
         case 'GET /api/pipeline/tasks/changes':
           return sendJson(res, 200, await handleTaskChanges(root, url.searchParams));
+        case 'GET /api/pipeline/transcripts/lane':
+          return sendJson(res, 200, handleLaneTranscript(root, url.searchParams));
         case 'GET /api/pipeline/runs/transcript':
           return sendJson(res, 200, handleRunTranscript(root, url.searchParams));
         case 'GET /api/pipeline/worktrees':
-          return sendJson(res, 200, { ok: true, worktrees: await describeWorktrees(root) });
+          return sendJson(res, 200, { ok: true, worktrees: await describeWorktrees(root, feed) });
         case 'POST /api/pipeline/worktrees/action':
           return sendJson(res, 200, await handleWorktreeAction(root, await readJsonBody(req)));
         case 'GET /api/pipeline/worktrees/diff':
@@ -387,8 +391,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'POST /api/pipeline/inbox': {
           requireHuman(req, human);
           const reply = handleInboxSend(root, await readJsonBody(req));
-          // inbox_change is not in PipelineEventName yet; event-hub.ts is outside this task.
-          events.publishChange('inbox_change' as PipelineEventName, { at: reply.message.at });
+          events.publishChange('inbox_change', { at: reply.message.at });
           return sendJson(res, 200, reply);
         }
         case 'GET /api/pipeline/providers':
@@ -428,6 +431,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/telemetry/detailed', '/api/pipeline/escalations', '/api/pipeline/escalations/resolve',
           '/api/pipeline/triage/evaluate', '/api/pipeline/triage/status', '/api/pipeline/triage/config',
           '/api/pipeline/activity', '/api/pipeline/tasks/changes', '/api/pipeline/runs/transcript',
+          '/api/pipeline/transcripts/lane',
           '/api/pipeline/session', '/api/pipeline/plan-changes', '/api/pipeline/plan-changes/decide',
           '/api/pipeline/digest', '/api/pipeline/digest/undo', '/api/pipeline/digest/seen',
           '/api/pipeline/review/run', '/api/pipeline/learnings', '/api/pipeline/learnings/decide',

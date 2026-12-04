@@ -5,12 +5,35 @@ import { runWorktreeMerge, runWorktreeRemove, type WorktreeInfo } from '../../co
 import type { MasterPlanTask } from '../../scanner/types.js';
 import { HttpError } from '../http-utils.js';
 import { parseTaskId, planMilestones, readPlan } from '../plan-utils.js';
+import { loadSettings } from '../../core/settings/load.js';
+import type { ActivityFeed } from '../activity-feed.js';
 import { jsonErrorMessage, runCaptured, truncateOutput } from '../cli-runner.js';
 
 export interface PipelineWorktree extends WorktreeInfo {
   taskStatus: MasterPlanTask['status'] | null;
   mergeEligible: boolean;
   mergeBlockedReason: string | null;
+  agent: string | null;
+  provider: string | null;
+  model: string | null;
+  filesChanged: number;
+  aheadOfDev: number;
+  state: 'working' | 'checking' | 'ready';
+}
+
+async function countChanged(cwd: string): Promise<number> {
+  const out = await git(cwd, ['status', '--porcelain', '--untracked-files=all']).catch(() => '');
+  return out.split('\n').filter(Boolean).length;
+}
+
+async function countAhead(cwd: string): Promise<number> {
+  const out = await git(cwd, ['rev-list', '--count', 'dev..HEAD']).catch(() => '0');
+  return Number.parseInt(out.trim(), 10) || 0;
+}
+
+function stateOf(taskStatus: string | null, checking: boolean): PipelineWorktree['state'] {
+  if (taskStatus === 'completed') return 'ready';
+  return checking ? 'checking' : 'working';
 }
 
 export function git(cwd: string, args: string[]): Promise<string> {
@@ -68,17 +91,32 @@ export async function listGitWorktrees(root: string): Promise<WorktreeInfo[]> {
  * GET /api/pipeline/worktrees. Merge eligibility mirrors the `nativ worktree merge` gatekeeper (task completed,
  * circuit breaker not tripped), and additionally requires the task to be declared in the plan.
  */
-export async function describeWorktrees(root: string): Promise<PipelineWorktree[]> {
-  const statusById = new Map(planMilestones(readPlan(root)).flatMap((m) => m.tasks.map((t) => [t.id, t.status] as const)));
-  return (await listGitWorktrees(root)).map((wt) => {
+export async function describeWorktrees(root: string, feed?: ActivityFeed): Promise<PipelineWorktree[]> {
+  const tasks = planMilestones(readPlan(root)).flatMap((m) => m.tasks);
+  const statusById = new Map(tasks.map((t) => [t.id, t.status] as const));
+  const agentById = new Map(tasks.map((t) => [t.id, t.assignedSubagent as string] as const));
+  const roles = loadSettings(root).roles as Record<string, { provider: string; model: string | null } | undefined>;
+  const checkers = new Set(
+    (feed?.snapshot().lanes ?? [])
+      .filter((l) => l.role === 'verifier' && l.status === 'active' && l.task)
+      .map((l) => l.task!.id),
+  );
+  return Promise.all((await listGitWorktrees(root)).map(async (wt) => {
     const taskStatus = (wt.taskId && statusById.get(wt.taskId)) || null;
     let mergeBlockedReason: string | null = null;
     if (!wt.isAgentWorktree || !wt.taskId) mergeBlockedReason = 'Not an agent task worktree';
     else if (!taskStatus) mergeBlockedReason = `Task "${wt.taskId}" is not declared in .ai/master_plan.json`;
     else if (taskStatus !== 'completed') mergeBlockedReason = `Task status is '${taskStatus}'; only completed tasks may be merged`;
     else if (CircuitBreaker.getStatus(root, wt.taskId).tripped) mergeBlockedReason = 'Circuit breaker is tripped; resolve the escalation before merging';
-    return { ...wt, taskStatus, mergeEligible: mergeBlockedReason === null, mergeBlockedReason };
-  });
+    const agent = (wt.taskId && agentById.get(wt.taskId)) || null;
+    const setting = agent ? roles[agent] : undefined;
+    return {
+      ...wt, taskStatus, mergeEligible: mergeBlockedReason === null, mergeBlockedReason,
+      agent, provider: setting?.provider ?? null, model: setting?.model ?? null,
+      filesChanged: await countChanged(wt.path), aheadOfDev: await countAhead(wt.path),
+      state: stateOf(taskStatus, checkers.has(wt.taskId ?? '')),
+    };
+  }));
 }
 
 /** POST /api/pipeline/worktrees/action: `nativ worktree merge|remove`, never forced past the merge gatekeeper. */

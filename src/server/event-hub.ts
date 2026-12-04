@@ -8,7 +8,9 @@ export const DEFAULT_HEARTBEAT_MS = 15_000;
 export const EVENT_DEBOUNCE_MS = 100;
 export const WATCH_POLL_INTERVAL_MS = 1000;
 
-export type PipelineEventName = 'plan_change' | 'telemetry_change' | 'activity_change' | 'queue_change';
+export type PipelineEventName =
+  | 'plan_change' | 'telemetry_change' | 'activity_change' | 'queue_change'
+  | 'transcript_event' | 'inbox_change' | 'attention_change' | 'provider_change' | 'settings_change';
 
 /** Files in .ai/ that drive /api/events, mapped to the event a change emits. Anything else (tmp/lock files) is ignored. */
 export const WATCHED_FILES = new Map<string, PipelineEventName>([
