@@ -227,7 +227,7 @@ async function executeNativeTool(
   try {
     let content: string;
     if (block.name === 'bash') {
-      content = await runBashTool(ctx, run, input);
+      content = await runBashTool(nativeBashOptions(ctx, run), input);
     } else if (block.name === 'str_replace_based_edit_tool') {
       ctx.appendLog(run, 'stdout', `[native] edit ${String(input.command)} ${String(input.path)}\n`);
       content = runEditorCommand(run.record.worktreeDir, ctx.rootDir, input);
@@ -242,33 +242,63 @@ async function executeNativeTool(
   }
 }
 
-async function runBashTool(
-  ctx: NativeDriverContext,
-  run: ActiveRun,
-  input: Record<string, unknown>
-): Promise<string> {
+function nativeBashOptions(ctx: NativeDriverContext, run: ActiveRun): BashToolOptions {
+  return {
+    cwd: run.record.worktreeDir,
+    env: run.native?.env,
+    runId: run.record.runId,
+    taskId: run.record.taskId,
+    rootDir: ctx.rootDir,
+    allowed: ctx.nativeAllowedCommands,
+    shell: ctx.toolShell,
+    timeoutMs: ctx.nativeToolTimeoutMs,
+    log: (stream, text) => ctx.appendLog(run, stream, text),
+    onPid: (pid) => {
+      run.toolPid = pid;
+    },
+  };
+}
+
+export interface BashToolOptions {
+  cwd: string;
+  env?: NodeJS.ProcessEnv;
+  runId?: string;
+  taskId?: string;
+  rootDir?: string;
+  allowed: ReadonlySet<string>;
+  shell: string | boolean;
+  timeoutMs: number;
+  log?: (stream: 'stdout' | 'stderr', text: string) => void;
+  onPid?: (pid: number | null) => void;
+}
+
+function bashEnv(opts: BashToolOptions): NodeJS.ProcessEnv {
+  const env = buildToolEnv(process.env, opts.env);
+  if (opts.runId) env.NATIV_RUN_ID = opts.runId;
+  if (opts.taskId) env.NATIV_TASK_ID = opts.taskId;
+  if (opts.rootDir) env.NATIV_PROJECT_ROOT = opts.rootDir;
+  return env;
+}
+
+/** Run one allowed shell command and return its clipped output; shared by every native-style loop. */
+export async function runBashTool(opts: BashToolOptions, input: Record<string, unknown>): Promise<string> {
   if (input.restart === true) return 'Shell restarted. Every command already starts in a fresh shell at the workspace root.';
   const command = requireString(input, 'command').trim();
   if (!command) throw new ToolInputError('"command" must be a non-empty string.');
 
-  const rejection = checkNativeBashCommand(command, ctx.nativeAllowedCommands);
+  const rejection = checkNativeBashCommand(command, opts.allowed);
   if (rejection) throw new ToolInputError(`Command rejected: ${rejection}`);
 
-  ctx.appendLog(run, 'stdout', `[native] $ ${command}\n`);
+  opts.log?.('stdout', `[native] $ ${command}\n`);
   const child = spawn(command, {
-    cwd: run.record.worktreeDir,
-    shell: ctx.toolShell,
+    cwd: opts.cwd,
+    shell: opts.shell,
     detached: process.platform !== 'win32',
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: {
-      ...buildToolEnv(process.env, run.native?.env),
-      NATIV_RUN_ID: run.record.runId,
-      NATIV_TASK_ID: run.record.taskId,
-      NATIV_PROJECT_ROOT: ctx.rootDir,
-    },
+    env: bashEnv(opts),
   });
-  run.toolPid = child.pid ?? null;
+  opts.onPid?.(child.pid ?? null);
 
   let output = '';
   let omitted = 0;
@@ -288,7 +318,7 @@ async function runBashTool(
   const timer = setTimeout(() => {
     timedOut = true;
     if (child.pid) killProcessTree(child.pid, 'SIGKILL');
-  }, ctx.nativeToolTimeoutMs);
+  }, opts.timeoutMs);
   timer.unref?.();
 
   const exitCode = await new Promise<number | null>((resolve) => {
@@ -299,13 +329,13 @@ async function runBashTool(
     child.on('close', (code) => resolve(code));
   });
   clearTimeout(timer);
-  run.toolPid = null;
+  opts.onPid?.(null);
 
   const clipped = clipToolOutput(output, omitted);
-  if (clipped) ctx.appendLog(run, 'stdout', clipped.endsWith('\n') ? clipped : `${clipped}\n`);
+  if (clipped) opts.log?.('stdout', clipped.endsWith('\n') ? clipped : `${clipped}\n`);
   if (timedOut) {
     throw new ToolInputError(
-      `Command exceeded the ${Math.round(ctx.nativeToolTimeoutMs / 1000)}s tool budget and was terminated.\n${clipped}`,
+      `Command exceeded the ${Math.round(opts.timeoutMs / 1000)}s tool budget and was terminated.\n${clipped}`,
     );
   }
   const body = clipped || '(no output)';

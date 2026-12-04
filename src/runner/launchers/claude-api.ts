@@ -1,20 +1,15 @@
-import { spawn } from 'node:child_process';
 import Anthropic from '@anthropic-ai/sdk';
 import { computeActualCostUsd } from '../../core/telemetry.js';
 import { resolveProviderKey } from '../../providers/anthropic-key.js';
 import type { ClaudeStreamResult } from '../cli-config.js';
 import { NATIVE_SYSTEM_PROMPT, nativeLimit, resolveNativeThinking } from '../native-engine.js';
+import { runBashTool } from '../native-driver.js';
 import {
   NATIVE_TOOLS,
   ToolInputError,
-  buildToolEnv,
-  checkNativeBashCommand,
-  clipToolOutput,
-  requireString,
   resolveToolShell,
   runEditorCommand,
 } from '../native-tools.js';
-import { killProcessTree } from '../process-utils.js';
 import { blockParts, type TranscriptPart } from '../transcript.js';
 import {
   DEFAULT_NATIVE_ALLOWED_COMMANDS,
@@ -189,35 +184,17 @@ function toolResult(block: ToolUse, content: string): ToolResult {
   return { type: 'tool_result', tool_use_id: block.id, content };
 }
 
-async function runBash(request: LaunchRequest, deps: ClaudeApiDeps, input: Record<string, unknown>): Promise<string> {
-  const command = requireString(input, 'command').trim();
-  const rejection = checkNativeBashCommand(command, new Set(DEFAULT_NATIVE_ALLOWED_COMMANDS));
-  if (rejection) throw new ToolInputError(`Command rejected: ${rejection}`);
-  const child = spawn(command, {
-    cwd: request.cwd,
-    shell: resolveToolShell(),
-    detached: process.platform !== 'win32',
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: buildToolEnv(process.env, request.env),
-  });
-  let output = '';
-  const capture = (chunk: Buffer) => {
-    output = `${output}${chunk.toString()}`.slice(-1024 * 1024);
-  };
-  child.stdout?.on('data', capture);
-  child.stderr?.on('data', capture);
-  const timer = setTimeout(() => {
-    if (child.pid) killProcessTree(child.pid, 'SIGKILL');
-  }, deps.toolTimeoutMs ?? DEFAULT_NATIVE_TOOL_TIMEOUT_MS);
-  timer.unref?.();
-  const code = await new Promise<number | null>((resolve) => {
-    child.on('error', () => resolve(null));
-    child.on('close', resolve);
-  });
-  clearTimeout(timer);
-  const body = clipToolOutput(output) || '(no output)';
-  return code === 0 ? body : `${body}\n[exit code ${code ?? 'unknown'}]`;
+function runBash(request: LaunchRequest, deps: ClaudeApiDeps, input: Record<string, unknown>): Promise<string> {
+  return runBashTool(
+    {
+      cwd: request.cwd,
+      env: request.env,
+      allowed: new Set(DEFAULT_NATIVE_ALLOWED_COMMANDS),
+      shell: resolveToolShell(),
+      timeoutMs: deps.toolTimeoutMs ?? DEFAULT_NATIVE_TOOL_TIMEOUT_MS,
+    },
+    input,
+  );
 }
 
 function outcome(reason: LaunchReason, code: number | null, retryAfterMs: number | null = null): LaunchOutcome {
