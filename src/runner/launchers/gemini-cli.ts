@@ -50,9 +50,8 @@ function toolParts(event: any): TranscriptPart[] {
   const input = event.parameters ?? {};
   if (!EDIT_TOOLS.has(name)) return [['tool_call', { id: event.tool_id, name, input }]];
   const path = String(input.file_path ?? input.path ?? '');
-  // The writer accepts v2 kinds at runtime; the part type only lists v1 names.
-  const part = ['edit', { id: event.tool_id, tool: name, path, target: path }];
-  return [part as unknown as TranscriptPart];
+  const part: TranscriptPart = ['edit', { id: event.tool_id, tool: name, path, target: path }];
+  return [part];
 }
 
 function resultOf(event: any): ClaudeStreamResult {

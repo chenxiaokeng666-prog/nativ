@@ -14,6 +14,9 @@ export interface LaunchRequest {
   onPart: (parts: TranscriptPart[]) => void;
   onUsage: (result: ClaudeStreamResult) => void;
   onStep: () => void;
+  conversationId?: string | null;
+  /** Returns the next queued owner message, or null when none is waiting. */
+  nextMessage?: () => string | null;
 }
 
 export interface LaunchOutcome {
@@ -21,6 +24,7 @@ export interface LaunchOutcome {
   reason: LaunchReason;
   retryAfterMs: number | null;
   sessionId: string | null;
+  message?: string;
 }
 
 export interface LaunchHandle {

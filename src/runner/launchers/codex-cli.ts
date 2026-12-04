@@ -18,8 +18,6 @@ export interface CodexLauncherDeps {
 }
 
 /** The refusal outcome carries the fixed message for the card. */
-export type CodexOutcome = LaunchOutcome & { message?: string };
-
 export interface CodexLineEvent {
   parts: TranscriptPart[];
   threadId?: string;
@@ -51,7 +49,7 @@ function itemEvent(item: any): CodexLineEvent {
     case 'file_change': {
       const changes = Array.isArray(item.changes) ? item.changes : [];
       const files = changes.map((c: any) => String(c?.path ?? ''));
-      return { stepDone: true, parts: [['edit' as TranscriptPart[0], { files, changes }]] };
+      return { stepDone: true, parts: [['edit', { files, changes }]] };
     }
     default:
       return { parts: [] };
@@ -111,7 +109,7 @@ export function createCodexLauncher(deps: CodexLauncherDeps): AgentLauncher {
 }
 
 function refused(): LaunchHandle {
-  const result: CodexOutcome = {
+  const result: LaunchOutcome = {
     code: null,
     reason: 'auth',
     retryAfterMs: null,

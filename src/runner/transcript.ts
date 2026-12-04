@@ -16,7 +16,7 @@ const RESERVED = ['v', 'seq', 'at', 'step', 'type', 'kind'];
 
 export type TranscriptType =
   | 'run_start' | 'prompt' | 'session' | 'assistant_text' | 'thinking' | 'tool_call'
-  | 'tool_result' | 'usage' | 'note' | 'truncated' | 'run_end';
+  | 'tool_result' | 'usage' | 'note' | 'truncated' | 'run_end' | 'edit';
 
 /** The seven version 2 kinds. */
 export type TranscriptKind = 'brief' | 'say' | 'tool' | 'edit' | 'owner' | 'check' | 'status';

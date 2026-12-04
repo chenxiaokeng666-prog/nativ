@@ -9,12 +9,6 @@ const AUTH_PATTERN = /authentication required|not signed in|sign in required|una
 const SAFE_ARG = /^[\w.:/@+-]+$/;
 const DONE_STATE = /done|complete|success|finished/i;
 
-/** A launch request that may resume a conversation and feed owner messages between turns. */
-export interface AntigravityRequest extends LaunchRequest {
-  conversationId?: string | null;
-  /** Returns the next queued owner message, or null when none is waiting. */
-  nextMessage?: () => string | null;
-}
 
 export interface AntigravityLine {
   parts: TranscriptPart[];
@@ -45,7 +39,7 @@ export function antigravityModel(model: string | null, effort: string | null): s
   return `${model}-${effort}`;
 }
 
-export function buildAntigravityArgs(request: AntigravityRequest): string[] {
+export function buildAntigravityArgs(request: LaunchRequest): string[] {
   const args = ['--output-format', 'stream-json', '--input-format', 'stream-json'];
   const model = antigravityModel(request.model, request.effort);
   if (model) args.push('--model', model);
@@ -118,11 +112,11 @@ export function parseAntigravityLine(raw: string, seen: Set<string> = new Set())
 export const antigravityCliLauncher: AgentLauncher = {
   id: 'antigravity-cli',
   start(request: LaunchRequest): LaunchHandle {
-    return startAntigravity(request as AntigravityRequest);
+    return startAntigravity(request);
   },
 };
 
-function startAntigravity(request: AntigravityRequest): LaunchHandle {
+function startAntigravity(request: LaunchRequest): LaunchHandle {
   const command = ['agy', ...buildAntigravityArgs(request).map(quote)].join(' ');
   const child = spawn(command, {
     cwd: request.cwd,
