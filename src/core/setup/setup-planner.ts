@@ -22,6 +22,7 @@ import {
   Json,
 } from './config-merger.js';
 import { mergeGeminiSettings } from './gemini-hooks.js';
+import { mergeAntigravityHooks } from './antigravity-hooks.js';
 import { CODEX_TRUST_NOTE, mergeCodexHooks } from './codex-hooks.js';
 import { applyBlock, listGeneratedPaths, trackedNativPaths } from './gitignore-block.js';
 import type { GitVisibility } from './gitignore-block.js';
@@ -78,6 +79,7 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
   const canonical = [
     '/.ai/', '/.nativ/', '/.worktrees/', '/AGENTS.md', '/CLAUDE.md', '/GEMINI.md',
     ...AGENT_FILES.map((f) => `/.claude/agents/${f}`), '/.mcp.json', '/.claude/settings.json', '/.codex/hooks.json',
+    '/.agents/hooks.json',
   ];
   return canonical.filter((p) => disk.includes(p) || created.has(p));
 }
@@ -180,6 +182,19 @@ export function planSetup(rootArg: string, options: SetupOptions & { clis?: stri
       codexChanges.join('; ') || undefined,
     );
     if (codexChanges.length) warnings.push(CODEX_TRUST_NOTE);
+  }
+
+  // .agents/hooks.json: Antigravity, same rule as Gemini
+  const wantsAg = options.clis?.includes('antigravity') === true;
+  const ag = readJsonObject('.agents/hooks.json');
+  if (ag && (wantsAg || ag.text !== null)) {
+    const { merged, changes: agChanges } = mergeAntigravityHooks(ag.value, desired);
+    record(
+      '.agents/hooks.json',
+      ag.text,
+      agChanges.length || ag.text === null ? serializeJson(merged) : (ag.text ?? ''),
+      agChanges.join('; ') || undefined,
+    );
   }
 
   // .claude/agents/*.md: written only when missing, pristine, or forced

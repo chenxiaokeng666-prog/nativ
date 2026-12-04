@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { buildDesiredConfig, isObject, nativHookGroups, WantedHook } from './config-merger.js';
 import type { DesiredClaudeConfig, Json } from './config-merger.js';
 import { codexHookGroups } from './codex-hooks.js';
+import { ANTIGRAVITY_HOOK_KEY, onlyNativAntigravity } from './antigravity-hooks.js';
 import { AGENT_FILES, MCP_SERVER_NAME, managedState } from './types.js';
 
 export const BLOCK_START = '# >>> nativ (managed) >>>';
@@ -171,6 +172,16 @@ function onlyNativCodexHooks(root: string): boolean {
     Array.isArray(groups) && groups.every((g) => owned(event, g)));
 }
 
+/** True when .agents/hooks.json holds only nativ's own hook entry. */
+function onlyNativAgentsHooks(root: string): boolean {
+  const json = parseObject(read(root, '.agents/hooks.json'));
+  const entry = json?.[ANTIGRAVITY_HOOK_KEY];
+  const re = /^(.+) hook context --cli antigravity$/;
+  const start = isObject(entry) && Array.isArray(entry.SessionStart) ? entry.SessionStart[0] : null;
+  const m = isObject(start) ? re.exec(String(start.command)) : null;
+  return m !== null && onlyNativAntigravity(json, desiredFor(m[1]));
+}
+
 /** Root-anchored paths nativ generated in this project, per the git-visibility choice. */
 export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hidden'): string[] {
   if (visibility === 'shared') return [...SHARED_PATHS];
@@ -185,6 +196,7 @@ export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hi
   if (onlyNativMcp(root)) paths.push('/.mcp.json');
   if (onlyNativSettings(root)) paths.push('/.claude/settings.json');
   if (onlyNativCodexHooks(root)) paths.push('/.codex/hooks.json');
+  if (onlyNativAgentsHooks(root)) paths.push('/.agents/hooks.json');
   return paths;
 }
 
