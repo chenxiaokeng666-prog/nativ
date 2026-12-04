@@ -4,10 +4,16 @@ import { readEvents } from '../core/activity/event-log.js';
 import { loadPlan } from '../core/lock-manager.js';
 import { scoreTasksOf } from '../core/milestone-archive.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
+import { loadSettings } from '../core/settings/load.js';
 import { foldScorecard } from '../core/scorecard/fold.js';
 import { recordedDoers, refreshRollup, scoresWithRollup } from '../core/scorecard/rollup.js';
 import type { Scorecard, ScorecardBy, TaskScore } from '../core/scorecard/types.js';
 import { renderScorecard, renderTaskScore } from './scorecard-render.js';
+
+function thresholdsOf(root: string) {
+  const { minRate, fewTasks } = loadSettings(root).benchmarks;
+  return { minRate, fewTasks };
+}
 
 export interface ScorecardOptions {
   by?: string;
@@ -52,7 +58,7 @@ export function buildScorecard(root: string, options: ScorecardOptions = {}): Sc
   });
   const seen = new Set(events.map((e) => e.task?.id));
   const scoped = options.since ? tasks.filter((t) => seen.has(t.id)) : tasks;
-  return { scorecard: foldScorecard(events, scoped, by, recordedDoers(root)).scorecard };
+  return { scorecard: foldScorecard(events, scoped, by, recordedDoers(root), thresholdsOf(root)).scorecard };
 }
 
 /** `nativ scorecard`: first try, scope, cost and quality per role and model. */

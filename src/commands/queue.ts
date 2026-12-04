@@ -65,9 +65,9 @@ export function loadQueueConfig(root: string, overrides: QueueStartOptions = {})
   const file = path.join(root, '.nativ', 'config.json');
   const raw = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8'))?.queue ?? {} : {};
   const c: QueueConfig = { ...DEFAULTS };
-  if (raw.concurrency !== undefined) c.concurrency = intIn('queue.concurrency', raw.concurrency, 1, 4);
+  if (raw.concurrency !== undefined) c.concurrency = intIn('queue.concurrency', raw.concurrency, 1, 8);
   if (overrides.concurrency !== undefined) {
-    c.concurrency = intIn('--concurrency', overrides.concurrency, 1, 4);
+    c.concurrency = intIn('--concurrency', overrides.concurrency, 1, 8);
   }
   if (raw.branchPrefix !== undefined) c.branchPrefix = text('queue.branchPrefix', raw.branchPrefix);
   if (raw.maxFixRounds !== undefined) c.maxFixRounds = intIn('queue.maxFixRounds', raw.maxFixRounds, 0, 3);

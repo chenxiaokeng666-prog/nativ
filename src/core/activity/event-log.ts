@@ -1,12 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveMainRoot } from '../root-resolver.js';
+import { loadSettings } from '../settings/load.js';
 import { EVENT_LOG_VERSION, type ActivityEvent, type EventKind } from './event-types.js';
 
 export const MAX_LINE_BYTES = 2048;
 export const PART_MAX_BYTES = 8 * 1024 * 1024;
-export const RETAIN_DAYS = 14;
-export const RETAIN_MAX_BYTES = 100 * 1024 * 1024;
 
 const SEGMENT_RE = /^events-(\d{4}-\d{2}-\d{2})-(\d{2})\.jsonl$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -96,18 +95,21 @@ export interface PruneOptions {
   coveredThrough?: string | null;
 }
 
-/** Deletes whole oldest segments beyond 14 days or 100 MB; returns deleted names. */
+/** Deletes whole oldest segments past activity.retainDays or retainMegabytes; returns deleted names. */
 export function pruneEvents(root: string, options: PruneOptions = {}): string[] {
+  // Read outside the try so an invalid setting fails loudly, naming its key.
+  const { retainDays, retainMegabytes } = loadSettings(root).activity;
+  const maxBytes = retainMegabytes * 1024 * 1024;
   const deleted: string[] = [];
   try {
     const dir = eventsDir(root);
-    const cutoff = Date.now() - RETAIN_DAYS * DAY_MS;
+    const cutoff = Date.now() - retainDays * DAY_MS;
     let total = 0;
     for (const name of listSegments(dir).reverse()) {
       const file = path.join(dir, name);
       total += fileSize(file);
       const day = Date.parse(`${SEGMENT_RE.exec(name)![1]}T00:00:00Z`);
-      const overCap = total > RETAIN_MAX_BYTES;
+      const overCap = total > maxBytes;
       const expired = day + DAY_MS <= cutoff;
       const mark = options.coveredThrough;
       const unrolled = typeof mark === 'string' && name > mark;

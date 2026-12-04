@@ -168,4 +168,10 @@ assert.equal(r.scorecard.groups[0].firstTry.percent, null);
 const events = [write(W, 't1'), verify('t1', { pass: true })];
 assert.deepEqual(one(events, [task('t1')]), one([...events], [task('t1')]));
 
+// Thresholds passed in change the result
+const lo = foldScorecard([write(W, 't1'), verify('t1', { pass: true })], [task('t1')], 'role', undefined,
+  { minRate: 1, fewTasks: 1 });
+assert.equal(lo.scorecard.groups[0].fewTasks, false);
+assert.equal(lo.scorecard.groups[0].firstTry.percent, 100);
+
 console.log('PASS');

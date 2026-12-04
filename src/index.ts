@@ -443,7 +443,7 @@ export function createProgram(): Command {
   queue
     .command('start [targetDir]')
     .description('Start the queue (holds the orchestrator lock until it stops)')
-    .option('--concurrency <n>', 'Workers at once, 1 to 4')
+    .option('--concurrency <n>', 'Workers at once, 1 to 8')
     .option('--engine <engine>', 'cli or native')
     .option('--detach', 'Run as a background process and return its pid')
     .action(async (targetDir, options) => {
