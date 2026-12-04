@@ -228,7 +228,7 @@ const line = (out, rel) => out.split('\n').find((l) => l.includes(rel)) ?? '';
   assert.ok(JSON.parse(read(root, '.claude/settings.json')).hooks.SessionStart, 'a deleted hook is restored');
   assert.equal(read(root, '.claude/agents/architect.md'), editedAgent, 'an edited agent file is kept');
   assert.deepEqual(JSON.parse(read(root, '.mcp.json')).mcpServers.nativ, configured, 'the configured nativ command survives an update');
-  assert.equal(JSON.parse(read(root, '.claude/settings.json')).hooks.PreToolUse[0].hooks[0].command, `node ${CLI.replace(/\\/g, '/')} hook check`);
+  assert.equal(JSON.parse(read(root, '.claude/settings.json')).hooks.PreToolUse[0].hooks[0].command, `node ${CLI.replace(/\\/g, '/')} hook check --cli claude`);
 
   assert.equal(nativ(root, 'update', root, '--force').status, 0);
   assert.notEqual(read(root, '.claude/agents/architect.md'), editedAgent, '--force replaces the edited agent file');

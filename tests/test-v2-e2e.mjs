@@ -86,7 +86,7 @@ try {
 
   // 2. point the generated config at this checkout, then a plain run must not undo that
   assert.equal(nativ('setup', root, '--command', COMMAND).status, 0);
-  assert.equal(hookCommand('PreToolUse'), `${COMMAND} hook check`);
+  assert.equal(hookCommand('PreToolUse'), `${COMMAND} hook check --cli claude`);
   assert.deepEqual(readJson('.mcp.json').mcpServers.nativ, { command: 'node', args: [CLI, 'mcp'] });
   const plain = JSON.parse(nativ('setup', root, '--json').stdout);
   assert.ok(plain.changes.every((c) => c.action === 'unchanged'), 'a plain setup keeps the chosen command and changes nothing');
@@ -160,7 +160,7 @@ try {
   const repaired = doctor('--fix');
   assert.deepEqual(repaired.fixed.sort(), ['.claude/agents/verifier.md', '.claude/settings.json']);
   assert.equal(repaired.ok, true);
-  assert.equal(hookCommand('PreToolUse'), `${COMMAND} hook check`, 'the repair keeps the configured command');
+  assert.equal(hookCommand('PreToolUse'), `${COMMAND} hook check --cli claude`, 'the repair keeps the configured command');
   assert.deepEqual(doctor('--fix').fixed, [], 'a second --fix does nothing');
   console.log('✔ 9. doctor detects a deleted hook and agent, --fix repairs them, and repeating changes nothing');
 

@@ -39,3 +39,12 @@ assert.equal(bogus, '');
 const claude = await record('Bash', undefined);
 assert.match(claude, /"name":"Bash"/);
 console.log('ok');
+
+// Argv parsing without spawning.
+{
+  const { parseHookEventArgs } = await import(pathToFileURL(mod).href);
+  assert.deepEqual(parseHookEventArgs(['/d']), { dir: '/d', cli: undefined });
+  assert.deepEqual(parseHookEventArgs(['/d', '--cli', 'codex']), { dir: '/d', cli: 'codex' });
+  assert.deepEqual(parseHookEventArgs(['--cli=codex', '/d']), { dir: '/d', cli: 'codex' });
+  console.log('hook event argv parsing ok');
+}

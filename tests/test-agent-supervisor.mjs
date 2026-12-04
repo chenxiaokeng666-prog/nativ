@@ -1205,7 +1205,7 @@ try {
     }
     assert.deepEqual(perms.permissions.ask, ['Edit(./.ai/**)', 'Write(./.ai/**)', 'Edit(./.nativ/**)', 'Write(./.nativ/**)'], 'contract writes are asked for (and so denied when nothing can answer)');
     assert.equal(perms.hooks.PreToolUse[0].hooks[0].type, 'command');
-    assert.match(perms.hooks.PreToolUse[0].hooks[0].command, /hook check$/, 'scope enforcement runs for dispatched agents too');
+    assert.match(perms.hooks.PreToolUse[0].hooks[0].command, /hook check --cli claude$/, 'scope enforcement runs for dispatched agents too');
     assert.equal(new Set(perms.permissions.allow).size, perms.permissions.allow.length, 'no duplicate rules');
 
     // A project that already runs the hook is not given a second copy (it would run and log every violation twice)

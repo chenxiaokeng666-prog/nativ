@@ -130,3 +130,13 @@ export async function runHookEvent(targetDir?: string, cli?: string): Promise<vo
   clearTimeout(timer);
   process.stdin.destroy();
 }
+
+// Reads the CLI name and the target dir from `hook event` args; the value is read only when the flag is present.
+export function parseHookEventArgs(rest: string[]): { dir?: string; cli?: string } {
+  const at = rest.indexOf('--cli');
+  const inline = rest.find((arg) => arg.startsWith('--cli='));
+  const cli = inline ? inline.slice(6) || undefined : at === -1 ? undefined : rest[at + 1];
+  const valueAt = at === -1 ? -1 : at + 1;
+  const positional = rest.filter((arg, i) => !arg.startsWith('-') && i !== valueAt);
+  return { dir: positional[0], cli };
+}
