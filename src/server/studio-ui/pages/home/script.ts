@@ -420,8 +420,8 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     skeleton: skeleton,
     onShow: function () { loadBento(); },
     actions: {
-      'retry': retryTile, 'home-pause': queueCall('home-pause', '/api/pipeline/queue/pause'),
-      'home-run': queueCall('home-run', '/api/pipeline/queue/start'),
+      'retry': retryTile, 'home-pause': queueCall('home-pause'),
+      'home-run': queueCall('home-run'),
       'home-start': forward('start'), 'home-proposal': forward('proposal'), 'home-ask': forward('ask'),
       'home-console': forward('logs'), 'home-copy-style': copyStyle, 'home-copy-merge': copyStyle, 'home-dispatch': forward('dispatch'),
       'home-plan-ask-approve': askPlan('approve'), 'home-plan-ask-reject': askPlan('reject'),

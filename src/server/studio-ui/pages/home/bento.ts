@@ -176,11 +176,20 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     return '<div class="page-head"><h1>Mission Control</h1>' + acts + '</div>';
   }
 
-  function queueCall(act, url) {
+  // Where a header button posts: pause stops after the step, Run resumes an owner pause.
+  function queueRequest(act) {
+    if (act === 'home-pause') return { url: '/api/pipeline/queue/pause', body: { afterStep: true } };
+    var paused = typeof pipe !== 'undefined' && !!pipe.queue && pipe.queue.state === 'paused_owner';
+    if (paused) return { url: '/api/pipeline/queue/pause', body: { resume: true } };
+    return { url: '/api/pipeline/queue/start', body: {} };
+  }
+
+  function queueCall(act) {
     return function () {
+      var req = queueRequest(act);
       bento.busy = act;
       Studio.repaint('home');
-      return postJson(url, {}).then(null, function (e) { toast(e.message); }).then(function () {
+      return postJson(req.url, req.body).then(null, function (e) { toast(e.message); }).then(function () {
         bento.busy = '';
         Studio.repaint('home');
       });
