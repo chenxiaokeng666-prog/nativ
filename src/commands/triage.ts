@@ -115,7 +115,7 @@ export async function runTriage(
 
     if (!options.json && !liaison.hasApiKey()) {
       print(pc.dim(
-        'No AI provider is available (sign in to Claude Code, use Connect or set NATIV_GEMINI_API_KEY): '
+        'No AI provider is available (sign in to Claude Code or set NATIV_GEMINI_API_KEY): '
           + 'using the offline rules engine.',
       ));
     }

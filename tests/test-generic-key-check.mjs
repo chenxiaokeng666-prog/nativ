@@ -23,6 +23,6 @@ assert.deepEqual(found, [
 const msg = genericKeyMessage(found);
 assert.ok(!msg.includes(FAKE) && !JSON.stringify(found).includes(FAKE));
 assert.ok(msg.includes('OPENAI_API_KEY in .env is not used by nativ.'));
-assert.ok(msg.endsWith("Use Connect to set nativ's own key."));
+assert.ok(msg.endsWith("Set nativ's own key with NATIV_ANTHROPIC_API_KEY, NATIV_OPENAI_API_KEY or NATIV_GEMINI_API_KEY."));
 assert.deepEqual(findGenericKeys(fs.mkdtempSync(path.join(os.tmpdir(), 'genkey-')), {}), []);
 console.log('generic key check ok');

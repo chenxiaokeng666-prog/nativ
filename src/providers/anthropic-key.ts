@@ -9,7 +9,7 @@ export interface KeyedProviderDeps extends ProviderDeps {
 
 export function noKeyMessage(provider: ApiProvider): string {
   const family = { 'claude-api': 'ANTHROPIC', 'openai-api': 'OPENAI', 'gemini-api': 'GEMINI' }[provider];
-  return `No nativ key for ${provider}. Use Connect or set NATIV_${family}_API_KEY.`;
+  return `No nativ key for ${provider}. Set NATIV_${family}_API_KEY.`;
 }
 
 /** Resolves nativ's own key (NATIV_ variable, then the store); generic names are never read. */

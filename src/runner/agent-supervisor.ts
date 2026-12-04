@@ -920,7 +920,7 @@ export class AgentSupervisor extends EventEmitter {
     } catch (err: any) {
       throw new SupervisorError(
         'ANTHROPIC_CREDENTIALS_MISSING',
-        `Could not initialise the Claude API client (${err?.message ?? err}). Use Connect or set NATIV_ANTHROPIC_API_KEY.`,
+        `Could not initialise the Claude API client (${err?.message ?? err}). Set NATIV_ANTHROPIC_API_KEY.`,
       );
     }
   }

@@ -40,5 +40,5 @@ export function findGenericKeys(root: string, env: NodeJS.ProcessEnv = process.e
 
 export function genericKeyMessage(keys: GenericKey[]): string {
   const parts = keys.map((k) => `${k.name} in ${k.where} is not used by nativ.`);
-  return `${parts.join(' ')} Use Connect to set nativ's own key.`;
+  return `${parts.join(' ')} Set nativ's own key with NATIV_ANTHROPIC_API_KEY, NATIV_OPENAI_API_KEY or NATIV_GEMINI_API_KEY.`;
 }

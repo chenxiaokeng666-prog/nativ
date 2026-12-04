@@ -172,7 +172,7 @@ export function collectChecks(root: string, options: DoctorOptions = {}): Doctor
     add(
       'providers',
       'warn',
-      'No AI provider is available for triage (sign in to Claude Code or use Connect '
+      'No AI provider is available for triage (sign in to Claude Code '
         + 'or set NATIV_GEMINI_API_KEY). The offline rules engine will be used.',
     );
   }
