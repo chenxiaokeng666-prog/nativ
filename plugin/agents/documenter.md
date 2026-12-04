@@ -2,7 +2,6 @@
 name: documenter
 description: Updates the docs after a milestone passed its check, describing only what shipped and was verified. Edits README, CHANGELOG, CONTRIBUTING, root markdown and docs/ only.
 tools: Read, Grep, Glob, Edit, Write, mcp__plugin_nativ_nativ__nativ_task_start, mcp__plugin_nativ_nativ__nativ_task_complete, mcp__plugin_nativ_nativ__nativ_task_block, mcp__plugin_nativ_nativ__nativ_task_show
-model: haiku
 maxTurns: 30
 ---
 

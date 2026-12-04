@@ -646,12 +646,12 @@ const doctorJson = async (root, options = {}) => {
   console.log('✔ Test 18: setup and doctor keep the configured command; --command changes it everywhere at once');
 }
 
-// Test 19: agent frontmatter uses only known keys and the approved models, so a typo cannot be silently ignored
+// Test 19: agent templates use only known frontmatter keys and carry no model or effort (setup writes those from settings)
 {
   const dir = path.resolve('templates', 'claude-agents');
   const KNOWN = new Set(['name', 'description', 'tools', 'disallowedTools', 'model', 'permissionMode', 'maxTurns', 'skills', 'mcpServers', 'hooks', 'memory', 'background', 'effort', 'isolation', 'color']);
-  const EXPECTED = { architect: 'opus', worker: 'sonnet', verifier: 'haiku', explorer: 'sonnet' };
-  for (const [agent, model] of Object.entries(EXPECTED)) {
+  const AGENTS = ['architect', 'worker', 'verifier', 'explorer', 'researcher', 'documenter'];
+  for (const agent of AGENTS) {
     const text = fs.readFileSync(path.join(dir, `${agent}.md`), 'utf8').replace(/\r\n/g, '\n');
     const front = /^---\n([\s\S]*?)\n---/.exec(text);
     assert.ok(front, `${agent}.md has frontmatter`);
@@ -663,12 +663,12 @@ const doctorJson = async (root, options = {}) => {
       }),
     );
     for (const key of Object.keys(fields)) assert.ok(KNOWN.has(key), `${agent}.md has unknown frontmatter key "${key}"`);
-    assert.equal(fields.model, model, `${agent} model`);
-    assert.ok(['opus', 'sonnet', 'haiku'].includes(fields.model), 'only opus, sonnet and haiku are used');
+    assert.equal(fields.model, undefined, `${agent} template has no model`);
+    assert.equal(fields.effort, undefined, `${agent} template has no effort`);
+    assert.equal(fields.name, agent, `${agent} names itself`);
     assert.ok(Number.isInteger(Number(fields.maxTurns)) && Number(fields.maxTurns) > 0, `${agent} has a positive maxTurns`);
-    if (fields.effort !== undefined) assert.ok(['low', 'medium', 'high', 'xhigh', 'max'].includes(fields.effort), `${agent} effort`);
   }
-  console.log('✔ Test 19: agent frontmatter has only known keys, approved models and a turn cap');
+  console.log('✔ Test 19: agent templates have only known frontmatter keys, no model or effort, and a turn cap');
 }
 
 // Test 20: CRLF checkouts (Windows core.autocrlf) change nothing: output is identical LF and CRLF files are not "edits"
