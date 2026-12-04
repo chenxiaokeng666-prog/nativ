@@ -88,6 +88,27 @@ function readAll(file: string): InboxMessage[] {
   return readFileData(file)?.messages ?? [];
 }
 
+// For writers: a missing file is empty; any other failure throws so nothing is overwritten.
+function readForWrite(file: string): InboxMessage[] {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw new Error(`Cannot read inbox file ${file}: ${(err as Error).message}`);
+  }
+  let parsed: Partial<InboxFile> | null;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`Cannot parse inbox file ${file}: ${(err as Error).message}`);
+  }
+  if (!parsed || typeof parsed.key !== 'string' || !Array.isArray(parsed.messages)) {
+    throw new Error(`Inbox file ${file} is not shaped {key, messages}`);
+  }
+  return parsed.messages;
+}
+
 function writeAll(file: string, key: string, messages: InboxMessage[]): void {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify({ key, messages }, null, 2));
@@ -109,7 +130,7 @@ export function postMessage(root: string, agentKey: string, text: string): Inbox
     via: null,
   };
   const file = inboxFile(root, agentKey);
-  withLock(file, () => writeAll(file, agentKey, [...readAll(file), message]));
+  withLock(file, () => writeAll(file, agentKey, [...readForWrite(file), message]));
   return message;
 }
 
@@ -131,7 +152,7 @@ export function markDelivered(
   const file = inboxFile(root, agentKey);
   let first = false;
   const result = withLock(file, () => {
-    const messages = readAll(file);
+    const messages = readForWrite(file);
     const found = messages.find((m) => m.id === id);
     if (!found) throw new Error(`No inbox message ${id}`);
     if (found.deliveredAt === null) {

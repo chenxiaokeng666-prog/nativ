@@ -69,6 +69,15 @@ try {
   postMessage(root, 's:S9/a:ok', 'still delivered');
   assert.equal(takeInboxMessages(root, 'ok', 'mcp').length, 1, 'junk files do not break delivery');
 
+  postMessage(root, 'agent-z', 'keep me');
+  const zName = fs.readdirSync(inboxDir).find((n) => n.startsWith('agent-z-') && n.endsWith('.json'));
+  const zFile = path.join(inboxDir, zName);
+  fs.writeFileSync(zFile, '{not json');
+  assert.throws(() => postMessage(root, 'agent-z', 'lost?'), /agent-z-/, 'bad file blocks post');
+  assert.equal(fs.readFileSync(zFile, 'utf8'), '{not json', 'bad file left byte-identical');
+  assert.ok(!fs.existsSync(zFile + '.lock'), 'lock released on error');
+  assert.equal(listMessages(root, 'agent-z').length, 0, 'read path still skips it');
+
   assert.ok(createMcpServer(root), 'server builds with the inbox tool');
   console.log('PASS inbox fallback');
 } finally {
