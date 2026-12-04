@@ -9,6 +9,8 @@ import { createProviders, providerCooldownRemaining } from '../providers/index.j
 import { checkCliHooks, checkHarnessIntegrity } from '../core/harness-integrity.js';
 import { findGenericKeys, genericKeyMessage } from '../core/generic-key-check.js';
 import type { ProviderDeps } from '../providers/index.js';
+import { SETUP_CLI_BINARIES } from '../core/setup/types.js';
+import { ANTIGRAVITY_HOOK_KEY } from '../core/setup/antigravity-hooks.js';
 import { checkAccess, type AccessResult } from '../providers/access.js';
 import { PROVIDER_IDS } from '../providers/types.js';
 import { loadSettings } from '../core/settings/load.js';
@@ -93,6 +95,46 @@ export function analyzeMcpList(text: string): DoctorCheck[] {
     });
   }
   return checks;
+}
+
+const AGY_EVENTS: Record<string, string> = {
+  SessionStart: 'context',
+  PreToolUse: 'check',
+  PostToolUse: 'event',
+  PreInvocation: 'inbox',
+  Stop: 'inbox',
+};
+const AGY_FIX = 'Run `nativ update --cli antigravity`';
+
+function agyCommands(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const nested = (item: any): unknown[] => [item?.command, ...(item?.hooks ?? []).map((h: any) => h?.command)];
+  return value.flatMap(nested).filter((c): c is string => typeof c === 'string');
+}
+
+function agyWarn(message: string): DoctorCheck[] {
+  return [{ id: 'hooks:antigravity', status: 'warn', message: `Antigravity: ${message}` }];
+}
+
+/** Antigravity (agy): the nativ key in .agents/hooks.json, switched on, with each event. No agy: no finding. */
+export function checkAntigravityHooks(root: string, hasBinary: (name: string) => boolean): DoctorCheck[] {
+  if (!hasBinary(SETUP_CLI_BINARIES.antigravity)) return [];
+  let entry: any;
+  try {
+    const text = fs.readFileSync(path.join(root, '.agents', 'hooks.json'), 'utf8');
+    entry = (parseJsonLoose(text) as Record<string, any>)[ANTIGRAVITY_HOOK_KEY];
+  } catch {
+    return agyWarn(`.agents/hooks.json is missing or unreadable. ${AGY_FIX}.`);
+  }
+  if (!entry) return agyWarn(`the nativ hook entry is missing. ${AGY_FIX}.`);
+  if (entry.enabled === false) {
+    return agyWarn(`the nativ hooks are switched off, so Antigravity ignores them. ${AGY_FIX} to turn them on.`);
+  }
+  const hasKind = (event: string, kind: string): boolean =>
+    agyCommands(entry[event]).some((c) => new RegExp(`hook ${kind}\\b`).test(c));
+  const missing = Object.entries(AGY_EVENTS).filter(([e, k]) => !hasKind(e, k)).map(([e]) => e);
+  if (missing.length) return agyWarn(`nativ hooks missing for ${missing.join(', ')}. ${AGY_FIX}.`);
+  return [{ id: 'hooks:antigravity', status: 'ok', message: 'Antigravity: nativ hooks present and on' }];
 }
 
 function accessLine(result: AccessResult): string {
@@ -235,6 +277,7 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
 
   // nativ hooks on every installed CLI
   for (const f of checkCliHooks(root, hasBinary)) add(f.id, f.status, f.message);
+  for (const f of checkAntigravityHooks(root, hasBinary)) add(f.id, f.status, f.message);
 
   // Providers
   const providers = createProviders(options.providerDeps);
