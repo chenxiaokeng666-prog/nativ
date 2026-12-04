@@ -50,6 +50,7 @@ import {
   handleProviders, handleSettings, handleSettingsSave,
 } from './routes/settings-routes.js';
 import { handleAgents } from './routes/agents-routes.js';
+import { handleAttention, handleAttentionAct } from './routes/attention-routes.js';
 import { handleInbox, handleInboxSend } from './routes/inbox-routes.js';
 import { handlePlanChangeDecide, handlePlanChanges } from './routes/plan-change-routes.js';
 import { ActivityFeed } from './activity-feed.js';
@@ -366,6 +367,11 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, handleQueueStop(root, await readJsonBody(req)));
         case 'GET /api/pipeline/agents':
           return sendJson(res, 200, handleAgents(root, feed));
+        case 'GET /api/pipeline/attention':
+          return sendJson(res, 200, handleAttention(root));
+        case 'POST /api/pipeline/attention/act':
+          requireHuman(req, human);
+          return sendJson(res, 200, await handleAttentionAct(root, await readJsonBody(req), supervisor));
         case 'GET /api/pipeline/inbox':
           return sendJson(res, 200, handleInbox(root, url.searchParams));
         case 'POST /api/pipeline/inbox': {
@@ -409,7 +415,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/style/decide', '/api/pipeline/tasks/release',
           '/api/pipeline/scorecard', '/api/pipeline/scorecard/task', '/api/pipeline/usage',
           '/api/pipeline/queue', '/api/pipeline/queue/start', '/api/pipeline/queue/stop', '/api/pipeline/queue/pause', '/api/pipeline/stop',
-          '/api/pipeline/agents', '/api/pipeline/inbox', '/api/pipeline/providers',
+          '/api/pipeline/agents', '/api/pipeline/inbox',
+          '/api/pipeline/attention', '/api/pipeline/attention/act', '/api/pipeline/providers',
           '/api/pipeline/providers/refresh', '/api/pipeline/settings',
         ];
         if (known.includes(url.pathname.replace(/\/+$/, ''))) throw new HttpError(405, 'METHOD_NOT_ALLOWED', `${req.method} not allowed on ${url.pathname}`);
