@@ -3,6 +3,7 @@ import { raiseCard, type AttentionCard } from '../core/attention.js';
 import { loadSettings } from '../core/settings/load.js';
 import type { AccessMap, CatalogMap } from '../core/settings/role-check.js';
 import type { SettingsRole } from '../core/settings/schema.js';
+import { isCodexTrusted } from '../providers/codex-trust.js';
 import { listModels } from '../providers/discovery.js';
 import { normalizeProviderId, type CurrentProviderId } from '../providers/types.js';
 import type { ClaudeStreamResult } from './cli-config.js';
@@ -22,11 +23,6 @@ export interface LaunchDeps {
   access?: (root: string, id: CurrentProviderId) => Promise<{ access: AccessMap; catalog: CatalogMap }>;
   /** Replaces selectLauncher; tests return fake launchers. */
   select?: (input: SelectInput) => Selection;
-}
-
-// No real Codex hook trust check exists yet, so every Codex run refuses with the sign-in card.
-export function codexTrustNotChecked(): boolean {
-  return false;
 }
 
 async function defaultAccess(root: string, id: CurrentProviderId) {
@@ -57,7 +53,7 @@ export async function chooseLauncher(input: ChooseInput, deps: LaunchDeps = {}):
     settings,
     role: input.role,
     ...loaded,
-    deps: { isTrusted: codexTrustNotChecked },
+    deps: { isTrusted: (cwd) => isCodexTrusted(cwd) },
     runId: input.runId,
     taskId: input.taskId,
   });
