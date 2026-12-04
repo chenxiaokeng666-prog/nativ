@@ -34,6 +34,16 @@ function configTimeout(root: string): number | undefined {
   }
 }
 
+function isBlankConfig(root: string): boolean {
+  const file = path.join(root, '.nativ', 'config.json');
+  if (!fs.existsSync(file)) return false;
+  try {
+    return !fs.readFileSync(file, 'utf8').trim();
+  } catch (err: any) {
+    throw new Error(`.nativ/config.json cannot be read (${err.message})`);
+  }
+}
+
 /** Picks the gate limit: flag, task, config, then the full-suite or plain default. */
 export function resolveVerifyTimeout(
   root: string,
@@ -45,7 +55,9 @@ export function resolveVerifyTimeout(
   const fromConfig = configTimeout(root);
   if (fromConfig !== undefined) return { ms: fromConfig, source: 'config' };
   // An invalid checks.* value throws the settings error naming the key.
-  const checks = loadSettings(resolveMainRoot(root)).checks;
+  const mainRoot = resolveMainRoot(root);
+  if (isBlankConfig(mainRoot)) throw new Error('.nativ/config.json is empty');
+  const checks = loadSettings(mainRoot).checks;
   if (runsFullSuite(task.verificationCommand)) {
     return { ms: checks.fullSuiteGateSeconds * 1000, source: 'full-suite default' };
   }

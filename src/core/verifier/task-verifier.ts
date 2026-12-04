@@ -67,11 +67,24 @@ export function verifyLimitMs(task: MasterPlanTask, options: RunOptions): number
   return resolveVerifyTimeout(root, task, options.timeout).ms;
 }
 
+/** A settings file that cannot be read fails the check with its reason. */
+function settingsFailure(message: string): VerificationResult {
+  const error = `${message.replace(/\.$/, '')}, so the check could not run. Fix it and verify again.`;
+  const command = '.nativ/config.json';
+  return { success: false, exitCode: 1, command, stdout: '', stderr: error, durationMs: 0, error };
+}
+
 export async function runTaskVerification(
   task: MasterPlanTask,
   baseOptions: RunOptions,
 ): Promise<VerificationResult> {
-  const options = { ...baseOptions, timeout: verifyLimitMs(task, baseOptions) };
+  let limit: number;
+  try {
+    limit = verifyLimitMs(task, baseOptions);
+  } catch (err: any) {
+    return settingsFailure(err.message);
+  }
+  const options = { ...baseOptions, timeout: limit };
   const configDir = options.configDir ?? options.cwd;
   const settings = resolveActiveProfileSettings(resolveMainRoot(configDir));
   const wanted = options.isolation ?? settings.verifyIsolation;
