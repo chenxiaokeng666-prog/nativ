@@ -397,14 +397,16 @@ export class QueueRunner {
     if (outcome.status === 'fixing') {
       this.deps.event({ action: 'fix_round', milestoneId: m.id, count: outcome.added.length });
     }
-    if (outcome.status === 'hold') return this.checkFailed(m);
+    if (outcome.status === 'hold') return this.checkFailed(m, outcome.reason);
     if (outcome.status === 'paused') this.pause({ limited: true, resumeAt: outcome.resumeAt });
     return true;
   }
 
-  private checkFailed(m: QueueMilestone): boolean {
+  /** A reason other than 'check_failed' is a message about a setting; the person gets it as is. */
+  private checkFailed(m: QueueMilestone, reason = 'check_failed'): boolean {
     this.checkHeld.add(m.id);
-    this.deps.notify('milestone_check_failed', m.id, `The check of ${m.id} failed twice.`);
+    const said = reason === 'check_failed' ? `The check of ${m.id} failed twice.` : reason;
+    this.deps.notify('milestone_check_failed', m.id, said);
     return this.holdWith([{ taskId: m.id, why: 'check_failed' }]);
   }
 

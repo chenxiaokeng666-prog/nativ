@@ -13,6 +13,7 @@ import { completeWithChain } from '../providers/registry.js';
 import { AgentSupervisor } from '../runner/agent-supervisor.js';
 import { attachActivityLog } from '../runner/activity-bridge.js';
 import { checkMilestone, defaultCheckDeps } from '../runner/milestone-check.js';
+import type { CheckOutcome } from '../runner/milestone-check.js';
 import { archiveAndAdvance, defaultFinishDeps, documenterStep } from '../runner/milestone-finish.js';
 import { ensureMilestoneBranch } from '../runner/milestone-branch.js';
 import {
@@ -153,6 +154,12 @@ function tasksSummary(m: QueueMilestone): string {
   return m.tasks.map((t) => `${t.id}: ${t.title} (${t.status})`).join('\n');
 }
 
+/** A hold whose reason is a message (not 'check_failed') is a setup problem: show it as is. */
+function reportConfigHold(outcome: CheckOutcome, print: (s: string) => void): CheckOutcome {
+  if (outcome.status === 'hold' && outcome.reason !== 'check_failed') print(pc.yellow(outcome.reason));
+  return outcome;
+}
+
 /** The real side effects behind QueueRunner; tests pass a fake supervisor and no printing. */
 export function defaultQueueDeps(
   root: string, config: QueueConfig, supervisor: QueueDeps['supervisor'], print: (s: string) => void = () => {},
@@ -193,13 +200,14 @@ export function defaultQueueDeps(
     },
     branchGone: (taskId) => !git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/agent/task-${taskId}`]).ok,
     ensureBranch: (s, milestoneId) => ensureMilestoneBranch(root, s, milestoneId),
-    check: (m, ref, fixRounds) => checkMilestone({
+    check: async (m, ref, fixRounds) => reportConfigHold(await checkMilestone({
       root, cwd: ref.worktreeDir, milestoneId: m.id, tasksSummary: tasksSummary(m),
       baseRef: state().baseBranch ?? 'main', branch: ref.branch, fixRounds,
       maxFixRounds: config.maxFixRounds,
       checkModel: resolveRole(root, 'verifier').model ?? undefined,
+      checkProvider: resolveRole(root, 'verifier').provider,
       fixModel: architectModel,
-    }, defaultCheckDeps(root, architectModel)),
+    }, defaultCheckDeps(root, architectModel)), print),
     documenter: (m) => documenterStep(
       { root, milestoneId: m.id, milestoneName: m.name, docFiles: config.docFiles }, finish,
     ),

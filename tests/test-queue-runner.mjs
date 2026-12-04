@@ -239,8 +239,24 @@ const active = (w) => [...w.runs.values()].filter((r) => r.status === 'running')
   assert.equal(w.state().state, 'holding');
   assert.deepEqual(w.state().holding, [{ taskId: 'm1', why: 'check_failed' }]);
   assert.ok(w.notes.some((x) => x.event === 'milestone_check_failed'));
+  assert.ok(w.notes.some((x) => /failed twice/.test(x.summary ?? '')));
   await w.runner.tick();
   assert.equal(calls, 2, 'held, not checked again');
+}
+
+// A hold with a message notifies with that message and still stores check_failed
+{
+  const m = { id: 'm1', name: 'One', tasks: [task('t1', ['a'])] };
+  const w = world([m], {
+    check: async (mm, ref, rounds) => ({ status: 'hold', reason: 'roles.verifier.provider is bad', fixRounds: rounds }),
+  });
+  await w.runner.tick();
+  w.finish('t1');
+  await w.runner.tick();
+  await w.runner.tick();
+  assert.deepEqual(w.state().holding, [{ taskId: 'm1', why: 'check_failed' }]);
+  const note = w.notes.find((x) => x.event === 'milestone_check_failed');
+  assert.equal(note.summary, 'roles.verifier.provider is bad');
 }
 
 // Stop requests: wait for runs; stopNow aborts them

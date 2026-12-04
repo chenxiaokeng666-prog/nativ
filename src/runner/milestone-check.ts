@@ -8,7 +8,7 @@ import { runTaskAdd } from '../commands/task/task-add.js';
 import crypto from 'node:crypto';
 import { appendEvent } from '../core/activity/event-log.js';
 import { EVENT_LOG_VERSION, type FindingData } from '../core/activity/event-types.js';
-import { runRole, type RoleRunInput, type RoleRunResult } from './role-run.js';
+import { runRole, unsupportedProvider, type RoleRunInput, type RoleRunResult } from './role-run.js';
 
 export const NO_VERDICT_SUMMARY = 'The milestone check gave no readable verdict';
 const KINDS = ['defect', 'missed-criteria', 'contract', 'test-gap', 'security', 'style'];
@@ -93,6 +93,7 @@ export interface CheckOptions {
   fixRounds: number;
   maxFixRounds?: number;
   checkModel?: string;
+  checkProvider?: string;
   fixModel?: string;
 }
 
@@ -175,10 +176,16 @@ async function fixRound(
 
 /** Batch plus verifier verdict; one fix round on failure, then the queue holds. */
 export async function checkMilestone(o: CheckOptions, deps: CheckDeps): Promise<CheckOutcome> {
+  const unsupported = unsupportedProvider('verifier', o.checkProvider);
+  if (unsupported) return { status: 'hold', reason: unsupported, fixRounds: o.fixRounds };
   const batch = await deps.verify(o.root, o.milestoneId);
   const run = await deps.role({
     role: 'verifier', cwd: o.cwd, prompt: verifierPrompt(o), model: o.checkModel,
+    provider: o.checkProvider,
   });
+  if (run.status === 'failed' && run.config) {
+    return { status: 'hold', reason: run.error, fixRounds: o.fixRounds };
+  }
   if (run.status === 'limited') return { status: 'paused', resumeAt: run.resumeAt, fixRounds: o.fixRounds };
   const verdict = run.status === 'done' ? parseVerdict(run.text) : unreadable();
   if (batch.failed === 0 && verdict.verdict === 'pass') {

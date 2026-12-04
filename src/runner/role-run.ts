@@ -15,12 +15,13 @@ export interface RoleRunInput {
   cwd: string;
   prompt: string;
   model?: string;
+  provider?: string;
   command?: string;
 }
 
 export type RoleRunResult =
   | { status: 'done'; text: string }
-  | { status: 'failed'; text: string; error: string }
+  | { status: 'failed'; text: string; error: string; config?: true }
   | { status: 'limited'; resumeAt: number | null };
 
 const READ_ONLY: HeadlessRole[] = ['verifier', 'architect'];
@@ -83,12 +84,21 @@ export const defaultSpawn: RoleSpawn = (command, args, cwd) =>
     child.on('close', (code) => resolve({ stdout, stderr, code }));
   });
 
+/** The message when this provider cannot run the role, else null. One rule for every caller. */
+export function unsupportedProvider(role: HeadlessRole, provider?: string): string | null {
+  if (!provider || provider === 'claude-cli') return null;
+  return `roles.${role}.provider is "${provider}", but only claude-cli can run the `
+    + 'milestone check today. Set it to claude-cli in the role settings.';
+}
+
 /** Runs one headless role. A usage limit comes back as `limited`, not as a failure. */
 export async function runRole(
   input: RoleRunInput,
   spawnFn: RoleSpawn = defaultSpawn,
   now: () => number = Date.now,
 ): Promise<RoleRunResult> {
+  const unsupported = unsupportedProvider(input.role, input.provider);
+  if (unsupported) return { status: 'failed', text: '', error: unsupported, config: true };
   const args = ['-p', '--output-format', 'stream-json', '--verbose'];
   if (input.model) args.push('--model', input.model);
   args.push('--append-system-prompt', roleSystemPrompt(input.cwd, input.role));
