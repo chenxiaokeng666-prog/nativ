@@ -1,5 +1,6 @@
 import { computeActualCostUsd } from '../../core/telemetry.js';
 import { resolveProviderKey } from '../../providers/anthropic-key.js';
+import { postGeminiGenerate } from '../../providers/gemini.js';
 import type { ClaudeStreamResult } from '../cli-config.js';
 import { NATIVE_SYSTEM_PROMPT } from '../native-engine.js';
 import { runBashTool } from '../native-driver.js';
@@ -13,7 +14,6 @@ import {
 } from '../types.js';
 import type { AgentLauncher, LaunchHandle, LaunchOutcome, LaunchReason, LaunchRequest } from './types.js';
 
-const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 interface GeminiPart {
   text?: string;
@@ -157,18 +157,13 @@ async function generate(
   controller: AbortController,
 ): Promise<GeminiBody> {
   const doFetch = deps.fetch ?? globalThis.fetch;
-  // The key goes in a header, never the URL, so logs and proxies cannot leak it.
-  const res = await doFetch(`${BASE_URL}/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': secret },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: NATIVE_SYSTEM_PROMPT }] },
-      contents,
-      tools: [{ functionDeclarations: FUNCTION_DECLARATIONS }],
-      generationConfig: { maxOutputTokens: NATIVE_MAX_OUTPUT_TOKENS },
-    }),
-    signal: controller.signal,
-  });
+  const body = {
+    systemInstruction: { parts: [{ text: NATIVE_SYSTEM_PROMPT }] },
+    contents,
+    tools: [{ functionDeclarations: FUNCTION_DECLARATIONS }],
+    generationConfig: { maxOutputTokens: NATIVE_MAX_OUTPUT_TOKENS },
+  };
+  const res = await postGeminiGenerate(doFetch, secret, model, body, controller.signal);
   if (!res.ok) throw new HttpError(res.status, retryAfter(res));
   return (await res.json()) as GeminiBody;
 }

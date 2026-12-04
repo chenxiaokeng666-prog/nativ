@@ -4,6 +4,21 @@ import { ProviderError, stripJsonFence, type CompleteRequest, type Provider } fr
 const DEFAULT_TIMEOUT_MS = 60_000;
 const BASE_URL = 'https://api.openai.com/v1';
 
+/** One chat request for the API launcher; the key goes only in the header. */
+export function postOpenAiChat(
+  doFetch: typeof fetch,
+  secret: string,
+  body: unknown,
+  signal: AbortSignal,
+): Promise<Response> {
+  return doFetch(`${BASE_URL}/chat/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
 async function send(doFetch: typeof fetch, url: string, init: RequestInit, timeout: number): Promise<Response> {
   let res: Response;
   try {

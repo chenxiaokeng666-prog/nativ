@@ -9,6 +9,23 @@ export function resolveGeminiApiKey(_root: string, env: NodeJS.ProcessEnv = proc
   return resolveProviderKey('gemini-api', {}, env);
 }
 
+/** One generateContent request for the API launcher; the key goes in a header, never the URL. */
+export function postGeminiGenerate(
+  doFetch: typeof fetch,
+  secret: string,
+  model: string,
+  body: unknown,
+  signal: AbortSignal,
+): Promise<Response> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  return doFetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': secret },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
 interface GeminiBody {
   candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
 }

@@ -1,5 +1,6 @@
 import { computeActualCostUsd } from '../../core/telemetry.js';
 import { resolveProviderKey } from '../../providers/anthropic-key.js';
+import { postOpenAiChat } from '../../providers/openai-api.js';
 import type { ClaudeStreamResult } from '../cli-config.js';
 import { NATIVE_SYSTEM_PROMPT } from '../native-engine.js';
 import { runBashTool } from '../native-driver.js';
@@ -13,7 +14,6 @@ import {
 } from '../types.js';
 import type { AgentLauncher, LaunchHandle, LaunchOutcome, LaunchReason, LaunchRequest } from './types.js';
 
-const CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 
 export interface OpenAiApiDeps {
   fetch?: typeof fetch;
@@ -176,13 +176,7 @@ async function callApi(
   signal: AbortSignal,
 ): Promise<ChatReply> {
   const doFetch = deps.fetch ?? globalThis.fetch;
-  // The key goes only in the header of the call to the official API.
-  const res = await doFetch(CHAT_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` },
-    body: JSON.stringify(body),
-    signal,
-  });
+  const res = await postOpenAiChat(doFetch, secret, body, signal);
   if (!res.ok) {
     const seconds = Number(res.headers.get('retry-after'));
     throw new HttpError(res.status, Number.isFinite(seconds) && seconds > 0 ? seconds : null);
