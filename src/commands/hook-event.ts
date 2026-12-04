@@ -3,7 +3,8 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { appendEvent, pruneEvents } from '../core/activity/event-log.js';
 import type { ActivityEvent, TokenCounts } from '../core/activity/event-types.js';
-import { fromHookPayload } from '../core/activity/normalize.js';
+import { fromDialectPayload } from '../core/activity/normalize.js';
+import { detectDialect } from '../core/hooks/dialect.js';
 import { readCoveredThrough } from '../core/scorecard/watermark.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 
@@ -96,6 +97,10 @@ function pruneDaily(main: string): void {
   pruneEvents(main, { coveredThrough: readCoveredThrough(main) });
 }
 
+function payloadCwd(payload: any): string {
+  return typeof payload?.cwd === 'string' ? payload.cwd : '';
+}
+
 async function record(targetDir?: string): Promise<void> {
   if (process.env.NATIV_RUN_ID) return;
   const text = await readStdin();
@@ -106,10 +111,10 @@ async function record(targetDir?: string): Promise<void> {
   } catch {
     return;
   }
-  const event = fromHookPayload(payload, process.env);
+  const event = fromDialectPayload(detectDialect(payload), payload, process.env);
   if (!event) return;
   await withTranscript(event, payload);
-  const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
+  const cwd = payloadCwd(payload) ? payloadCwd(payload) : process.cwd();
   const main = resolveMainRoot(targetDir ?? cwd);
   if (appendEvent(main, event)) pruneDaily(main);
 }

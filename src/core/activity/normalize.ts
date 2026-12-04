@@ -1,3 +1,4 @@
+import { normalizeHookInput, type NormalizedHookInput } from '../hooks/dialect.js';
 import { isNativRole } from './nativ-roles.js';
 import { toProjectRelative } from '../enforcement.js';
 import { redactSecrets } from '../redact.js';
@@ -280,4 +281,39 @@ export function fromToolCall(call: ToolCall, context: ToolCallContext): Activity
     taskRef(context.taskId, 'env') ??
     taskRef(commandTask, 'command');
   return { ...base(context.now, 'runner', lane, task), kind: 'tool', data } as ActivityEvent;
+}
+
+const CLAUDE_NAMES: Record<string, string> = { write: 'Write', edit: 'Edit', bash: 'Bash' };
+const CLAUDE_EVENT_NAMES: Record<string, string> = {
+  'post-tool': 'PostToolUse',
+  'subagent-start': 'SubagentStart',
+  'subagent-stop': 'SubagentStop',
+};
+
+// Rebuilds the Claude Code payload shape so every CLI shares one event path.
+function asClaudePayload(input: NormalizedHookInput, original: Json): Json {
+  return {
+    hook_event_name: CLAUDE_EVENT_NAMES[input.event],
+    tool_name: CLAUDE_NAMES[input.tool] ?? input.rawTool,
+    tool_input: input.toolInput,
+    tool_response: original.tool_response,
+    tool_use_id: original.tool_use_id,
+    session_id: input.session,
+    agent_id: input.agent,
+    agent_type: input.agentType,
+    cwd: input.cwd,
+  };
+}
+
+/** Turns a payload from any supported CLI into an event; null when broken or not tracked. */
+export function fromDialectPayload(
+  dialect: string,
+  payload: unknown,
+  env: NodeJS.ProcessEnv,
+  now?: Date,
+): ActivityEvent | null {
+  if (dialect === 'claude') return fromHookPayload(payload, env, now);
+  const input = normalizeHookInput(dialect, payload);
+  if (!input || !CLAUDE_EVENT_NAMES[input.event] || !isObj(payload)) return null;
+  return fromHookPayload(asClaudePayload(input, payload), env, now);
 }
