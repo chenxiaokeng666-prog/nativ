@@ -766,7 +766,9 @@ try {
 
   // 10. POST /api/pipeline/worktrees/action — rejected actions follow the error contract
   {
-    const action = (payload) => requestJson(studio.url, 'POST', '/api/pipeline/worktrees/action', payload);
+    const action = (payload) => requestJson(studio.url, 'POST', '/api/pipeline/worktrees/action', payload, {
+      Cookie: `nativ_studio_key=${humanKey}`,
+    });
     assertContractError('unknown worktree action', await action({ action: 'nuke', taskId: 'task-c' }));
     assertContractError('merge without a worktree', await action({ action: 'merge', taskId: 'task-no-worktree' }));
     assertContractError('remove without a worktree', await action({ action: 'remove', taskId: 'task-no-worktree' }));
@@ -1119,6 +1121,7 @@ try {
       'POST',
       '/api/pipeline/worktrees/action',
       { action: 'remove', taskId: 'task-d' },
+      { Cookie: `nativ_studio_key=${humanKey}` },
     );
     assert.equal(removed.status, 200, `worktree remove → HTTP ${removed.status}: ${JSON.stringify(removed.body)}`);
     assert.ok(!fs.existsSync(worktreeDir), 'the worktree is discarded without touching the mounted contracts');

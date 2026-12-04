@@ -40,11 +40,18 @@ interface GitCounts {
 
 // A git failure is reported in `error` so the UI can show it, not hidden as 0.
 async function gitCounts(cwd: string): Promise<GitCounts> {
-  try {
-    return { filesChanged: await countChanged(cwd), aheadOfDev: await countAhead(cwd), error: null };
-  } catch (err) {
-    return { filesChanged: 0, aheadOfDev: 0, error: `git failed: ${(err as Error).message}` };
-  }
+  const errors: string[] = [];
+  const count = async (read: (dir: string) => Promise<number>): Promise<number> => {
+    try {
+      return await read(cwd);
+    } catch (err) {
+      errors.push(`git failed: ${(err as Error).message}`);
+      return 0;
+    }
+  };
+  const filesChanged = await count(countChanged);
+  const aheadOfDev = await count(countAhead);
+  return { filesChanged, aheadOfDev, error: errors.length ? errors.join('; ') : null };
 }
 
 function stateOf(taskStatus: string | null, checking: boolean): PipelineWorktree['state'] {
