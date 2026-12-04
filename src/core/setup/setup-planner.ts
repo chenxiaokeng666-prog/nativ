@@ -21,6 +21,7 @@ import {
   isObject,
   Json,
 } from './config-merger.js';
+import { mergeGeminiSettings } from './gemini-hooks.js';
 import { applyBlock, listGeneratedPaths, trackedNativPaths } from './gitignore-block.js';
 import type { GitVisibility } from './gitignore-block.js';
 import { loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
@@ -81,7 +82,7 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
 }
 
 /** Computes what `nativ setup` would do, without touching disk. */
-export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPlan {
+export function planSetup(rootArg: string, options: SetupOptions & { clis?: string[] } = {}): SetupPlan {
   const root = path.resolve(rootArg);
   const invocation = options.command?.trim()
     ? resolveCliInvocation({ command: options.command, hasBinary: options.hasBinary })
@@ -153,6 +154,19 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
     );
   }
 
+  // .gemini/settings.json: when options.clis names gemini (callers pass CLIs found), or the file exists
+  const wantsGemini = options.clis?.includes('gemini') === true;
+  const gemini = readJsonObject('.gemini/settings.json');
+  if (gemini && (wantsGemini || gemini.text !== null)) {
+    const { merged, changes: geminiChanges } = mergeGeminiSettings(gemini.value, desired);
+    record(
+      '.gemini/settings.json',
+      gemini.text,
+      geminiChanges.length || gemini.text === null ? serializeJson(merged) : (gemini.text ?? ''),
+      geminiChanges.join('; ') || undefined,
+    );
+  }
+
   // .claude/agents/*.md: written only when missing, pristine, or forced
   for (const file of AGENT_FILES) {
     const rel = `.claude/agents/${file}`;
@@ -221,7 +235,10 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
 }
 
 /** Writes the planned differences. Idempotent: applying twice changes nothing the second time. */
-export function applySetup(rootArg: string, options: SetupOptions & { dryRun?: boolean } = {}): SetupResult {
+export function applySetup(
+  rootArg: string,
+  options: SetupOptions & { dryRun?: boolean; clis?: string[] } = {},
+): SetupResult {
   const plan = planSetup(rootArg, options);
   if (!options.dryRun) {
     for (const [rel, content] of plan.writes) {
