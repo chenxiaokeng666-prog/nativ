@@ -6,15 +6,19 @@ function rate(passed: number, of: number, percent: number | null): string {
   return percent === null ? `${passed} of ${of}` : `${passed} of ${of} (${percent}%)`;
 }
 
-// Role-only groups have no model key; a null or unknown model is not recorded.
+// An absent key means not grouped by it; null means not recorded.
 function modelName(model: string | null | undefined): string | undefined {
   if (model === undefined) return undefined;
-  if (model === null || model === 'unknown model') return 'model not recorded';
-  return model;
+  return model === null ? 'model not recorded' : model;
+}
+
+function roleName(role: string | null | undefined): string | undefined {
+  if (role === undefined) return undefined;
+  return role === null ? 'role not recorded' : role;
 }
 
 function groupName(g: ScorecardGroup): string {
-  const parts = [g.key.role, modelName(g.key.model)].filter(Boolean);
+  const parts = [roleName(g.key.role), modelName(g.key.model)].filter(Boolean);
   return parts.length ? parts.join(' / ') : 'all';
 }
 

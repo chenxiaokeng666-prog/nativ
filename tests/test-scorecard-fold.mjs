@@ -68,7 +68,7 @@ r = one([ev('tool', W, { name: 'Read', path: 'x', ok: true }, { task: T }), veri
 assert.equal(r.tasks[0].doer.lane, 'a:w1');
 r = one([verify('t1', { pass: true })], [task('t1')]);
 assert.deepEqual(r.tasks[0].doer, { role: null, model: null, lane: null });
-assert.deepEqual(r.scorecard.groups[0].key, { role: 'unknown' });
+assert.deepEqual(r.scorecard.groups[0].key, { role: null });
 
 // Mixed and unknown models
 const M = { id: 'a:m', agent: 'm', role: 'worker' };
@@ -83,7 +83,7 @@ assert.equal(r.scorecard.groups[0].tokens.fresh, 17);
 assert.equal(r.scorecard.groups[0].costUsd, null);
 const U = { id: 'a:u', agent: 'u', role: 'worker' };
 r = one([write(U, 't6'), verify('t6', { pass: true })], [task('t6')], 'model');
-assert.deepEqual(r.scorecard.groups[0].key, { model: 'unknown model' });
+assert.deepEqual(r.scorecard.groups[0].key, { model: null });
 
 // Usage cost per task and group
 const R = { id: 'run:r1', runId: 'r1', role: 'worker', model: 'claude-sonnet-5-5' };

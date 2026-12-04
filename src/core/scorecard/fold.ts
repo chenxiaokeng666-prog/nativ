@@ -8,6 +8,7 @@ import type {
   Doer,
 } from './types.js';
 
+import { Groups } from './groups.js';
 import { SETTINGS_DEFAULTS } from '../settings/schema.js';
 
 export interface Thresholds {
@@ -192,35 +193,6 @@ function applyFixes(tasks: ScoreTask[], ctxs: Map<string, TaskCtx>): void {
     if (!t.fixes) continue;
     ctxs.get(t.fixes.taskId)?.score.fixedBy.push({ taskId: t.id, reason: t.fixes.reason });
   }
-}
-
-function groupKey(by: ScorecardBy, role: string | null, model: string | null): ScorecardGroup['key'] {
-  const key: ScorecardGroup['key'] = {};
-  if (by !== 'model') key.role = role ?? 'unknown';
-  if (by !== 'role') key.model = model ?? 'unknown model';
-  return key;
-}
-
-function newGroup(key: ScorecardGroup['key']): ScorecardGroup {
-  return {
-    key, tasks: 0, fewTasks: true, firstTry: { passed: 0, of: 0, percent: null },
-    gate: 0, flake: 0, noCheck: 0, violations: { tasksWithAny: 0, byRule: {} },
-    tokens: { fresh: 0, cacheRead: 0 }, costUsd: null,
-    findings: { high: 0, medium: 0, low: 0 }, fixes: 0, shapePer100Lines: null,
-    decisions: { made: 0, undone: 0 },
-  };
-}
-
-class Groups {
-  private map = new Map<string, ScorecardGroup>();
-  constructor(private by: ScorecardBy) {}
-  get(role: string | null, model: string | null): ScorecardGroup {
-    const key = groupKey(this.by, role, model);
-    const id = JSON.stringify(key);
-    if (!this.map.has(id)) this.map.set(id, newGroup(key));
-    return this.map.get(id) as ScorecardGroup;
-  }
-  all(): ScorecardGroup[] { return [...this.map.values()]; }
 }
 
 function foldTasks(groups: Groups, ctxs: Map<string, TaskCtx>, strict: boolean): Map<ScorecardGroup, { issues: number; lines: number }> {

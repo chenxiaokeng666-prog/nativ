@@ -56,16 +56,20 @@ export const scorecardScript = String.raw`  var esc = Studio.ui.esc;
     return d.made + (d.undone ? ', ' + d.undone + ' undone' : '');
   }
 
-  // Role-only groups have no model key; a null or unknown model is not recorded.
+  // An absent key means not grouped by it; null means not recorded.
   function modelLabel(m) {
     if (m === undefined) return '';
-    if (m === null || m === 'unknown model') return 'model not recorded';
-    return m;
+    return m === null ? 'model not recorded' : m;
+  }
+
+  function roleLabel(r) {
+    if (r === undefined) return '';
+    return r === null ? 'role not recorded' : r;
   }
 
   function groupLabel(g) {
     var parts = [];
-    if (g.key.role) parts.push(g.key.role);
+    if (roleLabel(g.key.role)) parts.push(roleLabel(g.key.role));
     if (modelLabel(g.key.model)) parts.push(modelLabel(g.key.model));
     return parts.join(' / ') || 'unknown';
   }
@@ -75,12 +79,13 @@ export const scorecardScript = String.raw`  var esc = Studio.ui.esc;
   // One line of counts for a group; reused by other pages.
   function summaryLine(g) {
     var f = findingsOf(g);
-    var label = g.key.role ? g.key.role + ': ' : '';
+    var label = roleLabel(g.key.role) ? roleLabel(g.key.role) + ': ' : '';
     return label + g.firstTry.passed + ' of ' + g.firstTry.of + ' first try' + pctOf(g.firstTry) +
       ', ' + g.gate + ' gate, ' + g.flake + ' flake, ' + g.violations.tasksWithAny +
       ' with violations, ' + (f.high + f.medium + f.low) + ' findings, ' + g.fixes + ' fixes';
   }
   Studio.scorecardSummary = summaryLine;
+  Studio.scorecardGroupLabel = groupLabel;
 
   function head() {
     return '<div class="page-head"><div><h1>Scorecard</h1>' +
@@ -218,7 +223,7 @@ export const scorecardScript = String.raw`  var esc = Studio.ui.esc;
     var tasks = ((ctx.model && ctx.model.tasks) || []).filter(function (t) {
       return g.key.role && agentOf(t) === g.key.role && t.status === 'completed';
     });
-    if (!g.key.role) return '<p>Tasks of a model are listed under By role.</p>';
+    if (g.key.role === undefined) return '<p>Tasks of a model are listed under By role.</p>';
     if (!tasks.length) return '<p>No checked tasks for this role.</p>';
     return '<div class="sc-list">' + tasks.map(function (t) {
       return '<button type="button" class="chip mono" data-act="sc-task" data-id="' + esc(t.id) + '">' +

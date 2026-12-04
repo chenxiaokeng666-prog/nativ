@@ -42,7 +42,8 @@ export interface TaskScore {
 }
 
 export interface ScorecardGroup {
-  key: { role?: string; model?: string };
+  // Absent means not grouped by it; null means grouped but not recorded.
+  key: { role?: string | null; model?: string | null };
   tasks: number;
   fewTasks: boolean;
   firstTry: { passed: number; of: number; percent: number | null };
