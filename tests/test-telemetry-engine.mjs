@@ -115,6 +115,11 @@ async function runTests() {
 
     // 3. Task start records into telemetry
     {
+      const seeded = loadTelemetry(telemetryPath, 'telemetry-fixture');
+      assert.equal(seeded.modelTierDefault, null, 'no model is assumed when none is set');
+      seeded.modelTierDefault = 'claude-opus-5-5';
+      fs.mkdirSync(path.dirname(telemetryPath), { recursive: true });
+      fs.writeFileSync(telemetryPath, JSON.stringify(seeded));
       await runTaskStart('task-auth', dir);
       const telemetry = loadTelemetry(telemetryPath, 'telemetry-fixture');
       assert.equal(telemetry.tasks.length, 1);

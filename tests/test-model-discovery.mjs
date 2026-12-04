@@ -83,6 +83,7 @@ const rej = await listModels(rejRoot, 'claude-api', {
 assert.match(rej.listError, /^NO_CREDENTIALS/);
 assert.equal(rej.access.state, 'signed-out');
 assert.equal(rej.source, 'prices');
+assert.deepEqual(rej.models, [], 'a failed API listing shows no models');
 
 // Claude efforts come from capabilities.effort; gemini drops non-chat models.
 const effRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-disc-eff-'));
