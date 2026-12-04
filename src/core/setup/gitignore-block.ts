@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { buildDesiredConfig, isObject, nativHookGroups, WantedHook } from './config-merger.js';
 import type { DesiredClaudeConfig, Json } from './config-merger.js';
+import { codexHookGroups } from './codex-hooks.js';
 import { AGENT_FILES, MCP_SERVER_NAME, managedState } from './types.js';
 
 export const BLOCK_START = '# >>> nativ (managed) >>>';
@@ -144,6 +145,32 @@ function onlyNativSettings(root: string): boolean {
   return enabled === undefined || (Array.isArray(enabled) && enabled.every((s) => s === MCP_SERVER_NAME));
 }
 
+/** CLI strings found in nativ's Codex hook commands; `nativ` is always a candidate. */
+function codexClis(hooks: unknown): string[] {
+  const found = new Set<string>(['nativ']);
+  const re = /^(.+) hook (check|context|event|inbox) --cli codex$/;
+  for (const groups of Object.values(isObject(hooks) ? hooks : {})) {
+    for (const g of Array.isArray(groups) ? groups : []) {
+      for (const h of isObject(g) && Array.isArray(g.hooks) ? g.hooks : []) {
+        const m = isObject(h) ? re.exec(String(h.command)) : null;
+        if (m) found.add(m[1]);
+      }
+    }
+  }
+  return [...found];
+}
+
+/** True when .codex/hooks.json holds only nativ's own hook entries. */
+function onlyNativCodexHooks(root: string): boolean {
+  const json = parseObject(read(root, '.codex/hooks.json'));
+  if (!json || Object.keys(json).some((k) => k !== 'hooks') || !isObject(json.hooks)) return false;
+  const wants = codexClis(json.hooks).map(desiredFor);
+  const owned = (event: string, g: unknown): boolean => wants.some((want) =>
+    (codexHookGroups(want)[event] ?? []).some((w) => wantedOwns(event, w, g)));
+  return Object.entries(json.hooks).every(([event, groups]) =>
+    Array.isArray(groups) && groups.every((g) => owned(event, g)));
+}
+
 /** Root-anchored paths nativ generated in this project, per the git-visibility choice. */
 export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hidden'): string[] {
   if (visibility === 'shared') return [...SHARED_PATHS];
@@ -157,6 +184,7 @@ export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hi
   }
   if (onlyNativMcp(root)) paths.push('/.mcp.json');
   if (onlyNativSettings(root)) paths.push('/.claude/settings.json');
+  if (onlyNativCodexHooks(root)) paths.push('/.codex/hooks.json');
   return paths;
 }
 

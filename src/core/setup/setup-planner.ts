@@ -22,6 +22,7 @@ import {
   Json,
 } from './config-merger.js';
 import { mergeGeminiSettings } from './gemini-hooks.js';
+import { CODEX_TRUST_NOTE, mergeCodexHooks } from './codex-hooks.js';
 import { applyBlock, listGeneratedPaths, trackedNativPaths } from './gitignore-block.js';
 import type { GitVisibility } from './gitignore-block.js';
 import { loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
@@ -76,7 +77,7 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
   const created = new Set(changes.filter((c) => c.action === 'created').map((c) => `/${c.path}`));
   const canonical = [
     '/.ai/', '/.nativ/', '/.worktrees/', '/AGENTS.md', '/CLAUDE.md', '/GEMINI.md',
-    ...AGENT_FILES.map((f) => `/.claude/agents/${f}`), '/.mcp.json', '/.claude/settings.json',
+    ...AGENT_FILES.map((f) => `/.claude/agents/${f}`), '/.mcp.json', '/.claude/settings.json', '/.codex/hooks.json',
   ];
   return canonical.filter((p) => disk.includes(p) || created.has(p));
 }
@@ -165,6 +166,20 @@ export function planSetup(rootArg: string, options: SetupOptions & { clis?: stri
       geminiChanges.length || gemini.text === null ? serializeJson(merged) : (gemini.text ?? ''),
       geminiChanges.join('; ') || undefined,
     );
+  }
+
+  // .codex/hooks.json: same rule as Gemini; Codex needs the owner to trust changed hooks
+  const wantsCodex = options.clis?.includes('codex') === true;
+  const codex = readJsonObject('.codex/hooks.json');
+  if (codex && (wantsCodex || codex.text !== null)) {
+    const { merged, changes: codexChanges } = mergeCodexHooks(codex.value, desired);
+    record(
+      '.codex/hooks.json',
+      codex.text,
+      codexChanges.length || codex.text === null ? serializeJson(merged) : (codex.text ?? ''),
+      codexChanges.join('; ') || undefined,
+    );
+    if (codexChanges.length) warnings.push(CODEX_TRUST_NOTE);
   }
 
   // .claude/agents/*.md: written only when missing, pristine, or forced
