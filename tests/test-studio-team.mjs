@@ -111,7 +111,9 @@ assert.ok(!cardOf('database').includes('$'), 'no cost without data');
 assert.ok(cardOf('run-f2').includes('data-act="agents-transcript" data-id="f-2"'), 'transcript button');
 assert.ok(!cardOf('backend').includes('agents-transcript'), 'idle role has no transcript');
 assert.ok(cardOf('backend').includes('data-act="agents-model" data-key="backend"'), 'change model');
-assert.ok(agentsPage.script.includes("Studio.taskAction('logs'"), 'transcript opens the logs');
+assert.ok(cardOf('run-f2').includes('data-run="run-f2"'), 'transcript button carries the run id');
+const opensTranscript = "Studio.openTranscript(el.getAttribute('data-run'), el.getAttribute('data-id')";
+assert.ok(agentsPage.script.includes(opensTranscript), 'opens Transcript');
 
 // Filters count live and idle roles
 assert.ok(html.includes('All 4') && html.includes('Working 2') && html.includes('Idle 2'), 'filter counts');
