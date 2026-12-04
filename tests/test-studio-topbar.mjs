@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { renderStudioHtml } from '../src/server/studio-ui.ts';
+import { triageScript } from '../src/server/studio-ui/shell/triage.ts';
 import { dispatchScript } from '../src/server/studio-ui/shell/dispatch.ts';
 
 // Run with `npx tsx tests/test-studio-topbar.mjs`.
@@ -17,5 +18,7 @@ assert.ok(!dispatchScript.includes('Nothing ready'));
 assert.ok(/id="btn-dispatch-next" type="button" hidden/.test(html), 'starts hidden');
 assert.ok(dispatchScript.includes('nextBtn.hidden = !t'));
 assert.ok(!dispatchScript.includes('Abort agent run'));
+assert.ok(!html.includes('gemini-3.8-flash'), 'markup names no model literal');
+assert.ok(!triageScript.includes('gemini-3.8-flash'), 'triage script names no model literal');
 new Function(dispatchScript);
 console.log('ok: studio top bar');
