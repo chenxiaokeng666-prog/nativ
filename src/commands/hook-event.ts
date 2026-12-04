@@ -3,6 +3,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { appendEvent, pruneEvents } from '../core/activity/event-log.js';
 import type { ActivityEvent, TokenCounts } from '../core/activity/event-types.js';
+import { captureToolEvent } from '../core/activity/transcript-capture.js';
 import { fromDialectPayload } from '../core/activity/normalize.js';
 import { detectDialect } from '../core/hooks/dialect.js';
 import { readCoveredThrough } from '../core/scorecard/watermark.js';
@@ -117,6 +118,7 @@ async function record(targetDir?: string, cli?: string): Promise<void> {
   const cwd = payloadCwd(payload) ? payloadCwd(payload) : process.cwd();
   const main = resolveMainRoot(targetDir ?? cwd);
   if (appendEvent(main, event)) pruneDaily(main);
+  captureToolEvent(main, event);
 }
 
 /** Hook entry: records one activity event; prints nothing and never fails. */
