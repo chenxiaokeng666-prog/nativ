@@ -19,7 +19,6 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
     Studio.order.forEach(function (p) {
       var el = $('panel-' + p.id);
       if (el) el.hidden = p.id !== view;
-      if (p.id === view) $('crumb-view').textContent = p.label;
     });
     var stale = location.hash !== '#' + view;
     if (stale && window.history && history.replaceState) history.replaceState(null, '', '#' + view);
@@ -98,12 +97,6 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
     document.documentElement.removeAttribute('data-theme');
     try { localStorage.removeItem('nativ-studio:theme'); } catch (e) { /* private mode */ }
   };
-  $('btn-theme').addEventListener('click', function () {
-    var root = document.documentElement;
-    var dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
-    var cur = root.getAttribute('data-theme') || (dark ? 'dark' : 'light');
-    applyTheme(cur === 'dark' ? 'light' : 'dark');
-  });
 
   // Live timers: any element with data-since counts up from that moment.
   setInterval(function () {

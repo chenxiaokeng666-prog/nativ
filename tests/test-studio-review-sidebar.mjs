@@ -26,5 +26,6 @@ assert.ok(/data-go="review"[\s\S]*?nav-badge">3</.test(withCount), 'Review shows
 const none = sidebar({ ...model, reviewUnread: 0 });
 assert.ok(!/data-go="review"[\s\S]*?nav-badge/.test(none), 'no badge when nothing is unread');
 
-assert.ok(/#pulse \.pulse-item\.dim \{ color: var\(--fg-3\); \}/.test(shellCss), 'dim pulse tone');
+assert.ok(/\.nav-badge \{[^}]*border-radius: 999px/.test(shellCss), 'the unread count is a sidebar badge');
+assert.ok(!/#pulse/.test(shellCss), 'no pulse strip styles remain');
 console.log('ok');

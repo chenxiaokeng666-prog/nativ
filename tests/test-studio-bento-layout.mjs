@@ -24,10 +24,10 @@ assert.match(shellCss, /\.tile \{[^}]*overflow-x: auto/);
 console.log('✔ three panels, dense grid, spans, sideways scroll');
 
 const rows = [
-  ['min-width: 1400px) and (max-width: 1599px', '--bento-cols: 3', '220px', '320px'],
-  ['min-width: 1100px) and (max-width: 1399px', '--bento-cols: 2', '72px', '320px'],
-  ['min-width: 720px) and (max-width: 1099px', '--bento-cols: 2', '72px', null],
-  ['max-width: 719px', '--bento-cols: 1', null, null],
+  ['max-width: 1599px', '--bento-cols: 3', '220px', '320px'],
+  ['max-width: 1399px', '--bento-cols: 2', '72px', null],
+  ['max-width: 1099px', '#bento-right-panel { grid-column: 1 / -1', null, null],
+  ['max-width: 720px', '--bento-cols: 1', null, null],
 ];
 for (const [query, cols, side, right] of rows) {
   const at = responsiveCss.indexOf(query);
@@ -41,5 +41,12 @@ assert.match(tokensBaseCss, /--bento-cols: 4/);
 assert.match(tokensBaseCss, /--bento-side-w: 240px; --bento-right-w: 360px/);
 assert.match(responsiveCss, /\.tile\.span2, \.tile\.row2, \.tile\.full \{ grid-column: auto; grid-row: auto/);
 console.log('✔ each breakpoint row is a media rule');
+
+// Frame: sidebar and right panel stick at 100vh, main has the canvas padding and no max width.
+assert.match(shellCss, /\.bento-main \{[^}]*padding: 24px 28px[^}]*gap: 18px/);
+assert.doesNotMatch(shellCss, /max-width: 1240px/);
+assert.match(shellCss, /#bento-right-panel \{[^}]*padding: 20px[^}]*position: sticky[^}]*height: 100vh/);
+assert.match(shellCss, /\.bento-side \{[^}]*padding: 20px 12px[^}]*position: sticky[^}]*height: 100vh/);
+console.log('✔ panel padding, sticky scroll and no max width');
 
 console.log('\nALL STUDIO BENTO LAYOUT TESTS PASSED');

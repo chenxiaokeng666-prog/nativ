@@ -252,10 +252,11 @@ try {
   // 4e. Tier 1 AI Strategist: header chip, 4-part decision card, canvas engine (ui_specs.md §5)
   {
 
-    const topbar = /<header\b[^>]*class=["']top["'][\s\S]*?<\/header>/i.exec(html)[0];
-    assert.ok(!topbar.includes('id="t1-chip"'), 'the top bar has no Tier 1 chip');
+    assert.ok(!/<header\b[^>]*class=["']top["']/i.test(html), 'the page has no top bar');
+    assert.ok(!html.includes('id="t1-chip"'), 'no Tier 1 chip anywhere in the frame');
     assert.ok(!html.includes('id="t1-menu"'), 'no Tier 1 dropdown remains');
-    assert.ok(!topbar.includes('t1-chip-model'), 'no chip model label in the top bar');
+    const frame = html.slice(html.indexOf('<div class="app-root">'), html.indexOf('<div class="scrim"'));
+    assert.ok(!frame.includes('t1-chip-model'), 'no chip model label in the frame');
     const dialog = /<dialog\b[^>]*id=["']t1-dialog["'][^>]*>/i.exec(html)?.[0];
     assert.ok(dialog, 'Tier 1 settings live in a dialog');
     assert.match(dialog, /aria-labelledby=["']t1-title["']/, 'the dialog is labelled');

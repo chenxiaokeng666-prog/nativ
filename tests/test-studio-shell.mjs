@@ -138,7 +138,7 @@ const api = {
   assert.equal(navItems.length, 11);
   for (const b of navItems) assert.match(b, /aria-label="[^"]+"/, 'nav item aria-label');
   assert.match(renderStudioHtml({ version: '1.2.3' }),
-    /@media \(max-width: 1023px\)[^{]*\{\s*:root \{ --sidebar-w: 56px/);
+    /@media \(max-width: 1399px\)[^{]*\{\s*:root \{ --bento-side-w: 72px/);
   assert.doesNotMatch(html, /Cockpit|Canvas/);
   console.log('✔ Sidebar groups Now, Project, System in order, with badges and no removed entries');
 }
@@ -268,7 +268,7 @@ const api = {
   const head = html.slice(0, html.indexOf('<style>'));
   assert.match(head, /localStorage\.getItem\('nativ-studio:theme'\)/, 'pre-paint script reads the saved theme');
   assert.match(html, /nativ-studio:theme/);
-  assert.match(html, /title="Switch light or dark"/);
+  assert.doesNotMatch(html, /title="Switch light or dark"/, 'the top bar theme button is gone');
   const fontOf = (name) => new RegExp(`${name}:\\s*([^;]+);`).exec(light)[1];
   assert.match(fontOf('--font'), /^"Inter", system-ui, -apple-system, "Segoe UI", Roboto/, 'UI font is Inter, then the system stack');
   assert.match(fontOf('--mono'), /^"JetBrains Mono", ui-monospace, "Cascadia Mono"[^;]*monospace$/, 'mono font is JetBrains Mono, then a system stack');
@@ -334,7 +334,7 @@ const api = {
   const html = renderStudioHtml({ version: '1.2.3' });
   assert.match(html, /--surface-0: #141414/);
   assert.match(html, /#bento-right-panel/);
-  assert.match(html, /max-width: 719px/);
+  assert.match(html, /max-width: 720px/);
   console.log('✔ Bento tokens and layout are in the page');
 }
 

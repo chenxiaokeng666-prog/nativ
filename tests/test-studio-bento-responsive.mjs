@@ -31,7 +31,7 @@ const widths = [
   [1920, '240px', '360px', '4'], [1600, '240px', '360px', '4'],
   [1599, '220px', '320px', '3'], [1440, '220px', '320px', '3'], [1400, '220px', '320px', '3'],
   [1399, '72px', '320px', '2'], [1280, '72px', '320px', '2'], [1100, '72px', '320px', '2'],
-  [1099, '72px', '360px', '2'], [900, '72px', '360px', '2'], [720, '72px', '360px', '2'],
+  [1099, '72px', '360px', '2'], [900, '72px', '360px', '2'], [721, '72px', '360px', '2'], [720, '72px', '360px', '1'],
   [719, '72px', '360px', '1'], [390, '72px', '360px', '1'],
 ];
 for (const [w, side, right, cols] of widths) {
@@ -42,11 +42,13 @@ for (const [w, side, right, cols] of widths) {
 console.log('ok columns and panel widths at each width');
 
 // Right panel stacks under main below 1100px, full width on top under 720px.
-for (const w of [1099, 900, 720]) {
+for (const w of [1099, 900, 721]) {
   const css = rulesAt(w);
   assert.match(css, /\.bento-app \{ grid-template-columns: var\(--bento-side-w\) minmax\(0, 1fr\)/, w + ' two columns');
-  assert.match(css, /#bento-right-panel \{ grid-column: 2/, w + ' right panel under main');
+  assert.match(css, /#bento-right-panel \{ grid-column: 1 \/ -1/, w + ' right panel under sidebar and main');
 }
+assert.match(rulesAt(720), /\.bento-app \{ grid-template-columns: minmax\(0, 1fr\)/, '720 is one column');
+assert.match(rulesAt(720), /#bento-right-panel \{ grid-column: auto/, '720 right panel under main');
 for (const w of [1100, 1280, 1600]) {
   assert.ok(!rulesAt(w).includes('#bento-right-panel'), w + ' right panel stays beside main');
 }

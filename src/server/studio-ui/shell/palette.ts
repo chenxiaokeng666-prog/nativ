@@ -45,7 +45,6 @@ export const paletteScript = String.raw`  // ─── Command palette ───
     repaintFor(null);
   }
 
-  $('btn-find').addEventListener('click', openPalette);
   $('pal').addEventListener('click', function (e) {
     var li = e.target.closest('li[data-i]');
     if (li) { pickPalette(Number(li.getAttribute('data-i'))); return; }

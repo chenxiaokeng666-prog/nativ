@@ -15,7 +15,7 @@ import { rightPanelCss } from './studio-ui/styles/right-panel.js';
 import { dialogsCss } from './studio-ui/styles/dialogs.js';
 import { responsiveCss } from './studio-ui/styles/responsive.js';
 import { pages } from './studio-ui/pages/index.js';
-import { markupHead } from './studio-ui/shell/markup-head.js';
+import { markupHead, markupRight } from './studio-ui/shell/markup-head.js';
 import { markupPanels } from './studio-ui/shell/markup-panels.js';
 import { markupTools } from './studio-ui/shell/markup-tools.js';
 import { coreScript } from './studio-ui/shell/core.js';
@@ -30,7 +30,6 @@ import { consoleScript } from './studio-ui/shell/console.js';
 import { triageScript } from './studio-ui/shell/triage.js';
 import { proposalsScript } from './studio-ui/shell/proposals.js';
 import { syncScript } from './studio-ui/shell/sync.js';
-import { pulseScript } from './studio-ui/shell/pulse.js';
 import { routerScript } from './studio-ui/shell/router.js';
 import { detailScript } from './studio-ui/shell/detail.js';
 import { paletteScript } from './studio-ui/shell/palette.js';
@@ -57,9 +56,12 @@ const STYLES = [
   responsiveCss,
 ].join('');
 
+// The overlays markup starts by closing main; the right panel goes right after it.
+const TOOLS = markupTools.replace('</main>\n', '</main>\n' + markupRight);
+
 const BODY = [
   markupPanels(pages),
-  markupTools,
+  TOOLS,
   coreScript,
   pureScript,
   toastsFormatScript,
@@ -73,7 +75,6 @@ const BODY = [
   proposalsScript,
   ...pages.map((p) => wrapPage(p.script)),
   syncScript,
-  pulseScript,
   routerScript,
   detailScript,
   paletteScript,

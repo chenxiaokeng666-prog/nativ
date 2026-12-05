@@ -2,7 +2,6 @@ import { doesNotThrow } from 'node:assert/strict';
 import vm from 'node:vm';
 import { paletteScript } from '../dist/server/studio-ui/shell/palette.js';
 import { routerScript } from '../dist/server/studio-ui/shell/router.js';
-import { pulseScript } from '../dist/server/studio-ui/shell/pulse.js';
 import { runSuite, createStudio, loadModel, run, emoji } from './helpers/studio-e2e-fixture.mjs';
 
 // Run with `npx tsx tests/test-studio-e2e-shell.mjs`.
@@ -44,17 +43,12 @@ await runSuite('Studio shell end-to-end', 'ALL STUDIO SHELL E2E TESTS PASSED', a
     console.log('✔ Served page: 8 entries in 3 groups, removed pages gone, scripts parse, same origin');
   }
 
-  // Quiet pulse strip.
+  // Quiet frame: no pulse strip, a hidden banner and a status region for screen readers.
   {
-    const stub = { addEventListener() {} };
-    const pctx = vm.createContext({
-      Studio: { onPaint() {} }, pipe: { loaded: {}, escalations: [] },
-      live: { mode: 'live' }, $: () => stub, esc: (v) => String(v), location: {},
-    });
-    const parts = vm.runInContext(`${pulseScript}; pulseParts`, pctx);
-    const zero = parts({ loaded: true, offline: false, ms: 'm2 3/7', running: 0, blocked: 0, decisions: 0 });
-    eq(vm.runInContext('pulseHtml', pctx)(zero), '', 'pulse strip renders nothing when all counts are zero');
-    console.log('✔ Pulse: quiet when every count is zero');
+    ok(!served.includes('id="pulse"') && !served.includes('function pulseParts('), 'no pulse strip');
+    ok(/<p class="banner" id="banner" role="alert" hidden>/.test(served), 'banner is hidden while live');
+    ok(/id="live-status" role="status" aria-live="polite"/.test(served), 'live status region');
+    console.log('✔ Frame: quiet while live');
   }
 
   // 7. Command palette keys, driven through the real handler in a stubbed page.
@@ -161,7 +155,7 @@ await runSuite('Studio shell end-to-end', 'ALL STUDIO SHELL E2E TESTS PASSED', a
       listeners.hashchange();
       eq(ctx.Studio.state.view, view, `${hash} lands on ${view}`);
       eq(location.hash, `#${view}`, `${hash} rewrites the address to #${view}`);
-      eq(els['crumb-view'].textContent, order.find((p) => p.id === view).label, `${hash} updates the crumb`);
+      eq(els['crumb-view'], undefined, `${hash} touches no crumb`);
       ctx.Studio.state.view = 'tasks';
     }
     console.log('✔ Old links: #canvas to #flow, #pods to #agents, #overview to #home');

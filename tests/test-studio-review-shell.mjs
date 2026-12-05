@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { modelScript } from '../src/server/studio-ui/shell/model.ts';
-import { pulseScript } from '../src/server/studio-ui/shell/pulse.ts';
+import { renderStudioHtml } from '../src/server/studio-ui.ts';
 import { syncScript } from '../src/server/studio-ui/shell/sync.ts';
 import { pipelineStateScript } from '../src/server/studio-ui/shell/pipeline-state.ts';
 import { ICON_PATHS } from '../src/server/studio-ui/shell/icons.ts';
@@ -32,13 +32,9 @@ const kinds = model.needsYou.map((i) => `${i.kind}`);
 assert.deepEqual(kinds.sort(), ['lesson', 'plan', 'release']);
 assert.equal(model.reviewUnread, 4);
 
-const pctx = vm.createContext({
-  Studio: { onPaint() {} }, pipe: { loaded: {} }, live: { mode: 'live' },
-  $: () => ({ addEventListener() {} }), esc: String, location: {},
-});
-const parts = vm.runInContext(`${pulseScript}; pulseParts`, pctx);
-const ready = plain(parts({ loaded: true, offline: false, ms: 'm1', running: 0, blocked: 0, decisions: 0, review: 3 }));
-assert.deepEqual(ready.counts.map((c) => [c.key, c.n]), [['review', 3]]);
+const frameHtml = renderStudioHtml();
+assert.ok(!frameHtml.includes('pulseParts'), 'the review count is no longer shown in a pulse strip');
+assert.ok(!frameHtml.includes('id="pulse"'), 'no pulse strip in the page');
 
 assert.ok(/digest: '\/api\/pipeline\/digest'/.test(pipelineStateScript));
 assert.ok(/learnings/.test(pipelineStateScript));
