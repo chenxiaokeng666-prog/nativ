@@ -189,7 +189,7 @@ assert.ok(!emptyPlan.includes('class="canvas'));
 
 // Shell contract: page CSS is scoped, client code has no template literals.
 const page = pages.find((p) => p.id === 'flow');
-assert.ok(page.css.split('\n').filter(Boolean).every((l) => l.startsWith('#panel-flow')), 'css scoped');
+assert.ok(page.css.split('\n').filter(Boolean).every((l) => l.startsWith('.flow-view')), 'css scoped');
 assert.ok(!page.script.includes('`') && !page.script.includes('${'), 'no backticks or dollar-brace');
 assert.ok(pureScript.length > 0);
 

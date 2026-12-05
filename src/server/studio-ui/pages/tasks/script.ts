@@ -88,7 +88,15 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
   function flowTab(ctx) {
     var flow = Studio.pages.flow;
     if (!flow) return ui.empty('Flow is not available', '');
-    return '<div class="scroll-x">' + flow.render(ctx) + '</div>';
+    return '<div class="scroll-x">' + flow.render(ctx, true) + '</div>';
+  }
+
+  // Reuse the Flow page handlers; they repaint the current view.
+  function flowAct(name) {
+    return function (el, ctx) {
+      var flow = Studio.pages.flow;
+      if (flow) flow.actions[name](el, ctx);
+    };
   }
 
   function body(m, ctx) {
@@ -127,6 +135,10 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
       'tasks-add': function () { toast('Ask the architect to add a task to the plan.', 'ok'); },
       'tasks-wt-open': function (el) { Studio.openTask(el.getAttribute('data-tid')); },
       'tasks-wt-log': function (el) { Studio.taskAction('logs', el.getAttribute('data-tid')); },
+      'flow-mode': flowAct('flow-mode'),
+      'flow-focus': flowAct('flow-focus'),
+      'flow-clear': flowAct('flow-clear'),
+      'flow-implied': flowAct('flow-implied'),
       'tasks-wt-retry': function () { return loadWorktreesTab(); }
     }
   });

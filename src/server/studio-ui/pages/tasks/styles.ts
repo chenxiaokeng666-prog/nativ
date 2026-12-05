@@ -50,5 +50,6 @@ export const tasksCss = String.raw`#panel-tasks .tstats { display: flex; gap: 12
   white-space: nowrap;
 }
 #panel-tasks .wt-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+#panel-tasks .flow-bar { margin-bottom: 12px; }
 #panel-tasks .tempty { color: var(--fg-2); padding: 24px 0; }
 `;
