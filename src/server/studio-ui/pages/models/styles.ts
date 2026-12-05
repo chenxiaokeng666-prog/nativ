@@ -23,6 +23,7 @@ export const modelsCss = String.raw`#panel-models .models { display: flex; flex-
 #panel-models .fam-close { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--fg-2); font-size: 12px; cursor: pointer; }
 #panel-models .mroles { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; }
 #panel-models .mroles { line-height: normal; }
+#panel-models .mrole-wrap { display: block; }
 #panel-models .fam-card[data-family="claude"] .fam-avatar { color: var(--prov-claude) !important; background: var(--prov-claude-soft) !important; }
 #panel-models .fam-card[data-family="openai"] .fam-avatar { color: var(--prov-openai) !important; background: var(--prov-openai-soft) !important; }
 #panel-models .fam-card[data-family="gemini"] .fam-avatar { color: var(--prov-gemini) !important; background: var(--prov-gemini-soft) !important; }

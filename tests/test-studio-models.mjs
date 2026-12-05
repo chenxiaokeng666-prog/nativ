@@ -46,14 +46,15 @@ page.onShow();
 await new Promise((r) => setTimeout(r, 0));
 let html = page.render();
 assert.ok(html.includes('fam-name">Claude<') && html.includes('Not signed in'), 'family cards');
-assert.ok(html.includes('claude-cli · opus · max'), 'role chip');
-assert.ok(html.includes('aria-label="Model for worker"'), 'labelled select');
-assert.ok(html.includes('GPT-5 (no access)'), 'locked option');
+assert.ok(html.includes('<option value="claude-cli|opus" selected>claude · opus</option>'), 'saved model');
+assert.ok(html.includes('>Model for Worker</label>'), 'labelled select');
+assert.ok(html.includes('openai · gpt-5 (no access)'), 'locked option');
 assert.ok(html.includes('aria-invalid="true"'), 'locked row invalid');
-assert.ok(html.includes('You can&#39;t use gpt-5.'), 'plain message');
+assert.ok(html.includes('You can&#39;t use openai · gpt-5.'), 'plain message');
 assert.ok(html.includes('Fix 1 locked model to save'), 'blocked label');
-assert.ok(/data-act="models-save" disabled/.test(html), 'save disabled');
-assert.ok(html.includes('Default: 2'), 'default shown');
+assert.ok(/data-act="models-save" aria-disabled="true"/.test(html), 'save off');
+assert.ok(!html.includes('More settings') && !html.includes('Default: 2'), 'no settings fold');
+assert.ok(html.includes('role="radiogroup"') && html.includes('unknown'), 'effort switch and estimate');
 console.log('ok locked state');
 
 await page.actions['models-save']();
@@ -79,3 +80,22 @@ await page.actions['models-save']();
 assert.equal(puts.length, 2);
 assert.ok(page.render().includes('You can&#39;t use gpt-5.'), 'server issues shown after refusal');
 console.log('ok locked refusal');
+
+// A provider that has not answered shows the saved model with "Checking..." and holds Save team.
+pipe.providers = [providers[0]];
+page.actions['models-fallback']({ getAttribute: () => 'worker' });
+putFail = null;
+pipe.providers = [];
+html = page.render();
+assert.ok(html.includes('claude · opus · Checking...'), 'saved model while checking');
+assert.ok(/data-act="models-save" aria-disabled="true"/.test(html) && html.includes('>Checking...</button>'), 'save waits');
+pipe.providers = providers;
+console.log('ok checking providers');
+
+// Without the session key the actions that need it are hidden.
+pipe.session = { human: false };
+html = page.render();
+assert.ok(!html.includes('models-save') && !html.includes('models-refresh'), 'no save or refresh');
+pipe.session = { human: true };
+assert.ok(page.render().includes('models-refresh'), 'shown with the key');
+console.log('ok session key');

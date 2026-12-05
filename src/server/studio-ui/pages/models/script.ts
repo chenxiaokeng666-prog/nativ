@@ -50,7 +50,7 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
 
   function rolesPart() {
     if (m.error && !m.settings) {
-      return '<p class="bad" role="alert">' + esc(m.error) +
+      return '<p class="locked-msg" role="alert">' + esc(m.error) +
         '</p><button type="button" class="btn" data-act="models-retry">Retry</button>';
     }
     if (!m.settings) return '<div class="skeleton"></div>';
