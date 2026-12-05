@@ -19,6 +19,25 @@ export const paletteViewScript = String.raw`  // ─── Command palette (pure
     return id === q ? 0 : id.indexOf(q) === 0 ? 1 : 2;
   }
 
+  var commandList = [];
+  Studio.hasKey = function () { return false; };
+  Studio.commands = {
+    add: function (c) {
+      commandList = commandList.filter(function (x) { return x.id !== c.id; });
+      commandList.push(c);
+    },
+    list: function () { return commandList.slice(); },
+  };
+
+  function commandsFor(q) {
+    return commandList.filter(function (c) {
+      if (c.needsKey && !Studio.hasKey()) return false;
+      if (c.enabled && !c.enabled()) return false;
+      if (!q) return true;
+      return (c.label + ' ' + (c.words || '')).toLowerCase().indexOf(q) !== -1;
+    }).map(function (c) { return { command: c }; });
+  }
+
   /** Pages first ("Go to Flow"), then tasks matching id, title, agent id, agent label or any file. */
   Studio.paletteItems = function (query) {
     var model = Studio.model;
@@ -32,7 +51,10 @@ export const paletteViewScript = String.raw`  // ─── Command palette (pure
       tasks = q ? model.tasks.filter(function (t) { return taskHaystack(t).indexOf(q) !== -1; })
         .sort(function (a, b) { return matchRank(a, q) - matchRank(b, q); }) : emptyQueryTasks(model);
     }
-    return pages.concat(tasks.map(function (t) { return { task: t }; })).slice(0, PALETTE_MAX);
+    var cmds = commandsFor(q).slice(0, 3);
+    var room = Math.max(0, PALETTE_MAX - pages.length - cmds.length);
+    var rows = tasks.slice(0, room).map(function (t) { return { task: t }; });
+    return pages.concat(rows, cmds).slice(0, PALETTE_MAX);
   };
 
   Studio.paletteFrame = function () {
@@ -52,6 +74,10 @@ export const paletteViewScript = String.raw`  // ─── Command palette (pure
       var on = ' role="option" id="pal-opt-' + i + '" data-i="' + i + '" aria-selected="' + (i === sel) + '">';
       if (it.page) {
         return '<li' + on + '<span class="pal-ico">' + ui.svg(it.page.icon) + '</span><span class="t">Go to ' + esc(it.page.label) + '</span></li>';
+      }
+      if (it.command) {
+        return '<li' + on + '<span class="pal-ico"></span><span class="t">' +
+          esc(it.command.label) + '</span></li>';
       }
       var t = it.task;
       return '<li' + on + ui.statusIcon(t.status) + '<span class="mono faint hide-sm">' + esc(t.id) + '</span>' +

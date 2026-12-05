@@ -33,6 +33,7 @@ import { pulseScript } from './studio-ui/shell/pulse.js';
 import { routerScript } from './studio-ui/shell/router.js';
 import { detailScript } from './studio-ui/shell/detail.js';
 import { paletteScript } from './studio-ui/shell/palette.js';
+import { commandsScript } from './studio-ui/shell/commands.js';
 import { eventsToolsScript } from './studio-ui/shell/events-tools.js';
 import { bootScript } from './studio-ui/shell/boot.js';
 
@@ -74,6 +75,7 @@ const BODY = [
   routerScript,
   detailScript,
   paletteScript,
+  commandsScript,
   eventsToolsScript,
   bootScript(pages),
 ].join('');

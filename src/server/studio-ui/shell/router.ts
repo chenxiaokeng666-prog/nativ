@@ -87,6 +87,17 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
     document.documentElement.setAttribute('data-theme', theme);
     try { localStorage.setItem('nativ-studio:theme', theme); } catch (e) { /* private mode */ }
   }
+  // The saved value is light or dark; no saved value means the system setting.
+  Studio.theme = function () {
+    var saved = null;
+    try { saved = localStorage.getItem('nativ-studio:theme'); } catch (e) { /* private mode */ }
+    return saved === 'light' || saved === 'dark' ? saved : 'system';
+  };
+  Studio.setTheme = function (mode) {
+    if (mode !== 'system') { applyTheme(mode); return; }
+    document.documentElement.removeAttribute('data-theme');
+    try { localStorage.removeItem('nativ-studio:theme'); } catch (e) { /* private mode */ }
+  };
   $('btn-theme').addEventListener('click', function () {
     var root = document.documentElement;
     var dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;

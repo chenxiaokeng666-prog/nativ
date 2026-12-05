@@ -38,6 +38,7 @@ export const paletteScript = String.raw`  // ─── Command palette ───
     if (!it) return;
     pal.opener = null;
     closePalette();
+    if (it.command) { it.command.run(); return; }
     if (it.page) { Studio.go(it.page.id); return; }
     Studio.state.milestoneId = it.task.milestoneId;
     openDetail(it.task.id);

@@ -339,3 +339,10 @@ const api = {
 }
 
 console.log('\nALL STUDIO SHELL TESTS PASSED');
+
+{
+  const html = renderStudioHtml({});
+  assert.match(html, /Studio\.commands = \{/, 'palette has a command registry');
+  assert.match(html, /if \(it\.command\) \{ it\.command\.run\(\); return; \}/, 'Enter runs a command');
+  console.log('✔ Palette runs commands');
+}
