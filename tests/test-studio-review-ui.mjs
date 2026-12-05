@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import { reviewScript } from '../dist/server/studio-ui/pages/review/script.js';
-import { reviewQueueScript } from '../dist/server/studio-ui/shell/review-queue.js';
-import { reviewPage } from '../dist/server/studio-ui/pages/review/index.js';
-import { pages } from '../dist/server/studio-ui/pages/index.js';
+import { createStudio, run } from './helpers/studio-harness.mjs';
+import { wrapPage } from '../src/server/studio-ui/shell/pure.ts';
+import { pages } from '../src/server/studio-ui/pages/index.ts';
+import { reviewScript } from '../src/server/studio-ui/pages/review/script.ts';
+import { reviewQueueScript } from '../src/server/studio-ui/shell/review-queue.ts';
+import { reviewPage } from '../src/server/studio-ui/pages/review/index.ts';
 
-// Run with `npm run build && npx tsx tests/test-studio-review-ui.mjs`.
-console.log('--- Studio Review page: states, actions and keyless variant ---');
+// Run with `npx tsx tests/test-studio-review-ui.mjs`.
+console.log('--- Studio Review page: groups, bulk approval, decide and keyless variant ---');
 
 assert.equal(reviewPage.id, 'review');
 const ids = pages.map((p) => p.id);
@@ -15,169 +16,139 @@ assert.ok(!reviewScript.includes('`') && !reviewScript.includes('${'));
 
 const entry = (id, extra = {}) => ({
   id, at: '2026-11-19T14:02:00.000Z', kind: 'lesson', ref: 'ls-1', summary: `Summary ${id}`,
-  decision: 'approved', reason: 'fits', decider: { kind: 'agent', role: 'architect', provider: 'x', model: 'sonnet' },
-  undo: { status: 'available', restores: 'The lesson goes back to proposed.' }, ...extra,
+  decision: 'approved', decider: { kind: 'agent', role: 'architect', model: 'sonnet' },
+  undo: { status: 'available' }, ...extra,
 });
 
-function load({ human, entries, errors = {} }) {
-  let page = null;
-  const calls = [];
-  const toasts = [];
-  const ctx = {
-    Studio: {
-      ui: { esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;') },
-      registerPage: (id, def) => { page = def; },
-      repaint: () => {},
-    },
-    pipe: { session: { human }, digest: { entries, unread: 0 }, errors },
-    localStorage: { getItem: () => null, setItem: () => {} },
-    errorCard: (what, msg) => `<error>${msg}</error>`,
-    staleNote: () => '',
-    fetchPipeline: () => Promise.resolve(),
-    copyText: () => {},
-    toast: (m, k) => toasts.push([m, k]),
-    postJson: (path, body) => {
-      calls.push([path, body]);
-      return ctx.reply(path);
-    },
-    reply: () => Promise.resolve({ ok: true }),
-    Date, Promise,
-  };
-  vm.createContext(ctx);
-  vm.runInContext(reviewQueueScript, ctx);
-  vm.runInContext(reviewScript, ctx);
-  const el = (act, id) => ({ getAttribute: (n) => (n === 'data-id' ? id : n === 'data-f' ? id : null) });
-  return { ctx, page, calls, toasts, el };
+function load({ human = true, digest = [] } = {}) {
+  const ctx = createStudio();
+  ctx.calls = [];
+  ctx.toasts = [];
+  ctx.reply = () => Promise.resolve({ ok: true });
+  ctx.__human = human;
+  ctx.__digest = digest;
+  run(ctx, `var pipe = { session: { human: __human }, digest: { entries: __digest, unread: 0 },
+    lessons: [{ id: 'ls-1', status: 'proposed', insight: 'Use tabs', seen: 'h1', proposedBy: 'worker' }],
+    planChanges: [
+      { id: 'pc-1', status: 'proposed', change: { notes: 'x' }, reason: 'Reorder', seen: 'h2' },
+      { id: 'pc-2', status: 'proposed', change: { dropTask: 'task-1' }, reason: 'Drop it', seen: 'h3' },
+      { id: 'pc-3', status: 'proposed', review: { held: true }, change: { notes: 'y' } }],
+    escalations: [{ id: 'esc-1', type: 'missing_credential', reason: 'Needs a sign-in' }],
+    errors: { digest: null }, loaded: {} };
+    var fetchPipeline = function () { return Promise.resolve(); }; Studio.repaint = function () {};
+    var errorCard = function (w, m) { return m; };
+    var toast = function (m, k) { toasts.push([m, k]); };
+    var postJson = function (p, b) { calls.push([p, b]); return reply(p); };
+    var refreshUi = function () {};`);
+  run(ctx, reviewQueueScript);
+  run(ctx, wrapPage(pages.find((p) => p.id === 'review').script));
+  return { ctx, page: ctx.Studio.pages.review, calls: ctx.calls, toasts: ctx.toasts };
 }
+const el = (id, input) => ({ getAttribute: () => id, parentNode: { querySelector: () => input || null } });
+const tick = () => new Promise((r) => setTimeout(r, 0));
 
-const one = [entry('rd-012')];
-let s = load({ human: true, entries: one });
+let s = load();
 let html = s.page.render();
-assert.ok(html.includes('0 to review') === false);
-assert.ok(html.includes('1 to review'));
-assert.ok(html.includes('Lesson') && html.includes('by architect agent (sonnet)'));
-assert.ok(html.includes('fits the plan'));
-assert.ok(html.includes('data-act="rv-undo"') && html.includes('Looks right'));
-assert.equal(typeof s.ctx.Studio.reviewRow, 'function');
+assert.ok(html.includes('Low risk · 2') && html.includes('Use tabs') && html.includes('Reorder'));
+assert.ok(html.includes('data-act="rv-bulk"'));
+assert.ok(html.includes('Needs one click each · 2'));
+assert.ok(html.includes('Drop it') && html.includes('Needs a sign-in'));
+assert.ok(html.includes('data-act="rv-details"') && html.includes('data-act="rv-decide"'));
+assert.ok(html.includes('Credential') && html.includes('Plan change'));
+// Drops, held items and escalations never reach the low-risk group.
+const lowPart = html.split('Needs one click each')[0];
+assert.ok(!lowPart.includes('Drop it') && !lowPart.includes('Needs a sign-in'));
+assert.ok(!lowPart.includes('pc-3'));
+assert.ok(html.includes('data-count="4">4<'), 'header count equals the queue');
+assert.equal(s.ctx.Studio.reviewQueue.count, 4);
+assert.equal(s.ctx.Studio.reviewQueue.lowCount, 2);
 
-// Inline confirm, then a failing undo is not optimistic.
-s.page.actions['rv-undo'](s.el('', 'rd-012'));
+// Mark all good: banner at once, request with the low ids only, rows approved and faded
+s.ctx.reply = () => Promise.resolve({ ok: true, batchId: 'bk-1', approved: ['ls-1', 'pc-1'], skipped: [] });
+s.page.actions['rv-bulk']();
 html = s.page.render();
-assert.ok(html.includes('Undo rd-012? The lesson goes back to proposed.'));
-assert.ok(html.includes('rv-confirm') && html.includes('rv-cancel'));
-s.ctx.reply = () => Promise.reject(new Error('Undo refused: plan moved on'));
-s.page.actions['rv-confirm'](s.el('', 'rd-012'));
-assert.ok(s.page.render().includes('Undoing...'));
-await new Promise((r) => setTimeout(r, 0));
-assert.equal(JSON.stringify(s.calls[0]), JSON.stringify(['/api/pipeline/digest/undo', { id: 'rd-012' }]));
-assert.ok(s.toasts[0][0].includes('Undo refused'));
-assert.ok(s.page.render().includes('data-act="rv-undo"'));
-
-// Looks right is optimistic and rolls back on failure.
-s.ctx.reply = () => Promise.reject(new Error('HUMAN_KEY_REQUIRED'));
-s.page.actions['rv-seen'](s.el('', 'rd-012'));
-assert.ok(s.page.render().includes('Nothing to review.'));
-await new Promise((r) => setTimeout(r, 0));
-assert.ok(s.page.render().includes('Summary rd-012'));
-assert.equal(s.toasts.length, 2);
-
-// Without a key: command and Copy, no buttons.
-s = load({ human: false, entries: one });
+assert.ok(html.includes('2 low-risk items approved.'));
+assert.ok(html.includes('rv-item approved') && html.includes('Approved'));
+assert.ok(html.includes('Needs one click each · 2'), 'one-click group untouched');
+await tick();
+assert.equal(JSON.stringify(s.calls[0]), JSON.stringify(['/api/pipeline/review/bulk', { ids: ['ls-1', 'pc-1'] }]));
 html = s.page.render();
-assert.ok(html.includes('nativ digest undo rd-012') && html.includes('Copy'));
-assert.ok(html.includes('Open Studio from your terminal'));
-assert.ok(!html.includes('rv-undo') && !html.includes('Looks right'));
+assert.ok(html.includes('data-act="rv-bulk-undo"'));
+assert.ok(!html.includes('data-act="rv-bulk"'));
 
-// Undone row, empty, filter-empty and error states.
-s = load({ human: true, entries: [entry('rd-1', { undo: { status: 'undone', undoneBy: 'ana', undoneAt: '2026-11-19T14:02:00.000Z' } })] });
-s.page.actions['rv-filter'](s.el('', 'undone'));
-assert.ok(s.page.render().includes('Undone by ana at'));
-assert.ok(load({ human: true, entries: [] }).page.render().includes('No agent decisions yet.'));
-assert.ok(s.page.skeleton().includes('skel'));
-const bad = load({ human: true, entries: [], errors: { digest: 'boom' } });
-assert.ok(bad.page.render().includes('boom'));
-console.log('ok');
+// Undo clears the banner; an expired window clears it and tells the owner
+s.page.actions['rv-bulk-undo']();
+await tick();
+assert.equal(s.calls[1][0], '/api/pipeline/review/bulk/undo');
+assert.equal(s.calls[1][1].batchId, 'bk-1');
+assert.ok(!s.page.render().includes('rv-bulk-undo'));
+s.ctx.reply = () => Promise.resolve({ ok: true, batchId: 'bk-2', approved: ['ls-1'], skipped: [] });
+s.page.actions['rv-bulk']();
+await tick();
+s.ctx.reply = () => Promise.reject(Object.assign(new Error('Undo window passed'), { code: 'UNDO_EXPIRED' }));
+s.page.actions['rv-bulk-undo']();
+await tick();
+assert.ok(s.toasts.some((t) => t[0].includes('Undo window passed')));
+assert.ok(!s.page.render().includes('data-undo'));
 
-// Bulk review: low-risk group, Mark all good, Undo banner and the one-click group.
-function bulkLoad(extra = {}) {
-  const s = load({ human: true, entries: [] });
-  const esc = s.ctx.Studio.ui.esc;
-  const ctx2 = s.ctx;
-  ctx2.esc = esc;
-  ctx2.Studio.tiles = {
-    frame: (p) => `<tile>${p.title}${p.body || ''}</tile>`,
-    feedRow: (p) => `<row>${p.title}:${p.detail}</row>`,
-  };
-  ctx2.Studio.right = {
-    reviewSummary: (p) => (p.batch
-      ? `<b>${p.batch.items.length} approved</b><button data-act="rv-bulk-undo" data-undo="${p.batch.id}">Undo</button>`
-      : `<b>${p.lessons + p.planChanges} waiting</b><button data-act="rv-bulk">Mark all good</button>`),
-  };
-  ctx2.Studio.go = (v) => { ctx2.went = v; };
-  ctx2.Date = Date;
-  ctx2.pipe.lessons = [{ id: 'ls-1', status: 'proposed', insight: 'Use tabs' }];
-  ctx2.pipe.planChanges = [
-    { id: 'pc-1', status: 'proposed', change: { notes: 'x' }, reason: 'Reorder' },
-    { id: 'pc-2', status: 'proposed', change: { dropTask: 'task-1' }, reason: 'Drop it' },
-    { id: 'pc-3', status: 'proposed', review: { held: true }, change: { notes: 'y' } },
-  ];
-  ctx2.pipe.escalations = [{ id: 'esc-1', type: 'credential' }];
-  Object.assign(ctx2.pipe, extra);
-  return s;
-}
-
-const b = bulkLoad();
-let bhtml = b.page.render();
-assert.ok(bhtml.includes('Low risk · 2') && bhtml.includes('Use tabs') && bhtml.includes('Reorder'));
-assert.ok(bhtml.includes('data-act="rv-bulk"'));
-assert.ok(bhtml.includes('Needs one click each · 2'));
-assert.ok(bhtml.includes('Drop it') && bhtml.includes('esc-1') === false || bhtml.includes('credential'));
-assert.ok(bhtml.includes('data-act="rv-details"') && bhtml.includes('data-act="rv-decide"'));
-// Drops, held items and escalations never reach the low-risk group or the bulk request.
-const lowPart = bhtml.split('Needs one click each')[0];
-assert.ok(!lowPart.includes('Drop it') && !lowPart.includes('credential'));
-b.ctx.reply = () => Promise.resolve({ ok: true, batchId: 'bk-1', approved: ['ls-1', 'pc-1'], skipped: [] });
-b.page.actions['rv-bulk']();
-// The rows leave and the banner shows at once, before the server answers.
-assert.ok(b.page.render().includes('2 approved'));
-assert.ok(!b.page.render().includes('Low risk · 2'));
-await new Promise((r) => setTimeout(r, 0));
-assert.equal(JSON.stringify(b.calls[0]), JSON.stringify(['/api/pipeline/review/bulk', { ids: ['ls-1', 'pc-1'] }]));
-bhtml = b.page.render();
-assert.ok(bhtml.includes('2 approved') && bhtml.includes('data-act="rv-bulk-undo"'));
-
-// Undo clears the banner; an expired window clears it and tells the owner.
-b.ctx.reply = () => Promise.resolve({ ok: true });
-b.page.actions['rv-bulk-undo']();
-await new Promise((r) => setTimeout(r, 0));
-assert.equal(b.calls[1][0], '/api/pipeline/review/bulk/undo');
-assert.equal(b.calls[1][1].batchId, 'bk-1');
-assert.ok(!b.page.render().includes("rv-bulk-undo"));
-b.ctx.reply = () => Promise.resolve({ ok: true, batchId: 'bk-2', approved: ['ls-1'], skipped: [] });
-b.page.actions['rv-bulk']();
-await new Promise((r) => setTimeout(r, 0));
-b.ctx.reply = () => Promise.reject(Object.assign(new Error('Undo window passed'), { code: 'UNDO_EXPIRED' }));
-b.page.actions['rv-bulk-undo']();
-await new Promise((r) => setTimeout(r, 0));
-assert.ok(b.toasts.some((t) => t[0].includes('Undo window passed')));
-assert.ok(!b.page.render().includes("data-undo"));
-b.page.actions['rv-decide']();
-assert.equal(b.ctx.went, 'home');
-
-// A failed bulk request puts the rows back and tells the owner.
-const f = bulkLoad();
+// A failed bulk request puts the rows back and tells the owner
+const f = load();
 f.ctx.reply = () => Promise.reject(new Error('Bulk refused'));
 f.page.actions['rv-bulk']();
-assert.ok(!f.page.render().includes('Low risk · 2'));
-await new Promise((r) => setTimeout(r, 0));
+await tick();
 assert.ok(f.page.render().includes('Low risk · 2'));
 assert.ok(f.toasts.some((t) => t[0] === 'Bulk refused'));
 
-// Decided entries are never open rows, however full the digest is.
-const decided = ['approved', 'rejected', 'applied'].map((d, i) => entry(`rd-${i}`, { decision: d, ref: ['ls-1', 'pc-1', 'pc-2'][i] }));
-const d = bulkLoad({ digest: { entries: decided, unread: 0 } });
+// Decided entries are never open rows, however full the digest is
+const decided = ['approved', 'rejected', 'applied'].map((d, i) => entry(`rd-${i}`,
+  { decision: d, ref: ['ls-1', 'pc-1', 'pc-2'][i] }));
+const d = load({ digest: decided });
 const q = d.ctx.Studio.reviewQueue;
 assert.equal(q.lowCount, 0);
 assert.equal(q.oneCount, 1);
 assert.equal(q.count, 1);
-console.log('ok bulk');
+assert.ok(!d.page.render().includes('Rejected') && !d.page.render().includes('Decision history'));
+assert.ok(d.page.render().includes('Low risk · 1') && d.page.render().includes('3 auto-decisions'));
+
+// Decide: Details unfolds text, Decide unfolds choices, routes carry the seen hash and the reason
+s = load();
+s.page.actions['rv-details'](el('pc-2'));
+html = s.page.render();
+assert.ok(html.includes('dropTask: task-1'));
+assert.ok(!html.includes('rv-reason'));
+s.page.actions['rv-decide'](el('pc-2'));
+assert.ok(s.page.render().includes('data-act="rv-approve"') && s.page.render().includes('rv-reason'));
+s.page.actions['rv-approve'](el('pc-2', { value: 'fine' }));
+assert.equal(JSON.stringify(s.calls[0]),
+  JSON.stringify(['/api/pipeline/plan-changes/decide', { id: 'pc-2', decision: 'approve', seen: 'h3', note: 'fine' }]));
+s.page.actions['rv-reject'](el('ls-1', { value: '' }));
+assert.equal(s.calls[1][0], '/api/pipeline/learnings/decide');
+assert.equal(s.calls[1][1].seen, 'h1');
+s.page.actions['rv-approve'](el('esc-1', { value: '' }));
+assert.equal(s.calls[2][0], '/api/pipeline/escalations/resolve');
+assert.equal(s.calls[2][1].escalationId, 'esc-1');
+await tick();
+
+// A refused decision puts the row back with the reason
+s = load();
+s.ctx.reply = () => Promise.reject(new Error('Decision refused'));
+s.page.actions['rv-approve'](el('ls-1', { value: '' }));
+assert.ok(!s.page.render().includes('Use tabs'));
+await tick();
+assert.ok(s.page.render().includes('Use tabs'));
+assert.ok(s.toasts.some((t) => t[0] === 'Decision refused'));
+
+// Keyless: rows show, the buttons give way to one line
+const k = load({ human: false });
+html = k.page.render();
+assert.ok(html.includes('Open Studio from your own terminal to approve.'));
+assert.ok(!html.includes('data-act="rv-bulk"') && !html.includes('data-act="rv-decide"'));
+assert.ok(html.includes('Use tabs') && html.includes('Drop it'));
+assert.ok(html.indexOf('data-group="low"') < html.indexOf('data-group="one"'));
+
+// Loading and error states
+assert.ok(s.page.skeleton().includes('skel'));
+const bad = load();
+run(bad.ctx, 'pipe.errors.digest = "boom"');
+assert.ok(bad.page.render().includes('boom'));
+console.log('ok');
