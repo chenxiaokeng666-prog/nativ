@@ -189,7 +189,8 @@ await test('page source parses and has no backticks or template placeholders', (
 
 await test('header names Mission Control and keeps the old section ids out', async () => {
   const html = await tiles(routes);
-  assert.match(html, /<h1>Mission Control<\/h1>/);
+  assert.match(html, /<h1 class="ui-head-title">Mission Control<\/h1>/);
+  assert.match(html, /class="ui-head-context">Milestone m2 · Second milestone · 4 of 5 tasks done</);
   assert.match(html, /class="bento-grid"/);
   assert.doesNotMatch(html, /data-sec="(running|next|milestone|activity)"/);
 });
@@ -198,8 +199,8 @@ await test('queue buttons show only with the key', async () => {
   const none = await tiles(routes, { human: false });
   assert.doesNotMatch(none, /Pause all after step|Run queue<\/button>/);
   const html = await tiles(routes, { human: true });
-  assert.match(html, /data-act="home-pause"[^>]*>Pause all after step</);
-  assert.match(html, /data-act="home-run"[^>]*>Run queue</);
+  assert.match(html, /data-act="home-pause"[^>]*>(<span[^]*?<\/span>)?Pause all after step</);
+  assert.match(html, /data-act="home-run"[^>]*>(<span[^]*?<\/span>)?Run queue</);
 });
 
 await test('hidden tiles do not render', async () => {
@@ -223,7 +224,7 @@ await test('one failing tile does not blank the others', async () => {
 
 await test('agents tile shows the provider chip and the empty sentence', async () => {
   const html = await tiles(routes);
-  assert.match(html, /Worker · task-1/);
+  assert.match(html, /agent-name">Worker<\/span> <span class="agent-task">· task-1</);
   assert.match(html, /claude · sonnet-5-5 · med/);
   assert.match(html, /Writing the page · step 7/);
   const idle = await tiles({ ...routes, '/api/pipeline/agents': { ok: true, agents: [agent({ state: 'idle' })] } });
@@ -233,7 +234,7 @@ await test('agents tile shows the provider chip and the empty sentence', async (
 await test('usage tile reads the usage route and says when it resets', async () => {
   const html = await tiles(routes);
   assert.match(html, /50%/);
-  assert.match(html, /Resets in 2h 10m/);
+  assert.match(html, /class="ring-note">Resets in 2h 10m</);
   const none = await tiles({ ...routes, '/api/pipeline/usage': { ok: true, usage: { share: null }, resetsAt: null } });
   assert.match(none, /Usage share not measured yet/);
 });
@@ -241,9 +242,15 @@ await test('usage tile reads the usage route and says when it resets', async () 
 await test('spend and mix tiles read the stats route', async () => {
   const html = await tiles(routes);
   assert.match(html, /\$12\.50/);
-  assert.match(html, /Highest day 2026-09-29 \$5\.00/);
-  assert.match(html, /claude[^]*75%/);
-  assert.match(html, /gemini[^]*25%/);
+  assert.doesNotMatch(html, /\d{4}-\d{2}-\d{2}/, 'no ISO date');
+  assert.match(html, /Claude 75% of steps/);
+  assert.match(html, /Gemini 25%/);
+  const days = { ...routes['/api/pipeline/studio/home/stats'], spend: { weekUsd: 6, highestDay: null,
+    days: [{ day: '2026-12-02', usd: 1 }, { day: '2026-12-03', usd: 5 }, { day: '2026-12-04', usd: null }] } };
+  const week = await tiles({ ...routes, '/api/pipeline/studio/home/stats': days });
+  assert.match(week, /\$6\.00 · Thursday highest/);
+  assert.match(week, /Friday: price unknown/);
+  assert.doesNotMatch(week, /2026-12/);
   const bare = await tiles({ ...routes, '/api/pipeline/studio/home/stats': { ok: true,
     spend: { weekUsd: null, highestDay: null }, mix: { providers: [] } } });
   assert.match(bare, /price unknown/);
@@ -254,21 +261,22 @@ await test('spend and mix tiles read the stats route', async () => {
 await test('milestone tile shows progress and counts', async () => {
   const html = await tiles(routes);
   assert.match(html, /data-tile="milestone"/);
-  assert.match(html, /Second milestone/);
-  assert.match(html, /80%/);
+  assert.match(html, /<h3>Milestone m2<\/h3>/);
+  assert.match(html, /data-fact="milestone">80%</);
   assert.match(html, /4 done · 0 running · 1 waiting/);
-  assert.match(html, /width:80%/);
+  assert.match(html, /seg seg-done[^>]*flex:4/);
 });
 
-await test('feed tile lists the latest tasks with state words', async () => {
+await test('feed tile reads activity events, and says so when there are none', async () => {
   const html = await tiles(routes);
   const feed = html.slice(html.indexOf('data-tile="feed"'));
-  assert.match(feed, /Title of task-2/);
-  assert.match(feed, /Done, took 4m 00s/);
-  assert.equal((feed.match(/class="feed-row/g) || []).length, 7);
+  assert.match(feed, /Nothing has happened yet\./);
+  assert.equal((feed.match(/class="feed-row/g) || []).length, 0);
   assert.doesNotMatch(feed, />(completed|started)</);
+  assert.doesNotMatch(feed, /Title of task-/);
   const busy = await tiles(routes, { data: busyApi() });
-  assert.match(busy, /Title of task-c[^]*?Running/);
+  assert.match(busy, /data-tile="feed"[^]*Nothing has happened yet\./);
+  assert.doesNotMatch(busy, /Title of task-c[^]*?Running/);
 });
 
 console.log('\n' + passed + ' Studio Home checks passed');

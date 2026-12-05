@@ -13,19 +13,21 @@ await runSuite('Studio Home end-to-end', 'ALL STUDIO HOME E2E TESTS PASSED', asy
   // Mission Control tiles for the active milestone, and the next milestone when one is done.
   {
     const html = renderPage('home', api);
-    match(html, /<h1>Mission Control<\/h1>/);
+    match(html, /<h1 class="ui-head-title">Mission Control<\/h1>/);
+    match(html, /Milestone m2 · Build: the engine · 7 of 12 tasks done/, 'context line above the title');
     for (const tile of ['agents', 'usage', 'first', 'milestone', 'spend', 'mix', 'feed']) {
       match(html, new RegExp(`data-tile="${tile}"`), `${tile} tile`);
     }
     const ms = between(c, html, 'data-tile="milestone"', '</section>');
     match(ms, /m2/, 'milestone tile names the active milestone');
     match(ms, /7 done . 1 running . 4 waiting/, 'counts of done, running and waiting');
-    match(ms, /7 of 12/, 'progress count');
+    match(ms, /58%/, 'percent of the milestone');
+    match(ms, /data-fact="milestone"/, 'milestone fact');
     const calm = JSON.parse(JSON.stringify(api));
     for (const t of calm.milestones[1].tasks) t.status = 'completed';
     const calmMs = between(c, renderPage('home', calm), 'data-tile="milestone"', '</section>');
-    match(calmMs, /m3 Later: polish/, 'tile moves on to the next milestone');
-    match(calmMs, /0 of 1/);
+    match(calmMs, /Milestone m3/, 'tile moves on to the next milestone');
+    match(calmMs, /0 done . 0 running . 1 waiting/);
     console.log('✔ Home: Mission Control tiles and milestone progress');
   }
 

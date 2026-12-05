@@ -1,0 +1,47 @@
+[
+  {
+    "text": "task-239 passed its check first try",
+    "property": "missing",
+    "reason": "#bento-data-gaps Feed \"passed its check first try\", \"check failed, retrying (1 of 3)\""
+  },
+  {
+    "text": "task-239 passed its check",
+    "property": "extra",
+    "reason": "#bento-data-gaps Feed \"passed its check first try\", \"check failed, retrying (1 of 3)\""
+  },
+  {
+    "text": "task-240 check failed, retrying (1 of 3)",
+    "property": "missing",
+    "reason": "#bento-data-gaps Feed \"passed its check first try\", \"check failed, retrying (1 of 3)\""
+  },
+  {
+    "text": "task-240 check failed",
+    "property": "extra",
+    "reason": "#bento-data-gaps Feed \"passed its check first try\", \"check failed, retrying (1 of 3)\""
+  },
+  {
+    "text": "Contract patch auto-resolved: resetAt",
+    "property": "missing",
+    "reason": "#bento-data-gaps Feed \"Contract patch auto-resolved: resetAt\""
+  },
+  {
+    "text": "Escalation approved: esc-12",
+    "property": "extra",
+    "reason": "#bento-data-gaps Feed \"Contract patch auto-resolved: resetAt\""
+  },
+  {
+    "text": "You messaged worker on task-241",
+    "property": "missing",
+    "reason": "#bento-data-gaps \"You messaged ...\" in the feed"
+  },
+  {
+    "text": "15:09",
+    "property": "missing",
+    "reason": "#bento-data-gaps \"You messaged ...\" in the feed"
+  },
+  {
+    "text": "Just happened",
+    "property": "h",
+    "reason": "#bento-data-gaps \"You messaged ...\" in the feed: the fourth row is not shown"
+  }
+]
