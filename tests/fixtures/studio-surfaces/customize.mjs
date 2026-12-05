@@ -12,7 +12,6 @@ export const css = [...shell.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((
 async function page(answer, human = true) {
   const ctx = createStudio();
   ctx.pipe = { session: { human }, status: { projectName: 'p' }, worktrees: [] };
-  ctx.mainWorktree = () => ({ branch: 'dev', path: '/work/p' });
   ctx.localStorage = { getItem: () => null, setItem: () => {} };
   ctx.document = { documentElement: { setAttribute() {}, removeAttribute() {} },
     getElementById: () => ({ getAttribute: (k) => (k === 'data-version' ? '1.0.0' : 'p') }),

@@ -1,4 +1,4 @@
-// Customize page: tile toggles, live preview, density, panel and theme; every change saves at once.
+// Customize page: tile toggles, live preview, density and panel; every change saves at once.
 export const customizeScript = String.raw`
   var CZ_URL = '/api/pipeline/studio/home';
   var CZ_KEY_NOTE = 'Open Studio from your own terminal to change these.';
@@ -7,7 +7,6 @@ export const customizeScript = String.raw`
     ['spend', 'Spend this week', 1], ['mix', 'Model mix', 2], ['feed', 'Just happened', 2],
     ['worktrees', 'Worktrees', 1]];
   var CZ_DENSITY = [{ id: 'comfortable', label: 'Comfortable' }, { id: 'compact', label: 'Compact' }];
-  var CZ_THEME = [{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }, { id: 'system', label: 'System' }];
   var cz = { tiles: [], density: 'comfortable', error: '', loaded: false };
 
   function czHasKey() { return !!(pipe.session && pipe.session.human); }
@@ -36,25 +35,6 @@ export const customizeScript = String.raw`
       (Studio.prefs.rightPanel ? ' checked' : '') + '>Show the right panel</label>';
   }
 
-  function czTheme() {
-    var pills = Studio.ui.pills(CZ_THEME, Studio.theme())
-      .replace(/data-pill=/g, 'data-act="cz-theme" data-pill=');
-    return '<section class="cz-row"><span class="cz-label">Theme</span>' + pills + '</section>';
-  }
-
-  function czWorkspace() {
-    var main = mainWorktree();
-    var brand = document.getElementById('brand');
-    var name = (pipe.status && pipe.status.projectName) || (brand && brand.getAttribute('data-project')) || '';
-    var version = brand ? brand.getAttribute('data-version') : '';
-    var rows = [['Project', name], ['Branch', main ? main.branch : ''], ['Folder', main ? main.path : ''],
-      ['Version', version ? 'v' + version : '']];
-    var body = rows.filter(function (r) { return r[1]; }).map(function (r) {
-      return '<div class="cz-fact"><span>' + esc(r[0]) + '</span><code>' + esc(r[1]) + '</code></div>';
-    }).join('');
-    return Studio.ui.fold({ title: 'About this workspace', body: body });
-  }
-
   function czCanvas() {
     var note = czHasKey() ? '' : '<p class="cz-note">' + CZ_KEY_NOTE + '</p>';
     var shown = czShown();
@@ -75,7 +55,7 @@ export const customizeScript = String.raw`
     var head = '<header><h1>Customize home</h1><div class="cz-sub">Choose the tiles on your home ' +
       'screen. The preview updates as you go.</div></header>';
     var canvas = cz.loaded ? czCanvas() : '';
-    return '<div class="cz">' + head + czState() + canvas + czTheme() + czWorkspace() + '</div>';
+    return '<div class="cz">' + head + czState() + canvas + '</div>';
   }
 
   function czLoad() {
@@ -119,8 +99,7 @@ export const customizeScript = String.raw`
     actions: {
       'cz-toggle': czToggle,
       'cz-density': function (el) { return czSave({ tiles: cz.tiles, density: el.getAttribute('data-seg') }); },
-      'cz-panel': function (el) { Studio.setRightPanel(el.checked); },
-      'cz-theme': function (el) { Studio.setTheme(el.getAttribute('data-pill')); Studio.repaint('customize'); }
+      'cz-panel': function (el) { Studio.setRightPanel(el.checked); }
     }
   });
 `;

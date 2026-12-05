@@ -38,6 +38,8 @@ let html = page.render();
 assert.match(html, /Customize home/);
 assert.equal((html.match(/class="cz-tile /g) || []).length, 2, 'preview shows the enabled tiles');
 assert.doesNotMatch(html, /cz-save|Cancel/, 'no Save or Cancel button');
+assert.doesNotMatch(html, /Theme|cz-theme|About this workspace|cz-fact/, 'no theme or workspace part');
+assert.equal(page.actions['cz-theme'], undefined, 'no theme action on this page');
 
 const el = (key) => ({ getAttribute: () => key });
 page.actions['cz-toggle'](el('mix'));

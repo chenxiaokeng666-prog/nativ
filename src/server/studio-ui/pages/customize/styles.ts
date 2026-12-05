@@ -47,6 +47,4 @@ html[data-right-panel="off"] .bento-app { grid-template-columns: var(--bento-sid
 #panel-customize .cz-panel input { width: 18px; height: 18px; }
 #panel-customize .cz-note { margin: 0; font-size: 13px; color: var(--fg-3); }
 #panel-customize .cz-error { margin: 0; color: var(--bad); }
-#panel-customize .cz-fact { display: flex; gap: 12px; font-size: 13px; padding: 4px 0; }
-#panel-customize .cz-fact span { width: 80px; color: var(--fg-3); }
 `;

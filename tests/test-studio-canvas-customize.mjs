@@ -3,6 +3,8 @@ import vm from 'node:vm';
 import { createStudio } from './helpers/studio-harness.mjs';
 import { wrapPage } from '../src/server/studio-ui/shell/pure.ts';
 import { prefsScript } from '../src/server/studio-ui/shell/prefs.ts';
+import { commandsScript } from '../src/server/studio-ui/shell/commands.ts';
+import { paintScript } from '../src/server/studio-ui/shell/paint.ts';
 import { customizePage } from '../src/server/studio-ui/pages/customize/index.ts';
 
 // Run with `npx tsx tests/test-studio-canvas-customize.mjs`.
@@ -38,13 +40,18 @@ const { ctx, page } = await open();
 let html = page.render();
 for (const word of ['Live agents', 'Usage window', 'Passed first try', 'Milestone progress', 'Spend this week',
   'Model mix', 'Just happened', 'Worktrees', 'Home preview · 2 tiles', 'Comfortable', 'Compact',
-  'Show the right panel', 'Theme', 'About this workspace', 'Choose the tiles on your home screen.']) {
+  'Show the right panel', 'Choose the tiles on your home screen.']) {
   assert.ok(html.includes(word), word);
 }
-assert.ok(html.indexOf('Show the right panel') < html.indexOf('About this workspace'), 'workspace is below');
+assert.doesNotMatch(html, /Theme|cz-theme|About this workspace/, 'nothing below the canvas part');
+assert.ok(html.trimEnd().endsWith('Show the right panel</label></section></div>'), 'panel choice is last');
+assert.match(commandsScript, /id: 'theme-' \+ mode/, 'theme stays in Ctrl K');
+for (const name of ['Light', 'Dark', 'System']) assert.ok(commandsScript.includes(`'${name}'`), name);
+assert.match(paintScript, /parts = \[project, branch, 'v' \+ brand\.getAttribute\('data-version'\)\]/,
+  'project, branch and version stay in the brand tooltip');
 assert.match(html, /cz-tile span2">Live agents/, 'agents span 2');
 assert.match(html, /aria-pressed="false"><span class="cz-check"><\/span>Worktrees/, 'worktrees off');
-for (const fact of ['proj', 'dev', '/work/proj', 'v9.9.9']) assert.ok(html.includes(fact), fact);
+for (const fact of ['/work/proj', 'v9.9.9']) assert.ok(!html.includes(fact), `${fact} is not on the page`);
 
 page.actions['cz-toggle'](el('feed'));
 assert.match(page.render(), /Home preview · 3 tiles/, 'preview updates at once');
@@ -67,6 +74,6 @@ html = keyless.page.render();
 assert.match(html, /Open Studio from your own terminal to change these\./);
 assert.ok((html.match(/disabled/g) || []).length >= 8, 'tiles are disabled');
 assert.doesNotMatch(html, /type="checkbox"[^>]*disabled/, 'panel choice still works');
-assert.match(html, /data-act="cz-theme"/, 'theme still works');
+assert.doesNotMatch(html, /data-act="cz-theme"/, 'no theme switch here');
 
 console.log('PASS');
