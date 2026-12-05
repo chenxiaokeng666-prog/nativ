@@ -11,19 +11,26 @@ export const benchmarksScript = summaryScript + String.raw`  // ─── View 4
   ];
 
   function renderBenchmarks() {
+    return '<div class="bench">' + benchSummary() +
+      Studio.ui.fold({ title: 'Speed tests', body: speedBody() }) + '</div>';
+  }
+
+  function speedBody() {
     var running = !!pipe.busy.bench;
-    var runBtn = '<button class="btn primary" type="button" data-act="bench-run"' + (running ? ' disabled' : '') + '>' +
-      (running ? '<span class="spinner" aria-hidden="true"></span>Running…' : ICON.play + 'Run Benchmark') + '</button>';
-    var head = panelHead('Benchmarks', 'Is the team getting better? Green means on target, amber means worth a look.', runBtn) + benchSummary() + '<h2>Synthetic runs</h2>';
-    if (!pipe.loaded.benchmarks) return head + '<div class="card section" aria-hidden="true"><div class="skeleton tall"></div></div><div class="scenario-grid" aria-hidden="true">' + skeletonCards(5, 'scenario') + '</div>';
-    if (pipe.errors.benchmarks && !pipe.report) return head + errorCard('benchmark report', pipe.errors.benchmarks, 'benchmarks');
+    var runBtn = Studio.ui.button({ text: running ? 'Running…' : 'Run Benchmark', variant: 'primary',
+      disabled: running, data: { name: 'act', value: 'bench-run' } });
+    if (!pipe.loaded.benchmarks) return runBtn + '<div class="skeleton tall" aria-hidden="true"></div>';
+    if (pipe.errors.benchmarks && !pipe.report) {
+      return runBtn + '<p class="bench-error" role="alert">' + esc(pipe.errors.benchmarks) + '</p>' +
+        '<button type="button" class="ui-btn ui-btn-outline ui-btn-sm" data-act="retry" data-key="benchmarks">Retry</button>';
+    }
     var r = pipe.report;
     if (!r) {
-      return head + '<div class="card state" aria-busy="' + running + '"><div class="state-icon">' + (running ? '<span class="spinner" aria-hidden="true"></span>' : ICON.gauge) + '</div>' +
-        '<h2>' + (running ? 'Running benchmark matrix…' : 'No benchmark report yet') + '</h2>' +
-        '<p>' + (running ? 'Scenarios run in throwaway sandboxes; this usually takes a few seconds.' : 'Run the synthetic matrix to measure throughput and score all five pipeline scenarios. Results are cached in .ai/benchmark_report.json.') + '</p></div>';
+      return runBtn + '<p class="not-run">' + (running ? 'Running benchmark matrix…' :
+        'No benchmark report yet. Run the synthetic matrix to score all five pipeline scenarios.') + '</p>';
     }
-    return head + staleNote('benchmarks') + benchHero(r, running) + '<div class="scenario-grid">' + scenarioCards(r) + '</div>';
+    return runBtn + staleNote('benchmarks') + benchHero(r, running) +
+      '<div class="scenario-grid">' + scenarioCards(r) + '</div>';
   }
 
   function benchHero(r, running) {
@@ -105,8 +112,9 @@ export const benchmarksScript = summaryScript + String.raw`  // ─── View 4
     render: function () { return renderBenchmarks(); },
     actions: {
       'bench-run': function () { runBenchmark(); },
-      'bsum-by': function (el) { bsum.by = el.getAttribute('data-by'); loadSummary(); },
-      'bsum-retry': function () { loadSummary(); }
+      'bsum-by': function (el) { bsum.by = el.getAttribute('data-pill'); loadSummary(); },
+      'bsum-retry': function () { loadSummary(); },
+      'bsum-models': function () { Studio.go('models'); }
     }
   });
 `;

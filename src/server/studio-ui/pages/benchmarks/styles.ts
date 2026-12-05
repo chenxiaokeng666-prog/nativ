@@ -1,18 +1,35 @@
 // Benchmarks view styles.
 export const benchmarksCss = String.raw`/* Benchmarks */
-.bsum { display: flex; flex-direction: column; gap: 12px; padding: 12px 0; }
-.bsum-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-.bsum-card { padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
-.bsum-card[data-tone="ok"] .bsum-verdict { color: var(--ok); }
-.bsum-card[data-tone="warn"] .bsum-verdict { color: var(--warn); }
-.bsum-card[data-tone="muted"] .bsum-verdict { color: var(--fg-3); }
-.bsum .muted { color: var(--fg-3); }
-.bsum-notrec { font-size: 12.5px; color: var(--fg-3); }
-.bsum-trend { display: flex; align-items: flex-end; gap: 8px; height: 120px; }
-.bsum-bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
-.bsum-bar span { display: block; background: var(--violet); border-radius: 4px 4px 0 0; }
-.bsum-bar em { font-size: 11px; font-style: normal; color: var(--fg-3); text-align: center; }
-.bsum-suggest { padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+#panel-benchmarks .bench { display: flex; flex-direction: column; gap: 18px; }
+#panel-benchmarks .ui-head { align-items: center; gap: 12px; }
+#panel-benchmarks .ui-head-text { flex: 1 1 300px; }
+#panel-benchmarks .ui-head-title, #panel-benchmarks .ui-head-sub { line-height: normal; }
+#panel-benchmarks .ui-pills { gap: 6px; }
+#panel-benchmarks .ui-pill { padding: 0 14px; font-weight: 600; }
+#panel-benchmarks .ui-pill[aria-pressed="true"] { border: 1px solid var(--accent); }
+#panel-benchmarks .bench-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: dense; gap: 14px; }
+#panel-benchmarks .bench-card, #panel-benchmarks .bench-tile { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+#panel-benchmarks .bench-card { gap: 6px; padding: 16px; }
+#panel-benchmarks .bench-tile { gap: 14px; padding: 18px; }
+#panel-benchmarks .bench-span2 { grid-column: span 2; }
+#panel-benchmarks .bench-full { grid-column: 1 / -1; }
+#panel-benchmarks .bench-verdict { font-size: 12px; font-weight: 600; }
+#panel-benchmarks .bench-value { font-size: 32px; font-weight: 600; letter-spacing: -0.02em; line-height: normal; }
+#panel-benchmarks .bench-value-empty { font-size: 20px; }
+#panel-benchmarks .bench-sofar, #panel-benchmarks .bench-target, #panel-benchmarks .bench-note { font-size: 12px; color: var(--fg-3); }
+#panel-benchmarks .bench-label { font-size: 13px; color: var(--fg-2); line-height: 1.4; }
+#panel-benchmarks .bench-h { margin: 0; font-size: 14px; font-weight: 600; }
+#panel-benchmarks .bar-row-muted { color: var(--fg-3); }
+#panel-benchmarks .bar-row-muted .bar-label, #panel-benchmarks .bar-row-muted .bar-value, #panel-benchmarks .bar-row-none .bar-label, #panel-benchmarks .bar-row-none .bar-value { color: var(--fg-3); }
+#panel-benchmarks .bar-row-none { grid-template-columns: 170px minmax(0, 1fr); }
+#panel-benchmarks .bar-row-none .bar-value { text-align: left; }
+#panel-benchmarks .bar-fill-muted { width: 0; }
+#panel-benchmarks .bench-suggest { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 18px; }
+#panel-benchmarks .bench-suggest-text { flex: 1 1 320px; }
+#panel-benchmarks .bench-suggest-text p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--fg-2); }
+#panel-benchmarks .bench-error { color: var(--bad); margin: 0; }
+@media (max-width: 1599px) { #panel-benchmarks .bench-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { #panel-benchmarks .bench-grid { grid-template-columns: minmax(0, 1fr); } #panel-benchmarks .bench-span2 { grid-column: auto; } }
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px 32px; padding: 22px 0; margin-bottom: 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; transition: opacity .2s; }
 .hero.is-running { opacity: .6; }
 .hero-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
