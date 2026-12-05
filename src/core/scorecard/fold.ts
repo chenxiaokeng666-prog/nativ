@@ -22,7 +22,7 @@ const MIN_SHAPE_LINES = 20;
 const WINDOW_MS = 5 * 3600 * 1000;
 
 type Verify = Extract<ActivityEvent, { kind: 'verify' }>;
-interface Slice {
+export interface Slice {
   at: string;
   lane: string;
   model: string | null;
@@ -53,7 +53,7 @@ function priced(model: string | null, t: TokenTotals): number | null {
 }
 
 /** Usage events for runner lanes; agent stops for chat lanes that have no usage event. */
-function costSlices(events: ActivityEvent[]): Slice[] {
+export function costSlices(events: ActivityEvent[]): Slice[] {
   const runnerLanes = new Set(events.filter((e) => e.kind === 'usage').map((e) => e.lane.id));
   const out: Slice[] = [];
   for (const e of events) {

@@ -47,6 +47,15 @@ test('mix shares add to 1 and unknown runs go to notRecorded', () => {
   assert.equal(mix.notRecorded, 2);
 });
 
+test('spend days are seven, oldest first, null when unpriced and 0 when empty', () => {
+  const s = homeStats([usage(at(0), 2), usage(at(1), undefined)], now);
+  assert.equal(s.spend.days.length, 7);
+  assert.equal(s.spend.days[6].usd, 2);
+  assert.equal(s.spend.days[5].usd, null);
+  assert.equal(s.spend.days[0].usd, 0);
+  assert.ok(s.spend.days[0].day < s.spend.days[6].day);
+});
+
 test('resetsAt is null when not measured', () => {
   const u = usageWindow([], now);
   assert.equal(u.basis, 'not-measured');

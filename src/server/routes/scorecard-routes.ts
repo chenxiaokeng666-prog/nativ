@@ -1,15 +1,19 @@
 import { loadModelPrices, type ModelPricing } from '../../core/prices.js';
-import { NOT_RECORDED, summarizeBenchmarks, type Suggestion } from '../../core/scorecard/benchmarks.js';
+import {
+  NOT_RECORDED, lastClosedMilestone, minutesByTask, summarizeBenchmarks, type Suggestion,
+} from '../../core/scorecard/benchmarks.js';
 import { readEvents } from '../../core/activity/event-log.js';
 import { scoreTasksOf } from '../../core/milestone-archive.js';
 import { foldScorecard } from '../../core/scorecard/fold.js';
+import { loadTelemetry } from '../../core/telemetry.js';
 import { loadSettings } from '../../core/settings/load.js';
 import { recordedDoers, scoresWithRollup } from '../../core/scorecard/rollup.js';
 import type { ScorecardBy, TaskScore } from '../../core/scorecard/types.js';
 import { homeStats } from '../../core/scorecard/home-stats.js';
 import { usageWindow } from '../../core/scorecard/usage-window.js';
 import { HttpError } from '../http-utils.js';
-import { readPlan } from '../plan-utils.js';
+import { AI_DIR, readPlan } from '../plan-utils.js';
+import path from 'node:path';
 
 const BY_VALUES = ['role', 'model', 'both'];
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -93,11 +97,12 @@ export function handleBenchmarksSummary(root: string, params: URLSearchParams) {
   const scores = scoresWithRollup(root, readEvents(root).events, scoreTasksOf(plan));
   const ids = plan.milestones.map((m) => m.id);
   const milestoneId = plan.activeMilestoneId ?? null;
-  const at = milestoneId === null ? -1 : ids.indexOf(milestoneId);
-  const lastMilestoneId = at > 0 ? ids[at - 1] : null;
+  const lastMilestoneId = lastClosedMilestone(plan.milestones, milestoneId, scores);
+  const telemetry = loadTelemetry(path.join(root, AI_DIR, 'telemetry.json'));
   const { minRate, targets } = loadSettings(root).benchmarks;
   const summary = summarizeBenchmarks({
     scores, milestoneId, lastMilestoneId, settings: { minRate, targets }, by, prices: priceMap(root),
+    minutesByTask: minutesByTask(telemetry.tasks.filter(Boolean)),
   });
   const measures = Object.entries(summary.measures).map(([id, m]) => ({ id, ...m }));
   const rows = summary.rows
