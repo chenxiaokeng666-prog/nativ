@@ -20,14 +20,12 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
     return pipe.agents.agents || [];
   }
 
-  // The model recorded for this task, else the model of the same role's card.
+  // Waiting: the planned model. Working: the live run's. Checking and done: the recorded run's.
   function modelOf(t) {
-    var list = liveAgents();
-    var own = list.filter(function (a) { return a.taskId === t.id && a.model; })[0];
-    if (own) return Studio.names.model(own.model);
-    if (t.run && t.run.model) return Studio.names.model(t.run.model);
-    var same = list.filter(function (a) { return a.role === t.agent && a.model; })[0];
-    return same ? Studio.names.model(same.model) : '';
+    if (laneOf(t) === 'waiting') return t.recommendedModel ? Studio.names.model(t.recommendedModel) : '';
+    var own = liveAgents().filter(function (a) { return a.taskId === t.id && a.model; })[0];
+    if (laneOf(t) === 'working' && own) return Studio.names.model(own.model);
+    return t.run && t.run.model ? Studio.names.model(t.run.model) : '';
   }
 
   function stepOf(t) {

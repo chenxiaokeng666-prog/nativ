@@ -16,7 +16,7 @@ const api = {
     { id: 'm1', name: 'Done work', status: 'completed', tasks: [task('task-1', 'completed')] },
     { id: 'm2', name: 'Mission Control', status: 'in_progress', tasks: [
       task('task-10', 'completed'), task('task-11', 'in_progress'), task('task-12', 'in_progress'),
-      task('task-13', 'pending', ['task-11']), task('task-14', 'pending'), task('task-15', 'blocked'),
+      task('task-13', 'pending', ['task-11']), { ...task('task-14', 'pending'), recommendedModel: 'claude-haiku-5-5' }, task('task-15', 'blocked'),
       task('task-16', 'dropped')
     ] }
   ],
@@ -81,6 +81,8 @@ assert.ok(text(col('checking')).includes('worker · sonnet-5-5 try 1 of 3'), 'ch
 assert.ok(col('checking').includes('color:var(--warn)'), 'checking note is amber');
 assert.ok(text(col('done')).includes('worker · haiku-5-5 first try'), 'done card');
 assert.ok(text(col('waiting')).includes('after 11'), 'waiting names the number');
+assert.ok(text(col('waiting')).includes('task-14 Title of task-14 worker · haiku-5-5 ready'), 'planned model');
+assert.ok(text(col('waiting')).includes('task-13 Title of task-13 worker after 11'), 'role alone, no borrowed model');
 assert.ok(col('waiting').includes('ready</span>') && col('waiting').includes('color:var(--ok)'), 'ready is green');
 assert.ok(col('waiting').includes('style="color:var(--bad)">blocked<'), 'blocked sits in Waiting, in red');
 console.log('ok board');
