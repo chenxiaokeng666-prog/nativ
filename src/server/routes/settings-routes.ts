@@ -3,7 +3,7 @@ import { checkRoleModels, type AccessMap, type CatalogMap } from '../../core/set
 import { isRecord, parseSettings, SETTINGS_DEFAULTS } from '../../core/settings/schema.js';
 import { apiKeyVariable } from '../../providers/access.js';
 import { apiKeySource, type ApiProvider } from '../../providers/api-key.js';
-import { listModels, type DiscoveryDeps } from '../../providers/discovery.js';
+import { listModelsSafe, type DiscoveryDeps } from '../../providers/discovery.js';
 import { PROVIDER_IDS, providerFamily, type CurrentProviderId } from '../../providers/types.js';
 import { HttpError } from '../http-utils.js';
 
@@ -26,16 +26,24 @@ function parseProviderFilter(value: unknown): CurrentProviderId | undefined {
 
 // With `only`, the other providers keep their cached data.
 async function loadAll(root: string, deps: DiscoveryDeps, only?: CurrentProviderId) {
+  const ids = PROVIDER_IDS.map((id) => {
+    const skip = only !== undefined && id !== only;
+    return { id, idDeps: skip ? { ...deps, refresh: false, fresh: false } : deps };
+  });
+  const lists = await Promise.all(ids.map((x) => listModelsSafe(root, x.id, x.idDeps)));
   const access: AccessMap = {};
   const catalog: CatalogMap = {};
-  for (const id of PROVIDER_IDS) {
-    const skip = only !== undefined && id !== only;
-    const idDeps = skip ? { ...deps, refresh: false, fresh: false } : deps;
-    const list = await listModels(root, id, idDeps);
-    access[id] = list.access;
-    catalog[id] = list;
-  }
+  ids.forEach((x, i) => {
+    access[x.id] = lists[i]!.access;
+    catalog[x.id] = lists[i]!;
+  });
   return { access, catalog };
+}
+
+// Reads one provider only; the other six are not checked at all.
+async function loadOne(root: string, deps: DiscoveryDeps, id: CurrentProviderId) {
+  const list = await listModelsSafe(root, id, deps);
+  return { access: { [id]: list.access } as AccessMap, catalog: { [id]: list } as CatalogMap };
 }
 
 type KeySource = 'environment' | 'store';
@@ -62,12 +70,16 @@ export async function handleProviders(
   refresh: boolean,
   deps: DiscoveryDeps = {},
   body: Record<string, unknown> = {},
+  single = false,
 ) {
   const only = parseProviderFilter(body.provider);
-  const all = await loadAll(root, { ...deps, refresh, fresh: refresh }, only);
-  const providers = PROVIDER_IDS.map((id) => {
+  const runDeps = { ...deps, refresh, fresh: refresh };
+  const all = single && only ? await loadOne(root, runDeps, only) : await loadAll(root, runDeps, only);
+  const shown = single && only ? [only] : PROVIDER_IDS;
+  const providers = shown.map((id) => {
     const list = all.catalog[id]!;
-    const state = list.access.state === 'unreachable' ? 'signed-out' : list.access.state;
+    const hidden = list.access.state === 'unreachable' && !list.failed;
+    const state = hidden ? 'signed-out' : list.access.state;
     return {
       id,
       family: providerFamily(id),
@@ -80,6 +92,7 @@ export async function handleProviders(
         id: m.id, label: m.label, efforts: m.efforts, tier: m.tier, locked: list.locked || !!m.locked,
       })),
       fetchedAt: list.fetchedAt,
+      error: list.failed ? list.listError : undefined,
     };
   });
   return { ok: true, providers };

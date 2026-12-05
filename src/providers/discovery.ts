@@ -30,11 +30,17 @@ export interface ModelList {
   locked: boolean;
   /** Why the live listing failed (error code and plain reason, never a key). */
   listError?: string;
+  /** True when the check threw or ran out of time; the provider is unreachable. */
+  failed?: boolean;
 }
 
 export interface DiscoveryDeps extends AccessDeps {
   /** Bypasses the cache. */
   refresh?: boolean;
+  /** Time limit for one provider check in listModelsSafe. */
+  timeoutMs?: number;
+  /** Replaces the real check; tests inject it. */
+  check?: (root: string, id: CurrentProviderId, deps: DiscoveryDeps) => Promise<ModelList>;
 }
 
 type RawModel = Omit<DiscoveredModel, 'tier'>;
@@ -68,6 +74,13 @@ function readCache(root: string): Cache {
 function writeCache(root: string, cache: Cache): void {
   fs.mkdirSync(path.dirname(cachePath(root)), { recursive: true });
   fs.writeFileSync(cachePath(root), JSON.stringify(cache, null, 2));
+}
+
+// Re-reads the file right before writing, so side-by-side saves keep each other's entries.
+function saveEntry(root: string, id: CurrentProviderId, entry: CacheEntry): void {
+  const latest = readCache(root);
+  latest[id] = entry;
+  writeCache(root, latest);
 }
 
 function plain(ids: string[]): RawModel[] {
@@ -149,6 +162,47 @@ function fallback(
   return { models, source: 'prices', fetchedAt, access, locked };
 }
 
+const DEFAULT_TIMEOUT_MS = 20_000;
+const inflight = new Map<string, Promise<ModelList>>();
+
+/** Like listModels, but never throws or hangs; two callers at once share one check. */
+export function listModelsSafe(
+  root: string,
+  id: CurrentProviderId,
+  deps: DiscoveryDeps = {},
+): Promise<ModelList> {
+  const key = [root, id, deps.refresh ? 'r' : '', deps.fresh ? 'f' : ''].join('|');
+  const running = inflight.get(key);
+  if (running) return running;
+  const started = guarded(root, id, deps).finally(() => inflight.delete(key));
+  inflight.set(key, started);
+  return started;
+}
+
+async function guarded(root: string, id: CurrentProviderId, deps: DiscoveryDeps): Promise<ModelList> {
+  const limit = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const run = deps.check ?? listModels;
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), limit);
+  });
+  try {
+    const won = await Promise.race([run(root, id, deps), timeout]);
+    if (won !== 'timeout') return won;
+    return unreachable(id, `TIMEOUT - no answer within ${limit} ms`);
+  } catch (err) {
+    return unreachable(id, `CHECK_FAILED - ${(err as Error).message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function unreachable(id: CurrentProviderId, listError: string): ModelList {
+  const checkedAt = new Date().toISOString();
+  const access: AccessResult = { id, state: 'unreachable', via: null, expiresAt: null, checkedAt };
+  return { models: [], source: 'prices', fetchedAt: checkedAt, access, locked: true, listError, failed: true };
+}
+
 /** Lists the models a provider offers; locked providers show cached or price-file models. */
 export async function listModels(
   root: string,
@@ -189,7 +243,6 @@ export async function listModels(
     return { models, source: 'prices', fetchedAt, access, locked: false, listError };
   }
   const models = withRules(root, fetched.models);
-  cache[id] = { fetchedAt, models };
-  writeCache(root, cache);
+  saveEntry(root, id, { fetchedAt, models });
   return { models, source: fetched.source, fetchedAt, access, locked: false };
 }

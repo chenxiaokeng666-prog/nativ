@@ -134,6 +134,12 @@ export interface StudioServerHandle {
   close(): Promise<void>;
 }
 
+// The optional ?provider=<id> filter; absent stays undefined.
+function providerParam(url: URL): Record<string, unknown> {
+  const value = url.searchParams.get('provider');
+  return value === null ? {} : { provider: value };
+}
+
 function hostnameOf(value: string): string {
   try {
     return new URL(value.includes('://') ? value : `http://${value}`).hostname;
@@ -410,7 +416,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, reply);
         }
         case 'GET /api/pipeline/providers':
-          return sendJson(res, 200, await handleProviders(root, false));
+          return sendJson(res, 200, await handleProviders(root, false, {}, providerParam(url), true));
         case 'POST /api/pipeline/providers/refresh':
           requireHuman(req, human);
           return sendJson(res, 200, await handleProviders(root, true, {}, await readJsonBody(req)));
