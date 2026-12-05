@@ -176,7 +176,7 @@ export const transcriptScript = transcriptRowsScript + runsListScript + String.r
     var run = newestRun(pipe.runs || []);
     if (run) reset(run.runId, run.taskId);
     else tv.list = true;
-    return !!run;
+    return true;
   }
 
   function show() {

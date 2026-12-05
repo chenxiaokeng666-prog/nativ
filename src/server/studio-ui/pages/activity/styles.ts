@@ -24,6 +24,9 @@ export const activityCss = String.raw`#panel-transcripts .runs-list { display: f
 #panel-transcripts .act-st-stopped .dot { background: var(--ok); }
 #panel-transcripts .act-st-failed .dot { background: var(--bad); }
 #panel-transcripts .act-st-paused .dot { background: var(--warn); }
+#panel-transcripts .lane-l1 .act-st-active, #panel-transcripts .lane-l1 .act-st-idle,
+#panel-transcripts .lane-l1 .act-st-failed { color: var(--fg-2); font-size: 13px; }
+#panel-transcripts .lane-l1 .time { color: var(--fg-3); font-size: 12px; }
 #panel-transcripts .tok { margin-left: auto; }
 #panel-transcripts .lane-actions {
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }

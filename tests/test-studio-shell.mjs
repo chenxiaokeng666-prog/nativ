@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { renderStudioHtml } from '../src/server/studio-ui.ts';
+import { commandsScript } from '../src/server/studio-ui/shell/commands.ts';
 import { createStudio, loadModel, run, NOW } from './helpers/studio-harness.mjs';
 
 // Run with `npx tsx tests/test-studio-shell.mjs`.
@@ -303,6 +304,16 @@ const api = {
   assert.equal(hash('#tasks'), 'tasks');
   assert.equal(hash(''), 'home');
   assert.equal(hash('#nonsense'), 'home');
+  const palette = createStudio();
+  run(palette, `var pipe = { session: { human: false } }; Studio.openRunList = function () { Studio.opened = true; };
+    Studio.commands = { add: function (c) { Studio.added = (Studio.added || []).concat([c]); } };
+    Studio.setTheme = function () {};`);
+  run(palette, `(function () { ${commandsScript} })()`);
+  const all = run(palette, '(Studio.added || []).filter(function (c) { return c.id === "all-runs"; })[0]');
+  assert.equal(all.label, 'All runs', 'Ctrl K has All runs');
+  assert.equal(all.enabled(), true, 'All runs can run now');
+  all.run();
+  assert.equal(run(palette, 'Studio.opened'), true, 'All runs opens the list');
   assert.equal(hash('#activity'), 'home', 'without the router the old activity address lands on Home');
   console.log('✔ Old hashes redirect (overview, canvas, pods) and unknown hashes land on Home');
 }

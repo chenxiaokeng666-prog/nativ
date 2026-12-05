@@ -42,7 +42,7 @@ for (const word of ['Everything', 'Messages', 'Tool calls', 'File changes']) ass
 console.log('ok pills');
 
 // No run, and a failed load
-assert.ok((await page({})).includes('No agent has run yet. Run queue to start.'));
+assert.ok((await page({})).includes('No agent activity in the last 30 minutes.'));
 const failed = await page({ runs: live, fail: true });
 assert.ok(failed.includes('Server unreachable') && failed.includes('role="alert"'));
 console.log('ok empty and error');

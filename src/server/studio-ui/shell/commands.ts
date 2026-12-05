@@ -30,6 +30,13 @@ export const commandsScript = String.raw`  // ─── Palette commands ──�
     });
 
   Studio.commands.add({
+    id: 'all-runs', label: 'All runs',
+    words: 'runs transcripts activity list watch agents history',
+    enabled: function () { return typeof Studio.openRunList === 'function'; },
+    run: function () { Studio.openRunList(); },
+  });
+
+  Studio.commands.add({
     id: 'dispatch-next',
     get label() { var t = nextReadyTask(); return 'Dispatch ' + (t ? t.id : 'next task'); },
     words: 'dispatch run start next task',
