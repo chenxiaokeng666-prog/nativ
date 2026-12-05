@@ -1,5 +1,7 @@
-// Shared tile content: stat, progress, ring, agent and feed rows, empty and error states.
-export const tilesCss = String.raw`/* Shared tiles (sizes from the approved design) */
+import { chartsCss } from './charts.js';
+
+// Shared tile content: stat, progress, ring, agent and feed rows, empty and error states, charts.
+export const tilesCss = chartsCss + String.raw`/* Shared tiles (sizes from the approved design) */
 .stat-tile {
   display: flex;
   flex-direction: column;
