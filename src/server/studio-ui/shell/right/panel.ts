@@ -81,7 +81,10 @@ export const panelPureScript = String.raw`  // ─── Right panel: cards from
   Studio.right.panel = function (env) {
     var decisions = env.decisions || [];
     var cards = env.attention.map(function (c) { return panelCard(c, env.providers); });
-    cards = cards.concat(decisions.filter(panelIsDestructive).map(panelDestructiveCard));
+    var signIns = cards.filter(function (c) { return c.kind === 'provider_auth'; });
+    var others = cards.filter(function (c) { return c.kind !== 'provider_auth'; });
+    var destructive = decisions.filter(panelIsDestructive).map(panelDestructiveCard);
+    cards = signIns.concat(destructive, others);
     var needs = Studio.right.needsSection({
       cards: cards, decisions: decisions.filter(function (d) { return !panelIsDestructive(d); }),
       rows: [], hasKey: env.hasKey, pending: env.pending,
