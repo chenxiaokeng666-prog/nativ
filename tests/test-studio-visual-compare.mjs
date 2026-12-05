@@ -1,0 +1,30 @@
+// Unit test for the canvas check comparison: small element lists, no browser.
+import assert from 'node:assert/strict';
+import { compareItems, applyAllow, AllowError, validateAllow }
+  from '../scripts/studio-visual/compare.mjs';
+
+const item = (over = {}) => ({ text: 'Run queue', fontFamily: 'Inter, sans-serif', fontSize: 14,
+  fontWeight: '500', letterSpacing: 0, color: 'rgb(255, 255, 255)',
+  background: 'rgb(10, 10, 10)', border: [[0, 'none', 'rgb(0, 0, 0)']],
+  radius: [8, 8, 8, 8], padding: [4, 8, 4, 8], x: 10, y: 20, w: 100, h: 30, boxId: 1, ...over });
+const rows = [{ section: 'bento-placement', name: 'Theme' }];
+const props = (d) => d.map((x) => x.property);
+
+assert.deepEqual(compareItems([item()], [item()]), [], 'equal');
+assert.deepEqual(props(compareItems([item()], [item({ fontSize: 16 })])), ['fontSize'], 'size');
+const color = compareItems([item()], [item({ color: 'rgb(200, 0, 0)' })]);
+assert.deepEqual(props(color), ['color'], 'color');
+assert.match(color[0].line, /Run queue/);
+assert.deepEqual(props(compareItems([item()], [])), ['missing'], 'missing text');
+assert.deepEqual(props(compareItems([item()], [item({ x: 30 })])), ['x'], 'moved box');
+assert.deepEqual(compareItems([item()], [item({ x: 13 })]), [], 'within tolerance');
+assert.deepEqual(props(compareItems([], [item()])), ['extra'], 'extra text');
+
+const diffs = compareItems([item()], [item({ x: 30 })]);
+const entry = { text: 'Run queue', property: 'x', reason: '#bento-placement Theme: moved' };
+assert.deepEqual(applyAllow(diffs, [entry], rows, 1440), [], 'allowed');
+assert.throws(() => applyAllow([], [entry], rows, 1440), AllowError, 'stale entry');
+assert.throws(() => validateAllow([{ ...entry, text: '*' }], rows), AllowError, 'wildcard');
+assert.throws(() => validateAllow([{ ...entry, reason: '#bento-placement Nope' }], rows),
+  AllowError, 'unknown row');
+console.log('studio visual compare: ok');
