@@ -96,12 +96,23 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
     return '<div class="scroll-x"><div class="board">' + cols + '</div></div>' + droppedFold(m);
   }
 
+  // Only the Board shows "All active"; Flow and Worktrees use the shared milestone.
+  function allActive() { return Studio.tasksAll === true && view.tab === 'board'; }
+
+  function activeTasks() {
+    var open = Studio.model.milestones.filter(function (x) {
+      return !x.archived && x.status !== 'completed';
+    });
+    return { id: 'active', tasks: open.reduce(function (all, x) { return all.concat(x.tasks); }, []) };
+  }
+
   function stats(m) {
     var live = m.tasks.filter(function (t) { return t.status !== 'dropped'; });
     var count = function (fn) { return live.filter(fn).length; };
     var item = function (label, value) { return Studio.tiles.stat({ label: label, value: value }); };
+    var first = allActive() ? 'tasks in active milestones' : 'tasks in ' + m.id;
     return '<div class="tstats">' +
-      item('tasks in ' + m.id, live.length) +
+      item(first, live.length) +
       item('done and verified', count(function (t) { return t.status === 'completed'; })) +
       item('being worked on', count(function (t) { return t.status === 'in_progress'; })) +
       item('blocked', count(function (t) { return t.status === 'blocked'; })) + '</div>';
@@ -119,12 +130,14 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
   function milestonePick() {
     var model = Studio.model;
     var current = Studio.state.milestoneId || (Studio.activeMilestone() || {}).id;
+    if (allActive()) current = null;
     var opts = model.milestones.map(function (x) {
       return '<option value="' + esc(x.id) + '"' + (x.id === current ? ' selected' : '') + '>' +
         esc(x.id + ' · ' + x.short) + '</option>';
     }).join('');
+    var all = '<option value="all-active"' + (allActive() ? ' selected' : '') + '>All active</option>';
     return '<select class="sel" id="tasks-ms" data-ms-select data-fact="milestone" aria-label="Milestone">' +
-      opts + '</select>';
+      opts + all + '</select>';
   }
 
   function head(m) {
@@ -187,6 +200,7 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
       }
       var wanted = ctx.state.milestoneId || model.activeMilestoneId;
       var m = model.milestones.filter(function (x) { return x.id === wanted; })[0];
+      if (allActive()) m = activeTasks();
       if (!m) return head(null) + ui.empty('No milestones yet', 'Add tasks to the plan to see them here.');
       return '<div class="tasks">' + head(m) + stats(m) + tabs() + body(m, ctx) + '</div>';
     },
