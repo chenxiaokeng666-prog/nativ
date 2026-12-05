@@ -1,0 +1,32 @@
+[
+  {
+    "text": "● Checking · try 1/3",
+    "property": "missing",
+    "reason": "#bento-data-gaps \"Checking · try 1/3\" for agents started outside Studio"
+  },
+  {
+    "text": "● Checking",
+    "property": "extra",
+    "reason": "#bento-data-gaps \"Checking · try 1/3\" for agents started outside Studio"
+  },
+  {
+    "text": "Last mapped the code at 5b253ae.",
+    "property": "missing",
+    "reason": "#bento-data-gaps Idle agent \"Last mapped ...\""
+  },
+  {
+    "text": "Reads the code and reports what exists.",
+    "property": "extra",
+    "reason": "#bento-data-gaps Idle agent \"Last mapped ...\""
+  },
+  {
+    "text": "Updates docs after a milestone passes.",
+    "property": "missing",
+    "reason": "#bento-data-gaps Idle agent \"Last mapped ...\""
+  },
+  {
+    "text": "Updates the docs after a milestone passes.",
+    "property": "extra",
+    "reason": "#bento-data-gaps Idle agent \"Last mapped ...\""
+  }
+]

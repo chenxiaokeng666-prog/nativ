@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import { agentsScript } from '../src/server/studio-ui/pages/agents/script.ts';
-import { agentsPage } from '../src/server/studio-ui/pages/agents/index.ts';
+import { createStudio, run } from './helpers/studio-harness.mjs';
+import { wrapPage } from '../src/server/studio-ui/shell/pure.ts';
+import { pages } from '../src/server/studio-ui/pages/index.ts';
+
+// Loads the Agents page with a stubbed live slice and fetch.
+function loadAgentsPage(body, { error = null } = {}) {
+  const ctx = createStudio();
+  ctx.__body = body;
+  ctx.__error = error;
+  run(ctx, `var __fetched = 0; var pipe = { agents: { agents: __body.agents, notRecorded: __body.notRecorded },
+    errors: { agents: __error }, loaded: { agents: true } };
+    var fetchPipeline = function () { __fetched++; return Promise.resolve(); };
+    Studio.repaint = function () {}; Studio.state.view = 'agents';`);
+  run(ctx, wrapPage(pages.find((p) => p.id === 'agents').script));
+  const def = ctx.Studio.pages.agents;
+  return { ctx, def, html: () => def.render({}), fetched: () => run(ctx, '__fetched') };
+}
+const click = (attrs, card = {}) => ({
+  getAttribute: (n) => attrs[n],
+  closest: () => ({ getAttribute: (n) => card[n] }),
+});
 
 // Run with `npx tsx tests/test-studio-agents.mjs`.
 console.log('--- Studio agents page ---');
@@ -10,64 +28,53 @@ const body = {
   ok: true,
   notRecorded: 28,
   agents: [
-    { key: 'l1', role: 'worker', taskId: 'task-241', provider: 'claude', model: 'sonnet', effort: 'med',
-      state: 'working', step: null, doing: 'Editing files', stats: { tasks: 44, firstTryRate: 0.67, costUsd: 1.5 } },
-    { key: 'verifier', role: 'verifier', taskId: null, provider: 'codex', model: null, effort: null,
-      state: 'idle', step: null, doing: 'Idle', stats: { tasks: 0, firstTryRate: null, costUsd: null } },
-    { key: 'architect', role: 'architect', taskId: null, provider: 'claude', model: 'opus', effort: null,
-      state: 'idle', step: null, doing: 'Idle', stats: { tasks: 2, firstTryRate: 1, costUsd: 0.2 } },
+    { key: 'l1', role: 'worker', taskId: 'task-241', runId: 'run-241', provider: 'claude', model: 'sonnet',
+      effort: 'med', state: 'working', step: null, doing: 'Editing files',
+      stats: { tasks: 44, firstTryRate: 0.67, costUsd: 1.5, runs: 44 } },
+    { key: 'verifier', role: 'verifier', taskId: null, runId: null, provider: 'codex', model: null, effort: null,
+      state: 'idle', step: null, doing: 'Idle', stats: { tasks: 0, firstTryRate: null, costUsd: null, runs: 0 } },
+    { key: 'architect', role: 'architect', taskId: null, runId: null, provider: 'claude', model: 'opus',
+      effort: null, state: 'idle', step: null, doing: 'Idle',
+      stats: { tasks: 2, firstTryRate: 1, costUsd: 0.2, runs: 2 } },
   ],
 };
 
-let page = null;
-const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-const Studio = {
-  ui: { esc },
-  tiles: {
-    formatPrice: (v) => '$' + v,
-    agentRow: (p) => `<div class="agent-row">${esc(p.provider)} ${esc(p.model)} ${esc(p.effort || '')}</div>`,
-  },
-  registerPage: (id, p) => { page = p; },
-  repaint: () => {},
-};
-const ctx = vm.createContext({ Studio, api: () => Promise.resolve(body), toast: () => {} });
-vm.runInContext(agentsScript, ctx);
-assert.equal(agentsPage.id, 'agents');
+const { ctx, def, html: render, fetched } = loadAgentsPage(body);
+assert.equal(typeof def.onShow, 'function');
+def.onShow();
+assert.equal(fetched(), 1, 'showing the page refreshes the live slice');
 
-page.onShow();
-await new Promise((r) => setTimeout(r, 0));
-
-let html = page.render();
-assert.ok(html.includes('All 3'), 'all chip');
-assert.ok(html.includes('Working 1'), 'working chip');
-assert.ok(html.includes('Idle 2'), 'idle chip');
+let html = render();
+for (const pill of ['All 3', 'Working 1', 'Idle 2']) assert.ok(html.includes(pill), pill);
 assert.ok(html.includes('28 older tasks show as "Not recorded"'), 'not recorded count');
 assert.ok(html.includes('Worker · task-241'));
-assert.ok(html.includes('44 tasks') && html.includes('67% first try'));
+assert.ok(html.includes('>44<') && html.includes('67%'));
 assert.equal((html.match(/class="agent-card"/g) || []).length, 3);
 console.log('ok all');
 
-page.actions['agents-filter']({ getAttribute: () => 'idle' });
-html = page.render();
+def.actions['agents-filter'](click({ 'data-pill': 'idle' }));
+html = render();
 assert.equal((html.match(/class="agent-card"/g) || []).length, 2);
 assert.ok(!html.includes('task-241'));
+assert.equal((html.match(/● Idle</g) || []).length, 2, 'Idle shows once per idle card');
 console.log('ok idle filter');
 
-page.actions['agents-filter']({ getAttribute: () => 'working' });
-html = page.render();
+def.actions['agents-filter'](click({ 'data-pill': 'working' }));
+html = render();
 assert.equal((html.match(/class="agent-card"/g) || []).length, 1);
 assert.ok(html.includes('data-act="agents-transcript"'));
 console.log('ok working filter');
 
-let opened = null;
-Studio.openTranscript = (run, task) => { opened = [run, task]; };
-const attrs = { 'data-run': 'l1', 'data-id': 'task-241' };
-page.actions['agents-transcript']({ getAttribute: (n) => attrs[n] });
-assert.deepEqual(opened, ['l1', 'task-241']);
-console.log('ok transcript opens screen');
+run(ctx, 'Studio.openTranscript = function (r, t) { Studio.__opened = [r, t]; };');
+def.actions['agents-transcript'](click({}, { 'data-run': 'run-241', 'data-task-id': 'task-241' }));
+assert.deepEqual([...run(ctx, 'Studio.__opened')], ['run-241', 'task-241']);
+console.log('ok transcript opens the run');
 
-body.notRecorded = 0;
-page.onShow();
-await new Promise((r) => setTimeout(r, 0));
-assert.ok(!page.render().includes('Not recorded'));
+def.actions['agents-filter'](click({ 'data-pill': 'all' }));
+assert.match(render(), /disabled title="This agent has no recorded run yet"|title="This agent has no recorded run yet"[^>]*disabled/);
+console.log('ok transcript disabled without a run');
+
+ctx.__body = { agents: [], notRecorded: 0 };
+const zero = loadAgentsPage({ agents: body.agents, notRecorded: 0 });
+assert.ok(!zero.html().includes('Not recorded'));
 console.log('ok no note when zero');
