@@ -86,9 +86,14 @@ S.press('tasks-tab', { 'data-tab': 'worktrees' });
 await vm.runInContext('Studio.pages.tasks.onShow()', S.ctx);
 await new Promise((r) => setTimeout(r, 0));
 html = S.paint();
-for (const h of ['Branch', 'Agent and model', 'Files changed', 'Commits', 'State', 'Action']) {
-  assert.ok(html.includes('>' + h + '<'), 'column ' + h);
+for (const part of ['wt-branch', 'wt-sub', 'wt-files', 'wt-state', 'ui-btn-outline', 'wt-list']) {
+  assert.ok(html.includes('class="' + part) || html.includes(part + '"') || html.includes(part + ' '),
+    'card part ' + part);
 }
+assert.ok(!html.includes('<table') && !html.includes('<th'), 'cards, not a table');
+assert.ok(html.includes('<code>dev</code>'), 'base branch in the intro');
+assert.ok(html.includes('2 commits ahead of dev'), 'commits ahead of the base');
+assert.ok(!/lane|session/i.test(html.replace(/side by side/g, '')), 'no lane or session id on a card');
 assert.ok(html.includes('2 tasks are running side by side'), 'intro');
 assert.ok(html.includes('2 commits ahead') && html.includes('verified'), 'ahead and verified');
 assert.ok(html.includes('Ready to merge') && html.includes('Working'), 'states');
@@ -103,7 +108,7 @@ for (const w of worktrees) {
     assert.ok(html.includes(field), `worktree ${w.taskId} shows ${field}`);
   }
 }
-assert.equal((html.match(/class="wt-row"/g) || []).length, 2, 'one row per worktree');
+assert.equal((html.match(/class="wt-card"/g) || []).length, 2, 'one card per worktree');
 assert.ok(!html.includes('data-act="wt-'), 'no old worktree actions');
 const F = setup();
 F.ctx.api = () => Promise.reject(new Error('boom'));
@@ -117,7 +122,8 @@ NONE.ctx.api = () => Promise.resolve({ worktrees: [] });
 NONE.press('tasks-tab', { 'data-tab': 'worktrees' });
 await vm.runInContext('Studio.pages.tasks.onShow()', NONE.ctx);
 await new Promise((r) => setTimeout(r, 0));
-assert.ok(NONE.paint().includes('No worktrees open.'), 'empty worktrees');
+assert.ok(NONE.paint().includes('No task is running in its own copy of the code right now.'),
+  'empty worktrees');
 
 // Board cards: each task shows id, title, agent and an open action in its lane.
 const B = setup();
@@ -172,7 +178,7 @@ assert.equal(page.group, 'now', 'page group');
 assert.ok(page.css.includes('#panel-tasks'), 'styles are scoped');
 assert.ok(page.css.includes('overflow-x: auto'), 'sideways scroll rule');
 assert.ok(page.css.includes('.board'), 'board styles');
-assert.ok(page.css.includes('.wt-table'), 'worktree table styles');
+assert.ok(page.css.includes('.wt-card'), 'worktree card styles');
 assert.ok(!page.css.includes('`'), 'css has no backtick');
 assert.ok(typeof page.script === 'string', 'script is a string');
 assert.ok(page.script.includes("registerPage('tasks'"), 'registers tasks');

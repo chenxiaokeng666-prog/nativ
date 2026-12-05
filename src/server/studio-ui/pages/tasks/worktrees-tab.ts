@@ -2,36 +2,42 @@
 export const tasksWorktreesScript = String.raw`  var wtView = { rows: null, error: '' };
   var WT_STATE = { working: 'Working', checking: 'Checking', ready: 'Ready to merge' };
 
+  var WT_INK = { working: '--run', checking: '--warn', ready: '--ok' };
+  // The worktrees route counts commits against dev, so dev is the base named here.
+  var WT_BASE = 'dev';
+
   function wtAgent(w) {
-    var who = Studio.tiles.agentRow({ name: w.agent || 'agent', provider: w.provider || 'provider unknown',
-      model: w.model || 'model not set' });
-    return who;
+    var model = [w.provider, w.model].filter(Boolean).join(' ');
+    return [w.agent || 'agent', model || 'model not set'].join(' · ');
   }
 
   function wtAhead(w) {
     if (w.state === 'ready' && !w.aheadOfDev) return 'verified';
-    return w.aheadOfDev + (w.aheadOfDev === 1 ? ' commit ahead' : ' commits ahead');
+    return w.aheadOfDev + (w.aheadOfDev === 1 ? ' commit' : ' commits') + ' ahead of ' + WT_BASE;
   }
 
   function wtAction(w) {
     var id = Studio.ui.esc(w.taskId);
-    if (w.state === 'ready') {
-      return '<button type="button" class="btn small" data-act="tasks-wt-open" data-tid="' + id + '">Details</button>';
-    }
-    return '<button type="button" class="btn small" data-act="tasks-wt-log" data-tid="' + id + '">Transcript</button>';
+    var live = w.state !== 'ready';
+    return '<button type="button" class="ui-btn ui-btn-sm ui-btn-outline" data-act="' +
+      (live ? 'tasks-wt-log' : 'tasks-wt-open') + '" data-tid="' + id + '">' +
+      (live ? 'Transcript' : 'Details') + '</button>';
   }
 
-  function wtRow(w) {
+  function wtCard(w) {
     var esc = Studio.ui.esc;
-    return '<tr class="wt-row"><td><code>' + esc(w.branch) + '</code></td><td>' + wtAgent(w) + '</td>' +
-      '<td>' + esc(String(w.filesChanged)) + ' files</td><td>' + esc(wtAhead(w)) + '</td>' +
-      '<td>' + esc(WT_STATE[w.state] || w.state) + '</td><td>' + wtAction(w) + '</td></tr>';
+    var files = w.filesChanged + (w.filesChanged === 1 ? ' file changed' : ' files changed');
+    return '<div class="wt-card"><div class="wt-who"><div class="wt-branch">' + esc(w.branch) + '</div>' +
+      '<div class="wt-sub">' + esc(wtAgent(w)) + '</div></div>' +
+      '<div><div class="wt-files">' + esc(files) + '</div><div class="wt-sub">' + esc(wtAhead(w)) + '</div></div>' +
+      '<div class="wt-state" style="color: var(' + (WT_INK[w.state] || '--fg-2') + ')">● ' +
+      esc(WT_STATE[w.state] || w.state) + '</div>' + wtAction(w) + '</div>';
   }
 
   function wtIntro(n) {
     var word = n === 1 ? '1 task is' : n + ' tasks are';
     return '<p class="wt-intro">' + word + ' running side by side, each in its own copy of the code. ' +
-      'The project manager merges a copy into dev once it is verified.</p>';
+      'The project manager merges a copy into <code>' + WT_BASE + '</code> once it is verified.</p>';
   }
 
   function renderWorktreesTab() {
@@ -41,11 +47,11 @@ export const tasksWorktreesScript = String.raw`  var wtView = { rows: null, erro
         '<button type="button" class="btn" data-act="tasks-wt-retry">Retry</button>';
     }
     if (!wtView.rows) return '<div class="skeleton"></div>';
-    if (!wtView.rows.length) return '<div class="tempty"><p>No worktrees open.</p></div>';
-    return wtIntro(wtView.rows.length) + '<div class="scroll-x"><table class="wt-table"><thead><tr>' +
-      '<th scope="col">Branch</th><th scope="col">Agent and model</th><th scope="col">Files changed</th>' +
-      '<th scope="col">Commits</th><th scope="col">State</th><th scope="col">Action</th></tr></thead><tbody>' +
-      wtView.rows.map(wtRow).join('') + '</tbody></table></div>';
+    if (!wtView.rows.length) {
+      return '<div class="tempty"><p>No task is running in its own copy of the code right now.</p></div>';
+    }
+    return '<section class="wt-list" aria-label="Worktrees">' + wtIntro(wtView.rows.length) +
+      wtView.rows.map(wtCard).join('') + '</section>';
   }
 
   function loadWorktreesTab() {
