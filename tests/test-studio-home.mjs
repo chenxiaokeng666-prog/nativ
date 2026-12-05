@@ -116,6 +116,21 @@ await test('decision queue shows only when decisions exist', () => {
   assert.equal((q.match(/data-act="home-start"/g) || []).length, 1);
 });
 
+await test('Needs you chip is a real button that opens the panel', async () => {
+  const ctx = createStudio();
+  loadModel(ctx, busyApi());
+  vm.runInContext('Studio.prefs = { rightPanel: false };', ctx);
+  vm.runInContext(wrapPage(homePage.script), ctx);
+  const html = vm.runInContext(
+    `Studio.pages.home.render({ model: Studio.model, state: Studio.state,
+      fmt: Studio.fmt, ui: Studio.ui, width: 1200 })`, ctx);
+  assert.match(html, /<button type="button" class="home-needs">Needs you · \d+<\/button>/);
+  assert.doesNotMatch(html, /class="home-needs"[^>]*role=/);
+  const { prefsScript } = await import('../src/server/studio-ui/shell/prefs.ts');
+  assert.match(prefsScript, /closest\('\.home-needs'\)\) Studio\.setRightPanel\(true\)/);
+  assert.doesNotMatch(prefsScript, /role|tabindex/);
+});
+
 await test('empty plan and loading copy', () => {
   const html = renderPage('home', { milestones: [], runs: [], escalations: [], status: { styleDecisions: [] } });
   assert.match(html, /No plan yet\. Ask the architect to design one\./);

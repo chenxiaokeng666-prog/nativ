@@ -84,4 +84,9 @@ assert.deepEqual(props(countStyled), ['fontSize'], 'count pair keeps style check
 assert.equal(countStyled[0].text, '[n]', 'allow uses count canvas text');
 assert.match(countStyled[0].line, /^"\[n\]" \(as "2"\) fontSize/, 'count report');
 assert.deepEqual(props(compareItems([ph('[n]')], [])), ['missing'], 'count unpaired');
+const { studioSeedScript } = await import('../scripts/studio-visual.mjs');
+assert.match(studioSeedScript('tasks-flow'), /nativ-studio:tasks-tab', "flow"/, 'flow seed');
+assert.match(studioSeedScript('tasks-worktrees'), /tasks-tab', "worktrees"/, 'worktrees seed');
+assert.equal(studioSeedScript('home'), null, 'other screens unseeded');
+assert.equal(studioSeedScript('tasks'), null, 'board unseeded');
 console.log('studio visual compare: ok');

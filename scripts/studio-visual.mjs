@@ -26,6 +26,15 @@ const NO_MOTION = '*,*::before,*::after{animation:none!important;transition:none
 
 class UsageError extends Error {}
 
+// The Tasks page keeps its tab in localStorage; these screens need a non-default tab.
+const TASKS_TAB = { 'tasks-flow': 'flow', 'tasks-worktrees': 'worktrees' };
+
+export function studioSeedScript(screen) {
+  const tab = TASKS_TAB[screen];
+  if (!tab) return null;
+  return `try { localStorage.setItem('nativ-studio:tasks-tab', ${JSON.stringify(tab)}); } catch {}`;
+}
+
 const ALLOW_DIR = path.join(FIXTURE_DIR, 'allow');
 
 function parseArgs(argv) {
@@ -95,7 +104,7 @@ const clockScript = `(() => { const N = ${CLOCK}; const R = Date;
     static now() { return N; } }
   window.Date = D; })();`;
 
-async function openPage(browser, opts, url, isStudio, hash) {
+async function openPage(browser, opts, url, isStudio, hash, screen = '') {
   const page = await browser.newPage();
   const { send } = page;
   await send('Emulation.setDeviceMetricsOverride',
@@ -105,6 +114,8 @@ async function openPage(browser, opts, url, isStudio, hash) {
     { name: 'prefers-color-scheme', value: opts.theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: clockScript });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: PROBE });
+  const seed = isStudio ? studioSeedScript(screen) : null;
+  if (seed) await send('Page.addScriptToEvaluateOnNewDocument', { source: seed });
   await send('Page.navigate', { url: url + (isStudio ? `#${hash}` : '') });
   await settle(page, isStudio, opts.theme);
   return page;
@@ -150,7 +161,7 @@ async function onePair(browser, server, opts, screen, dir, out) {
     canvasRead = await collectPage(cp, screen, 'canvas');
     await cp.close();
   }
-  const sp = await openPage(browser, opts, `${server.origin}/`, true, hash);
+  const sp = await openPage(browser, opts, `${server.origin}/`, true, hash, screen);
   const studio = await shoot(sp, opts.width);
   const studioRead = await collectPage(sp, screen, 'studio');
   await sp.close();
@@ -256,7 +267,7 @@ async function realRun(browser, opts, screens, out) {
   const reads = [];
   try {
     for (const screen of screens) {
-      const page = await openPage(browser, opts, `${studio.origin}/`, true, HASH[screen] || screen);
+      const page = await openPage(browser, opts, `${studio.origin}/`, true, HASH[screen] || screen, screen);
       const read = await readScreen(page, screen);
       const shot = await shoot(page, opts.width);
       await page.close();
@@ -276,9 +287,13 @@ async function realRun(browser, opts, screens, out) {
 }
 
 // The Studio server code keeps timers alive, so the process ends here once the work is done.
-main().then(() => process.exit(process.exitCode ?? 0)).catch((err) => {
-  const known = err instanceof AllowError || err instanceof CanvasError
-    || err instanceof BrowserError || err instanceof UsageError;
-  console.error(known ? err.message : (err.stack || String(err)));
-  process.exit(known ? 2 : 1);
-});
+function runMain() {
+  main().then(() => process.exit(process.exitCode ?? 0)).catch((err) => {
+    const known = err instanceof AllowError || err instanceof CanvasError
+      || err instanceof BrowserError || err instanceof UsageError;
+    console.error(known ? err.message : (err.stack || String(err)));
+    process.exit(known ? 2 : 1);
+  });
+}
+
+if (path.resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) runMain();
