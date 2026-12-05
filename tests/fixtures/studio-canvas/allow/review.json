@@ -1,0 +1,47 @@
+[
+  {
+    "text": "Waiting",
+    "property": "missing",
+    "reason": "#bento-placement Proposals no agent has reviewed yet: rows read \"Waiting for review\""
+  },
+  {
+    "text": "Waiting for review",
+    "property": "extra",
+    "reason": "#bento-placement Proposals no agent has reviewed yet: rows read \"Waiting for review\""
+  },
+  {
+    "text": "Decide",
+    "property": "extra",
+    "reason": "#bento-placement Proposals no agent has reviewed yet: these rows are decided in place with Decide"
+  },
+  {
+    "text": "12 auto-decisions made overnight (all reversible)",
+    "property": "missing",
+    "reason": "#bento-data-gaps Review Digest row \"12 auto-decisions made overnight (all reversible)\""
+  },
+  {
+    "text": "12 auto-decisions you haven't seen yet",
+    "property": "extra",
+    "reason": "#bento-data-gaps Review Digest row \"12 auto-decisions made overnight (all reversible)\""
+  },
+  {
+    "text": "Waiting",
+    "property": "y",
+    "reason": "#bento-placement Proposals no agent has reviewed yet: only these rows show Waiting for review and Decide, so the canvas word pairs with another row"
+  },
+  {
+    "text": "Decide",
+    "property": "x",
+    "reason": "#bento-placement Proposals no agent has reviewed yet: only these rows show Waiting for review and Decide, so the canvas word pairs with another row"
+  },
+  {
+    "text": "Decide",
+    "property": "y",
+    "reason": "#bento-placement Proposals no agent has reviewed yet: only these rows show Waiting for review and Decide, so the canvas word pairs with another row"
+  },
+  {
+    "text": "Decide",
+    "property": "h",
+    "reason": "#bento-placement Proposals no agent has reviewed yet: only these rows show Waiting for review and Decide, so the canvas word pairs with another row"
+  }
+]
