@@ -6,7 +6,8 @@ const DARK = `--bg: #0f0f0f; --surface: #1a1a1a; --surface-2: #242424; --line: #
   --bad: #f87171; --bad-soft: #2c1414; --warn: #fbbf24; --warn-soft: #2a210b;
   --ag-backend: var(--fg-3); --ag-frontend: var(--fg-3); --ag-qa: var(--fg-3); --ag-flutter: var(--fg-3);
   --ag-architect: var(--fg-3); --ag-devops: var(--fg-3); --ag-database: var(--fg-3); --ag-security: var(--fg-3);
-  --surface-0: #141414; --violet: #a78bfa; --violet-soft: #1f1a33;
+  --surface-0: #141414; --wire: #5a5a62; --ok-line: #1f5133; --bad-line: #4a2020; --bad-line-strong: #7f2a2a;
+  --violet: #a78bfa; --violet-soft: #1f1a33;
   --prov-claude: #f0a27a; --prov-claude-soft: #2a1a12; --prov-openai: var(--ok); --prov-openai-soft: var(--ok-soft);
   --prov-gemini: var(--run); --prov-gemini-soft: var(--run-soft);
   --shadow: 0 8px 24px color-mix(in srgb, var(--fg) 12%, transparent); color-scheme: dark;`;
@@ -25,13 +26,14 @@ export const tokensBaseCss = String.raw`:root {
   --ag-backend: var(--fg-3); --ag-frontend: var(--fg-3); --ag-qa: var(--fg-3); --ag-flutter: var(--fg-3);
   --ag-architect: var(--fg-3); --ag-devops: var(--fg-3); --ag-database: var(--fg-3); --ag-security: var(--fg-3);
   --shadow: 0 8px 24px color-mix(in srgb, var(--fg) 12%, transparent);
-  --surface-0: #f2f2f3; --violet: #6d28d9; --violet-soft: #efeafd;
+  --surface-0: #f2f2f3; --wire: #8f8f99; --ok-line: #a9d8b9; --bad-line: #f0c4c4; --bad-line-strong: #d98a8a;
+  --violet: #6d28d9; --violet-soft: #efeafd;
   --prov-claude: #b45309; --prov-claude-soft: #fbeee4; --prov-openai: var(--ok); --prov-openai-soft: var(--ok-soft);
   --prov-gemini: var(--run); --prov-gemini-soft: var(--run-soft);
-  --r-tile: 14px; --r-btn: 8px; --r-chip: 99px; --bento-gap: 14px; --bento-cols: 4;
+  --r-tile: 16px; --r-btn: 8px; --r-btn-lg: 10px; --r-chip: 99px; --bento-gap: 14px; --bento-cols: 4;
   --bento-side-w: 240px; --bento-right-w: 360px;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, Menlo, monospace;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, Menlo, monospace;
   color-scheme: light;
   /* Old names used by Worktrees, Benchmarks, Database and the kept tools follow the new tokens. */
   --border: var(--line); --text: var(--fg); --muted: var(--fg-2);

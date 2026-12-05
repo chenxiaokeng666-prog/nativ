@@ -36,7 +36,8 @@ await runSuite('Studio shell end-to-end', 'ALL STUDIO SHELL E2E TESTS PASSED', a
     for (const code of scripts) doesNotThrow(() => new vm.Script(code), 'inline script parses');
     c.count++;
     no(served, emoji, 'served page has no emojis');
-    no(served, /<link[^>]+href|<script[^>]+src=|@import|@font-face/i, 'no linked or imported assets');
+    no(served, /<link[^>]+href|<script[^>]+src=|@import/i, 'no linked or imported assets');
+    no(served, /url\((?!"\/fonts\/|#)[^)]*\)/, 'the only url() loads are same-origin fonts or same-page #refs');
     no(served, /(?:src|href|action)="https?:\/\//i, 'no attribute loads another origin');
     no(served, /url\(\s*['"]?(?:https?:)?\/\//i, 'no css url() from another origin');
     no(scripts.join('\n'), /fetch\(\s*['"]https?:/, 'client fetches only same-origin paths');

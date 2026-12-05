@@ -270,12 +270,15 @@ const api = {
   assert.match(html, /nativ-studio:theme/);
   assert.match(html, /title="Switch light or dark"/);
   const fontOf = (name) => new RegExp(`${name}:\\s*([^;]+);`).exec(light)[1];
-  assert.match(fontOf('--font'), /^system-ui, -apple-system, "Segoe UI", Roboto/, 'UI font is the system stack');
-  assert.match(fontOf('--mono'), /^ui-monospace, "Cascadia Mono"[^;]*monospace$/, 'mono font is a system stack');
-  assert.doesNotMatch(css, /@font-face|@import/, 'no web font loading');
-  const webFonts = /Geist|\bInter\b|fonts\.googleapis|fonts\.gstatic|<link[^>]+stylesheet/;
+  assert.match(fontOf('--font'), /^"Inter", system-ui, -apple-system, "Segoe UI", Roboto/, 'UI font is Inter, then the system stack');
+  assert.match(fontOf('--mono'), /^"JetBrains Mono", ui-monospace, "Cascadia Mono"[^;]*monospace$/, 'mono font is JetBrains Mono, then a system stack');
+  assert.doesNotMatch(css, /@import/, 'no imported styles');
+  const faceSrc = [...css.matchAll(/@font-face[^}]*src:\s*url\("([^"]*)"\)/g)].map((m) => m[1]);
+  assert.equal(faceSrc.length, 2, 'two font faces');
+  for (const src of faceSrc) assert.match(src, /^\/fonts\/[a-z0-9-]+\.woff2$/, 'font loads from the same origin');
+  const webFonts = /Geist|fonts\.googleapis|fonts\.gstatic|<link[^>]+stylesheet/;
   assert.doesNotMatch(html, webFonts, 'no named web fonts or external stylesheets');
-  const families = [...css.matchAll(/font-family:\s*([^;}]+)/g)].map((m) => m[1]);
+  const families = [...css.replace(/@font-face[^}]*}/g, '').matchAll(/font-family:\s*([^;}]+)/g)].map((m) => m[1]);
   assert.ok(families.length > 0, 'font-family declarations exist');
   for (const f of families) {
     assert.match(

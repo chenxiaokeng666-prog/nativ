@@ -371,6 +371,11 @@ try {
       'external stylesheets/fonts are blocked by the studio CSP',
     );
     assert.doesNotMatch(css, /@import/i, 'CSS @import is not allowed (self-contained page)');
+    assert.doesNotMatch(
+      css,
+      /@font-face[^}]*url\((?!["']?\/fonts\/)/i,
+      'a font face loads only from the same-origin /fonts/ path',
+    );
 
     const glyphs = decodeEntities(html)
       .replace(/\\u\{([0-9a-f]+)\}/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))

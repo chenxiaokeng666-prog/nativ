@@ -5,6 +5,7 @@
  * contain backticks or the two-character sequence dollar-brace.
  */
 import { documentStart, escapeHtml, styleEnd } from './studio-ui/document.js';
+import { fontsCss } from './studio-ui/styles/fonts.js';
 import { tokensBaseCss } from './studio-ui/styles/tokens-base.js';
 import { shellCss } from './studio-ui/styles/shell.js';
 import { consoleCss } from './studio-ui/styles/console.js';
@@ -42,6 +43,7 @@ export interface StudioUiOptions {
 }
 
 const STYLES = [
+  fontsCss,
   tokensBaseCss,
   shellCss,
   consoleCss,

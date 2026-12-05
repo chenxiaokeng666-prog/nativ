@@ -6,7 +6,7 @@ import { responsiveCss } from '../dist/server/studio-ui/styles/responsive.js';
 // Run with `npx tsx tests/test-studio-bento-layout.mjs`.
 console.log('--- Studio bento tokens, three-panel layout, breakpoints ---');
 
-for (const token of ['--surface-0', '--violet', '--violet-soft', '--prov-claude', '--prov-openai', '--prov-gemini', '--r-tile: 14px']) {
+for (const token of ['--surface-0', '--violet', '--violet-soft', '--prov-claude', '--prov-openai', '--prov-gemini', '--r-tile: 16px']) {
   assert.ok(tokensBaseCss.includes(token), token);
 }
 assert.ok(tokensBaseCss.includes('--surface-0: #f2f2f3'), 'light surface-0');

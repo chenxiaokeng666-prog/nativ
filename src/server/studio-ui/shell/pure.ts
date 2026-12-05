@@ -1,4 +1,5 @@
 import { formatScript } from './format.js';
+import { namesScript } from './names.js';
 import { modelScript } from './model.js';
 import { sidebarViewScript } from './sidebar-view.js';
 import { paletteViewScript } from './palette-view.js';
@@ -8,7 +9,8 @@ import { rightScript } from './right/index.js';
 
 // Everything that needs no DOM; the test harness runs exactly this in node:vm.
 export const pureScript = [
-  formatScript, modelScript, sidebarViewScript, paletteViewScript, detailViewScript, tilesScript, rightScript,
+  formatScript, namesScript, modelScript, sidebarViewScript, paletteViewScript, detailViewScript,
+  tilesScript, rightScript,
 ].join('');
 
 /** Runs a page script in its own function scope with the Studio API. */

@@ -15,7 +15,9 @@ for (const s of ['class="wordmark"', 'role="img"', 'aria-label="nativ"', 'fill="
   assert.ok(html.includes(s), s);
 }
 assert.ok(!html.includes('<span class="logo">'), 'old logo square gone');
-assert.ok(!html.includes('viewBox="0 0 24 24"'), 'no 24px icons');
+const markup = html.slice(0, html.indexOf('<script>'));
+assert.ok(!markup.includes('viewBox="0 0 24 24"'), 'no 24px icons in the page markup');
+assert.ok(html.includes('stroke-width="1.8"'), 'canvas line icons ship in the script');
 
 // Spec bans en and em dashes in Studio UI text, scripts and styles.
 const dashAt = html.search(/[–—]/);
