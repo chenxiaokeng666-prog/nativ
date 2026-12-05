@@ -53,13 +53,13 @@ assert.deepEqual(props(compareItems([ph('[$]')], [])), ['missing'], 'unpaired pl
 assert.deepEqual(props(compareItems([], [ph('$18.40')])), ['extra'], 'leftover amount');
 const two = compareItems([ph('[$]'), ph('[$]')], [ph('$1.00')]);
 assert.deepEqual(props(two), ['missing'], 'second placeholder unpaired');
-assert.deepEqual(props(compareItems([ph('[n]')], [ph('4')])), ['missing', 'extra'], 'literal [n]');
+assert.deepEqual(props(compareItems([ph('[0]')], [ph('4')])), ['missing', 'extra'], 'literal [0]');
 assert.deepEqual(compareItems([ph('[n]')], [ph('[n]')]), [], 'equal [n]');
 const named = compareItems([ph('[$ total]')], [ph('$5.10')]);
 assert.deepEqual(named, [], 'named placeholder pairs');
 assert.deepEqual(compareItems([ph('[$ total]')], [ph('$1,204.50')]), [], 'named thousands');
-assert.deepEqual(compareItems([ph('[$ total] � Thursday highest')],
-  [ph('$5.10 � Thursday highest')]), [], 'named in a sentence');
+assert.deepEqual(compareItems([ph('[$ total] · Thursday highest')],
+  [ph('$5.10 · Thursday highest')]), [], 'named in a sentence');
 const namedStyled = compareItems([ph('[$ total]')], [item({ text: '$5.10', fontSize: 16 })]);
 assert.equal(namedStyled[0].text, '[$ total]', 'allow uses named canvas text');
 assert.match(namedStyled[0].line, /^"\[\$ total\]" \(as "\$5\.10"\) fontSize/, 'named report');
@@ -70,4 +70,18 @@ assert.deepEqual(props(compareItems([ph('[$ 2x]')], [ph('$5.10')])), ['missing',
 assert.deepEqual(compareItems([ph('[$ 2x]')], [ph('[$ 2x]')]), [], 'equal [$ 2x]');
 assert.deepEqual(props(compareItems([ph('[$]x]')], [ph('$5.10')])), ['missing', 'extra'],
   'literal [$]x]');
+const found = '[n] models found · thinking budget supported';
+const foundTwo = '2 models found · thinking budget supported';
+assert.deepEqual(compareItems([ph(found)], [ph(foundTwo)]), [], 'count pairs');
+assert.deepEqual(compareItems([ph('[n] runs')], [ph('1,204 runs')]), [], 'count thousands');
+assert.deepEqual(props(compareItems([ph('[n] runs')], [ph('2.5 runs')])), ['missing', 'extra'],
+  'decimal does not pair');
+assert.deepEqual(props(compareItems([ph('[n] runs')], [ph('-2 runs')])), ['missing', 'extra'],
+  'negative does not pair');
+assert.deepEqual(compareItems([ph('[0] runs')], [ph('[0] runs')]), [], 'equal [0]');
+const countStyled = compareItems([ph('[n]')], [item({ text: '2', fontSize: 16 })]);
+assert.deepEqual(props(countStyled), ['fontSize'], 'count pair keeps style checks');
+assert.equal(countStyled[0].text, '[n]', 'allow uses count canvas text');
+assert.match(countStyled[0].line, /^"\[n\]" \(as "2"\) fontSize/, 'count report');
+assert.deepEqual(props(compareItems([ph('[n]')], [])), ['missing'], 'count unpaired');
 console.log('studio visual compare: ok');
