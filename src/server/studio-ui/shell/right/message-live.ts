@@ -1,9 +1,20 @@
 // Live data for "Message an agent": live agents, their inbox and the run's own say lines.
 export const messageLiveScript = String.raw`  // ─── Right panel: message an agent (live) ───────────────────────────────────
-  var ml = { selected: null, byAgent: {}, draft: '', error: undefined };
+  var ml = { selected: null, byAgent: {}, labels: {}, draft: '', error: undefined };
 
-  function mlLabel(a) {
-    return a.taskId ? a.role + ' · ' + String(a.taskId).replace(/^task-/, '') : a.role;
+  function mlStart(a) {
+    var lanes = (pipe.activity && pipe.activity.lanes) || [];
+    var lane = lanes.filter(function (l) { return l.id === a.key; })[0];
+    return lane && lane.startedAt ? new Date(lane.startedAt).toISOString().slice(11, 16) : '';
+  }
+
+  // The main session is the project manager; two of them are told apart by start time.
+  function mlLabel(a, all) {
+    if (a.taskId) return a.role + ' · ' + String(a.taskId).replace(/^task-/, '');
+    if (a.role !== 'pm' && a.role !== 'main') return a.role;
+    var sessions = (all || []).filter(function (x) { return x.role === 'pm' || x.role === 'main'; });
+    var start = sessions.length > 1 ? mlStart(a) : '';
+    return names.role('pm') + (start ? ' · ' + start : '');
   }
 
   // Only live agents can be messaged.
@@ -64,9 +75,18 @@ export const messageLiveScript = String.raw`  // ─── Right panel: message 
     var agents = mlAgents();
     var agent = mlSelected(agents);
     var base = { agents: [], selected: null, messages: [], agentStep: 0, hasKey: Studio.hasKey() };
+    var chips = agents.map(function (a) { return { key: a.key, label: mlLabel(a, agents) }; });
+    chips.forEach(function (c) { ml.labels[c.key] = c.label; });
+    var live = agents.filter(function (a) { return a.key === ml.selected; })[0];
+    var gone = ml.selected && !live && ml.byAgent[ml.selected];
+    if (gone) {
+      var old = ml.byAgent[ml.selected];
+      return { agents: chips, selected: ml.selected, endedLabel: ml.labels[ml.selected] || ml.selected,
+        ended: true, hasKey: Studio.hasKey(), draft: '', messages: old.messages.concat(old.replies),
+        agentStep: old.step };
+    }
     if (!agent) return base;
     var slot = mlEnsure(agent);
-    var chips = agents.map(function (a) { return { key: a.key, label: mlLabel(a) }; });
     return { agents: chips, selected: agent.key, hasKey: Studio.hasKey(), draft: ml.draft, error: ml.error,
       messages: slot.messages.concat(slot.replies), agentStep: slot.step };
   };
@@ -77,6 +97,7 @@ export const messageLiveScript = String.raw`  // ─── Right panel: message 
 
   function mlSend(text) {
     var props = Studio.right.messageProps();
+    if (props.ended) return null;
     var slot = ml.byAgent[props.selected];
     var own = slot.messages;
     var render = function (p) {

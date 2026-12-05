@@ -28,6 +28,12 @@ export const messageAgentScript = String.raw`  // ─── Right panel: message
     ' stroke-width="2" aria-hidden="true"><path d="M4 12l16-8-6 16-2-7z"></path></svg>';
 
   function msgInputHtml(props) {
+    if (props.ended) {
+      return '<p class="muted">' + esc(props.endedLabel) + ' has finished. Its thread is read-only.</p>' +
+        '<form class="msg-form"><div class="msg-row"><input id="msg-input" disabled' +
+        ' placeholder="This agent has finished"><button type="submit" class="btn primary" disabled' +
+        ' aria-label="Send message">' + MSG_SEND_ICON + '</button></div></form>';
+    }
     if (!props.hasKey) return '<p class="muted">Sign in to the session to send messages.</p>';
     var label = props.selected;
     props.agents.forEach(function (a) { if (a.key === props.selected) label = a.label; });
@@ -43,7 +49,7 @@ export const messageAgentScript = String.raw`  // ─── Right panel: message
    *   agentStep, hasKey, error? }.
    */
   Studio.right.messageAgent = function (props) {
-    if (props.agents.length === 0) {
+    if (props.agents.length === 0 && !props.ended) {
       return '<section class="message-agent"><h3>Message an agent</h3>' +
         '<p class="muted">No agent is running to message.</p></section>';
     }

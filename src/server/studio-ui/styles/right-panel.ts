@@ -86,6 +86,7 @@ export const rightPanelCss = String.raw`/* Right panel */
   flex: 1;
 }
 .message-agent .thread { flex: 1; }
+.message-agent .bad { margin: 0; font-size: 13px; color: var(--bad); }
 .message-agent .muted { margin: 0; font-size: 13px; color: var(--fg-3); }
 .message-agent .msg-row { display: flex; gap: 8px; }
 .message-agent .msg-row .btn {

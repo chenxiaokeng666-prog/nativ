@@ -57,8 +57,3 @@ export const wrapper = '<main class="page" id="main"><section class="page-view" 
 export const hooks = [
   { class: 'feed-ok', reason: 'kind modifier a page may style; the shared row looks the same for every kind' },
 ];
-// Real gaps the guard found in the right-panel cards. The right panel is not mounted in the
-// shell yet, so these stay listed until its styling task adds rules where it renders.
-hooks.push(
-  { class: 'bad', reason: 'GAP: message-agent error has no rule outside #pulse, .heal-checks and #panel-transcripts' },
-);
