@@ -1,244 +1,184 @@
-// Review page client script: the agent decision digest. Exports Studio.reviewRow for later pages.
-export const reviewScript = String.raw`  var esc = Studio.ui.esc;
-  var FILTER_KEY = 'nativ-studio:review-filter';
-  var CHIPS = [['all', 'All'], ['review', 'To review'], ['undone', 'Undone']];
-  var KINDS = { lesson: 'Lesson', plan_change: 'Plan change', style: 'Code style',
-    escalation: 'Escalation', task_add: 'New task' };
-  var DECISIONS = { approved: 'Approved', rejected: 'Rejected', applied: 'Applied' };
-  var REASONS = { fits: 'fits the plan', duplicate: 'duplicate', 'contradicts-contract': 'contradicts the contract',
-    'not-a-fact': 'not a fact', 'too-broad': 'too broad', 'contract-change': 'changes the contract',
-    'unsafe-scope': 'unsafe scope', stale: 'stale', unrelated: 'unrelated', 'needs-owner': 'needs the owner',
-    'split-evidence': 'split evidence', 'follow-nativ': 'follow nativ', 'follow-codebase': 'follow the codebase',
-    attempts: 'three failed attempts', 'secret-text': 'secret text', 'unclear-answer': 'unclear answer',
-    'reviewer-failed': 'reviewer failed', undone: 'undone' };
-  var filter = 'review';
-  var confirming = null;
-  var busy = {};
-  var over = {};
-  var seenNow = {};
-  var expanded = {};
+import { reviewDecideScript } from './decide.js';
 
-  try {
-    var saved = localStorage.getItem(FILTER_KEY);
-    if (saved === 'all' || saved === 'review' || saved === 'undone') filter = saved;
-  } catch (e) { /* storage blocked */ }
-
-  function pad(n) { return (n < 10 ? '0' : '') + n; }
-  function clock(iso) {
-    var d = new Date(iso);
-    return pad(d.getHours()) + ':' + pad(d.getMinutes());
-  }
-
-  function current(e) { return over[e.id] || e; }
-  function isUndone(e) { return !!e.undo && e.undo.status === 'undone'; }
-  function isUnread(e) { return !e.seenAt && !seenNow[e.id] && !isUndone(e); }
-
-  function who(d) {
-    if (!d) return '';
-    if (d.kind === 'agent') return 'by ' + d.role + ' agent (' + d.model + ')';
-    if (d.kind === 'rule') return 'by rule ' + d.rule;
-    return 'by ' + (d.name || 'you');
-  }
-
-  function undoLine(u) {
-    if (u.status === 'undone') {
-      return 'Undone by ' + (u.undoneBy || 'owner') + (u.undoneAt ? ' at ' + clock(u.undoneAt) : '');
-    }
-    if (u.status === 'available') return '';
-    return u.restores || (u.status === 'expired' ? 'Undo expired.' : 'Undo unavailable.');
-  }
-
-  function noteHtml(e) {
-    if (!e.note) return '';
-    var open = expanded[e.id];
-    var more = e.note.length > 120 ? ' <button type="button" class="rv-link" data-act="rv-more" data-id="' +
-      esc(e.id) + '">' + (open ? 'Show less' : 'Show more') + '</button>' : '';
-    return '<div><span class="rv-note' + (open ? ' open' : '') + '">' + esc(e.note) + '</span>' + more + '</div>';
-  }
-
-  function line3(e) {
-    var parts = [who(e.decider)];
-    if (e.reason) parts.push(REASONS[e.reason] || e.reason);
-    parts.push(undoLine(e.undo || {}));
-    var text = parts.filter(Boolean).join(', ');
-    return (text ? '<div class="rv-l3">' + esc(text) + '</div>' : '') + noteHtml(e);
-  }
-
-  function btn(act, label, e, extra) {
-    return '<button type="button" class="rv-btn" data-act="' + act + '" data-id="' + esc(e.id) + '"' +
-      (extra || '') + '>' + label + '</button>';
-  }
-
-  function keyless(e) {
-    var cmd = 'nativ digest undo ' + e.id;
-    return '<div class="rv-cmd"><span class="mono">' + esc(cmd) + '</span><span class="tip-wrap">' +
-      '<button type="button" class="rv-btn" data-act="rv-copy" data-cmd="' + esc(cmd) + '">Copy</button>' +
-      '<span class="tooltip">Copied</span></span></div>' +
-      '<div class="rv-l3">Open Studio from your terminal to undo here.</div>';
-  }
-
-  function confirmHtml(e) {
-    return '<span class="rv-ask">Undo ' + esc(e.id) + '? ' + esc((e.undo && e.undo.restores) || '') + '</span>' +
-      btn('rv-confirm', 'Confirm', e) + btn('rv-cancel', 'Cancel', e);
-  }
-
-  function actions(e) {
-    var st = e.undo ? e.undo.status : '';
-    if (!pipe.session.human) return st === 'available' ? '<div class="rv-acts">' + keyless(e) + '</div>' : '';
-    if (busy[e.id]) return '<div class="rv-acts">' + btn('rv-confirm', 'Undoing...', e, ' disabled') + '</div>';
-    if (confirming === e.id) return '<div class="rv-acts">' + confirmHtml(e) + '</div>';
-    var out = '';
-    if (st === 'available') out += btn('rv-undo', 'Undo', e);
-    if (isUnread(e)) out += btn('rv-seen', 'Looks right', e);
-    return out ? '<div class="rv-acts">' + out + '</div>' : '';
-  }
-
-  function reviewRow(entry) {
-    var e = current(entry);
-    var ref = e.ref ? '<span class="mono">' + esc(e.ref) + '</span>' : '';
-    return '<section class="rv-row" data-entry="' + esc(e.id) + '"><div class="rv-main"><div class="rv-l1">' +
-      '<span class="mono rv-muted">' + clock(e.at) + '</span><b class="rv-kind">' + esc(KINDS[e.kind] || e.kind) +
-      '</b>' + ref + '<span class="rv-dec">' + esc(DECISIONS[e.decision] || e.decision) + '</span></div>' +
-      '<div class="rv-sum">' + esc(e.summary) + '</div>' + line3(e) + '</div>' + actions(e) + '</section>';
-  }
-  Studio.reviewRow = reviewRow;
-
-  // ─── Bulk review: rows and actions come from Studio.reviewQueue ───
+// Review page client script: groups of items waiting for the owner, as in the canvas.
+const reviewMain = String.raw`
   var queue = Studio.reviewQueue;
+  var UNDO_MS = 10 * 60 * 1000; // same window as the bulk undo
+  var KEYLESS = 'Open Studio from your own terminal to approve.';
+  var TAGS = { 'Lesson': 'lesson', 'Plan change': 'plan', 'Digest': 'digest', 'Destructive': 'bad',
+    'Credential': 'bad', 'Escalation': 'bad' };
+  var snap = null;
 
-  function lowRow(i) {
-    return Studio.tiles.feedRow({ title: i.tag, detail: i.text, kind: i.kind });
+  function hasKey() { return !!pipe.session.human; }
+
+  function kindOf(i) {
+    if (i.kind) return i.kind;
+    return i.tag === 'Escalation' ? 'escalation' : 'plan_change';
   }
 
-  function oneRow(i) {
-    return '<div class="rv-one">' + Studio.tiles.feedRow({ title: i.tag, detail: i.text }) +
-      '<button type="button" class="rv-btn" data-act="rv-details" data-id="' + esc(i.id) + '">Details</button>' +
-      '<button type="button" class="rv-btn" data-act="rv-decide" data-id="' + esc(i.id) + '">Decide</button></div>';
+  function sourceFrom(i) {
+    var s = source(i);
+    if (i.kind === 'lesson') return (s.proposedBy || 'agent') + (s.taskId ? ' · ' + s.taskId : '');
+    return s.proposedBy || 'agent';
   }
 
-  function summaryHtml(low) {
-    var lessons = low.filter(function (i) { return i.kind === 'lesson'; }).length;
-    return Studio.right.reviewSummary({ lessons: lessons, planChanges: low.length - lessons,
-      batch: queue.batch, hasKey: !!pipe.session.human, now: Date.now() });
+  function escalationTag(e) {
+    if (e.type === 'missing_credential') return 'Credential';
+    var patch = e.proposedPatch || {};
+    return patch.op === 'DROP' ? 'Destructive' : 'Escalation';
   }
 
-  function bulkHtml() {
-    if (typeof Studio.tiles === 'undefined' || !Studio.tiles.frame) return '';
-    var low = queue.low;
-    var one = queue.one;
-    var out = '';
-    if (low.length || queue.batch) {
-      out += summaryHtml(low) + Studio.tiles.frame({ title: 'Low risk · ' + low.length,
-        state: low.length ? 'ready' : 'empty', emptyText: 'Nothing low-risk is waiting.',
-        body: '<p class="rv-note-line">Lessons and plan reorders. None of them change data or contracts.</p>' +
-          low.map(lowRow).join('') });
-    }
-    if (one.length) {
-      out += Studio.tiles.frame({ title: 'Needs one click each · ' + one.length,
-        state: 'ready', body: '<p class="rv-note-line">Destructive changes, credentials and contract ' +
-          'changes are never bulk-approved.</p>' + one.map(oneRow).join('') });
-    }
-    return out;
+  function lowItems() {
+    return queue.low.map(function (i) {
+      var item = { id: i.id, kind: i.kind, tag: i.tag, text: i.text };
+      item.from = sourceFrom(item);
+      return item;
+    });
   }
 
-  function entries() { return pipe.digest.entries.map(current); }
-
-  function visible(list) {
-    if (filter === 'review') return list.filter(isUnread);
-    if (filter === 'undone') return list.filter(isUndone);
-    return list;
+  function oneItems() {
+    return queue.one.map(function (i) {
+      var item = { id: i.id, kind: kindOf(i), tag: i.tag, text: i.text };
+      if (item.kind !== 'escalation') return item;
+      var e = source(item);
+      item.tag = escalationTag(e);
+      item.text = e.reason || e.details || i.text;
+      return item;
+    });
   }
 
-  function head(unread) {
-    var chips = CHIPS.map(function (c) {
-      var on = c[0] === filter;
-      return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-act="rv-filter" data-f="' + c[0] +
-        '" aria-pressed="' + on + '">' + c[1] + '</button>';
-    }).join('');
-    return '<div class="rv-head"><h1>Review</h1><span class="rv-count">' + unread + ' to review</span>' +
-      '<div class="chips" role="group" aria-label="Filter">' + chips + '</div></div>';
+  Studio.reviewItems = function () { return lowItems().concat(oneItems()); };
+
+  // Unread entries an agent or a rule decided; the owner's own are not auto-decisions.
+  function digestItem() {
+    var auto = pipe.digest.entries.filter(function (e) {
+      var kind = e.decider && e.decider.kind;
+      return !e.seenAt && (kind === 'agent' || kind === 'rule');
+    });
+    if (!auto.length) return null;
+    var undoable = auto.filter(function (e) { return e.undo && e.undo.status === 'available'; }).length;
+    var text = auto.length + (auto.length === 1 ? ' auto-decision' : ' auto-decisions') +
+      " you haven't seen yet" + (undoable ? ' (' + undoable + ' can be undone)' : '');
+    return { id: 'digest', kind: 'digest', tag: 'Digest', text: text, from: 'review digest' };
+  }
+
+  function batchOpen() {
+    var b = queue.batch;
+    return !!b && (b.pending || (!!b.id && Date.now() - Date.parse(b.at) < UNDO_MS));
+  }
+
+  function rowHtml(i, state, mode) {
+    var approved = state === 'Approved';
+    var proposal = state === 'Waiting for review';
+    var acts = '';
+    if (proposal && hasKey()) acts = Studio.ui.button({ text: 'Decide', variant: 'primary',
+      data: { name: 'id', value: i.id } }).replace('<button ', '<button data-act="rv-decide" ');
+    return '<div class="rv-item' + (approved ? ' approved' : '') + '" data-item="' + esc(i.id) + '">' +
+      '<div class="rv-row"><span class="rv-tag rv-tag-' + TAGS[i.tag] + '">' + esc(i.tag) + '</span>' +
+      '<div class="rv-body"><div class="rv-text">' + esc(i.text) + '</div>' +
+      '<div class="rv-from">from ' + esc(i.from) + '</div></div>' + acts +
+      '<span class="rv-state' + (approved ? ' ok' : '') + '">' + state + '</span></div>' +
+      (mode === 'low' ? expandHtml(i) : '') + '</div>';
+  }
+
+  function oneHtml(i) {
+    var key = hasKey();
+    var id = { name: 'id', value: i.id };
+    var details = Studio.ui.button({ text: 'Details', data: id }).replace('<button ', '<button data-act="rv-details" ');
+    var decide = Studio.ui.button({ text: 'Decide', variant: 'primary', data: id })
+      .replace('<button ', '<button data-act="rv-decide" ');
+    return '<div class="rv-item" data-item="' + esc(i.id) + '"><div class="rv-row rv-wrap">' +
+      '<span class="rv-tag rv-tag-bad">' + esc(i.tag) + '</span><div class="rv-text rv-grow">' + esc(i.text) +
+      '</div><div class="rv-btns">' + details + (key ? decide : '') + '</div></div>' + expandHtml(i) + '</div>';
+  }
+
+  function lowRows() {
+    var digest = digestItem();
+    var tail = digest ? [rowHtml(digest, 'Waiting', 'digest')] : [];
+    if (snap && batchOpen()) return snap.map(function (i) { return rowHtml(i, 'Approved', 'low'); }).concat(tail);
+    return lowItems().filter(notGone).map(function (i) { return rowHtml(i, 'Waiting for review', 'low'); })
+      .concat(tail);
+  }
+
+  function notGone(i) { return !gone[i.id]; }
+
+  function lowHead(count) {
+    var key = hasKey();
+    var markable = key && !batchOpen() && lowItems().length;
+    var action = markable ? Studio.ui.button({ text: '✓ Mark all good', size: 'lg' })
+      .replace('<button ', '<button data-act="rv-bulk" ') : '';
+    var sub = 'Lessons, plan reorders and the review digest. None of them change data or contracts.';
+    return '<div class="rv-ghead"><div class="rv-gtext"><h2>Low risk · ' + count + '</h2><div class="rv-gsub">' +
+      sub + '</div>' + (key ? '' : '<div class="rv-gsub">' + KEYLESS + '</div>') + '</div>' + action + '</div>';
+  }
+
+  function lowGroup() {
+    var rows = lowRows();
+    var empty = rows.length ? '' : '<div class="rv-empty">Nothing low-risk is waiting.</div>';
+    return '<section class="rv-group" data-group="low">' + lowHead(rows.length) + rows.join('') + empty + '</section>';
+  }
+
+  function oneGroup() {
+    var items = oneItems().filter(notGone);
+    if (!items.length) return '';
+    return '<section class="rv-group rv-group-bad" data-group="one"><div class="rv-ghead"><div class="rv-gtext">' +
+      '<h2>Needs one click each · ' + items.length + '</h2><div class="rv-gsub">Destructive changes, ' +
+      'credentials and contract changes are never bulk-approved.</div></div></div>' +
+      items.map(oneHtml).join('') + '</section>';
+  }
+
+  function bannerHtml() {
+    if (!snap || !batchOpen()) return '';
+    var undo = hasKey() && queue.batch.id ? Studio.ui.button({ text: 'Undo' })
+      .replace('<button ', '<button data-act="rv-bulk-undo" ') : '';
+    return '<div class="rv-banner" role="status"><span class="rv-banner-bold">✓ ' + snap.length +
+      ' low-risk items approved.</span><span class="rv-banner-sub">You can undo this for 10 minutes.</span>' +
+      undo + '</div>';
+  }
+
+  function head() {
+    var count = '<span class="rv-count" data-fact="review-count" data-count="' + queue.count + '">' +
+      queue.count + '</span>';
+    return Studio.ui.pageHeader({ title: 'Review', actions: count,
+      sub: 'Things agents want you to approve. Low-risk items can be approved together.' });
   }
 
   function skeleton() {
-    var row = '<div class="rv-row"><div class="rv-main"><div class="skel" style="width:40%"></div>' +
-      '<div class="skel" style="width:90%"></div><div class="skel" style="width:50%"></div></div></div>';
-    return head(0) + '<div class="rv-list">' + row + row + row + '</div>';
+    var row = '<div class="rv-row"><div class="skel" style="width:90%"></div></div>';
+    return head() + '<section class="rv-group">' + row + row + '</section>';
   }
 
   function render() {
     var err = pipe.errors.digest;
-    if (err && !pipe.digest.entries.length) return head(0) + errorCard('the review digest', err, 'digest');
-    var all = entries();
-    var unread = all.filter(isUnread).length;
-    var bulk = bulkHtml();
-    if (!all.length) return head(unread) + bulk + '<div class="rv-empty">No agent decisions yet.</div>';
-    var shown = visible(all);
-    var stale = staleNote('digest');
-    if (!shown.length) return head(unread) + bulk + stale + '<div class="rv-empty">Nothing to review.</div>';
-    return head(unread) + bulk + stale + '<div class="rv-list">' + shown.map(reviewRow).join('') + '</div>';
+    if (err && !pipe.digest.entries.length) return head() + errorCard('the review digest', err, 'digest');
+    return '<div class="rv-page">' + head() + bannerHtml() + lowGroup() + oneGroup() + '</div>';
   }
 
-  function idOf(el) { return el.getAttribute('data-id'); }
-
-  function setFilter(el) {
-    filter = el.getAttribute('data-f');
-    try { localStorage.setItem(FILTER_KEY, filter); } catch (e) { /* storage blocked */ }
-    Studio.repaint('review');
+  function markAllGood() {
+    snap = lowItems();
+    queue.markAllGood();
   }
 
-  function toggleMore(el) { expanded[idOf(el)] = !expanded[idOf(el)]; Studio.repaint('review'); }
-  function ask(el) { confirming = idOf(el); Studio.repaint('review'); }
-  function cancel() { confirming = null; Studio.repaint('review'); }
-
-  // Not optimistic: the row only changes once the server has undone it.
-  function confirmUndo(el) {
-    var id = idOf(el);
-    confirming = null;
-    busy[id] = true;
-    Studio.repaint('review');
-    postJson('/api/pipeline/digest/undo', { id: id }).then(function (body) {
-      delete busy[id];
-      if (body.entry) over[id] = body.entry;
-      toast(id + ' undone', 'ok');
-      fetchPipeline(['digest']);
-      Studio.repaint('review');
-    }, function (err) {
-      delete busy[id];
-      toast(err.message);
-      Studio.repaint('review');
-    });
-  }
-
-  // Optimistic: the row leaves To review now and comes back if the request fails.
-  function markSeen(el) {
-    var id = idOf(el);
-    seenNow[id] = true;
-    Studio.repaint('review');
-    postJson('/api/pipeline/digest/seen', { ids: [id] }).then(function () {
-      fetchPipeline(['digest']);
-    }, function (err) {
-      delete seenNow[id];
-      toast(err.message);
-      Studio.repaint('review');
-    });
+  function reasonOf(el) {
+    var id = el.getAttribute('data-id');
+    var input = el.parentNode.querySelector('.rv-reason');
+    reasons[id] = input ? input.value : '';
+    return id;
   }
 
   Studio.registerPage('review', {
     deps: ['digest', 'session', 'lessons', 'planChanges', 'escalations'],
     actions: {
-      'rv-bulk': function () { queue.markAllGood(); },
+      'rv-bulk': markAllGood,
       'rv-bulk-undo': function () { queue.undo(); },
-      'rv-details': function () { Studio.go('home'); },
-      'rv-decide': function () { Studio.go('home'); },
-      'rv-filter': setFilter,
-      'rv-more': toggleMore,
-      'rv-undo': ask,
-      'rv-cancel': cancel,
-      'rv-confirm': confirmUndo,
-      'rv-seen': markSeen,
-      'rv-copy': function (el) { copyText(el.getAttribute('data-cmd'), el); }
+      'rv-details': function (el) { toggle(el, 'details'); },
+      'rv-decide': function (el) { toggle(el, 'decide'); },
+      'rv-approve': function (el) { decide(reasonOf(el), 'approve'); },
+      'rv-reject': function (el) { decide(reasonOf(el), 'reject'); }
     },
     render: render,
     skeleton: skeleton
   });
 `;
+
+export const reviewScript = '  var esc = Studio.ui.esc;\n' + reviewDecideScript + reviewMain;
