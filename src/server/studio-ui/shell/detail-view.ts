@@ -83,6 +83,7 @@ export const detailViewScript = String.raw`  // ─── Task detail panel (pur
       '<div class="drawer-body"><h3>' + esc(t.title) + '</h3>' + reason + droppedBlock(t) +
       (actions ? '<div class="chips">' + actions + '</div>' : '') + step +
       detailFacts(t, model) +
+      (Studio.worktreeActions ? Studio.worktreeActions(t) : '') +
       chipList('Needs first', t.deps.length ? t.deps.map(function (d) { return depChip(model, d); }).join('') : '<span class="faint">Nothing. It can start right away.</span>') +
       chipList('Unblocks', t.children.length ? t.children.map(function (d) { return depChip(model, d); }).join('') : '<span class="faint">No later task depends on this.</span>') +
       chipList('Files it may change', files) +

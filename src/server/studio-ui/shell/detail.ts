@@ -1,5 +1,7 @@
 // Task detail panel: opens from any data-task, closes with Esc, returns focus to its opener.
-export const detailScript = String.raw`  // ─── Task detail panel ─────────────────────────────────────────────────────
+import { worktreeActionsScript } from './worktree-actions.js';
+
+const detailBase = String.raw`  // ─── Task detail panel ─────────────────────────────────────────────────────
   var detail = { opener: null, html: '' };
 
   function detailEnv(id) {
@@ -67,6 +69,7 @@ export const detailScript = String.raw`  // ─── Task detail panel ──�
     var id = Studio.state.detailTaskId;
     if (name === 'close-detail') closeDetail(false);
     else if (name === 'show-flow') Studio.taskAction('flow', id);
+    else if (name.indexOf('wt-') === 0) Studio.worktreeAct(name, act.getAttribute('data-key'));
     else if (name.indexOf('task-') === 0) Studio.taskAction(name.slice(5), id);
   });
 
@@ -81,3 +84,5 @@ export const detailScript = String.raw`  // ─── Task detail panel ──�
   });
 
 `;
+
+export const detailScript = detailBase + worktreeActionsScript;
