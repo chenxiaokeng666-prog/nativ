@@ -28,5 +28,9 @@
     "text": "Updates the docs after a milestone passes.",
     "property": "extra",
     "reason": "#bento-data-gaps Idle agent \"Last mapped ...\""
-  }
+  },
+  { "text": "Working 3", "property": "missing", "reason": "#bento-data-gaps Agents pill counts" },
+  { "text": "Idle 3", "property": "missing", "reason": "#bento-data-gaps Agents pill counts" },
+  { "text": "Working 4", "property": "extra", "reason": "#bento-data-gaps Agents pill counts" },
+  { "text": "Idle 2", "property": "extra", "reason": "#bento-data-gaps Agents pill counts" }
 ]
