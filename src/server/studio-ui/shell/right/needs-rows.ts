@@ -185,14 +185,6 @@ export const needsRowsScript = String.raw`  // ─── Right panel: decision c
       '<div class="dec-body">' + p.body + '</div><div class="card-actions">' + p.acts + '</div></article>';
   };
 
-  /** Proposals no agent has reviewed yet, folded away; the owner may still decide them first. */
-  Studio.right.waitingSection = function (items, hasKey) {
-    if (!items.length) return '';
-    var rows = items.map(function (i) { return Studio.right.decisionCard(i, hasKey); }).join('');
-    return '<details class="waiting needs-you" data-sec="waiting"><summary>Waiting for agent review (' + items.length +
-      ')</summary>' + rows + '</details>';
-  };
-
   /** props as Studio.right.needsYou plus decisions: model.needsYou items. Counts both kinds in one pill. */
   Studio.right.needsSection = function (props) {
     var items = props.decisions || [];

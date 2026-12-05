@@ -49,16 +49,16 @@ function home({ human = false, post } = {}) {
   };
 }
 
-await test('needs-you holds only held rows; the rest wait for agent review', () => {
+await test('needs-you holds only held rows; the rest are not cards', () => {
   const h = home().html();
-  const q = h.slice(0, h.indexOf('data-sec="waiting"'));
+  const q = h;
   assert.match(q, /data-need="lesson:l-1"/);
   assert.match(q, /data-need="plan:pc-1"/);
   assert.match(q, /Blocked after 3 failed checks/);
   assert.doesNotMatch(q, /l-2|pc-2/);
   assert.match(h, /data-fact="needs-you">4</);
-  assert.match(h, /Waiting for agent review \(2\)/);
-  assert.match(h.slice(h.indexOf('data-sec="waiting"')), /pc-2[^]*l-2/);
+  assert.doesNotMatch(h, /Waiting for agent review|data-sec="waiting"/);
+  assert.doesNotMatch(h, /data-need="(plan:pc-2|lesson:l-2)"/);
 });
 
 await test('without a key rows offer a command, never nativ plan approve', () => {
