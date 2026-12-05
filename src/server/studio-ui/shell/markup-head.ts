@@ -28,16 +28,6 @@ export function markupHead(version: string, projectName: string, projectHidden: 
   <div class="top-right">
     <button class="btn" id="btn-find" type="button" aria-keyshortcuts="Control+K Meta+K">${svg('search')}<span>Find task</span><span class="kbd">Ctrl+K</span></button>
     <button class="btn ghost" id="btn-theme" type="button" title="Switch light or dark" aria-label="Switch light or dark"><span class="ic-sun">${svg('sun')}</span><span class="ic-moon">${svg('moon')}</span></button>
-    <div class="t1" id="q1">
-      <button class="t1-chip" id="queue-chip" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="queue-menu" data-state="idle" title="The queue is not running"><span id="queue-chip-label">Queue off</span></button>
-      <div class="t1-menu" id="queue-menu" role="menu" aria-label="Queue" tabindex="-1" hidden>
-        <div class="t1-row"><button class="btn" id="queue-start" type="button" role="menuitem">Start queue</button></div>
-        <div class="t1-row"><button class="btn" id="queue-stop" type="button" role="menuitem" hidden>Stop after current tasks</button></div>
-        <div class="t1-row"><button class="btn" id="queue-stop-now" type="button" role="menuitem" hidden>Stop now</button></div>
-        <div class="t1-row"><button class="btn" id="queue-stop-chat" type="button" role="menuitem">Stop chat agents</button></div>
-      </div>
-    </div>
-    <button class="btn primary" id="btn-dispatch-next" type="button" hidden>${svg('play')}<span id="dispatch-next-label">Dispatch</span></button>
     <span class="live" id="live" data-state="connecting" role="status" aria-live="polite"><i class="live-dot" id="live-dot" aria-hidden="true"></i><span id="live-label">Connecting</span></span>
   </div>
 </header>

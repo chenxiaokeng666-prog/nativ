@@ -106,28 +106,31 @@ test('Home header carries the queue controls for the owner only', () => {
   const head = owner.slice(0, owner.indexOf('bento-grid'));
   assert.match(head, /class="head-actions"/);
   assert.match(head, /data-act="home-pause"[^>]*>Pause all after step</);
-  assert.match(head, /data-act="home-run"[^>]*>Run queue</);
-  assert.ok(head.indexOf('home-pause') < head.indexOf('home-run'));
+  assert.match(head, /data-act="home-stop-menu"[^>]*>Stop queue</);
+  assert.doesNotMatch(head, /home-run/);
+  const off = html({ queue: queue({ running: false, state: 'stopped' }), session: { human: true } });
+  assert.match(off, /data-act="home-run"[^>]*>Run queue</);
+  assert.ok(off.indexOf('home-pause') < off.indexOf('home-run'));
   assert.doesNotMatch(owner, /data-sec="queue"/);
-  assert.doesNotMatch(html({ queue: queue(), session: { human: false } }), /home-run|home-pause/);
-  assert.doesNotMatch(html({ queue: null }), /home-run|home-pause/);
+  assert.doesNotMatch(html({ queue: queue(), session: { human: false } }), /home-run|home-pause|home-stop/);
+  assert.doesNotMatch(html({ queue: null }), /home-stop/);
 });
 
-test('top bar markup and Dispatch lock', () => {
+test('top bar markup keeps only the banner', () => {
   const page = renderStudioHtml({ version: '1.0.0' });
-  const at = (s) => { const i = page.indexOf(s); assert.ok(i >= 0, s); return i; };
-  assert.ok(at('id="queue-chip"') < at('id="btn-dispatch-next"'));
-  for (const id of ['queue-start', 'queue-stop', 'queue-stop-now', 'queue-stop-chat', 'queue-banner']) at('id="' + id + '"');
-  assert.ok(queueScript.includes('The queue is running the plan'));
-  assert.ok(queueScript.includes('btn.disabled = true'));
+  assert.ok(page.includes('id="queue-banner"'));
+  assert.ok(page.includes('id="queue-banner-text"'));
+  assert.ok(page.includes('id="btn-find"') && page.includes('id="btn-theme"'));
+  for (const id of ['queue-chip', 'queue-start', 'queue-stop', 'queue-stop-now', 'btn-dispatch-next']) {
+    assert.ok(!page.includes('id="' + id + '"'), id);
+  }
 });
 
-test('mutations show pending labels and toast failures', () => {
-  assert.ok(queueScript.includes("'Starting...'") && queueScript.includes("'Stopping...'"));
+test('mutations toast failures and Home shows pending labels', () => {
   assert.ok(queueScript.includes('toast(e.message)'));
   assert.ok(queueScript.includes('Stop now? Running tasks go back to pending.'));
   assert.ok(syncScript.includes("'queue_change': ['queue']"));
-  assert.ok(queueScript.includes('queueUi.pending = null'));
+  assert.ok(homePage.script.includes("'Starting...'") && homePage.script.includes("'Stopping...'"));
 });
 
 test('scripts parse', () => {

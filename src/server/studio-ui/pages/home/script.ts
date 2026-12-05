@@ -421,7 +421,8 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     onShow: function () { loadBento(); },
     actions: {
       'retry': retryTile, 'home-pause': queueCall('home-pause'),
-      'home-run': queueCall('home-run'),
+      'home-run': queueCall('home-run'), 'home-stop-menu': toggleStopMenu,
+      'home-stop-after': queueCall('home-stop-after'), 'home-stop-now': stopNow,
       'home-start': forward('start'), 'home-proposal': forward('proposal'), 'home-ask': forward('ask'),
       'home-console': forward('logs'), 'home-copy-style': copyStyle, 'home-copy-merge': copyStyle, 'home-dispatch': forward('dispatch'),
       'home-plan-ask-approve': askPlan('approve'), 'home-plan-ask-reject': askPlan('reject'),

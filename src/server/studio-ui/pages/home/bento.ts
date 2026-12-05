@@ -7,7 +7,7 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
   var TILE_ROUTES = { layout: '/api/pipeline/studio/home', agents: '/api/pipeline/agents',
     summary: '/api/pipeline/benchmarks/summary', usage: '/api/pipeline/usage',
     stats: '/api/pipeline/studio/home/stats' };
-  var bento = { data: {}, errors: {}, busy: '' };
+  var bento = { data: {}, errors: {}, busy: '', menu: false };
 
   function loadPart(part) {
     if (typeof api !== 'function') return Promise.resolve();
@@ -167,11 +167,37 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
       '>' + esc(busy ? busyText : text) + '</button>';
   }
 
+  function queueOf() { return typeof pipe !== 'undefined' ? pipe.queue : null; }
+
+  // Running and not owner-paused: the button offers Stop. Otherwise it offers Run (also resumes).
+  function stopMode() {
+    var q = queueOf();
+    return !!q && q.running === true && q.state !== 'done' && q.state !== 'paused_owner';
+  }
+
+  function stopItem(act, text) {
+    return '<button type="button" class="btn" role="menuitem" data-act="' + act + '">' + esc(text) + '</button>';
+  }
+
+  function stopControl() {
+    var stopping = bento.busy === 'home-stop-after' || bento.busy === 'home-stop-now';
+    var open = bento.menu && !stopping;
+    var btn = '<button type="button" class="btn danger" id="home-stop-btn" data-act="home-stop-menu"' +
+      ' aria-haspopup="menu" aria-expanded="' + open + '"' + (stopping ? ' disabled' : '') + '>' +
+      (stopping ? 'Stopping...' : 'Stop queue') + '</button>';
+    var menu = open ? '<div class="home-stop-menu" role="menu" aria-label="Stop queue" ' +
+      'style="position:absolute;right:0;top:100%;z-index:20;display:flex;flex-direction:column;gap:4px;' +
+      'padding:6px;background:var(--surface,#fff);border:1px solid var(--line,#ccc);border-radius:8px">' +
+      stopItem('home-stop-after', 'Stop after current tasks') + stopItem('home-stop-now', 'Stop now') + '</div>' : '';
+    return '<div class="home-stop" style="position:relative">' + btn + menu + '</div>';
+  }
+
   function bentoHead() {
     var acts = '';
     if (hasKey()) {
+      var main = stopMode() ? stopControl() : queueBtn('home-run', 'Run queue', 'Starting...', 'primary');
       acts = '<div class="head-actions">' + queueBtn('home-pause', 'Pause all after step', 'Pausing...', 'outline') +
-        queueBtn('home-run', 'Run queue', 'Starting...', 'primary') + '</div>';
+        main + '</div>';
     }
     return '<div class="page-head"><h1>Mission Control</h1>' + acts + '</div>';
   }
@@ -179,14 +205,17 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
   // Where a header button posts: pause stops after the step, Run resumes an owner pause.
   function queueRequest(act) {
     if (act === 'home-pause') return { url: '/api/pipeline/queue/pause', body: { afterStep: true } };
-    var paused = typeof pipe !== 'undefined' && !!pipe.queue && pipe.queue.state === 'paused_owner';
-    if (paused) return { url: '/api/pipeline/queue/pause', body: { resume: true } };
+    if (act === 'home-stop-after') return { url: '/api/pipeline/queue/stop', body: { now: false } };
+    if (act === 'home-stop-now') return { url: '/api/pipeline/queue/stop', body: { now: true } };
+    var q = queueOf();
+    if (q && q.state === 'paused_owner') return { url: '/api/pipeline/queue/pause', body: { resume: true } };
     return { url: '/api/pipeline/queue/start', body: {} };
   }
 
   function queueCall(act) {
     return function () {
       var req = queueRequest(act);
+      bento.menu = false;
       bento.busy = act;
       Studio.repaint('home');
       return postJson(req.url, req.body).then(null, function (e) { toast(e.message); }).then(function () {
@@ -194,6 +223,47 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
         Studio.repaint('home');
       });
     };
+  }
+
+  function stopNow() {
+    var ok = typeof window === 'undefined' || window.confirm('Stop now? Running tasks go back to pending.');
+    return ok ? queueCall('home-stop-now')() : undefined;
+  }
+
+  function focusStop(sel) {
+    var el = typeof document !== 'undefined' ? document.querySelector(sel) : null;
+    if (el) el.focus();
+  }
+
+  function toggleStopMenu() {
+    bento.menu = !bento.menu;
+    Studio.repaint('home');
+    focusStop(bento.menu ? '.home-stop-menu [role=menuitem]' : '#home-stop-btn');
+  }
+
+  function closeStopMenu() {
+    if (!bento.menu) return;
+    bento.menu = false;
+    Studio.repaint('home');
+    focusStop('#home-stop-btn');
+  }
+
+  function stopMenuKey(e) {
+    if (!bento.menu) return;
+    if (e.key === 'Escape') { closeStopMenu(); return; }
+    var step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    var items = document.querySelectorAll('.home-stop-menu [role=menuitem]');
+    var at = Array.prototype.indexOf.call(items, document.activeElement);
+    e.preventDefault();
+    items[(at + step + items.length) % items.length].focus();
+  }
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('keydown', stopMenuKey);
+    document.addEventListener('click', function (e) {
+      if (bento.menu && !e.target.closest('.home-stop')) { bento.menu = false; Studio.repaint('home'); }
+    });
   }
 
   function retryTile() { return loadBento(); }

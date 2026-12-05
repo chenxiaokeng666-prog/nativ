@@ -70,82 +70,23 @@ export const queuePureScript = String.raw`
 
 `;
 
-export const queueScript = String.raw`  // ─── Queue control: top-bar menu and mutations ─────────────────────────────
-  var queueUi = { pending: null, open: false };
-  var queueBtn = typeof $ === 'function' ? $('queue-chip') : null;
-  var queueMenu = queueBtn ? $('queue-menu') : null;
-  var queueDispatchTitle = null;
-
-  function queueSettled() {
-    if (!queueUi.pending) return;
-    queueUi.pending = null;
-    paintQueue();
-  }
-
-  function setQueueMenu(open) {
-    queueUi.open = open;
-    queueMenu.hidden = !open;
-    queueBtn.setAttribute('aria-expanded', String(open));
-  }
-
-  function queueItem(id, hidden, label, pendingLabel, key) {
-    var el = $(id);
-    el.hidden = hidden;
-    el.disabled = queueUi.pending !== null;
-    el.textContent = queueUi.pending === key ? pendingLabel : label;
-  }
-
-  function paintQueueMenu(q) {
-    var running = queueIsRunning(q);
-    queueItem('queue-start', running, 'Start queue', 'Starting...', 'start');
-    queueItem('queue-stop', !running, 'Stop after current tasks', 'Stopping...', 'stop');
-    queueItem('queue-stop-now', !running, 'Stop now', 'Stopping...', 'stop-now');
-  }
-
-  function paintQueueDispatch(q) {
-    var btn = $('btn-dispatch-next');
-    if (queueIsRunning(q)) {
-      if (!btn.disabled) queueDispatchTitle = btn.title;
-      btn.disabled = true;
-      btn.title = 'The queue is running the plan';
-    } else if (btn.disabled) {
-      btn.disabled = false;
-      btn.title = queueDispatchTitle || '';
-    }
-  }
+export const queueScript = String.raw`  // ─── Queue control: long-pause banner, mutations and palette commands ──────
+  var queueBanner = typeof $ === 'function' ? $('queue-banner') : null;
 
   function paintQueue() {
-    var q = pipe.queue;
-    var v = queueChipView(q);
-    var label = $('queue-chip-label');
-    label.textContent = v.label;
-    label.style.color = v.tone ? 'var(--' + v.tone + ')' : '';
-    queueBtn.title = v.title;
-    queueBtn.setAttribute('data-state', v.tone || 'idle');
-    paintQueueMenu(q);
-    paintQueueDispatch(q);
-    var text = queueLongPause(q, Date.now());
+    var text = queueLongPause(pipe.queue, Date.now());
     $('queue-banner-text').textContent = text;
-    $('queue-banner').hidden = !text;
+    queueBanner.hidden = !text;
   }
 
-  function startQueue() {
-    queueUi.pending = 'start';
-    paintQueue();
-    return postJson('/api/pipeline/queue/start', {}).then(null, queueFailed);
+  // The Run queue / Stop queue button lives on Home; the palette commands start and stop here.
+  function postQueue(url, body) {
+    return postJson(url, body).then(null, function (e) { toast(e.message); });
   }
 
-  function stopQueue(now) {
-    queueUi.pending = now ? 'stop-now' : 'stop';
-    paintQueue();
-    return postJson('/api/pipeline/queue/stop', { now: now }).then(null, queueFailed);
-  }
+  function startQueue() { return postQueue('/api/pipeline/queue/start', {}); }
 
-  function queueFailed(e) {
-    queueUi.pending = null;
-    paintQueue();
-    toast(e.message);
-  }
+  function stopQueue(now) { return postQueue('/api/pipeline/queue/stop', { now: now }); }
 
   function stopChatAgents() {
     return postJson('/api/pipeline/stop', {}).then(function () {
@@ -153,30 +94,25 @@ export const queueScript = String.raw`  // ─── Queue control: top-bar menu
     }, function (e) { toast(e.message); });
   }
 
-  function wireQueue() {
-  queueBtn.addEventListener('click', function () { setQueueMenu(queueMenu.hidden); });
-  $('queue-start').addEventListener('click', function () { setQueueMenu(false); startQueue(); });
-  $('queue-stop').addEventListener('click', function () { setQueueMenu(false); stopQueue(false); });
-  $('queue-stop-now').addEventListener('click', function () {
-    setQueueMenu(false);
-    if (window.confirm('Stop now? Running tasks go back to pending.')) stopQueue(true);
-  });
-  $('queue-stop-chat').addEventListener('click', function () { setQueueMenu(false); stopChatAgents(); });
-  document.addEventListener('click', function (e) {
-    if (!queueMenu.hidden && !e.target.closest('#q1')) setQueueMenu(false);
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape' || queueMenu.hidden) return;
-    setQueueMenu(false);
-    queueBtn.focus();
-  });
-  // Registered after dispatch.ts, so the disabled state wins over its own title update.
-  Studio.onPaint(paintQueue);
-  paintQueue();
+  function addQueueCommand(id, label, words, can, run) {
+    Studio.commands.add({ id: id, label: label, words: 'queue ' + words, needsKey: true,
+      enabled: function () { return can(pipe.queue); }, run: run });
   }
-  // Older test pages have no queue top bar or Studio; a real page always does.
-  var queueReady = typeof Studio !== 'undefined' && queueBtn && queueMenu &&
-    typeof queueBtn.addEventListener === 'function';
-  if (queueReady) wireQueue();
+
+  function wireQueue() {
+    var on = queueIsRunning, off = function (q) { return !queueIsRunning(q); };
+    addQueueCommand('queue-run', 'Run queue', 'run start', off, startQueue);
+    addQueueCommand('queue-stop', 'Stop queue after current tasks', 'stop after', on,
+      function () { stopQueue(false); });
+    addQueueCommand('queue-stop-now', 'Stop queue now', 'stop now', on, function () {
+      if (window.confirm('Stop now? Running tasks go back to pending.')) stopQueue(true);
+    });
+    addQueueCommand('stop-chat-agents', 'Stop chat agents', 'stop chat agents', function () { return true; },
+      stopChatAgents);
+    Studio.onPaint(paintQueue);
+    paintQueue();
+  }
+  // Older test pages have no banner or Studio; a real page always does.
+  if (typeof Studio !== 'undefined' && queueBanner && Studio.commands) wireQueue();
 
 `;

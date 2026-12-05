@@ -147,23 +147,4 @@ export const dispatchScript = String.raw`  // ─── Autonomous dispatch: POS
     runDispatch(id, opts);
   }
 
-  // ─── Top bar: Dispatch next ────────────────────────────────────────────────
-  var nextBtn = $('btn-dispatch-next'), nextId = null, nextSeen = null;
-  function syncDispatchNext() {
-    var m = Studio.model;
-    if (!m) return;
-    var t = m.tasks.filter(function (x) { return Studio.status.isReady(x); })[0];
-    var key = t ? t.id : '';
-    if (key === nextSeen) return;
-    nextSeen = key;
-    nextId = t ? t.id : null;
-    nextBtn.hidden = !t;
-    if (!t) return;
-    $('dispatch-next-label').textContent = 'Dispatch ' + t.id;
-    nextBtn.title = 'Open the dispatch dialog for ' + t.id;
-  }
-  nextBtn.addEventListener('click', function () { if (nextId) openDispatchDialog(nextId); });
-  Studio.onPaint(syncDispatchNext);
-  syncDispatchNext();
-
 `;

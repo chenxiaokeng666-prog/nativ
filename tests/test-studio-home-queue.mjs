@@ -34,4 +34,12 @@ const [start] = await press({ state: 'stopped', running: false }, 'home-run');
 assert.equal(start.url, '/api/pipeline/queue/start');
 assert.equal(JSON.stringify(start.body), JSON.stringify({}));
 
-console.log('PASS: Home pause, resume and start post the right bodies');
+const [after] = await press({ state: 'running', running: true }, 'home-stop-after');
+assert.equal(after.url, '/api/pipeline/queue/stop');
+assert.equal(JSON.stringify(after.body), JSON.stringify({ now: false }));
+
+const [now] = await press({ state: 'running', running: true }, 'home-stop-now');
+assert.equal(now.url, '/api/pipeline/queue/stop');
+assert.equal(JSON.stringify(now.body), JSON.stringify({ now: true }));
+
+console.log('PASS: Home pause, resume, start and stop post the right bodies');
