@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { modelsScript } from '../src/server/studio-ui/pages/models/script.ts';
 import { modelsPage } from '../src/server/studio-ui/pages/models/index.ts';
+import { createStudio } from './helpers/studio-harness.mjs';
 
 // Run with `npx tsx tests/test-studio-models.mjs`.
 console.log('--- Studio models page ---');
@@ -19,15 +20,10 @@ const defaults = { queue: { concurrency: 2 }, routing: { allowStrongerModel: fal
 
 let page = null;
 const puts = [];
-const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-const Studio = {
-  ui: { esc },
-  tiles: {
-    agentRow: (p) => `<div class="agent-row">${esc(p.provider)} · ${esc(p.model)} · ${esc(p.effort || '')}</div>`,
-  },
-  registerPage: (id, p) => { page = p; },
-  repaint: () => {},
-};
+const Studio = createStudio().Studio;
+Studio.registerPage = (id, p) => { page = p; };
+Studio.repaint = () => {};
+Studio.state.view = 'models';
 let putFail = null;
 let getIssues = [];
 const api = (url, opts) => {
@@ -36,22 +32,25 @@ const api = (url, opts) => {
     if (!putFail) return Promise.resolve({ ok: true });
     return Promise.reject(Object.assign(new Error('locked'), putFail));
   }
-  return Promise.resolve(url.includes('providers') ? { providers } : { settings, defaults, issues: getIssues });
+  return Promise.resolve({ settings, defaults, issues: getIssues });
 };
 const postJson = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body) });
-const ctx = vm.createContext({ Studio, api, postJson, toast: () => {}, Promise, JSON, Date, Number, Object });
+const pipe = { providers, providerErrors: {}, session: { human: true } };
+const ctx = vm.createContext({ Studio, api, postJson, pipe, toast: () => {}, setTimeout: () => 0,
+  fetchPipeline: () => Promise.resolve(), fetchProviderOne: () => Promise.resolve(), setProvider: () => {},
+  Promise, JSON, Date, Number, Object });
 vm.runInContext(modelsScript, ctx);
 assert.equal(modelsPage.id, 'models');
 
 page.onShow();
 await new Promise((r) => setTimeout(r, 0));
 let html = page.render();
-assert.ok(html.includes('Claude CLI') && html.includes('Not signed in'), 'provider cards');
+assert.ok(html.includes('fam-name">Claude<') && html.includes('Not signed in'), 'family cards');
 assert.ok(html.includes('claude-cli · opus · max'), 'role chip');
 assert.ok(html.includes('aria-label="Model for worker"'), 'labelled select');
 assert.ok(html.includes('GPT-5 (no access)'), 'locked option');
 assert.ok(html.includes('aria-invalid="true"'), 'locked row invalid');
-assert.ok(html.includes("You can't use gpt-5."), 'plain message');
+assert.ok(html.includes('You can&#39;t use gpt-5.'), 'plain message');
 assert.ok(html.includes('Fix 1 locked model to save'), 'blocked label');
 assert.ok(/data-act="models-save" disabled/.test(html), 'save disabled');
 assert.ok(html.includes('Default: 2'), 'default shown');
@@ -78,5 +77,5 @@ getIssues = [{ role: 'worker', provider: 'codex-cli', model: 'gpt-5', message: "
 page.actions['models-fallback']({ getAttribute: () => 'worker' });
 await page.actions['models-save']();
 assert.equal(puts.length, 2);
-assert.ok(page.render().includes("You can't use gpt-5."), 'server issues shown after refusal');
+assert.ok(page.render().includes('You can&#39;t use gpt-5.'), 'server issues shown after refusal');
 console.log('ok locked refusal');

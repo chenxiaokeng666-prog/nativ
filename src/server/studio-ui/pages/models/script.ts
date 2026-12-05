@@ -1,10 +1,11 @@
 // Models and providers page: provider cards, role table and the settings area.
 import { modelsRolesScript } from './roles.js';
 import { modelsConnectScript } from './connect.js';
+import { modelsProvidersScript } from './providers.js';
 
 export const modelsScript = String.raw`  var esc = Studio.ui.esc;
-` + modelsRolesScript + modelsConnectScript + String.raw`
-  var m = { providers: null, settings: null, defaults: {}, draft: {}, nums: {}, serverIssues: [],
+` + modelsRolesScript + modelsConnectScript + modelsProvidersScript + String.raw`
+  var m = { providers: [], settings: null, defaults: {}, draft: {}, nums: {}, serverIssues: [],
     error: '', busy: false, allow: null };
   var NUM_FIELDS = [
     ['queue.concurrency', 'Agents at once'],
@@ -27,20 +28,6 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
     var last = keys.pop();
     var at = keys.reduce(function (o, k) { o[k] = o[k] || {}; return o[k]; }, obj);
     at[last] = value;
-  }
-
-  function providerCard(p) {
-    var ok = p.state === 'connected';
-    var days = p.expiresAt ? Math.ceil((Date.parse(p.expiresAt) - Date.now()) / 86400000) : null;
-    var word = ok ? 'Connected' : 'Not signed in';
-    if (ok && days !== null && days >= 0) word = 'Expires in ' + days + ' days';
-    var action = ok ? '<button type="button" class="btn small" data-act="models-refresh">Re-check</button>'
-      : '<a class="btn small" href="docs/provider-clis.md" target="_blank" rel="noreferrer">How to get access</a>';
-    return '<article class="prov-card" data-provider="' + esc(p.id) + '"><strong>' + esc(p.label) + '</strong>' +
-      '<span class="via">' + esc(p.via || '') + '</span><span class="state" data-tone="' + (ok ? 'ok' : 'warn') +
-      '">' + esc(word) + '</span><span class="found">' + p.models.length + ' models found</span>' + action +
-      '<span data-slot="connect" data-provider="' + esc(p.id) + '">' + connectSlot(m, p.id) +
-      '</span></article>';
   }
 
   function numField(path, label) {
@@ -84,35 +71,47 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
   }
 
   function modelsHead() {
-    return '<div class="page-head"><h1>Models &amp; providers</h1><p>Each role picks a provider, a model and ' +
-      'an effort level. Lists come from your own sign-ins and keys, not from nativ\'s code.</p></div>';
+    return Studio.ui.pageHeader({ title: 'Models & providers', sub: 'Each role picks a provider, a model and ' +
+      'an effort level. Lists come from your own sign-ins and keys, not from nativ\'s code.' });
+  }
+
+  function rolesPart() {
+    if (m.error && !m.settings) {
+      return '<p class="bad" role="alert">' + esc(m.error) +
+        '</p><button type="button" class="btn" data-act="models-retry">Retry</button>';
+    }
+    if (!m.settings) return '<div class="skeleton"></div>';
+    return roleTable(m) + serverIssueList() +
+      '<p class="foot-note">Models marked "no access" are locked: nativ found no subscription or API key ' +
+      'for their provider.</p>' + settingsArea() + saveBar();
   }
 
   function renderModels() {
-    if (m.error && !m.settings) {
-      return '<div class="models">' + modelsHead() + '<p class="bad" role="alert">' + esc(m.error) +
-        '</p><button type="button" class="btn" data-act="models-retry">Retry</button></div>';
-    }
-    if (!m.settings || !m.providers) {
-      return '<div class="models">' + modelsHead() + '<div class="skeleton"></div></div>';
-    }
-    return '<div class="models">' + modelsHead() + '<div class="prov-grid">' + m.providers.map(providerCard).join('') +
-      '</div>' + roleTable(m) + serverIssueList() +
-      '<p class="foot-note">Models marked "no access" are locked: nativ found no subscription or API key ' +
-      'for their provider.</p>' + settingsArea() + saveBar() + '</div>';
+    return '<div class="models">' + modelsHead() + cardsHtml() + rolesPart() + '</div>';
   }
 
-  function loadModels(refresh) {
-    var provReq = refresh ? { method: 'POST' } : undefined;
-    var provUrl = '/api/pipeline/providers' + (refresh ? '/refresh' : '');
-    return Promise.all([api(provUrl, provReq), api('/api/pipeline/settings')]).then(function (r) {
-      m.providers = r[0].providers;
-      m.settings = r[1].settings;
-      m.defaults = r[1].defaults || {};
+  function refreshAll() {
+    return Promise.all(FAMILIES.map(function (row) { return checkFamily(row[0], true); }));
+  }
+
+  // The role an Agents card asked to change gets focus once its row exists.
+  function focusRole() {
+    var role = Studio.state.modelsRole;
+    var el = role ? document.querySelector('#panel-models select[data-role="' + role + '"]') : null;
+    if (!el) return;
+    Studio.state.modelsRole = null;
+    el.scrollIntoView();
+    el.focus();
+  }
+
+  function loadModels() {
+    return api('/api/pipeline/settings').then(function (r) {
+      m.settings = r.settings;
+      m.defaults = r.defaults || {};
       m.error = '';
     }, function (e) {
       m.error = e.message || 'Request failed';
-    }).then(function () { Studio.repaint('models'); });
+    }).then(function () { Studio.repaint('models'); focusRole(); });
   }
 
   function buildPatch() {
@@ -142,7 +141,7 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
       body: JSON.stringify({ settings: buildPatch() }) }).then(function () {
       resetDraft();
       toast('Team saved', 'ok');
-      return loadModels(false);
+      return loadModels();
     }, function (e) {
       if (e.code === 'LOCKED_MODEL') return loadServerIssues();
       toast('Could not save the team: ' + e.message);
@@ -190,16 +189,19 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
   Studio.registerPage('models', {
     deps: [],
     render: function () { return renderModels(); },
-    onShow: function () { loadModels(false); },
+    onShow: function () { startFamilies(); return loadModels(); },
     actions: {
       'models-effort': function (el) {
         draftRole(el.getAttribute('data-role'), 'effort', el.getAttribute('data-val'));
         Studio.repaint('models');
       },
       'models-fallback': function (el) { useFallback(el.getAttribute('data-role')); },
-      'models-refresh': function () { return loadModels(true); },
+      'models-refresh': function () { return refreshAll(); },
+      'models-recheck': function (el) { return checkFamily(el.getAttribute('data-family'), true); },
+      'models-retry-family': function (el) { return checkFamily(el.getAttribute('data-family'), false); },
+      'models-access': function (el) { toggleAccess(el.getAttribute('data-family')); },
       'models-save': function () { return saveModels(); },
-      'models-retry': function () { return loadModels(false); },
+      'models-retry': function () { return loadModels(); },
       'models-connect': function (el) { return startCli(el.getAttribute('data-provider')); },
       'models-save-key': function (el) { return saveKey(el); },
       'models-disconnect': function (el) { return disconnectKey(el); },

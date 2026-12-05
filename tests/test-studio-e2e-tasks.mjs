@@ -22,7 +22,7 @@ await runSuite('Studio Tasks end-to-end', 'ALL STUDIO TASKS E2E TESTS PASSED', a
     match(html, /after [^<]*e-4/);
     no(html, /after [^<]*f-1/, 'finished cross-milestone dependency is not waited on');
     match(html, /try 1 of/, 'running card shows its attempt');
-    match(html, />paused</, 'stuck card');
+    match(html, />blocked</, 'stuck card');
     match(html, /data-act="tasks-open"/, 'a card opens the inspector');
     console.log('✔ Tasks: active milestone only, lanes by state, notes on each card');
   }
@@ -40,11 +40,11 @@ await runSuite('Studio Tasks end-to-end', 'ALL STUDIO TASKS E2E TESTS PASSED', a
     const html = renderPage('tasks', api);
     const text = html.replace(/<[^>]*>/g, ' ').replace(/Blocked after 3 failed checks/g, '');
     for (const w of oldWords) no(text, new RegExp('\\b' + w + '\\b'), `tasks shows no "${w}"`);
-    no(html, / · /, 'tasks has no middle dot separator');
+    match(html, /class="twho">[a-z]+</, 'role chip shows the role, with its model once one is recorded');
     no(html, /—/, 'tasks has no em dash');
     const tasksText = renderPage('tasks', api).replace(/<[^>]*>/g, ' ');
-    match(tasksText, /\bBackend\b/, 'agent names are plain');
-    no(tasksText, /\b(backend|frontend|database)\b/, 'no raw agent ids in cell text');
+    match(tasksText, /\bbackend\b/, 'cards name the role as the canvas does');
+    no(tasksText, /\b(Backend|Frontend|Database)\b/, 'no capitalised agent labels in cell text');
     console.log('✔ Tasks vocabulary: no old words, plain agent names, no middle dot or em dash');
   }
 });

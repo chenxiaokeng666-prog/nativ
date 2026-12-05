@@ -21,7 +21,7 @@ export const modelsConnectScript = String.raw`  var conn = {};
       return '<span class="conn-state" data-tone="bad" role="alert">Failed: ' +
         esc(c.reason || 'sign-in did not finish') + '</span>' + retryBtn(p.id);
     }
-    if (p.state === 'connected') return '';
+    if (p.state === 'connected') return '<span class="conn-state" data-tone="ok" role="status">Connected</span>';
     return '<button type="button" class="btn small" data-act="models-connect" data-provider="' + id +
       '">Connect</button>';
   }
@@ -68,8 +68,8 @@ export const modelsConnectScript = String.raw`  var conn = {};
 
   function afterConnect(id, patch) {
     conn[id] = patch;
-    Studio.repaint('models');
-    if (patch.phase === 'connected' || patch.phase === 'saved') return loadModels(true);
+    paintFamilies();
+    if (patch.phase === 'connected' || patch.phase === 'saved') return checkFamily(familyOf(id), true);
   }
 
   // The shell helper throws an Error with .code and .status on any failed reply.
@@ -79,7 +79,7 @@ export const modelsConnectScript = String.raw`  var conn = {};
 
   function startCli(id) {
     conn[id] = { phase: 'waiting' };
-    Studio.repaint('models');
+    paintFamilies();
     return postJson('/api/pipeline/providers/connect', { provider: id }).then(function (body) {
       if (body.state === 'connected') return afterConnect(id, { phase: 'connected' });
       if (body.state === 'connecting') return afterConnect(id, { phase: 'connecting' });
@@ -100,11 +100,11 @@ export const modelsConnectScript = String.raw`  var conn = {};
     var key = readKey(el);
     if (!key.trim()) {
       conn[id] = { phase: 'failed', reason: 'type your key first' };
-      Studio.repaint('models');
+      paintFamilies();
       return;
     }
     conn[id] = { phase: 'saving' };
-    Studio.repaint('models');
+    paintFamilies();
     return postJson('/api/pipeline/providers/key', { provider: id, key: key }).then(function (body) {
       var env = /environment/.test(body.source || '');
       return afterConnect(id, { phase: 'saved', source: env ? 'environment' : 'store' });
@@ -118,7 +118,7 @@ export const modelsConnectScript = String.raw`  var conn = {};
     if (typeof window !== 'undefined' && !window.confirm(ask)) return;
     return postJson('/api/pipeline/providers/disconnect', { provider: id }).then(function () {
       conn[id] = {};
-      return loadModels(true);
+      return checkFamily(familyOf(id), true);
     }, function (e) { toast('Could not remove the key: ' + e.message); });
   }
 `;
