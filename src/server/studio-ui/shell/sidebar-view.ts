@@ -1,49 +1,51 @@
-// Pure sidebar markup: grouped navigation with badges, and the workspace footer.
+// Pure sidebar markup: one flat list in the canvas order, the Ctrl K hint and Customize home.
 export const sidebarViewScript = String.raw`  // ─── Sidebar markup (pure) ──────────────────────────────────────────────────
-  var NAV_GROUPS = [['now', 'Now'], ['project', 'Project'], ['system', 'System']];
+  // [page id, label, line icon]. Older pages stay reachable by link and palette, not listed here.
+  var NAV_ITEMS = [
+    ['home', 'Mission Control', 'board'], ['agents', 'Agents', 'team'], ['tasks', 'Tasks', 'tasks'],
+    ['review', 'Review', 'check'], ['benchmarks', 'Benchmarks', 'chart'],
+    ['transcripts', 'Transcripts', 'chat'], ['models', 'Models & providers', 'chip']
+  ];
 
-  // Sliders icon: 24-unit stroke drawing, unlike the filled 256-unit set.
-  var SLIDERS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">' +
-    '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
-
-  function navBadges(env) {
-    var badges = {}, model = env.model;
-    if (model && model.needsYou.length) badges.home = ['warn', model.needsYou.length];
-    var ready = model ? model.tasks.filter(Studio.status.isReady).length : 0;
-    var active = model ? model.running.length + ready : 0;
-    if (active) badges.tasks = [model.running.length ? 'run' : '', active];
-    if (env.worktreeCount != null) badges.worktrees = ['', env.worktreeCount];
-    if (model && model.reviewUnread) badges.review = ['', model.reviewUnread];
-    return badges;
-  }
-
-  /** env = { model, view, worktreeCount }. */
-  Studio.sidebarHtml = function (env) {
-    var badges = navBadges(env);
-    var item = function (p) {
-      var b = badges[p.id];
-      return '<button type="button" class="nav-item" data-go="' + esc(p.id) + '"' +
-        (env.view === p.id ? ' aria-current="page"' : '') +
-        ' aria-label="' + esc(p.label) + '" title="' + esc(p.label) + '"' + '>' + ui.svg(p.icon) +
-        '<span class="nav-text">' + esc(p.label) + '</span>' +
-        (b ? '<span class="nav-badge' + (b[0] ? ' ' + b[0] : '') + '">' + esc(b[1]) + '</span>' : '') + '</button>';
-    };
-    var groups = NAV_GROUPS.map(function (g) {
-      var items = Studio.order.filter(function (p) { return p.group === g[0] && p.nav !== false; });
-      if (!items.length) return '';
-      return '<div class="nav-group"><div class="nav-glabel">' + g[1] + '</div>' + items.map(item).join('') + '</div>';
-    }).join('');
-    var foot = '<div class="nav-hint">Ctrl K to jump anywhere</div>' +
-      '<button type="button" class="nav-hint" data-customize="home"' +
-      ' aria-label="Customize home" title="Customize home">' + SLIDERS_ICON +
-      '<span class="nav-text">Customize home</span></button>';
-    return '<nav class="nav" aria-label="Studio">' + groups + foot + '</nav>';
+  /** Live agents include the main session; idle ones do not count. */
+  Studio.liveCount = function (agents) {
+    return (agents || []).filter(function (a) { return a.state !== 'idle'; }).length;
   };
 
-  /** env = { root, branch }. */
-  Studio.sideFootHtml = function (env) {
-    return '<span>Workspace</span><span class="mono" id="sb-root" title="' + esc(env.root || '') + '">' +
-      esc(env.root || '-') + '</span><span>branch <span class="mono" id="sb-branch-name">' + esc(env.branch || '-') + '</span></span>';
+  function navLabel(id, label, counts) {
+    if (id === 'agents' && counts.live) return label + ', ' + counts.live + ' live';
+    if (id === 'review' && counts.review) return label + ', ' + counts.review + ' waiting';
+    if (id === 'models') return 'Models and providers';
+    return label;
+  }
+
+  function navCount(id, counts) {
+    if (id === 'agents' && counts.live) {
+      return '<span class="nav-text nav-live" data-fact="live-agents">' + counts.live + ' live</span>';
+    }
+    if (id === 'review' && counts.review) {
+      return '<span class="nav-text nav-pill" data-fact="review-count">' + counts.review + '</span>';
+    }
+    return '';
+  }
+
+  /** env = { model, view, liveCount }. */
+  Studio.sidebarHtml = function (env) {
+    var counts = { live: env.liveCount || 0, review: env.model && env.model.reviewUnread ? env.model.reviewUnread : 0 };
+    var items = NAV_ITEMS.map(function (n) {
+      var label = navLabel(n[0], n[1], counts);
+      return '<button type="button" class="nav-item" data-go="' + esc(n[0]) + '"' +
+        (env.view === n[0] ? ' aria-current="page"' : '') +
+        ' aria-label="' + esc(label) + '" title="' + esc(label) + '">' + ui.line(n[2], 18) +
+        '<span class="nav-text nav-grow">' + esc(n[1]) + '</span>' + navCount(n[0], counts) + '</button>';
+    }).join('');
+    var foot = '<div class="nav-foot">' +
+      '<button type="button" class="nav-hint" data-palette="open" aria-label="Open the command palette">' +
+      '<span class="nav-text">Ctrl K to jump anywhere</span></button>' +
+      '<button type="button" class="nav-item nav-custom" data-customize="home"' +
+      ' aria-label="Customize home" title="Customize home">' + ui.line('sliders', 16) +
+      '<span class="nav-text">Customize home</span></button></div>';
+    return '<nav class="nav" aria-label="Studio">' + items + foot + '</nav>';
   };
 
 `;

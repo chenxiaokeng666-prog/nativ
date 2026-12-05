@@ -73,7 +73,7 @@ const READER = String.raw`(sel, panels) => {
       padding: sides(bs, 'padding').map(px),
       x: Math.round(r.left + scrollX - ox), y: Math.round(r.top + scrollY - oy),
       w: Math.round(r.width), h: Math.round(r.height), boxId: ids.get(box),
-      clipped: clipped(el), effBg: effBg(el) };
+      clipped: clipped(el), effBg: effBg(el), panel: box === root };
   };
   const page = { scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth };

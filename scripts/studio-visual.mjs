@@ -70,9 +70,22 @@ function findCanvasDir(given) {
   throw new CanvasError('The canvas folder .ai/design/bento was not found; pass --canvas <dir>.');
 }
 
+// Panel width from #bento-breakpoints; null is full width.
+function panelWidth(screen, width) {
+  if (width <= 720) return null;
+  if (screen === 'sidebar') return width >= 1600 ? 240 : width >= 1400 ? 220 : null;
+  if (screen === 'right') return width >= 1600 ? 360 : width >= 1100 ? 320 : null;
+  return null;
+}
+
+// The canvas has no rail, so the sidebar is not compared with it at rail widths.
+function hasCanvasSide(screen, width) {
+  return !(screen === 'sidebar' && width > 720 && width < 1400);
+}
+
 // Canvas page with the bundled fonts in place of the removed font links.
-function canvasPage(dir, screen) {
-  const html = renderScreen(dir, screen);
+function canvasPage(dir, screen, width) {
+  const html = renderScreen(dir, screen, { panelWidth: panelWidth(screen, width) });
   return html.replace('</head>', `<style>${FONT_CSS}</style>\n</head>`);
 }
 
@@ -130,8 +143,8 @@ async function onePair(browser, server, opts, screen, dir, out) {
   const hash = HASH[screen] || screen;
   let canvas = null;
   let canvasRead = null;
-  if (opts.theme === 'dark') {
-    server.pages.set('/canvas.html', canvasPage(dir, screen));
+  if (opts.theme === 'dark' && hasCanvasSide(screen, opts.width)) {
+    server.pages.set('/canvas.html', canvasPage(dir, screen, opts.width));
     const cp = await openPage(browser, opts, `${server.origin}/canvas.html`, false, '');
     canvas = await shoot(cp, opts.width);
     canvasRead = await collectPage(cp, screen, 'canvas');

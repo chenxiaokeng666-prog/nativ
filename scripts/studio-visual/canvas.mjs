@@ -368,5 +368,9 @@ export function renderScreen(dir, screen, extra = {}) {
   const def = CANVAS_SCREENS[screen];
   if (!def) throw new CanvasError(`unknown screen "${screen}"`);
   const state = { ...(def.state || {}), ...(extra.state || {}) };
-  return renderCanvas(path.join(dir, def.file), { ...extra, state });
+  const { panelWidth, ...rest } = extra;
+  const html = renderCanvas(path.join(dir, def.file), { ...rest, state });
+  if (!panelWidth) return html;
+  // Side panels are drawn 100% wide, so the page itself is set to the panel width.
+  return html.replace('</head>', `<style>html,body{width:${panelWidth}px}</style>\n</head>`);
 }

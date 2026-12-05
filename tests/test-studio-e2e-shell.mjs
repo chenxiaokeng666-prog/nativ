@@ -19,9 +19,9 @@ await runSuite('Studio shell end-to-end', 'ALL STUDIO SHELL E2E TESTS PASSED', a
     const ctx = createStudio();
     loadModel(ctx, api);
     const side = run(ctx,
-      'Studio.sidebarHtml({ model: Studio.model, view: "home", worktreeCount: 0, benchmarkText: "" })');
-    same([...side.matchAll(/nav-glabel">([^<]+)</g)].map((m) => m[1]), ['Now', 'Project', 'System']);
-    eq((side.match(/data-go="/g) || []).length, 11, 'eleven sidebar buttons');
+      'Studio.sidebarHtml({ model: Studio.model, view: "home", liveCount: 0 })');
+    eq((side.match(/nav-glabel/g) || []).length, 0, 'no group headings in the flat list');
+    eq((side.match(/data-go="/g) || []).length, 7, 'seven sidebar items');
     for (const gone of [
       'nav-pods', 'panel-pods', 'panel-canvas', 'nav-canvas', 'Play Simulation', '/api/pipeline/simulation/',
     ]) {

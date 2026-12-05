@@ -123,24 +123,21 @@ const api = {
   const ctx = createStudio();
   loadModel(ctx, api);
   const html = run(ctx,
-    'Studio.sidebarHtml({ model: Studio.model, view: "tasks", worktreeCount: 2, benchmarkText: "364" })');
-  const labels = [...html.matchAll(/nav-glabel">([^<]+)</g)].map((m) => m[1]);
-  assert.deepEqual(labels, ['Now', 'Project', 'System']);
+    'Studio.sidebarHtml({ model: Studio.model, view: "tasks", liveCount: 2 })');
+  assert.doesNotMatch(html, /nav-glabel/, 'one flat list, no group headings');
   const items = [...html.matchAll(/data-go="(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(items, [
-    'home', 'activity', 'review', 'tasks', 'flow', 'agents',
-    'worktrees', 'benchmarks', 'models', 'scorecard', 'database',
-  ]);
+  assert.deepEqual(items, ['home', 'agents', 'tasks', 'review', 'benchmarks', 'transcripts', 'models']);
   assert.match(html, /data-go="tasks" aria-current="page"/);
-  assert.match(html, /nav-badge warn">1</, 'needs-you badge on Home');
-  assert.match(html, /data-go="tasks"[^>]*>.*?nav-badge run">\d+</, 'tasks count badge');
-  const navItems = html.match(/<button[^>]*class="nav-item"[^>]*>/g);
-  assert.equal(navItems.length, 11);
+  assert.match(html, /data-fact="live-agents">2 live</, 'live count on Agents');
+  assert.match(html, /data-customize="home"/, 'Customize home at the bottom');
+  assert.doesNotMatch(html, /data-go="database"/, 'Database is not an item');
+  const navItems = html.match(/<button[^>]*class="nav-item[^"]*"[^>]*>/g);
+  assert.equal(navItems.length, 8);
   for (const b of navItems) assert.match(b, /aria-label="[^"]+"/, 'nav item aria-label');
   assert.match(renderStudioHtml({ version: '1.2.3' }),
     /@media \(max-width: 1399px\)[^{]*\{\s*:root \{ --bento-side-w: 72px/);
   assert.doesNotMatch(html, /Cockpit|Canvas/);
-  console.log('✔ Sidebar groups Now, Project, System in order, with badges and no removed entries');
+  console.log('✔ Sidebar is one flat list in the canvas order, with counts, and no removed entries');
 }
 
 // 3. palette

@@ -1,8 +1,11 @@
-import { wordmark } from './brand.js';
+import { sidebarCss } from '../styles/sidebar.js';
 
 // Document head close, then the three panels: sidebar, main (left open) and the right panel below.
-export function markupHead(version: string, projectName: string, projectHidden: string): string {
-  return String.raw`</head>
+// The sidebar styles load last so they win over the older shell rules.
+export function markupHead(version: string, projectName: string, _projectHidden: string): string {
+  const title = [projectName, 'v' + version].filter(Boolean).join(' · ');
+  return String.raw`<style>${sidebarCss}</style>
+</head>
 <body>
 <div class="toast-host" id="toasts" role="status" aria-live="polite"></div>
 <p class="sr-only" id="live-status" role="status" aria-live="polite"></p>
@@ -10,13 +13,11 @@ export function markupHead(version: string, projectName: string, projectHidden: 
 <div class="app-root">
 <div class="bento-app">
 <aside class="side bento-side" aria-label="Studio navigation">
-  <div class="brand">${wordmark()}${wordmark({ rail: true })}<b>Studio</b></div>
+  <button type="button" class="brand" id="brand" data-palette="open" title="${title}"
+    aria-label="nativ studio, open the command palette" data-project="${projectName}" data-version="${version}">
+    <span class="brand-mark" aria-hidden="true">n</span><span class="nav-text brand-name">nativ studio</span>
+  </button>
   <div id="side-nav"></div>
-  <div class="side-foot">
-    <span class="foot-project" id="project-name"${projectHidden}>${projectName}</span>
-    <div id="side-foot"></div>
-    <span class="ver">v${version}</span>
-  </div>
 </aside>
 
 <main class="page bento-main" id="main" tabindex="-1">

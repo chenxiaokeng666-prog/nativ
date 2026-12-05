@@ -25,8 +25,12 @@ assert.deepEqual(compareItems([panel()], [panel({ h: 900 })]), [], 'panel height
 assert.deepEqual(props(compareItems([panel()], [panel({ w: 300 })])), ['w'], 'panel width');
 assert.deepEqual(props(compareItems([panel()], [panel({ x: 40 })])), ['x'], 'panel position');
 assert.deepEqual(props(compareItems([item()], [item({ h: 60 })])), ['h'], 'other box height');
+const wideRow = compareItems([panel(), item({ boxId: 2 })], [panel({ h: 600 }), item({ boxId: 2, w: 150 })]);
+assert.deepEqual(props(wideRow), ['w'], 'panel height skipped, inner box width still compared');
+assert.deepEqual(props(compareItems([item({ panel: false })], [item({ panel: false, h: 90 })])), ['h'],
+  'a box that is not the panel keeps its height check');
 
-const diffs = compareItems([item()], [item({ x: 30 })]);
+const diffs =compareItems([item()], [item({ x: 30 })]);
 const entry = { text: 'Run queue', property: 'x', reason: '#bento-placement Theme: moved' };
 assert.deepEqual(applyAllow(diffs, [entry], rows, 1440), [], 'allowed');
 assert.throws(() => applyAllow([], [entry], rows, 1440), AllowError, 'stale entry');

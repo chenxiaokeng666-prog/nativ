@@ -11,7 +11,7 @@ for (const gone of ['class="top"', 'class="crumb"', 'id="crumb-view"', 'id="btn-
   'id="btn-dispatch-next"', 'id="queue-chip"', 'id="queue-menu"', '<header class="top']) {
   assert.ok(!html.includes(gone), 'the page has no ' + gone);
 }
-assert.ok(html.includes('class="wordmark"') && html.includes('class="wordmark is-rail"'));
+assert.ok(html.includes('class="brand-mark"') && html.includes('nativ studio'), 'the brand row is the n square and nativ studio');
 assert.ok(!dispatchScript.includes('Nothing ready'));
 assert.ok(!dispatchScript.includes('btn-dispatch-next'), 'dispatch script no longer drives a top bar button');
 assert.ok(dispatchScript.includes('function openDispatchDialog'), 'the task drawer still dispatches');
