@@ -8,6 +8,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { renderScreen, CANVAS_SCREENS, CanvasError } from './studio-visual/canvas.mjs';
 import { launchBrowser, BrowserError, findBrowser } from './studio-visual/browser.mjs';
+import { collectPage } from './studio-visual/collect.mjs';
+import { compareItems, pageIssues, parseSpecRows, applyAllow, AllowError } from './studio-visual/compare.mjs';
 import { startVisualServer, loadAnswers, FIXTURE_DIR } from './studio-visual/server.mjs';
 
 const { NOW: CLOCK } = await import(pathToFileURL(path.join(FIXTURE_DIR, 'base.mjs')).href);
@@ -22,6 +24,8 @@ const NO_MOTION = '*,*::before,*::after{animation:none!important;transition:none
   + 'caret-color:transparent!important}';
 
 class UsageError extends Error {}
+
+const ALLOW_DIR = path.join(FIXTURE_DIR, 'allow');
 
 function parseArgs(argv) {
   const opts = { screen: null, width: 1440, theme: 'dark', check: false, canvas: null, out: null };
@@ -119,14 +123,17 @@ async function onePair(browser, server, opts, screen, dir, out) {
   const name = `${screen}-${opts.width}-${opts.theme}`;
   const hash = HASH[screen] || screen;
   let canvas = null;
+  let canvasRead = null;
   if (opts.theme === 'dark') {
     server.pages.set('/canvas.html', canvasPage(dir, screen));
     const cp = await openPage(browser, opts, `${server.origin}/canvas.html`, false, '');
     canvas = await shoot(cp, opts.width);
+    canvasRead = await collectPage(cp, screen, 'canvas');
     await cp.close();
   }
   const sp = await openPage(browser, opts, `${server.origin}/`, true, hash);
   const studio = await shoot(sp, opts.width);
+  const studioRead = await collectPage(sp, screen, 'studio');
   await sp.close();
   fs.writeFileSync(path.join(out, `${name}-studio.png`), Buffer.from(studio.data, 'base64'));
   if (canvas) fs.writeFileSync(path.join(out, `${name}-canvas.png`), Buffer.from(canvas.data, 'base64'));
@@ -139,7 +146,31 @@ async function onePair(browser, server, opts, screen, dir, out) {
   const both = await shoot(pp, opts.width * (canvas ? 2 : 1) + (canvas ? 8 : 0));
   await pp.close();
   fs.writeFileSync(path.join(out, `${name}.png`), Buffer.from(both.data, 'base64'));
-  return name;
+  return { name, canvasRead, studioRead };
+}
+
+function loadAllow(screen) {
+  const file = path.join(ALLOW_DIR, `${screen}.json`);
+  if (!fs.existsSync(file)) return [];
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+function specRows(dir) {
+  const spec = path.resolve(dir, '..', '..', 'ui_specs.md');
+  return fs.existsSync(spec) ? parseSpecRows(fs.readFileSync(spec, 'utf8')) : [];
+}
+
+// Differences for one pair, as text lines. Light has no canvas, so only the page checks.
+function differences(result, opts, screen, rows) {
+  const { canvasRead, studioRead } = result;
+  if (studioRead.missing) return [`The ${screen} region is not on the Studio page.`];
+  const own = pageIssues(studioRead.items, studioRead.page, { contrast: opts.theme === 'light' })
+    .map((d) => d.line);
+  if (!canvasRead) return own;
+  if (canvasRead.missing) return [`The ${screen} region is not on the canvas page.`, ...own];
+  const diffs = compareItems(canvasRead.items, studioRead.items);
+  const left = applyAllow(diffs, loadAllow(screen), rows, opts.width);
+  return [...left.map((d) => d.line), ...own];
 }
 
 function writeIndex(out, names) {
@@ -150,7 +181,6 @@ function writeIndex(out, names) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  if (opts.check) throw new UsageError('--check is not available yet; only the pictures are made.');
   const dir = findCanvasDir(opts.canvas);
   const exe = findBrowser();
   const dist = path.join(root, 'dist', 'server', 'studio-ui.js');
@@ -160,13 +190,19 @@ async function main() {
   fs.mkdirSync(out, { recursive: true });
   const screens = opts.screen === 'all' ? Object.keys(CANVAS_SCREENS) : [opts.screen];
   const names = [];
+  const failures = [];
+  const rows = specRows(dir);
   const browser = await launchBrowser(exe);
   try {
     for (const screen of screens) {
       const answers = await loadAnswers(screen);
       const server = await startVisualServer({ html: renderStudioHtml({ version: '1.0.0' }), answers });
       try {
-        names.push(await onePair(browser, server, opts, screen, dir, out));
+        const result = await onePair(browser, server, opts, screen, dir, out);
+        names.push(result.name);
+        const lines = differences(result, opts, screen, rows);
+        lines.forEach((l) => console.log(`${screen} ${opts.width} ${opts.theme}: ${l}`));
+        failures.push(...lines);
       } finally {
         await server.close();
       }
@@ -175,11 +211,12 @@ async function main() {
     await browser.close();
   }
   writeIndex(out, names);
-  console.log(`Pictures written to ${out}`);
+  console.log(`${failures.length} differences. Pictures written to ${out}`);
+  if (opts.check && failures.length) process.exitCode = 1;
 }
 
 main().catch((err) => {
-  const known = err instanceof CanvasError || err instanceof BrowserError || err instanceof UsageError;
+  const known = err instanceof AllowError || err instanceof CanvasError || err instanceof BrowserError || err instanceof UsageError;
   console.error(known ? err.message : (err.stack || String(err)));
   process.exit(known ? 2 : 1);
 });
