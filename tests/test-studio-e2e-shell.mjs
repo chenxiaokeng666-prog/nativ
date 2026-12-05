@@ -160,7 +160,7 @@ await runSuite('Studio shell end-to-end', 'ALL STUDIO SHELL E2E TESTS PASSED', a
       eq(els['crumb-view'], undefined, `${hash} touches no crumb`);
       ctx.Studio.state.view = 'tasks';
     }
-    eq(ctx.Studio.wantRunList, true, '#activity asks Transcripts for the list of runs');
+    eq(ctx.Studio.wantRunList, undefined, '#activity sets no run-list flag');
     console.log('✔ Old links: #canvas to #flow, #pods to #agents, #overview to #home');
   }
 }, { countSetup: true });

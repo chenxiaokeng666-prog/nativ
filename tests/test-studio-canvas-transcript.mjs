@@ -42,7 +42,12 @@ for (const word of ['Everything', 'Messages', 'Tool calls', 'File changes']) ass
 console.log('ok pills');
 
 // No run, and a failed load
-assert.ok((await page({})).includes('No agent activity in the last 30 minutes.'));
+assert.ok(text(await page({})).includes('No agent has run yet. Run queue to start.'));
+const older = { runId: 'run-0', taskId: 'task-1', status: 'done', startedAt: '2026-10-04T14:00:00Z' };
+const newer = { runId: 'run-2', taskId: 'task-2', status: 'done', startedAt: '2026-10-04T16:00:00Z' };
+assert.ok(text(await page({ runs: [older, newer], events })).includes('Agents / Worker · task-2'), 'newest run');
+assert.ok(text(await page({ runs: [newer, ...live], events })).includes('Worker · task-241'), 'live beats newer');
+assert.ok(!(await page({ runs: live, events })).includes('All runs'), 'no run list');
 const failed = await page({ runs: live, fail: true });
 assert.ok(failed.includes('Server unreachable') && failed.includes('role="alert"'));
 console.log('ok empty and error');

@@ -29,12 +29,23 @@ export const commandsScript = String.raw`  // ─── Palette commands ──�
       });
     });
 
-  Studio.commands.add({
-    id: 'all-runs', label: 'All runs',
-    words: 'runs transcripts activity list watch agents history',
-    enabled: function () { return typeof Studio.openRunList === 'function'; },
-    run: function () { Studio.openRunList(); },
-  });
+  // A named command lives in the terminal: Enter copies it, Studio never runs it.
+  function copyCommand(text) {
+    var done = function () { toast('Copied. Run it in your terminal.', 'ok'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  }
+
+  [['nativ watch', 'watch live agents activity runs'], ['nativ runs list', 'runs list history transcripts']]
+    .forEach(function (row) {
+      Studio.commands.add({
+        id: 'cli-' + row[0].replace(/ /g, '-'), label: row[0], right: row[0], named: true,
+        words: row[1],
+        enabled: function () { return true; },
+        run: function () { copyCommand(row[0]); },
+      });
+    });
 
   Studio.commands.add({
     id: 'dispatch-next',

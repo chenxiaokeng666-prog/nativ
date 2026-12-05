@@ -7,8 +7,6 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
   var baseResolve = Studio.resolveHash;
   Studio.resolveHash = function (hash, ids) {
     var h = String(hash || '').replace(/^#/, '');
-    // The old activity address opens the list of runs; Transcripts reads this flag when it shows.
-    if (h === 'activity') Studio.wantRunList = true;
     var target = MOVED_HASHES[h];
     if (!target || ids.indexOf(h) !== -1) return baseResolve(hash, ids);
     return ids.indexOf(target) !== -1 ? target : 'home';

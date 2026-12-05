@@ -1,12 +1,11 @@
 import { transcriptRowsScript } from './rows.js';
-import { runsListScript } from './runs-list.js';
 
 // Transcript page: one run or lane, loaded once and then appended from transcript_event.
-export const transcriptScript = transcriptRowsScript + runsListScript + String.raw`
+export const transcriptScript = transcriptRowsScript + String.raw`
   var SHOW_LAST = 300;
   var PAUSE_TITLE = 'Pauses all agents after their current step';
   var tv = { id: '', taskId: '', events: [], filter: 'all', error: '', loading: false, busy: false,
-    all: false, es: null, list: false };
+    all: false, es: null, empty: false };
 
   function scroller() { return document.getElementById('main') || document.scrollingElement; }
 
@@ -21,10 +20,11 @@ export const transcriptScript = transcriptRowsScript + runsListScript + String.r
     if (was && el) el.scrollTop = el.scrollHeight;
   }
 
+  // The newest live run, else the newest run.
   function newestRun(runs) {
     var list = runs.slice().sort(function (a, b) { return String(b.startedAt).localeCompare(String(a.startedAt)); });
     var live = list.filter(function (r) { return r.status === 'running'; });
-    return live[0] || null;
+    return live[0] || list[0] || null;
   }
 
   function roleOf() { return tv.taskId ? 'worker' : 'pm'; }
@@ -86,7 +86,7 @@ export const transcriptScript = transcriptRowsScript + runsListScript + String.r
   }
 
   function renderTranscript() {
-    if (tv.list) return runsListHtml();
+    if (tv.empty) return '<p class="tr-empty">No agent has run yet. Run queue to start.</p>';
     if (!tv.id) return Studio.ui.skeleton();
     if (tv.loading) return Studio.ui.skeleton();
     if (tv.error) {
@@ -130,7 +130,6 @@ export const transcriptScript = transcriptRowsScript + runsListScript + String.r
     if (typeof EventSource !== 'function') return;
     tv.es = new EventSource('/api/events');
     tv.es.addEventListener('transcript_event', onLive);
-    tv.es.addEventListener('activity_change', function () { if (tv.list) fetchList(); });
   }
 
   function stopListening() {
@@ -141,18 +140,11 @@ export const transcriptScript = transcriptRowsScript + runsListScript + String.r
   function reset(id, taskId) {
     stopListening();
     tv = { id: id, taskId: taskId || '', events: [], filter: 'all', error: '', loading: false, busy: false,
-      all: false, es: null, list: false };
+      all: false, es: null, empty: false };
   }
 
   Studio.openTranscript = function (id, taskId) {
     reset(id, taskId);
-    Studio.go('transcripts');
-  };
-
-  // "All runs", the palette and #activity always open the list.
-  Studio.openRunList = function () {
-    reset('', '');
-    tv.list = true;
     Studio.go('transcripts');
   };
 
@@ -171,26 +163,18 @@ export const transcriptScript = transcriptRowsScript + runsListScript + String.r
   }
 
   function pickRun() {
-    if (tv.id || tv.list) return false;
+    if (tv.id) return false;
     if (pipe.loaded && !pipe.loaded.runs) return false;
     var run = newestRun(pipe.runs || []);
     if (run) reset(run.runId, run.taskId);
-    else tv.list = true;
-    return true;
+    else tv.empty = true;
+    return !tv.empty;
   }
 
   function show() {
-    if (tv.list) { fetchList(); listen(); return; }
     if (!tv.id) return;
     load();
     listen();
-  }
-
-  function wantsList() {
-    if (!Studio.wantRunList) return;
-    Studio.wantRunList = false;
-    reset('', '');
-    tv.list = true;
   }
 
   var trActions = {
@@ -204,12 +188,11 @@ export const transcriptScript = transcriptRowsScript + runsListScript + String.r
       'tr-retry': function () { tv.error = ''; tv.events = []; return load(); }
     }
   };
-  Object.keys(runsListActions).forEach(function (k) { trActions.actions[k] = runsListActions[k]; });
 
   Studio.registerPage('transcripts', {
     deps: ['runs', 'session'],
     render: function () { if (pickRun()) show(); return renderTranscript(); },
-    onShow: function () { wantsList(); if (!pickRun()) show(); },
+    onShow: function () { tv.empty = false; if (!pickRun()) show(); },
     actions: trActions.actions
   });
 `;

@@ -44,6 +44,7 @@ vm.runInContext(transcriptScript, ctx);
 
 assert.equal(transcriptPage.id, 'transcripts');
 assert.ok(pages.includes(transcriptPage));
+assert.equal(typeof Studio.openRunList, 'undefined', 'no run list opener');
 assert.equal(transcriptPage.nav, false, 'no sidebar or palette entry');
 
 Studio.openTranscript('run-1', 'task-241');

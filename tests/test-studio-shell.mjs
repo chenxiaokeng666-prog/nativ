@@ -305,15 +305,21 @@ const api = {
   assert.equal(hash(''), 'home');
   assert.equal(hash('#nonsense'), 'home');
   const palette = createStudio();
-  run(palette, `var pipe = { session: { human: false } }; Studio.openRunList = function () { Studio.opened = true; };
+  run(palette, `var pipe = { session: { human: false } }; var toast = function (m) { Studio.toasted = m; };
+    var navigator = { clipboard: { writeText: function (t) { Studio.copied = t; return Promise.resolve(); } } };
     Studio.commands = { add: function (c) { Studio.added = (Studio.added || []).concat([c]); } };
     Studio.setTheme = function () {};`);
   run(palette, `(function () { ${commandsScript} })()`);
-  const all = run(palette, '(Studio.added || []).filter(function (c) { return c.id === "all-runs"; })[0]');
-  assert.equal(all.label, 'All runs', 'Ctrl K has All runs');
-  assert.equal(all.enabled(), true, 'All runs can run now');
-  all.run();
-  assert.equal(run(palette, 'Studio.opened'), true, 'All runs opens the list');
+  const cmds = run(palette, '(Studio.added || [])');
+  assert.ok(!cmds.some((c) => c.label === 'All runs'), 'Ctrl K has no All runs');
+  for (const name of ['nativ watch', 'nativ runs list']) {
+    const c = cmds.find((x) => x.label === name);
+    assert.ok(c && c.enabled(), name + ' is a Ctrl K command');
+    c.run();
+    assert.equal(run(palette, 'Studio.copied'), name, name + ' is copied');
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(run(palette, 'Studio.toasted'), 'Copied. Run it in your terminal.');
+  }
   assert.equal(hash('#activity'), 'home', 'without the router the old activity address lands on Home');
   console.log('✔ Old hashes redirect (overview, canvas, pods) and unknown hashes land on Home');
 }

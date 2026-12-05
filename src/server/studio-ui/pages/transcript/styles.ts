@@ -1,5 +1,3 @@
-import { runsListCss } from './runs-list.js';
-
 // Transcript page styles, scoped under #panel-transcripts (values from the Bento transcript canvas).
 const runCss = String.raw`
 #panel-transcripts .transcript { line-height: normal; display: flex; flex-direction: column; gap: 16px; }
@@ -68,4 +66,4 @@ const runCss = String.raw`
 #panel-transcripts .tr-error { color: var(--bad); margin: 0; }
 `;
 
-export const transcriptCss = runCss + runsListCss;
+export const transcriptCss = runCss;
