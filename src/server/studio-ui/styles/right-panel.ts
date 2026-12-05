@@ -60,6 +60,8 @@ export const rightPanelCss = String.raw`/* Right panel */
 .needs-you .card-kind { display: flex; align-items: center; gap: 8px; }
 .needs-you .needs-card p { margin: 0; font-size: 14px; line-height: 1.45; }
 .needs-you h3, .needs-you .pill { line-height: normal; }
+.needs-you h3 .pill { border: 0; margin: 0; font-size: 12px; font-weight: 600; }
+.needs-you .needs-card[data-kind="destructive"] .card-kind { color: var(--bad); }
 .needs-you .btn.primary { border: 0; }
 .needs-you .btn.outline { font-weight: 400; }
 .needs-you .card-note { font-size: 11px; color: var(--fg-3); }
@@ -80,7 +82,13 @@ export const rightPanelCss = String.raw`/* Right panel */
   gap: 12px;
   border-top: 1px solid var(--line);
   padding-top: 16px;
+  flex: 1;
 }
+.message-agent .thread { flex: 1; }
+.message-agent .muted { margin: 0; font-size: 13px; color: var(--fg-3); }
+.message-agent .msg-row { display: flex; gap: 8px; }
+.message-agent .msg-row .btn { width: 44px; min-height: 44px; padding: 0; display: flex; align-items: center;
+  justify-content: center; }
 .message-agent h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .message-agent .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .message-agent .chips .chip {
@@ -111,8 +119,8 @@ export const rightPanelCss = String.raw`/* Right panel */
 }
 .message-agent .bubble.owner { align-self: flex-end; background: var(--surface-2); }
 .message-agent .delivery { font-size: 11px; color: var(--fg-3); }
-.message-agent .msg-form { display: flex; flex-wrap: wrap; gap: 8px; }
-.message-agent .msg-form label { flex: 1 0 100%; font-size: 12px; color: var(--fg-3); }
+.message-agent .msg-form { display: flex; flex-direction: column; gap: 12px; }
+.message-agent .msg-form label { font-size: 12px; color: var(--fg-3); }
 .message-agent .msg-form input {
   flex: 1;
   min-width: 0;
