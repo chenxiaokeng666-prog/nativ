@@ -42,6 +42,15 @@ const mix = chart('mixBar', { parts: [{ label: 'a<b', value: 3 }, { label: 'c', 
 assert.ok(mix.includes('75%') && mix.includes('25%') && mix.includes('a&lt;b'));
 assert.ok(chart('mixBar', { parts: [{ label: 'a', value: 0 }] }).includes('Not enough data'));
 assert.equal(label(mix), 'a&lt;b 75%, c 25%');
+const tinted = chart('mixBar', { parts: [{ label: 'a', value: 3, color: 'var(--warn)' },
+  { label: 'b', value: 1, color: 'var(--run)' }] });
+assert.ok(tinted.includes('background:var(--warn);flex:3'));
+assert.ok(tinted.includes('style="color:var(--warn)">●</span>'));
+assert.ok(tinted.includes('style="color:var(--run)">●</span>'));
+assert.ok(!tinted.includes('mix-1') && !tinted.includes('mix-2'));
+assert.ok(mix.includes('>●</span>') && !mix.includes('border-radius'));
+assert.ok(mix.includes('mix-seg mix-1') && mix.includes('mix-dot mix-2'));
+assert.ok(!/NaN/.test(tinted) && !/NaN/.test(mix));
 
 const pts = [{ label: 'm1', value: 60 }, { label: 'm2', value: 80 }, { label: 'm3', value: 90 }];
 const trend = chart('trend', { points: pts, target: 80, label: 't' });

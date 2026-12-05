@@ -86,12 +86,15 @@ export const chartsScript = String.raw`  // ─── Charts (pure) ────
     var total = parts.reduce(function (s, p) { return s + p.value; }, 0);
     if (!total) return chartNote('chart-empty', NO_DATA);
     var pct = function (p) { return Math.round(p.value / total * 100); };
+    var tone = function (p, i) { return p.color ? '' : ' mix-' + (i % 4 + 1); };
     var bar = parts.map(function (p, i) {
-      return '<span class="mix-seg mix-' + (i % 4 + 1) + '" aria-hidden="true" style="flex:' + p.value +
-        '"></span>';
+      var bg = p.color ? 'background:' + esc(p.color) + ';' : '';
+      return '<span class="mix-seg' + tone(p, i) + '" aria-hidden="true" style="' + bg + 'flex:' +
+        p.value + '"></span>';
     }).join('');
     var legend = parts.map(function (p, i) {
-      return '<li><span class="mix-dot mix-' + (i % 4 + 1) + '" aria-hidden="true"></span>' +
+      var col = p.color ? ' style="color:' + esc(p.color) + '"' : '';
+      return '<li><span class="mix-dot' + tone(p, i) + '" aria-hidden="true"' + col + '>●</span>' +
         esc(p.label) + ' ' + pct(p) + '%</li>';
     }).join('');
     var words = parts.map(function (p) { return p.label + ' ' + pct(p) + '%'; }).join(', ');
