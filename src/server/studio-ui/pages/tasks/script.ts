@@ -7,12 +7,35 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
   var TABS = [['board', 'Board'], ['flow', 'Flow'], ['worktrees', 'Worktrees']];
   var view = { tab: null };
   var LANES = [['waiting', 'Waiting'], ['working', 'Working'], ['checking', 'Checking'], ['done', 'Done']];
+  var DOT = { waiting: '--fg-3', working: '--run', checking: '--warn', done: '--ok' };
 
   function readTab() {
     var saved = null;
     try { saved = localStorage.getItem(KEY); } catch (e) { saved = null; }
     return saved === 'flow' || saved === 'worktrees' ? saved : 'board';
   }
+
+  function liveAgents() {
+    if (typeof pipe === 'undefined' || !pipe.agents) return [];
+    return pipe.agents.agents || [];
+  }
+
+  // The model recorded for this task, else the model of the same role's card.
+  function modelOf(t) {
+    var list = liveAgents();
+    var own = list.filter(function (a) { return a.taskId === t.id && a.model; })[0];
+    if (own) return Studio.names.model(own.model);
+    if (t.run && t.run.model) return Studio.names.model(t.run.model);
+    var same = list.filter(function (a) { return a.role === t.agent && a.model; })[0];
+    return same ? Studio.names.model(same.model) : '';
+  }
+
+  function stepOf(t) {
+    var own = liveAgents().filter(function (a) { return a.taskId === t.id && a.step; })[0];
+    return own ? own.step : null;
+  }
+
+  function shortId(id) { return String(id).replace(/^task-/, ''); }
 
   function saveTab(tab) {
     try { localStorage.setItem(KEY, tab); } catch (e) { /* private mode: not remembered */ }
@@ -24,39 +47,55 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
     return 'waiting';
   }
 
+  // Returns [text, color token].
   function noteOf(t) {
-    if (t.status === 'completed') return t.attempt > 1 ? 'try ' + t.attempt : 'first try';
-    if (t.status === 'in_progress') return 'try ' + (t.attempt || 1) + ' of ' + t.maxAttempts;
-    if (t.status === 'blocked') return 'paused';
-    if (t.waitingOn.length && !t.stale) return 'after ' + t.waitingOn.join(', ');
-    return 'ready';
+    if (t.status === 'completed') return [t.attempt > 1 ? 'try ' + t.attempt : 'first try', '--ok'];
+    if (t.status === 'in_progress') {
+      var step = stepOf(t);
+      if (laneOf(t) === 'working' && step) return ['step ' + step, '--run'];
+      if (laneOf(t) === 'working') return ['try ' + (t.attempt || 1) + ' of ' + t.maxAttempts, '--run'];
+      return ['try ' + (t.attempt || 1) + ' of ' + t.maxAttempts, '--warn'];
+    }
+    if (t.status === 'blocked') return ['blocked', '--bad'];
+    if (t.waitingOn.length && !t.stale) return ['after ' + t.waitingOn.map(shortId).join(', '), '--fg-3'];
+    return ['ready', '--ok'];
   }
 
-  function agentLine(t) {
-    var run = t.run || {};
-    var who = ui.esc(Studio.agentInfo(t.agent).label);
-    return run.model ? who + ' · ' + esc(run.model) : who;
+  function whoLine(t) {
+    var model = modelOf(t);
+    var role = t.agent || 'unassigned';
+    return model ? role + ' · ' + model : role;
   }
 
   function card(t) {
-    return '<button type="button" class="tcard ' + esc(t.status) + '" data-act="tasks-open" data-tid="' +
-      esc(t.id) + '"><div class="l1"><span class="mono faint">' + esc(t.id) + '</span></div>' +
-      '<div class="title">' + esc(t.title) + '</div><div class="meta">' + agentLine(t) + '</div>' +
-      '<div class="note">' + esc(noteOf(t)) + '</div></button>';
+    var note = noteOf(t);
+    return '<button type="button" class="tcard" data-act="tasks-open" data-tid="' + esc(t.id) + '">' +
+      '<span class="tid">' + esc(t.id) + '</span><span class="ttitle">' + esc(t.title) + '</span>' +
+      '<span class="tmeta"><span class="twho">' + esc(whoLine(t)) + '</span>' +
+      '<span class="tnote" style="color:var(' + note[1] + ')">' + esc(note[0]) + '</span></span></button>';
   }
 
   function lane(key, label, tasks) {
     var body = tasks.length ? tasks.map(card).join('') : '<p class="col-empty">None</p>';
-    return '<div class="col" data-col="' + key + '"><div class="col-head">' + label +
-      '<span class="count">' + tasks.length + '</span></div>' + body + '</div>';
+    return '<section class="col" data-col="' + key + '"><h2 class="col-head"><span class="dot" style="background:var(' +
+      DOT[key] + ')"></span>' + label + '<span class="count">' + tasks.length + '</span></h2>' + body + '</section>';
+  }
+
+  function laneTasks(m, key) {
+    var list = m.tasks.filter(function (t) { return t.status !== 'dropped' && laneOf(t) === key; });
+    return key === 'done' ? list.reverse() : list;
+  }
+
+  function droppedFold(m) {
+    var gone = m.tasks.filter(function (t) { return t.status === 'dropped'; });
+    if (!gone.length) return '';
+    var rows = gone.map(function (t) { return ui.taskRow(t, t.drop && t.drop.replacedBy ? 'replaced' : ''); });
+    return ui.fold({ title: 'Dropped tasks ' + gone.length, body: rows.join('') });
   }
 
   function board(m) {
-    var cols = LANES.map(function (l) {
-      var tasks = m.tasks.filter(function (t) { return laneOf(t) === l[0]; });
-      return lane(l[0], l[1], tasks);
-    }).join('');
-    return '<div class="scroll-x"><div class="board">' + cols + '</div></div>';
+    var cols = LANES.map(function (l) { return lane(l[0], l[1], laneTasks(m, l[0])); }).join('');
+    return '<div class="scroll-x"><div class="board">' + cols + '</div></div>' + droppedFold(m);
   }
 
   function stats(m) {
@@ -78,12 +117,37 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
     return '<div class="tseg" role="group" aria-label="Tasks view">' + btns + '</div>';
   }
 
-  function head(m) {
-    var lead = m ? esc(m.name) : 'The work of one milestone, by state.';
-    return '<div class="panel-head"><div class="panel-title"><h1>Tasks</h1><p class="lead">' + lead +
-      '</p></div><div class="panel-actions">' + ui.milestoneSelect() +
-      '<button type="button" class="btn" data-act="tasks-add">+ Add task</button></div></div>';
+  // Starts at the active milestone; the shell handler reads data-ms-select.
+  function milestonePick() {
+    var model = Studio.model;
+    var current = Studio.state.milestoneId || (Studio.activeMilestone() || {}).id;
+    var opts = model.milestones.map(function (x) {
+      return '<option value="' + esc(x.id) + '"' + (x.id === current ? ' selected' : '') + '>' +
+        esc(x.id + ' · ' + x.short) + '</option>';
+    }).join('');
+    return '<select class="sel" id="tasks-ms" data-ms-select data-fact="milestone" aria-label="Milestone">' +
+      opts + '</select>';
   }
+
+  function head(m) {
+    var pick = milestonePick();
+    var add = ui.button({ text: '+ Add task', data: { name: 'act', value: 'tasks-add' } });
+    return '<header class="thead"><h1>Tasks</h1><label for="tasks-ms">Milestone</label>' + pick + add +
+      '</header>';
+  }
+
+  function openFromCard(t) {
+    var run = t.run;
+    var recorded = run && run.runId && laneOf(t) !== 'waiting' && t.status !== 'dropped';
+    if (recorded && typeof Studio.openTranscript === 'function') return Studio.openTranscript(run.runId, t.id);
+    return Studio.openTask(t.id);
+  }
+
+  Studio.openTasksTab = function (name) {
+    view.tab = TABS.some(function (t) { return t[0] === name; }) ? name : 'board';
+    saveTab(view.tab);
+    Studio.go('tasks');
+  };
 
   function flowTab(ctx) {
     var flow = Studio.pages.flow;
@@ -111,9 +175,12 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
   }
 
   Studio.registerPage('tasks', {
-    deps: ['tasks', 'runs', 'escalations'],
+    deps: ['tasks', 'runs', 'escalations', 'agents'],
     skeleton: skeleton,
-    onShow: function () { loadWorktreesTab(); },
+    onShow: function () {
+      if (typeof fetchPipeline === 'function') fetchPipeline(['agents']);
+      loadWorktreesTab();
+    },
     render: function (ctx) {
       var model = ctx.model;
       if (!view.tab) view.tab = readTab();
@@ -123,7 +190,7 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
       var wanted = ctx.state.milestoneId || model.activeMilestoneId;
       var m = model.milestones.filter(function (x) { return x.id === wanted; })[0];
       if (!m) return head(null) + ui.empty('No milestones yet', 'Add tasks to the plan to see them here.');
-      return head(m) + stats(m) + tabs() + body(m, ctx);
+      return '<div class="tasks">' + head(m) + stats(m) + tabs() + body(m, ctx) + '</div>';
     },
     actions: {
       'tasks-tab': function (el) {
@@ -131,7 +198,11 @@ const tasksMainScript = String.raw`  var ui = Studio.ui;
         saveTab(view.tab);
         Studio.repaint('tasks');
       },
-      'tasks-open': function (el) { Studio.openTask(el.getAttribute('data-tid')); },
+      'tasks-open': function (el) {
+        var t = Studio.model && Studio.model.byId[el.getAttribute('data-tid')];
+        if (t) openFromCard(t);
+        else Studio.openTask(el.getAttribute('data-tid'));
+      },
       'tasks-add': function () { toast('Ask the architect to add a task to the plan.', 'ok'); },
       'tasks-wt-open': function (el) { Studio.openTask(el.getAttribute('data-tid')); },
       'tasks-wt-log': function (el) { Studio.taskAction('logs', el.getAttribute('data-tid')); },
