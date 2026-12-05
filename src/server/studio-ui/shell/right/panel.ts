@@ -40,9 +40,32 @@ export const panelPureScript = String.raw`  // ─── Right panel: cards from
     return env.loaded.attention ? '' : 'loading';
   }
 
+  NEEDS_KIND_LABEL.destructive = 'Destructive · database';
+
+  // A destructive escalation is a card here with its own two choices; others stay decisions.
+  function panelIsDestructive(item) {
+    var e = item.escalation;
+    return !!(e && e.id && e.proposedPatch && e.proposedPatch.op === 'DROP');
+  }
+
+  function panelDestructiveCard(item) {
+    var e = item.escalation;
+    var column = String(e.proposedPatch.path || '').indexOf('.columns.') >= 0;
+    return { id: e.id, kind: 'destructive', provider: '', roles: [], resolvedAt: null,
+      message: e.reason || 'Needs your decision.',
+      actions: [{ id: 'reject', label: column ? 'Keep column' : 'Keep it', recommended: true },
+        { id: 'approve', label: column ? 'Remove it' : 'Remove' }] };
+  }
+
+  // Bold the count of paused agents and the dropped column, as the design does.
+  function panelBold(html) {
+    return html.replace(/\d+ agents? (?:is|are) paused/, '<strong>$&</strong>')
+      .replace(/(old )(\w+)( column)/, '$1<strong>$2</strong>$3');
+  }
+
   function panelReviewProps(env) {
     var low = env.queue.low;
-    var one = env.queue.one;
+    var one = env.queue.one.filter(function (i) { return i.tag !== 'Escalation'; });
     var count = function (list, key, value) {
       return list.filter(function (i) { return i[key] === value; }).length;
     };
@@ -54,28 +77,21 @@ export const panelPureScript = String.raw`  // ─── Right panel: cards from
     };
   }
 
-  // Proposed plan changes and lessons that no agent has reviewed yet.
-  function panelWaiting(env) {
-    var out = [];
-    var waits = function (x) { return x.status === 'proposed' && !(x.review && x.review.held); };
-    (env.planChanges || []).filter(waits).forEach(function (c) {
-      out.push({ kind: 'plan', key: 'plan:' + c.id, change: c });
-    });
-    (env.lessons || []).filter(waits).forEach(function (l) {
-      out.push({ kind: 'lesson', key: 'lesson:' + l.id, lesson: l });
-    });
-    return out;
-  }
-
-  /** env = { attention, decisions, providers, queue: { low, one, batch }, hasKey, now, pending, loaded, errors }. */
+  /** env = { attention, decisions, providers, queue: { low, one, batch }, hasKey, now, pending, loaded, errors, message? }. */
   Studio.right.panel = function (env) {
+    var decisions = env.decisions || [];
+    var cards = env.attention.map(function (c) { return panelCard(c, env.providers); });
+    var signIns = cards.filter(function (c) { return c.kind === 'provider_auth'; });
+    var others = cards.filter(function (c) { return c.kind !== 'provider_auth'; });
+    var destructive = decisions.filter(panelIsDestructive).map(panelDestructiveCard);
+    cards = signIns.concat(destructive, others);
     var needs = Studio.right.needsSection({
-      cards: env.attention.map(function (c) { return panelCard(c, env.providers); }),
-      decisions: env.decisions || [], rows: [], hasKey: env.hasKey, pending: env.pending,
+      cards: cards, decisions: decisions.filter(function (d) { return !panelIsDestructive(d); }),
+      rows: [], hasKey: env.hasKey, pending: env.pending,
       status: panelNeedsStatus(env), error: env.errors && env.errors.attention
     });
-    var waiting = Studio.right.waitingSection(panelWaiting(env), env.hasKey);
-    return needs + waiting + Studio.right.reviewSummary(panelReviewProps(env));
+    var message = env.message ? Studio.right.messageAgent(env.message) : '';
+    return panelBold(needs) + Studio.right.reviewSummary(panelReviewProps(env)) + message;
   };
 
 `;
@@ -91,7 +107,7 @@ export const panelMountScript = String.raw`  // ─── Right panel: mount, re
       attention: pipe.attention, decisions: Studio.model ? Studio.model.needsYou : [],
       planChanges: pipe.planChanges, lessons: pipe.lessons, providers: pipe.providers, hasKey: Studio.hasKey(), now: Date.now(),
       queue: { low: q.low, one: q.one, batch: q.batch }, pending: rpPending,
-      loaded: pipe.loaded, errors: pipe.errors
+      loaded: pipe.loaded, errors: pipe.errors, message: Studio.right.messageProps()
     };
   }
 
@@ -121,17 +137,29 @@ export const panelMountScript = String.raw`  // ─── Right panel: mount, re
     if (rpPending[key]) return;
     rpPending[key] = true;
     paintRightPanel();
-    var body = { cardId: btn.getAttribute('data-card'), action: btn.getAttribute('data-action') };
+    var id = btn.getAttribute('data-card');
+    var isEsc = /^esc-/.test(id);
+    var body = { cardId: id, action: btn.getAttribute('data-action') };
     if (btn.getAttribute('data-provider')) body.provider = btn.getAttribute('data-provider');
-    postJson('/api/pipeline/attention/act', body).then(function (r) {
+    if (isEsc) body = { escalationId: id, decision: btn.getAttribute('data-action') };
+    postJson(isEsc ? '/api/pipeline/escalations/resolve' : '/api/pipeline/attention/act', body).then(function (r) {
       toast(r.message || 'Done', 'ok');
     }, function (err) {
       toast(err.message);
     }).then(function () {
       delete rpPending[key];
-      return Promise.resolve(fetchPipeline(['attention', 'agents']));
+      return Promise.resolve(fetchPipeline(['attention', 'agents', 'escalations', 'tasks']));
     }).then(paintRightPanel);
   }
+
+  rpEl.addEventListener('input', function (e) {
+    if (e.target.id === 'msg-input') Studio.right.messageEvents.draft(e.target.value);
+  });
+
+  rpEl.addEventListener('submit', function (e) {
+    e.preventDefault();
+    Studio.right.messageEvents.send(e.target.elements.text.value);
+  });
 
   var RP_ACTS = {
     'rv-bulk': function () { Studio.reviewQueue.markAllGood(); },
@@ -140,6 +168,8 @@ export const panelMountScript = String.raw`  // ─── Right panel: mount, re
   };
 
   rpEl.addEventListener('click', function (e) {
+    var chip = e.target.closest('[data-agent]');
+    if (chip) { Studio.right.messageEvents.pick(chip.getAttribute('data-agent')); paintRightPanel(); return; }
     var task = e.target.closest('[data-task]');
     if (task) { openDetail(task.getAttribute('data-task')); return; }
     var act = e.target.closest('[data-act]');
