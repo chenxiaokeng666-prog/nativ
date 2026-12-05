@@ -63,11 +63,11 @@ function show(prop, v) {
   return String(v);
 }
 
-function line(text, property, canvas, studio) {
+function line(text, property, canvas, studio, shown = `"${text}"`) {
   const body = property === 'missing' ? 'canvas shows it, Studio does not'
     : property === 'extra' ? 'Studio shows it, canvas does not'
     : `canvas ${canvas}, Studio ${studio}`;
-  return { text, property, canvas, studio, line: `"${text}" ${property}: ${body}` };
+  return { text, property, canvas, studio, line: `${shown} ${property}: ${body}` };
 }
 
 // Same text pairs by order of appearance: first with first, second with second.
@@ -89,8 +89,34 @@ export function pairItems(canvas, studio) {
     const s = (seen.get(key) || [])[n];
     if (s) { pairs.push([c, s]); taken.add(s); } else missing.push(c);
   }
+  pairPlaceholders(missing, studio, taken, pairs);
   const extra = studio.filter((s) => !taken.has(s));
-  return { pairs, missing, extra };
+  return { pairs, missing: missing.filter((c) => !c.paired), extra };
+}
+
+const MONEY = String.raw`\$(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?`;
+
+// A canvas text with [$] equals a Studio text that has a money amount in each [$] spot.
+function placeholderRegex(text) {
+  const parts = normText(text).split('[$]').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`^${parts.join(`(?:${MONEY})`)}$`);
+}
+
+function pairPlaceholders(missing, studio, taken, pairs) {
+  for (const c of missing) {
+    if (!c.text.includes('[$]')) continue;
+    const re = placeholderRegex(c.text);
+    const s = studio.find((x) => !taken.has(x) && re.test(normText(x.text)));
+    if (!s) continue;
+    taken.add(s);
+    c.paired = true;
+    pairs.push([c, s]);
+  }
+}
+
+function asShown(c, s) {
+  const text = normText(c.text);
+  return c.paired ? `"${text}" (as "${normText(s.text)}")` : `"${text}"`;
 }
 
 // One difference per property of a pair; a shared box is reported once.
@@ -108,7 +134,8 @@ export function compareItems(canvas, studio) {
       const dedupe = `${c.boxId}|${prop}`;
       if (BOX_PROPS.has(prop) && seenBox.has(dedupe)) continue;
       seenBox.add(dedupe);
-      out.push(line(normText(c.text), prop, show(prop, c[prop]), show(prop, s[prop])));
+      const shown = asShown(c, s);
+      out.push(line(normText(c.text), prop, show(prop, c[prop]), show(prop, s[prop]), shown));
     }
   }
   return out;

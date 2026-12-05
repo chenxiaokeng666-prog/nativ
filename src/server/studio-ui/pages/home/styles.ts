@@ -16,18 +16,6 @@ export const homeCss = String.raw`#panel-home .home { display: flex; flex-direct
 #panel-home .sub-row .log { flex: 1; min-width: 0; font-size: 12px; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #panel-home .wait { color: var(--fg-3); font-size: 12.5px; }
 #panel-home .calm { color: var(--fg-2); justify-content: space-between; }
-#panel-home .decisions { background: var(--surface); border: 0; border-left: 3px solid var(--warn); border-radius: 6px; box-shadow: var(--shadow); padding: 8px 16px; margin-bottom: 12px; }
-#panel-home .need { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
-#panel-home .need .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-#panel-home .need .l1 { display: flex; gap: 8px; align-items: baseline; }
-#panel-home .need .why { font-size: 13px; color: var(--fg-2); overflow-wrap: anywhere; }
-#panel-home .need .acts { display: flex; gap: 8px; flex-wrap: wrap; }
-#panel-home .waiting { color: var(--fg-3); font-size: 12.5px; margin-bottom: 12px; }
-#panel-home .waiting summary { cursor: pointer; padding: 4px 0; }
-#panel-home .pending-chip {
-  font-size: 11px; color: var(--fg-3); border: 1px solid var(--line);
-  border-radius: 10px; padding: 0 6px;
-}
 #panel-home .progress { height: 4px; border-bottom: 1px solid var(--line); }
 #panel-home .progress i { display: block; height: 4px; background: var(--fg); border-radius: 2px; }
 #panel-home .act-row .when { width: 72px; flex: none; font-size: 12px; color: var(--fg-3); }

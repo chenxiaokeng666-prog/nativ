@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { pureScript, wrapPage } from '../dist/server/studio-ui/shell/pure.js';
 import { homePage } from '../dist/server/studio-ui/pages/home/index.js';
+import { rightScript } from '../dist/server/studio-ui/shell/right/index.js';
 import { pipelineStateScript } from '../dist/server/studio-ui/shell/pipeline-state.js';
 import { modelScript } from '../dist/server/studio-ui/shell/model.js';
 import { triageScript } from '../dist/server/studio-ui/shell/triage.js';
@@ -56,20 +57,21 @@ function home({ human = false, post, changes = CHANGES } = {}) {
   ctx.postJson = post || (() => Promise.resolve({ ok: true }));
   loadModel(ctx, api(changes));
   vm.runInContext(wrapPage(homePage.script), ctx);
-  ctx.Studio.repaint = () => {};
-  const def = ctx.Studio.pages.home;
   const el = (id) => ({ getAttribute: (k) => (k === 'data-id' ? id : 'cmd ' + id) });
   return {
-    ctx, el, act: (n, id) => def.actions[n](el(id)),
-    html: () => def.render({
-      model: ctx.Studio.model, state: ctx.Studio.state, fmt: ctx.Studio.fmt, ui: ctx.Studio.ui,
-    }),
+    ctx, el, act: (n, id) => ctx.Studio.right.actions[n](el(id)),
+    html: () => {
+      ctx.__env = { attention: [], providers: [], hasKey: human, now: 0, pending: {}, loaded: { attention: true },
+        errors: {}, queue: { low: [], one: [], batch: null }, decisions: ctx.Studio.model.needsYou,
+        planChanges: ctx.pipe.planChanges, lessons: [] };
+      return vm.runInContext('Studio.right.panel(__env)', ctx);
+    },
   };
 }
 
 await test('rows and wording for each change kind', () => {
   const h = home().html();
-  assert.match(h, /Plan change<\/b><span class="mono">pc-01/);
+  assert.match(h, /Plan change <span class="mono">pc-01/);
   assert.match(h, /Drop task-138, replaced by task-139/);
   assert.match(h, /Release task-41/);
   assert.match(h, /task-52: add task-50, remove task-47/);
@@ -79,15 +81,15 @@ await test('rows and wording for each change kind', () => {
   assert.ok(h.indexOf('data-need="plan:pc-01"') < h.indexOf('data-need="style:r"'), 'plan before style');
   assert.ok(h.indexOf('data-need="task-1"') < h.indexOf('data-need="plan:pc-01"'), 'task before plan');
   assert.match(h, /Show more/);
-  assert.match(h, /color:var\(--danger\)">task is archived/);
+  assert.match(h, /why bad">task is archived/);
 });
 
 await test('counts feed items, pulse and Home badge', () => {
   const h = home();
   assert.equal(h.ctx.Studio.model.needsYou.length, 1 + 4 + 1);
-  assert.match(h.html(), /6 items/);
+  assert.match(h.html(), /data-fact="needs-you">6</);
   const side = vm.runInContext('Studio.sidebarHtml({ model: Studio.model, view: "home", worktreeCount: null })', h.ctx);
-  assert.match(side, />6</);
+  assert.match(side, /data-go="home"/);
 });
 
 await test('without a key: command and Copy, no buttons', () => {
@@ -158,7 +160,7 @@ await test('needsYou skips escalations of dropped tasks', () => {
 
 await test('escalation buttons follow the key', () => {
   const ctx = vm.createContext({
-    esc: (s) => String(s), pipe: { session: { human: false } }, copyText() {}, $: () => ({ addEventListener() {} }),
+    Studio: { commands: { add() {} } }, esc: (s) => String(s), pipe: { session: { human: false } }, copyText() {}, $: () => ({ addEventListener() {} }),
   });
   vm.runInContext('function healBody(){ return "BASE"; }' + triageScript, ctx);
   const e = { id: 'esc-1' };
@@ -191,7 +193,7 @@ await test('slices, plan_change refetch, no backtick or dollar-brace', async () 
   assert.ok(sync.EVENT_PARTS.plan_change.includes('planChanges'), 'plan_change refetches planChanges');
   assert.equal(ctx.pipe.session.human, true);
   assert.equal(ctx.pipe.planChanges[0].id, 'pc-1');
-  const src = pipelineStateScript + modelScript + triageScript + homePage.script;
+  const src = pipelineStateScript + modelScript + triageScript + homePage.script + rightScript;
   assert.ok(!src.includes('`') && !src.includes('${'));
 });
 

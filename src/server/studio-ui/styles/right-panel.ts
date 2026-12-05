@@ -33,7 +33,47 @@ export const rightPanelCss = String.raw`/* Right panel */
   font-weight: 600;
 }
 .review-summary .btn.outline { font-weight: 600; }
+.review-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.review-summary .rv-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.review-summary strong { font-size: 14px; font-weight: 500; color: var(--fg); }
+.review-summary .rv-text span { font-size: 12px; color: var(--fg-2); }
+.review-summary.done { border-color: var(--line); }
 .review-summary.done strong { color: var(--fg); }
+#bento-right-panel { display: flex; flex-direction: column; gap: 16px; }
+.needs-you h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.needs-you .pill {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 400;
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.needs-you .card-kind { display: flex; align-items: center; gap: 8px; }
+.needs-you .needs-card p { margin: 0; font-size: 14px; line-height: 1.45; }
+.needs-you h3, .needs-you .pill { line-height: normal; }
+.needs-you .btn.primary { border: 0; }
+.needs-you .btn.outline { font-weight: 400; }
+.needs-you .card-note { font-size: 11px; color: var(--fg-3); }
+.needs-you .dec-body { display: flex; flex-direction: column; gap: 4px; }
+.needs-you .why { font-size: 13px; line-height: 1.45; color: var(--fg-2); overflow-wrap: anywhere; }
+.needs-you .why.dim { color: var(--fg-3); }
+.needs-you .why.bad { color: var(--bad); }
+.needs-you .btn.link { align-self: flex-start; min-height: 0; padding: 0; background: none; border: 0; }
+.needs-you .cmd { font-size: 12px; color: var(--fg-2); overflow-wrap: anywhere; }
+.waiting { color: var(--fg-3); font-size: 12.5px; }
+.waiting summary { cursor: pointer; padding: 4px 0; }
+.waiting .needs-card { margin-top: 8px; }
+.needs-you .needs-empty { margin: 0; font-size: 13px; color: var(--fg-3); }
+.needs-you .bad { margin: 0; color: var(--bad); font-size: 13px; }
 .message-agent {
   display: flex;
   flex-direction: column;
