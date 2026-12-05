@@ -102,6 +102,8 @@ export function compareItems(canvas, studio) {
   for (const [c, s] of pairs) {
     for (const [prop, kind, tol] of PROPS) {
       if (c[prop] === undefined || s[prop] === undefined) continue;
+      // Frame panels fill the page, so their height differs by design (#bento-visual).
+      if (prop === 'h' && c.panel && s.panel) continue;
       if (SAME[kind](c[prop], s[prop], tol)) continue;
       const dedupe = `${c.boxId}|${prop}`;
       if (BOX_PROPS.has(prop) && seenBox.has(dedupe)) continue;

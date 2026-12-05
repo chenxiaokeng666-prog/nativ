@@ -20,6 +20,12 @@ assert.deepEqual(props(compareItems([item()], [item({ x: 30 })])), ['x'], 'moved
 assert.deepEqual(compareItems([item()], [item({ x: 13 })]), [], 'within tolerance');
 assert.deepEqual(props(compareItems([], [item()])), ['extra'], 'extra text');
 
+const panel = (over = {}) => item({ text: 'panel main', panel: true, h: 1301, ...over });
+assert.deepEqual(compareItems([panel()], [panel({ h: 900 })]), [], 'panel height ignored');
+assert.deepEqual(props(compareItems([panel()], [panel({ w: 300 })])), ['w'], 'panel width');
+assert.deepEqual(props(compareItems([panel()], [panel({ x: 40 })])), ['x'], 'panel position');
+assert.deepEqual(props(compareItems([item()], [item({ h: 60 })])), ['h'], 'other box height');
+
 const diffs = compareItems([item()], [item({ x: 30 })]);
 const entry = { text: 'Run queue', property: 'x', reason: '#bento-placement Theme: moved' };
 assert.deepEqual(applyAllow(diffs, [entry], rows, 1440), [], 'allowed');

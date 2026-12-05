@@ -81,7 +81,7 @@ const READER = String.raw`(sel, panels) => {
     const ids = new Map();
     const items = Object.entries(panels).map(([name, s]) => [name, document.querySelector(s)])
       .filter(([, el]) => el && visible(el, getComputedStyle(el)))
-      .map(([name, el]) => record('panel ' + name, el, el, 0, 0, ids));
+      .map(([name, el]) => ({ ...record('panel ' + name, el, el, 0, 0, ids), panel: true }));
     return { missing: false, items, page };
   }
   const root = document.querySelector(sel);
