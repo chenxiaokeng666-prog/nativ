@@ -6,6 +6,15 @@ export const chartsCss = String.raw`/* Shared charts (sizes from the approved de
 .chart-note.chart-empty { color: var(--fg-3); }
 .chart-note.chart-high, .chart-note.chart-words { color: var(--fg-2); }
 .chart-note.chart-unknown { color: var(--fg-3); }
+.chart-barrows { display: flex; flex-direction: column; gap: 14px; }
+.bar-row { display: grid; grid-template-columns: 170px minmax(0, 1fr) 70px; gap: 12px; align-items: center; }
+.bar-row .bar-label, .bar-row .bar-value { font-size: 13px; color: var(--fg); }
+.bar-row .bar-value { text-align: right; }
+.bar-row .bar-track { height: 12px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.bar-row .bar-fill { height: 12px; border-radius: 99px; background: var(--run); }
+.bar-row .bar-tone-ok { background: var(--ok); }
+.bar-row .bar-tone-warn { background: var(--warn); }
+.bar-row .bar-tone-run { background: var(--run); }
 .chart-segments { display: flex; gap: 4px; }
 .chart-segments .seg { height: 8px; border-radius: 99px; }
 .chart-segments .seg-done { background: var(--ok); }
