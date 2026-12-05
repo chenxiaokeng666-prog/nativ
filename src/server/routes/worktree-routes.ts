@@ -186,12 +186,20 @@ export async function handleWorktreeAction(root: string, body: Record<string, un
 /** GET /api/pipeline/worktrees/diff: uncommitted changes and unified diff for an agent worktree. */
 export async function handleWorktreeDiff(root: string, searchParams: URLSearchParams) {
   const rawTaskId = searchParams.get('taskId');
-  if (!rawTaskId) throw new HttpError(400, 'VALIDATION_ERROR', '"taskId" query parameter is required');
-  const taskId = parseTaskId(rawTaskId);
+  const rawBranch = searchParams.get('branch');
+  if (!rawTaskId === !rawBranch) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'Send exactly one of "taskId" or "branch"');
+  }
+  const taskId = rawTaskId ? parseTaskId(rawTaskId) : null;
 
-  const worktree = (await describeWorktrees(root)).find((wt) => wt.isAgentWorktree && wt.taskId === taskId);
+  // The branch is only compared against the listed worktrees, never used as a path or git arg.
+  const listed = await describeWorktrees(root);
+  const worktree = taskId
+    ? listed.find((wt) => wt.isAgentWorktree && wt.taskId === taskId)
+    : listed.find((wt) => wt.branch === rawBranch);
+  const label = taskId ? `task "${taskId}"` : `branch "${rawBranch}"`;
   if (!worktree || !fs.existsSync(worktree.path)) {
-    throw new HttpError(400, 'WORKTREE_NOT_FOUND', `No agent worktree found for task "${taskId}"`);
+    throw new HttpError(400, 'WORKTREE_NOT_FOUND', `No worktree found for ${label}`);
   }
 
   let statusOut: string;
@@ -199,7 +207,7 @@ export async function handleWorktreeDiff(root: string, searchParams: URLSearchPa
     // -z keeps paths unquoted and unambiguous; -uall lists the files inside untracked directories.
     statusOut = await git(worktree.path, ['status', '--porcelain', '-z', '--untracked-files=all']);
   } catch {
-    throw new HttpError(400, 'WORKTREE_INVALID', `Failed to read git status in the worktree for task "${taskId}"`);
+    throw new HttpError(400, 'WORKTREE_INVALID', `Failed to read git status in the worktree for ${label}`);
   }
 
   const filesChanged: string[] = [];
@@ -223,7 +231,7 @@ export async function handleWorktreeDiff(root: string, searchParams: URLSearchPa
     try {
       diff = await git(worktree.path, ['diff']);
     } catch {
-      throw new HttpError(400, 'WORKTREE_INVALID', `Failed to read the diff for task "${taskId}"`);
+      throw new HttpError(400, 'WORKTREE_INVALID', `Failed to read the diff for ${label}`);
     }
   }
   // `git diff HEAD` skips untracked files; render them as additions without touching the index.
@@ -237,7 +245,7 @@ export async function handleWorktreeDiff(root: string, searchParams: URLSearchPa
 
   return {
     ok: true,
-    taskId,
+    taskId: worktree.taskId ?? null,
     branch: worktree.branch,
     hasChanges: filesChanged.length > 0,
     filesChanged,
