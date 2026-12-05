@@ -30,11 +30,6 @@ export const triageScript = String.raw`  // ─── Tier 1 AI Strategist (/api
     var label = modelName(provider, t && t.model);
     var waiting = awaitingDecision().length;
     var state = triageRunningCount() ? 'triaging' : waiting ? 'attention' : 'idle';
-    var chip = $('t1-chip');
-    chip.setAttribute('data-state', state);
-    chip.title = state === 'triaging' ? 'Tier 1 AI Strategist is assessing an escalation'
-      : state === 'attention' ? waiting + ' escalation' + (waiting === 1 ? ' needs' : 's need') + ' your decision' : 'Tier 1 AI Strategist';
-    $('t1-chip-model').textContent = label;
     $('t1-model').textContent = label;
     var last = lastTriage();
     $('t1-latency').textContent = last ? fmtMs(last.latencyMs) + ', ' + modelName(provider, last.model || (t && t.model)) : 'No evaluations yet';
@@ -50,16 +45,22 @@ export const triageScript = String.raw`  // ─── Tier 1 AI Strategist (/api
     $('t1-human').textContent = num(stats.escalatedToHuman || 0);
   }
 
-  function setTriageMenu(open) {
-    var menu = $('t1-menu');
-    if (menu.hidden === !open) return;
-    menu.hidden = !open;
-    $('t1-chip').setAttribute('aria-expanded', String(open));
-    if (!open) return;
+  var t1Opener = null;
+
+  Studio.openTier1 = function () {
+    t1Opener = document.activeElement;
     renderTriageChip();
     fetchPipeline(['triage']);
-    ($('t1-auto').disabled ? menu : $('t1-auto')).focus();
-  }
+    openDialog($('t1-dialog'));
+    var first = $('t1-auto').disabled ? $('t1-dialog').querySelector('.modal-foot .btn') : $('t1-auto');
+    first.focus();
+  };
+
+  Studio.commands.add({
+    id: 'tier1', label: 'Tier 1 AI', words: 'tier 1 ai strategist triage model auto',
+    enabled: function () { return true; },
+    run: function () { Studio.openTier1(); },
+  });
 
   function checkAutoTriage() {
     if (!pipe.triage || !pipe.triage.autoTriageEnabled) return;

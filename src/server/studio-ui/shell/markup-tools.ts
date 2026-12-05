@@ -116,6 +116,19 @@ export const markupTools = String.raw`</main>
   </form>
 </dialog>
 
+<dialog id="t1-dialog" aria-labelledby="t1-title">
+  <form class="modal" method="dialog">
+    <h2 id="t1-title">Tier 1 AI</h2>
+    <div class="t1-row"><span>Active model</span><code id="t1-model">provider default</code></div>
+    <div class="t1-row"><span>Last evaluation</span><b id="t1-latency">No evaluations yet</b></div>
+    <div class="t1-row"><span>Provider key</span><b id="t1-key">Checking</b></div>
+    <div class="t1-row"><span id="t1-auto-label">Autonomous Auto-Triage</span><button class="t1-switch" id="t1-auto" type="button" role="switch" aria-checked="false" aria-labelledby="t1-auto-label" title="When on, fixes Tier 1 proves safe are applied without asking" disabled>OFF</button></div>
+    <p class="t1-policy"><svg class="icon" width="14" height="14" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z"/></svg>Always halts on destructive database operations &amp; major API contract breaks.</p>
+    <dl class="t1-stats"><div><dt>Evaluated</dt><dd id="t1-evaluated">0</dd></div><div><dt>Auto-resolved</dt><dd id="t1-resolved">0</dd></div><div><dt>Human-escalated</dt><dd id="t1-human">0</dd></div></dl>
+    <div class="modal-foot"><button class="btn" value="close" type="submit">Close</button></div>
+  </form>
+</dialog>
+
 <dialog id="conn-dialog" aria-labelledby="conn-title">
   <form class="modal" method="dialog" id="conn-form">
     <h2 id="conn-title">Connection Settings</h2>

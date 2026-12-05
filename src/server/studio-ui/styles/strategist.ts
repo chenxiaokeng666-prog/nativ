@@ -14,6 +14,7 @@ export const strategistCss = String.raw`/* Tier 1 AI Strategist (ui_specs.md §5
 .t1-chip[aria-expanded="true"] .t1-caret { transform: rotate(180deg); }
 .t1-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 300px; padding: 12px; font-size: 12.5px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-card); box-shadow: var(--shadow); }
 .t1-menu:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+#t1-dialog { width: min(420px, calc(100vw - 32px)); }
 .t1-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; color: var(--muted); }
 .t1-row b, .t1-row code { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
 .t1-row code { font-family: var(--mono); font-size: 12px; }

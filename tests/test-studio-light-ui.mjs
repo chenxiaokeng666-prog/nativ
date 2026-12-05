@@ -253,23 +253,18 @@ try {
   {
 
     const topbar = /<header\b[^>]*class=["']top["'][\s\S]*?<\/header>/i.exec(html)[0];
-    const chip = /<button\b[^>]*id=["']t1-chip["'][\s\S]*?<\/button>/i.exec(topbar)?.[0];
-    assert.ok(chip, 'top bar needs the Tier 1 strategist chip');
-    assert.ok(
-      topbar.indexOf('id="t1-chip"') < topbar.indexOf('id="live"'),
-      'the chip sits beside the live stream indicator',
-    );
-    assert.match(
-      decodeEntities(chip.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' '),
-      /Tier 1 AI: Provider default/,
-    );
-    assert.match(chip, /<svg\b/, 'chip glyphs are inline SVG, not emoji');
-    assert.match(chip, /aria-haspopup=["']dialog["']/);
-    assert.match(chip, /aria-expanded=["']false["']/);
+    assert.ok(!topbar.includes('id="t1-chip"'), 'the top bar has no Tier 1 chip');
+    assert.ok(!html.includes('id="t1-menu"'), 'no Tier 1 dropdown remains');
+    assert.ok(!topbar.includes('t1-chip-model'), 'no chip model label in the top bar');
+    const dialog = /<dialog\b[^>]*id=["']t1-dialog["'][^>]*>/i.exec(html)?.[0];
+    assert.ok(dialog, 'Tier 1 settings live in a dialog');
+    assert.match(dialog, /aria-labelledby=["']t1-title["']/, 'the dialog is labelled');
+    assert.match(html, /<h2 id="t1-title">Tier 1 AI<\/h2>/, 'the dialog has a title');
+    assert.match(html, /id="t1-dialog"[\s\S]*?<svg\b/, 'dialog glyphs are inline SVG, not emoji');
 
-    const menu = /<div\b[^>]*id=["']t1-menu["'][\s\S]*?<\/dl>/i.exec(topbar)?.[0];
-    assert.ok(menu, 'chip needs its details dropdown');
-    assert.match(menu, /\bhidden\b/, 'the dropdown starts closed');
+    const menu = /<dialog\b[^>]*id=["']t1-dialog["'][\s\S]*?<\/dl>/i.exec(html)?.[0];
+    assert.ok(menu, 'the dialog needs its details');
+    assert.doesNotMatch(menu, /<dialog\b[^>]*\bopen\b/, 'the dialog starts closed');
     const menuText = decodeEntities(menu);
     for (const label of [
       'provider default', 'Last evaluation', 'Autonomous Auto-Triage', 'Evaluated',
