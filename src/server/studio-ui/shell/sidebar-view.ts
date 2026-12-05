@@ -2,6 +2,10 @@
 export const sidebarViewScript = String.raw`  // ─── Sidebar markup (pure) ──────────────────────────────────────────────────
   var NAV_GROUPS = [['now', 'Now'], ['project', 'Project'], ['system', 'System']];
 
+  // Sliders icon: 24-unit stroke drawing, unlike the filled 256-unit set.
+  var SLIDERS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">' +
+    '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
+
   function navBadges(env) {
     var badges = {}, model = env.model;
     if (model && model.needsYou.length) badges.home = ['warn', model.needsYou.length];
@@ -31,7 +35,7 @@ export const sidebarViewScript = String.raw`  // ─── Sidebar markup (pure)
     }).join('');
     var foot = '<div class="nav-hint">Ctrl K to jump anywhere</div>' +
       '<button type="button" class="nav-hint" data-customize="home"' +
-      ' aria-label="Customize home" title="Customize home">' + ui.svg('<circle cx="12" cy="12" r="3"/>') +
+      ' aria-label="Customize home" title="Customize home">' + SLIDERS_ICON +
       '<span class="nav-text">Customize home</span></button>';
     return '<nav class="nav" aria-label="Studio">' + groups + foot + '</nav>';
   };

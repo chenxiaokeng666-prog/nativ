@@ -17,6 +17,10 @@ export const shellCss = String.raw`/* Layout */
 .nav-badge { margin-left: auto; font: 500 11px var(--font); font-variant-numeric: tabular-nums; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); color: var(--fg-2); text-align: center; }
 .nav-badge.warn { background: var(--warn-soft); color: var(--warn); }
 .nav-badge.run { background: var(--run-soft); color: var(--run); }
+.nav-hint { display: flex; align-items: center; gap: 10px; padding: 0 12px; font: inherit; font-size: 12px; color: var(--fg-3); border: 0; background: none; text-align: left; width: 100%; }
+button.nav-hint { min-height: 24px; padding: 10px 12px; border-radius: 10px; font-size: 13px; color: var(--fg-2); cursor: pointer; }
+button.nav-hint:hover { background: var(--surface-2); color: var(--fg); }
+.nav-hint svg { width: 16px; height: 16px; flex: none; }
 .side-foot { margin-top: auto; font-size: 12px; color: var(--fg-3); padding: 0 8px; display: flex; flex-direction: column; gap: 4px; }
 .side-foot > div { display: flex; flex-direction: column; gap: 4px; }
 .side-foot .mono { color: var(--fg-2); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -173,6 +177,7 @@ export const shellCss = String.raw`/* Layout */
   .nav { flex-direction: row; gap: 2px; }
   .nav-group { flex-direction: row; }
   .nav-item { width: auto; white-space: nowrap; }
+  .nav-hint { width: auto; white-space: nowrap; }
   .top, .page { padding-left: 16px; padding-right: 16px; }
   .banner { padding-inline: 16px; }
   .row-btn { grid-template-columns: 18px minmax(0, 1fr) auto; }

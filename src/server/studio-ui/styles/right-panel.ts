@@ -1,0 +1,28 @@
+// Right-panel cards: needs you, review summary and message an agent (sizes from the design).
+export const rightPanelCss = String.raw`/* Right panel */
+.needs-you { display: flex; flex-direction: column; gap: 16px; }
+.needs-you .needs-card { padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
+.needs-you .card-kind { font-size: 12px; font-weight: 500; color: var(--bad); }
+.needs-you .card-kind.warn { color: var(--warn); }
+.needs-you .card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.needs-you .needs-row { font-size: 14px; line-height: 1.45; color: var(--fg); }
+.needs-you .btn, .review-summary .btn, .message-agent .btn { min-height: 40px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
+.needs-you .btn.primary, .review-summary .btn.primary, .message-agent .btn.primary { font-weight: 600; }
+.needs-you .btn.outline, .review-summary .btn.outline { background: transparent; border: 1px solid var(--line-2); color: var(--fg); }
+.review-summary .btn.ok-outline { background: var(--ok-soft); border: 1px solid var(--ok); color: var(--ok); font-weight: 600; }
+.review-summary .btn.outline { font-weight: 600; }
+.review-summary.done strong { color: var(--fg); }
+.message-agent { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
+.message-agent h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.message-agent .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.message-agent .chips .chip { min-height: 34px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 99px; background: transparent; color: var(--fg-2); font: 600 12px var(--font); cursor: pointer; }
+.message-agent .chips .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.message-agent .thread { display: flex; flex-direction: column; gap: 8px; }
+.message-agent .bubble { align-self: flex-start; max-width: 85%; padding: 10px 12px; border-radius: 12px; background: var(--run-soft); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.message-agent .bubble.owner { align-self: flex-end; background: var(--surface-2); }
+.message-agent .delivery { font-size: 11px; color: var(--fg-3); }
+.message-agent .msg-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.message-agent .msg-form label { flex: 1 0 100%; font-size: 12px; color: var(--fg-3); }
+.message-agent .msg-form input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); color: var(--fg); font: 14px var(--font); }
+.message-agent .msg-form .btn { min-height: 44px; border-radius: 10px; }
+`;

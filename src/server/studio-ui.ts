@@ -9,6 +9,8 @@ import { tokensBaseCss } from './studio-ui/styles/tokens-base.js';
 import { shellCss } from './studio-ui/styles/shell.js';
 import { consoleCss } from './studio-ui/styles/console.js';
 import { strategistCss } from './studio-ui/styles/strategist.js';
+import { tilesCss } from './studio-ui/styles/tiles.js';
+import { rightPanelCss } from './studio-ui/styles/right-panel.js';
 import { dialogsCss } from './studio-ui/styles/dialogs.js';
 import { responsiveCss } from './studio-ui/styles/responsive.js';
 import { pages } from './studio-ui/pages/index.js';
@@ -44,6 +46,8 @@ const STYLES = [
   shellCss,
   consoleCss,
   strategistCss,
+  tilesCss,
+  rightPanelCss,
   ...pages.map((p) => p.css),
   dialogsCss,
   responsiveCss,
