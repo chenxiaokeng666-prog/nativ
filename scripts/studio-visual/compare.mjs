@@ -94,13 +94,20 @@ export function pairItems(canvas, studio) {
   return { pairs, missing: missing.filter((c) => !c.paired), extra };
 }
 
-const HOLE = /\[\$(?: [A-Za-z][A-Za-z ]*)?\]/g;
+const HOLE = /(\[\$(?: [A-Za-z][A-Za-z ]*)?\]|\[n\])/g;
+const COUNT = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)`;
 const MONEY = String.raw`\$(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?`;
 
-// A canvas text with [$] or [$ words] equals a Studio text with a money amount in each spot.
+const escapeText = (p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// [$] or [$ words] reads as a money amount, [n] as a whole number; the rest is literal.
 function placeholderRegex(text) {
-  const parts = normText(text).split(HOLE).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  return new RegExp(`^${parts.join(`(?:${MONEY})`)}$`);
+  const parts = normText(text).split(HOLE);
+  const body = parts.map((p, i) => {
+    if (i % 2 === 0) return escapeText(p);
+    return p === '[n]' ? COUNT : MONEY;
+  });
+  return new RegExp(`^${body.join('')}$`);
 }
 
 function pairPlaceholders(missing, studio, taken, pairs) {
