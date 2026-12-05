@@ -50,7 +50,7 @@ try {
   };
   vm.runInContext(wrapPage(homePage.script), ctx);
   ctx.Studio.repaint = () => {};
-  const actions = ctx.Studio.pages.home.actions;
+  const actions = ctx.Studio.right.actions;
   const el = (id) => ({ getAttribute: () => id });
 
   actions['home-plan-ask-approve'](el('pc-99'));

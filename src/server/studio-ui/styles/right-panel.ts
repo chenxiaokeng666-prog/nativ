@@ -63,6 +63,15 @@ export const rightPanelCss = String.raw`/* Right panel */
 .needs-you .btn.primary { border: 0; }
 .needs-you .btn.outline { font-weight: 400; }
 .needs-you .card-note { font-size: 11px; color: var(--fg-3); }
+.needs-you .dec-body { display: flex; flex-direction: column; gap: 4px; }
+.needs-you .why { font-size: 13px; line-height: 1.45; color: var(--fg-2); overflow-wrap: anywhere; }
+.needs-you .why.dim { color: var(--fg-3); }
+.needs-you .why.bad { color: var(--bad); }
+.needs-you .btn.link { align-self: flex-start; min-height: 0; padding: 0; background: none; border: 0; }
+.needs-you .cmd { font-size: 12px; color: var(--fg-2); overflow-wrap: anywhere; }
+.waiting { color: var(--fg-3); font-size: 12.5px; }
+.waiting summary { cursor: pointer; padding: 4px 0; }
+.waiting .needs-card { margin-top: 8px; }
 .needs-you .needs-empty { margin: 0; font-size: 13px; color: var(--fg-3); }
 .needs-you .bad { margin: 0; color: var(--bad); font-size: 13px; }
 .message-agent {

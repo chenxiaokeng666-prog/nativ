@@ -37,25 +37,28 @@ function home({ human = false, post } = {}) {
     escalations: [], planChanges: changes, lessons, logTail: {},
   });
   vm.runInContext(wrapPage(homePage.script), ctx);
-  ctx.Studio.repaint = () => {};
-  const def = ctx.Studio.pages.home;
   const el = (id) => ({ getAttribute: () => id });
   return {
-    ctx, act: (n, id) => def.actions[n](el(id)),
-    html: () => def.render({ model: ctx.Studio.model, state: ctx.Studio.state }),
+    ctx, act: (n, id) => ctx.Studio.right.actions[n](el(id)),
+    html: () => {
+      ctx.__env = { attention: [], providers: [], hasKey: human, now: 0, pending: {}, loaded: { attention: true },
+        errors: {}, queue: { low: [], one: [], batch: null }, decisions: ctx.Studio.model.needsYou,
+        planChanges: ctx.pipe.planChanges, lessons: ctx.pipe.lessons };
+      return vm.runInContext('Studio.right.panel(__env)', ctx);
+    },
   };
 }
 
 await test('needs-you holds only held rows; the rest wait for agent review', () => {
   const h = home().html();
-  const q = h.slice(h.indexOf('data-sec="decisions"'), h.indexOf('data-sec="waiting"'));
+  const q = h.slice(0, h.indexOf('data-sec="waiting"'));
   assert.match(q, /data-need="lesson:l-1"/);
   assert.match(q, /data-need="plan:pc-1"/);
   assert.match(q, /Blocked after 3 failed checks/);
   assert.doesNotMatch(q, /l-2|pc-2/);
-  assert.match(h, /4 items/);
+  assert.match(h, /data-fact="needs-you">4</);
   assert.match(h, /Waiting for agent review \(2\)/);
-  assert.equal((h.match(/Agent review pending/g) || []).length, 2);
+  assert.match(h.slice(h.indexOf('data-sec="waiting"')), /pc-2[^]*l-2/);
 });
 
 await test('without a key rows offer a command, never nativ plan approve', () => {
@@ -97,11 +100,11 @@ await test('a failed decision keeps the row and toasts the reason', async () => 
   assert.match(p.html(), /data-need="lesson:l-1"/);
 });
 
-await test('style buttons post the rule and choice; needItem is exported', async () => {
+await test('style buttons post the rule and choice; decisionCard is exported', async () => {
   const p = home({ human: true });
   p.act('home-style-codebase', 'r1');
   assert.deepEqual(JSON.parse(JSON.stringify(p.ctx.posts[0])), ['/api/pipeline/style/decide', { rule: 'r1', follow: 'codebase' }]);
-  assert.equal(typeof p.ctx.Studio.needItem, 'function');
+  assert.equal(typeof p.ctx.Studio.right.decisionCard, 'function');
 });
 
 console.log(`\n${passed} passed`);

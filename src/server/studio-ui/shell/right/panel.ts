@@ -54,14 +54,28 @@ export const panelPureScript = String.raw`  // ─── Right panel: cards from
     };
   }
 
-  /** env = { attention, providers, queue: { low, one, batch }, hasKey, now, pending, loaded, errors }. */
+  // Proposed plan changes and lessons that no agent has reviewed yet.
+  function panelWaiting(env) {
+    var out = [];
+    var waits = function (x) { return x.status === 'proposed' && !(x.review && x.review.held); };
+    (env.planChanges || []).filter(waits).forEach(function (c) {
+      out.push({ kind: 'plan', key: 'plan:' + c.id, change: c });
+    });
+    (env.lessons || []).filter(waits).forEach(function (l) {
+      out.push({ kind: 'lesson', key: 'lesson:' + l.id, lesson: l });
+    });
+    return out;
+  }
+
+  /** env = { attention, decisions, providers, queue: { low, one, batch }, hasKey, now, pending, loaded, errors }. */
   Studio.right.panel = function (env) {
-    var needs = Studio.right.needsYou({
+    var needs = Studio.right.needsSection({
       cards: env.attention.map(function (c) { return panelCard(c, env.providers); }),
-      rows: [], hasKey: env.hasKey, pending: env.pending,
+      decisions: env.decisions || [], rows: [], hasKey: env.hasKey, pending: env.pending,
       status: panelNeedsStatus(env), error: env.errors && env.errors.attention
     });
-    return needs + Studio.right.reviewSummary(panelReviewProps(env));
+    var waiting = Studio.right.waitingSection(panelWaiting(env), env.hasKey);
+    return needs + waiting + Studio.right.reviewSummary(panelReviewProps(env));
   };
 
 `;
@@ -74,7 +88,8 @@ export const panelMountScript = String.raw`  // ─── Right panel: mount, re
   function rpEnv() {
     var q = Studio.reviewQueue;
     return {
-      attention: pipe.attention, providers: pipe.providers, hasKey: Studio.hasKey(), now: Date.now(),
+      attention: pipe.attention, decisions: Studio.model ? Studio.model.needsYou : [],
+      planChanges: pipe.planChanges, lessons: pipe.lessons, providers: pipe.providers, hasKey: Studio.hasKey(), now: Date.now(),
       queue: { low: q.low, one: q.one, batch: q.batch }, pending: rpPending,
       loaded: pipe.loaded, errors: pipe.errors
     };
@@ -125,15 +140,17 @@ export const panelMountScript = String.raw`  // ─── Right panel: mount, re
   };
 
   rpEl.addEventListener('click', function (e) {
+    var task = e.target.closest('[data-task]');
+    if (task) { openDetail(task.getAttribute('data-task')); return; }
     var act = e.target.closest('[data-act]');
-    if (act && !act.disabled && RP_ACTS[act.getAttribute('data-act')]) {
-      RP_ACTS[act.getAttribute('data-act')](act);
-      return;
-    }
+    var handler = act && !act.disabled && (RP_ACTS[act.getAttribute('data-act')] ||
+      Studio.right.actions[act.getAttribute('data-act')]);
+    if (handler) { handler(act); return; }
     var card = e.target.closest('[data-card][data-action]');
     if (card && !card.disabled) rpCardAction(card);
   });
 
+  Studio.right.repaint = paintRightPanel;
   Studio.onPaint(paintRightPanel);
   paintRightPanel();
 

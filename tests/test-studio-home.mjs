@@ -3,6 +3,7 @@ import vm from 'node:vm';
 import { renderPage, createStudio, loadModel, NOW } from './helpers/studio-harness.mjs';
 import { wrapPage } from '../src/server/studio-ui/shell/pure.ts';
 import { homePage } from '../src/server/studio-ui/pages/home/index.ts';
+import { rightPanelCss } from '../src/server/studio-ui/styles/right-panel.ts';
 
 // Run with `npx tsx tests/test-studio-home.mjs`: renders the Home page from fixture data, no DOM.
 console.log('--- Starting Studio Home page verification ---');
@@ -54,12 +55,15 @@ function busyApi() {
   };
 }
 
-const sec = (html, key) => {
-  const start = html.indexOf('data-sec="' + key + '"');
-  assert.ok(start >= 0, 'section ' + key);
-  const next = html.indexOf('<section', start);
-  return html.slice(start, next < 0 ? undefined : next);
-};
+// The Needs you section of the right panel for these fixtures (decisions moved out of Home).
+const sec = (html) => html;
+function decisions(api, human = false) {
+  const ctx = createStudio();
+  ctx.pipe = { planUi: {}, session: { human }, planChanges: [], lessons: [] };
+  loadModel(ctx, api);
+  ctx.__props = { cards: [], decisions: ctx.Studio.model.needsYou, rows: [], hasKey: human };
+  return vm.runInContext('Studio.right.needsSection(__props)', ctx);
+}
 
 // Loads Home with fake route answers (an Error value fails that route) and renders it.
 async function tiles(routes, { human = false, data = calmApi() } = {}) {
@@ -100,9 +104,10 @@ let passed = 0;
 const test = async (name, fn) => { await fn(); passed++; console.log('  ok - ' + name); };
 
 await test('decision queue shows only when decisions exist', () => {
-  assert.doesNotMatch(renderPage('home', calmApi()), /data-sec="decisions"|Human Decision Required/);
-  const q = sec(renderPage('home', busyApi()), 'decisions');
-  assert.equal((q.match(/class="need"/g) || []).length, 3);
+  assert.doesNotMatch(decisions(calmApi()), /Human Decision Required|needs-card/);
+  assert.doesNotMatch(renderPage('home', busyApi()), /data-sec="decisions"|Human Decision Required/);
+  const q = decisions(busyApi());
+  assert.equal((q.match(/class="needs-card decision"/g) || []).length, 3);
   assert.equal((q.match(/Human Decision Required/g) || []).length, 2);
   assert.match(q, /Verification failed after 3 attempts: heading missing\./);
   assert.match(q, /Blocked after 3 failed checks.{0,10}<span class="mono">task-a/);
@@ -128,14 +133,14 @@ await test('no emojis or long dashes in the page', () => {
 await test('a completed task leaves the queue even if its escalation stays open', () => {
   const api = busyApi();
   api.escalations.push({ id: 'esc-4', taskId: 'task-e', status: 'pending_review', reason: 'Old question' });
-  const q = sec(renderPage('home', api), 'decisions');
-  assert.match(q, /3 items/);
+  const q = decisions(api);
+  assert.match(q, /data-fact="needs-you">3</);
   assert.doesNotMatch(q, /task-e/);
   assert.doesNotMatch(q, /Old question/);
 });
 
 await test('decision items keep their task and reason hooks', () => {
-  const q = sec(renderPage('home', busyApi()), 'decisions');
+  const q = decisions(busyApi());
   assert.match(q, /data-need="task-a"/);
   assert.match(q, /data-need="task-b"/);
   assert.match(q, /data-need="task-d"/);
@@ -150,22 +155,22 @@ await test('style decisions join the queue with a copy button and no approve', (
   const api = busyApi();
   api.status = { styleDecisions: [{ rule: 'raw-sql', title: 'Raw SQL', count: 2, files: [],
     command: 'nativ style decide raw-sql --follow nativ|codebase' }] };
-  const q = sec(renderPage('home', api), 'decisions');
-  assert.match(q, /4 items/);
+  const q = decisions(api);
+  assert.match(q, /data-fact="needs-you">4</);
   assert.match(q, /data-need="style:raw-sql"/);
   assert.match(q, /data-cmd="nativ style decide raw-sql --follow "/);
   assert.match(q, /nativ style decide raw-sql --follow nativ|codebase/);
   assert.match(q, /data-act="home-copy-style"/);
-  assert.ok(q.includes('<b>Code style decision</b>'));
+  assert.ok(q.includes('Code style decision <span class="mono">raw-sql</span>'));
   assert.ok(q.includes('Code style: Raw SQL, 2 files</span>'));
   assert.doesNotMatch(q.slice(q.indexOf('style:raw-sql')), /home-(start|proposal|ask|dispatch)/);
 });
 
 await test('styles follow the Ink rules', () => {
   const css = homePage.css;
-  assert.match(css, /\.decisions \{[^}]*border-left: 3px solid var\(--warn\)/);
-  assert.match(css, /\.decisions \{[^}]*box-shadow: var\(--shadow\)/);
-  assert.match(css, /\.decisions \{[^}]*border-radius: 6px/);
+  assert.doesNotMatch(css, /\.decisions|\.need /);
+  assert.match(rightPanelCss, /\.needs-you \.needs-card \{[^}]*border-radius: 14px/);
+  assert.match(rightPanelCss, /\.needs-you \.why \{[^}]*color: var\(--fg-2\)/);
   assert.match(css, /\.row \{[^}]*min-height: 36px/);
   assert.doesNotMatch(css, /960px|.dot/);
   assert.match(css, /@media \(max-width: 1024px\)/);
