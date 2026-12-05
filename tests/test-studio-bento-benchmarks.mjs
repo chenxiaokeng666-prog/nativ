@@ -42,3 +42,12 @@ for (const label of ['of tasks passed their check on the first try', 'fix attemp
 }
 assert.ok(!/firstTry:/.test(sum), 'no stale id');
 console.log('ok every measure id has a plain label');
+
+assert.match(sum, /data-fact="first-try"/);
+assert.match(sum, /data-fact="milestone"/);
+assert.match(sum, /Studio\.names\.provider/);
+assert.match(sum, /The trend starts after two finished milestones\./);
+assert.match(css, /max-width: 1599px/);
+assert.match(script, /Studio\.ui\.fold/);
+assert.ok(!/\bbtn primary\b/.test(script), 'old buttons gone');
+console.log('ok canvas facts, names helpers, two columns, folded speed tests');
