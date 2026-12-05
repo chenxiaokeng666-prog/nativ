@@ -59,7 +59,7 @@ assert.ok(html.includes('Credential') && html.includes('Plan change'));
 const lowPart = html.split('Needs one click each')[0];
 assert.ok(!lowPart.includes('Drop it') && !lowPart.includes('Needs a sign-in'));
 assert.ok(!lowPart.includes('pc-3'));
-assert.ok(html.includes('data-count="4">4<'), 'header count equals the queue');
+assert.ok(html.includes('data-count="4">Review<'), 'header count equals the queue');
 assert.equal(s.ctx.Studio.reviewQueue.count, 4);
 assert.equal(s.ctx.Studio.reviewQueue.lowCount, 2);
 

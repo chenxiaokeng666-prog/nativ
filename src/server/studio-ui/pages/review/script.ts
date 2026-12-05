@@ -137,10 +137,9 @@ const reviewMain = String.raw`
   }
 
   function head() {
-    var count = '<span class="rv-count" data-fact="review-count" data-count="' + queue.count + '">' +
-      queue.count + '</span>';
-    return Studio.ui.pageHeader({ title: 'Review', actions: count,
-      sub: 'Things agents want you to approve. Low-risk items can be approved together.' });
+    var sub = 'Things agents want you to approve. Low-risk items can be approved together.';
+    return '<header class="rv-head"><h1 data-fact="review-count" data-count="' + queue.count + '">Review</h1>' +
+      '<div class="rv-sub">' + sub + '</div></header>';
   }
 
   function skeleton() {

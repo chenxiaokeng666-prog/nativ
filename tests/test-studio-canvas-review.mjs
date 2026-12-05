@@ -84,7 +84,7 @@ console.log('ok digest');
 
 // Header count carries the fact and equals the queue
 html = setup().page.render();
-assert.ok(html.includes('data-fact="review-count" data-count="4">4<'));
+assert.ok(html.includes('data-fact="review-count" data-count="4">Review<'));
 assert.ok(html.includes('Things agents want you to approve. Low-risk items can be approved together.'));
 
 // Keyless: rows show, one line replaces the buttons
