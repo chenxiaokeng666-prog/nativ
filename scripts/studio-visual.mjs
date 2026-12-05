@@ -11,6 +11,7 @@ import { launchBrowser, BrowserError, findBrowser } from './studio-visual/browse
 import { collectPage } from './studio-visual/collect.mjs';
 import { compareItems, pageIssues, parseSpecRows, applyAllow, AllowError } from './studio-visual/compare.mjs';
 import { startVisualServer, loadAnswers, FIXTURE_DIR } from './studio-visual/server.mjs';
+import { loadMessyAnswers, messyIssues } from './studio-visual/real.mjs';
 
 const { NOW: CLOCK } = await import(pathToFileURL(path.join(FIXTURE_DIR, 'base.mjs')).href);
 
@@ -28,10 +29,13 @@ class UsageError extends Error {}
 const ALLOW_DIR = path.join(FIXTURE_DIR, 'allow');
 
 function parseArgs(argv) {
-  const opts = { screen: null, width: 1440, theme: 'dark', check: false, canvas: null, out: null };
+  const opts = { screen: null, width: 1440, theme: 'dark', check: false, messy: false, report: false,
+    canvas: null, out: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--check') opts.check = true;
+    else if (a === '--messy') opts.messy = true;
+    else if (a === '--report') opts.report = true;
     else if (['--width', '--theme', '--canvas', '--out'].includes(a)) {
       if (i + 1 >= argv.length) throw new UsageError(`${a} needs a value.`);
       opts[a.slice(2)] = argv[++i];
@@ -194,7 +198,8 @@ async function main() {
   const rows = specRows(dir);
   const browser = await launchBrowser(exe);
   try {
-    for (const screen of screens) {
+    if (opts.messy) failures.push(...await messyRun(browser, opts, screens, renderStudioHtml));
+    else for (const screen of screens) {
       const answers = await loadAnswers(screen);
       const server = await startVisualServer({ html: renderStudioHtml({ version: '1.0.0' }), answers });
       try {
@@ -212,11 +217,32 @@ async function main() {
   }
   writeIndex(out, names);
   console.log(`${failures.length} differences. Pictures written to ${out}`);
-  if (opts.check && failures.length) process.exitCode = 1;
+  if ((opts.check || opts.messy) && !opts.report && failures.length) process.exitCode = 1;
+}
+
+// Studio alone on untidy answers; the words on each screen must follow the text rules.
+async function messyRun(browser, opts, screens, renderStudioHtml) {
+  const answers = await loadMessyAnswers();
+  const html = renderStudioHtml({ version: '1.0.0' });
+  const found = [];
+  for (const screen of screens) {
+    const server = await startVisualServer({ html, answers });
+    try {
+      const page = await openPage(browser, opts, `${server.origin}/`, true, HASH[screen] || screen);
+      const lines = await messyIssues(page, screen);
+      await page.close();
+      lines.forEach((l) => console.log(`messy ${l}`));
+      found.push(...lines);
+    } finally {
+      await server.close();
+    }
+  }
+  return found;
 }
 
 main().catch((err) => {
-  const known = err instanceof AllowError || err instanceof CanvasError || err instanceof BrowserError || err instanceof UsageError;
+  const known = err instanceof AllowError || err instanceof CanvasError
+    || err instanceof BrowserError || err instanceof UsageError;
   console.error(known ? err.message : (err.stack || String(err)));
   process.exit(known ? 2 : 1);
 });
