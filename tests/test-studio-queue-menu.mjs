@@ -30,7 +30,7 @@ assert.doesNotMatch(on, /role="menuitem"/, 'menu is closed until opened');
 assert.doesNotMatch(on, /data-act="home-run"/);
 
 const off = homeHtml(stopped);
-assert.match(off, /data-act="home-run"[^>]*>Run queue</);
+assert.match(off, /data-act="home-run"[^>]*>(<span[^]*?<\/span>)?Run queue</);
 assert.doesNotMatch(off, /home-stop/);
 
 const keyless = homeHtml({ queue: running.queue, session: { human: false } });

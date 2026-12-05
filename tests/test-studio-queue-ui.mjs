@@ -104,12 +104,12 @@ test('Home header carries the queue controls for the owner only', () => {
   };
   const owner = html({ queue: queue(), session: { human: true } });
   const head = owner.slice(0, owner.indexOf('bento-grid'));
-  assert.match(head, /class="head-actions"/);
-  assert.match(head, /data-act="home-pause"[^>]*>Pause all after step</);
+  assert.match(head, /class="ui-head-actions"/);
+  assert.match(head, /data-act="home-pause"[^>]*>(<span[^]*?<\/span>)?Pause all after step</);
   assert.match(head, /data-act="home-stop-menu"[^>]*>Stop queue</);
   assert.doesNotMatch(head, /home-run/);
   const off = html({ queue: queue({ running: false, state: 'stopped' }), session: { human: true } });
-  assert.match(off, /data-act="home-run"[^>]*>Run queue</);
+  assert.match(off, /data-act="home-run"[^>]*>(<span[^]*?<\/span>)?Run queue</);
   assert.ok(off.indexOf('home-pause') < off.indexOf('home-run'));
   assert.doesNotMatch(owner, /data-sec="queue"/);
   assert.doesNotMatch(html({ queue: queue(), session: { human: false } }), /home-run|home-pause|home-stop/);
