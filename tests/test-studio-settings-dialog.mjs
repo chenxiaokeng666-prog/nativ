@@ -20,7 +20,7 @@ const paths = [
   'benchmarks.targets.minutesToVerified', 'benchmarks.targets.scopeViolations',
 ];
 for (const p of paths) assert.ok(settingsDialogScript.includes(`'${p}'`), p);
-assert.ok(settingsDialogScript.includes("'Default: '"), 'shows defaults');
+assert.ok(settingsDialogScript.includes('Default: '), 'shows defaults');
 assert.ok(settingsDialogScript.includes("'Saving...'"), 'Saving state');
 assert.ok(settingsDialogScript.includes("toast('Settings saved', 'ok')"), 'success toast');
 assert.ok(settingsDialogScript.includes("'Could not save the settings: ' + e.message"), 'server reason');
