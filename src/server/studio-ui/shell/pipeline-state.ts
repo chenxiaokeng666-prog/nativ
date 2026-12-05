@@ -188,7 +188,6 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
       pipe.attention = Array.isArray(body.cards) ? body.cards : [];
     } else if (part === 'queue') {
       pipe.queue = body.queue || null;
-      queueSettled();
     } else if (part === 'session') {
       pipe.session = { human: body.human === true };
       if (typeof rc !== 'undefined' && rc.tab === 'heal') renderHeal();
