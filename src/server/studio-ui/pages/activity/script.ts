@@ -1,12 +1,13 @@
-// Activity page client script: one lane per agent, then the feed. Reads the shell activity slice.
-export const activityScript = String.raw`  var esc = Studio.ui.esc;
-  var WIN_KEY = 'nativ-studio:activity-window';
-  var CHIPS = [['30m', '30m'], ['2h', '2h'], ['today', 'Today']];
+// Run list rows: one row per agent run, the time window and recent events. It is composed into the
+// Transcripts script (transcript/runs-list.ts) and reads its own fetch, so it needs no page of its own.
+export const activityScript = String.raw`  var WIN_KEY = 'nativ-studio:activity-window';
+  var CHIPS = [{ id: '30m', label: '30m' }, { id: '2h', label: '2h' }, { id: 'today', label: 'Today' }];
   var STATUS = { active: 'Active', idle: 'Idle', stopped: 'Done', failed: 'Failed', paused: 'Paused' };
-  var FEED_SHOW = 50, FEED_KEEP = 200, MIN_GAP = 500;
+  var FEED_SHOW = 50, FEED_KEEP = 200;
   var chip = '30m';
   var feed = [];
   var seen = {};
+  var lv = { lanes: [], events: [], error: '', loaded: false, busy: false };
 
   try {
     var saved = localStorage.getItem(WIN_KEY);
@@ -24,26 +25,6 @@ export const activityScript = String.raw`  var esc = Studio.ui.esc;
   function windowWords() {
     return chip === '2h' ? 'in the last 2 hours' : chip === 'today' ? 'today' : 'in the last 30 minutes';
   }
-
-  function applyWindow() {
-    PIPE_PATHS.activity = '/api/pipeline/activity?windowMinutes=' + windowMinutes();
-  }
-  applyWindow();
-
-  // Refetch at most once per 500 ms; a later call waits and runs once.
-  var lastFetch = 0, waiting = null;
-  var baseFetch = fetchPipeline;
-  fetchPipeline = function (parts) {
-    if (parts.indexOf('activity') < 0) return baseFetch(parts);
-    var wait = MIN_GAP - (Date.now() - lastFetch);
-    if (parts.length > 1 || wait <= 0) { lastFetch = Date.now(); applyWindow(); return baseFetch(parts); }
-    if (!waiting) {
-      waiting = setTimeout(function () {
-        waiting = null; lastFetch = Date.now(); applyWindow(); baseFetch(['activity']);
-      }, wait);
-    }
-    return Promise.resolve();
-  };
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function clockTime(iso) {
@@ -64,33 +45,23 @@ export const activityScript = String.raw`  var esc = Studio.ui.esc;
     return Math.round(s / 3600) + 'h ago';
   }
 
-  function head(lanes) {
-    var n = lanes.filter(function (l) { return l.status === 'active' || l.status === 'idle'; }).length;
-    var chips = CHIPS.map(function (c) {
-      var on = c[0] === chip;
-      return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-act="act-window" data-w="' + c[0] +
-        '" aria-pressed="' + on + '">' + c[1] + '</button>';
-    }).join('');
-    return '<div class="act-head"><h1>Activity</h1><span class="act-count">' + n + (n === 1 ? ' agent' : ' agents') +
-      '</span><div class="chips" role="group" aria-label="Time window">' + chips + '</div></div>';
+  // "Worker · task-241"; a lane without a known role keeps its own label, never its id.
+  function laneName(l) {
+    var role = Studio.names.role(l.role);
+    var who = role === Studio.names.unknown ? l.label : role;
+    return l.task ? who + ' · ' + l.task.id : who;
   }
 
-  function btn(act, label, lane, extra) {
-    return '<button type="button" class="act-btn" data-act="' + act + '" data-lane="' + esc(lane.id) + '"' +
-      (extra || '') + '>' + label + '</button>';
+  function laneBtn(act, text, lane) {
+    var html = Studio.ui.button({ text: text, data: { name: 'act', value: act } });
+    return html.replace('<button ', '<button data-lane="' + esc(lane.id) + '" ');
   }
 
-  function actions(l) {
-    var out = '';
-    var runner = l.kind === 'runner';
-    if (runner && l.task) out += btn('act-console', 'Console', l);
-    if (runner && l.task && l.runId) out += btn('act-transcript', 'Transcript', l);
-    if (!runner && l.transcriptPath) {
-      out += '<span class="tip-wrap">' + btn('act-copy', 'Copy transcript path', l) +
-        '<span class="tooltip">Copied</span></span>';
-    }
-    if (l.task) out += btn('act-changes', 'View changes', l);
-    return out ? '<div class="lane-actions">' + out + '</div>' : '';
+  function laneActions(l) {
+    var out = laneBtn('act-open', 'Open', l);
+    if (l.kind === 'runner' && l.task) out += laneBtn('act-console', 'Console', l);
+    if (l.task) out += laneBtn('act-changes', 'View changes', l);
+    return '<div class="lane-actions">' + out + '</div>';
   }
 
   function fileLine(l) {
@@ -109,18 +80,16 @@ export const activityScript = String.raw`  var esc = Studio.ui.esc;
   function laneRow(l) {
     var t = l.task;
     var st = STATUS[l.status] ? l.status : 'idle';
-    var task = t ? '<span class="mono">' + esc(t.id) + '</span><span class="ttl" title="' +
-      esc(t.title || t.id) + '">' +
-      esc(t.title || '') + '</span>' : '<span class="none">No task</span>';
+    var task = t ? '<span class="ttl" title="' + esc(t.title || t.id) + '">' + esc(t.title || '') + '</span>' :
+      '<span class="none">No task</span>';
     var last = l.last ? '<span class="txt" title="' + esc(l.last.text) + '">' + esc(l.last.text) +
-      '</span><span class="ago">' +
-      esc(ago(l.last.at)) + '</span>' : '<span class="none">No activity yet</span>';
+      '</span><span class="ago">' + esc(ago(l.last.at)) + '</span>' : '<span class="none">No activity yet</span>';
     return '<section class="lane" data-lane-id="' + esc(l.id) + '"><div class="lane-main">' +
-      '<div class="lane-l1"><b class="lbl">' + esc(l.label) + '</b><span class="mono model">' +
-      esc(l.model || '-') + '</span>' +
-      task + '<span class="act-st act-st-' + st + '"><i class="dot"></i>' + STATUS[st] + '</span>' +
+      '<div class="lane-l1"><b class="lbl">' + esc(laneName(l)) + '</b><span class="mono model">' +
+      esc(l.model || '-') + '</span>' + task +
+      '<span class="act-st act-st-' + st + '"><i class="dot"></i>' + STATUS[st] + '</span>' +
       '<span class="mono time">' + elapsed(l.elapsedMs) + '</span></div>' +
-      '<div class="lane-l2">' + last + '</div>' + fileLine(l) + '</div>' + actions(l) + '</section>';
+      '<div class="lane-l2">' + last + '</div>' + fileLine(l) + '</div>' + laneActions(l) + '</section>';
   }
 
   function eventText(e) {
@@ -152,7 +121,8 @@ export const activityScript = String.raw`  var esc = Studio.ui.esc;
 
   function feedRow(e) {
     var ln = e.lane || {};
-    var who = ln.role || ln.agent || ln.agentType || (e.src === 'runner' ? 'runner' : 'main session');
+    var role = Studio.names.role(ln.role);
+    var who = role === Studio.names.unknown ? (e.src === 'runner' ? 'Runner' : 'Main session') : role;
     var text = eventText(e);
     return '<li><span class="mono">' + clockTime(e.at) + '</span>' +
       '<span class="who">' + esc(who) + '</span><span class="mono tid">' + esc(e.task ? e.task.id : '') + '</span>' +
@@ -164,64 +134,67 @@ export const activityScript = String.raw`  var esc = Studio.ui.esc;
     return '<ol class="feed" aria-label="Recent events">' + feed.slice(-FEED_SHOW).map(feedRow).join('') + '</ol>';
   }
 
-  function emptyHtml() {
+  function windowPills() {
+    var html = Studio.ui.pills(CHIPS, chip);
+    return html.replace(/data-pill=/g, 'data-act="act-window" data-pill=');
+  }
+
+  function listEmptyHtml() {
     return '<div class="act-empty"><p>No agent activity ' + windowWords() + '.</p>' +
       '<p class="hint">Chat agents are recorded after <span class="mono">nativ setup</span>; ' +
       'Studio runs always are.</p></div>';
   }
 
-  function skeleton() {
+  function listSkeletonHtml() {
     var lane = '<div class="lane"><div class="skel" style="width:60%"></div>' +
-      '<div class="skel" style="width:90%"></div>' +
-      '<div class="skel" style="width:40%"></div></div>';
-    return head([]) + lane + lane + lane;
+      '<div class="skel" style="width:90%"></div><div class="skel" style="width:40%"></div></div>';
+    return lane + lane + lane;
   }
 
-  function render() {
-    var a = pipe.activity;
-    var err = pipe.errors.activity;
-    if (err && !a.lanes.length) return head([]) + errorCard('activity', err, 'activity');
-    absorb(a.events);
-    var body = a.lanes.length ? a.lanes.map(laneRow).join('') : emptyHtml();
-    return head(a.lanes) + staleNote('activity') + '<div class="lanes">' + body + '</div>' + feedHtml();
+  function listErrorHtml() {
+    return '<p class="tr-error" role="alert">' + esc(lv.error) + '</p>' +
+      Studio.ui.button({ text: 'Retry', data: { name: 'act', value: 'act-retry' } });
+  }
+
+  function listStaleHtml() {
+    return '<p class="notice" role="status">Showing the last synced data. Refresh failed: ' + esc(lv.error) + '</p>';
+  }
+
+  // Offline keeps the last rows on screen with a note; an error with nothing to show gets Retry.
+  function listBodyHtml() {
+    if (!lv.loaded) return listSkeletonHtml();
+    if (lv.error && !lv.lanes.length) return listErrorHtml();
+    var body = lv.lanes.length ? lv.lanes.map(laneRow).join('') : listEmptyHtml();
+    return (lv.error ? listStaleHtml() : '') + '<div class="lanes">' + body + '</div>' + feedHtml();
+  }
+
+  // The window is asked again on every fetch, so "Today" keeps growing.
+  function fetchList() {
+    if (lv.busy) return Promise.resolve();
+    lv.busy = true;
+    return api('/api/pipeline/activity?windowMinutes=' + windowMinutes()).then(function (body) {
+      lv.lanes = body.lanes || [];
+      lv.events = body.events || [];
+      lv.error = '';
+      absorb(lv.events);
+    }, function (e) {
+      lv.error = e.message || 'Could not load the runs';
+    }).then(function () { lv.busy = false; lv.loaded = true; Studio.repaint('transcripts'); });
   }
 
   function laneById(el) {
     var id = el.getAttribute('data-lane');
-    return pipe.activity.lanes.filter(function (l) { return l.id === id; })[0] || null;
+    return lv.lanes.filter(function (l) { return l.id === id; })[0] || null;
   }
 
-  function showTranscript(l) {
-    openConsole(l.task.id, false, 'logs');
-    $('rc-body').textContent = 'Loading transcript...';
-    api('/api/pipeline/runs/transcript?run=' + encodeURIComponent(l.runId)).then(function (body) {
-      if (rc.taskId !== l.task.id) return;
-      $('rc-body').textContent = body.text || 'No transcript was recorded for this run.';
-    }, function (e) {
-      if (rc.taskId === l.task.id) $('rc-body').textContent = 'Could not load the transcript: ' + e.message;
-    });
-  }
-
-  function setChip(el) {
-    chip = el.getAttribute('data-w');
+  function setWindow(el) {
+    chip = el.getAttribute('data-pill');
     try { localStorage.setItem(WIN_KEY, chip); } catch (e) { /* storage blocked */ }
-    applyWindow();
-    fetchPipeline(['activity']);
-    Studio.repaint('activity');
+    lv.loaded = false;
+    lv.busy = false;
+    Studio.repaint('transcripts');
+    return fetchList();
   }
 
-  function withLane(fn) { return function (el) { var l = laneById(el); if (l) fn(l, el); }; }
-
-  Studio.registerPage('activity', {
-    deps: ['activity'],
-    actions: {
-      'act-window': setChip,
-      'act-console': withLane(function (l) { openConsole(l.task.id, false, 'logs'); }),
-      'act-transcript': withLane(showTranscript),
-      'act-changes': withLane(function (l) { openConsole(l.task.id, false, 'diff'); }),
-      'act-copy': withLane(function (l, el) { copyText(l.transcriptPath, el); })
-    },
-    render: render,
-    skeleton: skeleton
-  });
+  function withLane(fn) { return function (el) { var l = laneById(el); if (l) fn(l); }; }
 `;
