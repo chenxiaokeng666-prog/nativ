@@ -56,6 +56,7 @@ export const modelScript = String.raw`  // ─── Studio client model: buildM
       status: stale ? 'pending' : t.status,
       claimedStatus: t.status,
       agent: t.assignedSubagent || null,
+      recommendedModel: t.recommendedModel || null,
       deps: t.dependencies || [],
       files: t.targetFiles || [],
       verify: t.verificationCommand || '',

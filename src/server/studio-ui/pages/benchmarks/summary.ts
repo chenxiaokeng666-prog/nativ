@@ -1,77 +1,151 @@
-// Plain-words benchmark summary: verdict cards, by model or role rows, trend, suggestion.
-export const summaryScript = String.raw`  var bsum = { by: 'model', data: null, error: '' };
+// Benchmarks as the canvas draws it: four verdict cards, bars by model or role, trend, suggestion.
+export const summaryScript = String.raw`  var esc = Studio.ui.esc;
+  var bsum = { by: 'model', data: null, error: '' };
   var MEASURE_LABEL = { firstTryRate: 'of tasks passed their check on the first try',
-    fixAttempts: 'fix attempts per task', minutesToVerified: 'minutes from start to verified',
-    scopeViolations: "edits outside a task's files" };
-  var VERDICT_TONE = { 'On track': 'ok', 'Worth a look': 'warn', 'Not enough data': 'muted' };
+    fixAttempts: 'fix attempts per task, on average', minutesToVerified: 'from task start to verified',
+    scopeViolations: 'time an agent wrote outside its files' };
+  var VERDICT_INK = { 'On track': 'var(--ok)', 'Worth a look': 'var(--warn)', 'Not enough data': 'var(--fg-3)' };
+  var NOT_ENOUGH = 'Not enough data';
   var NOT_REC_NOTE = '"Not recorded" is work finished before nativ logged who did it. ' +
     'It never counts toward a model.';
+  var TREND_EMPTY = 'The trend starts after two finished milestones.';
+
+  function round1(v) { return String(Math.round(v * 10) / 10); }
 
   function measureText(id, v) {
-    if (v == null || isNaN(v)) return "-";
-    if (id === "firstTryRate") return Math.round(v * 100) + "%";
-    if (id === "minutesToVerified") return String(Math.round(v));
-    return String(Math.round(v * 10) / 10);
+    if (v == null || isNaN(v)) return NOT_ENOUGH;
+    if (id === 'firstTryRate') return Studio.fmt.pct(v);
+    if (id === 'minutesToVerified') return Math.round(v) + ' min';
+    return round1(v);
+  }
+
+  function targetText(m) {
+    var text = measureText(m.id, m.target);
+    return m.id === 'fixAttempts' ? text + ' or less' : text;
+  }
+
+  function sofarLine(m) {
+    if (m.value != null || m.checked == null || m.needed == null) return '';
+    return '<div class="bench-sofar">' + m.checked + ' of ' + m.needed + ' checked tasks so far</div>';
   }
 
   function measureCard(m) {
-    var tone = VERDICT_TONE[m.verdict] || 'muted';
-    var last = m.last == null ? '' : ', last milestone ' + measureText(m.id, m.last);
-    var target = m.target == null ? 'no target set' : 'target ' + measureText(m.id, m.target);
-    var stat = Studio.tiles.stat({ label: MEASURE_LABEL[m.id] || String(m.id),
-      value: m.verdict === 'Not enough data' ? null : measureText(m.id, m.value), hint: target + last });
-    return '<div class="bsum-card" data-tone="' + tone + '"><span class="bsum-verdict">' +
-      esc(m.verdict) + '</span>' + stat + '</div>';
+    var verdict = VERDICT_INK[m.verdict] ? m.verdict : NOT_ENOUGH;
+    var fact = m.id === 'firstTryRate' ? ' data-fact="first-try"' : '';
+    var empty = m.value == null ? ' bench-value-empty' : '';
+    return '<section class="bench-card" data-measure="' + esc(m.id) + '">' +
+      '<div class="bench-verdict" style="color:' + VERDICT_INK[verdict] + '">● ' + esc(verdict) + '</div>' +
+      '<div class="bench-value' + empty + '"' + fact + '>' + esc(measureText(m.id, m.value)) + '</div>' +
+      sofarLine(m) + '<div class="bench-label">' + esc(MEASURE_LABEL[m.id] || String(m.id)) + '</div>' +
+      '<div class="bench-target">target ' + esc(targetText(m)) + ' · last milestone ' +
+      esc(measureText(m.id, m.last)) + '</div></section>';
   }
 
-  function rateRow(r) {
-    if (r.rate == null || !r.total) {
-      return '<div class="bsum-row muted">' + esc(r.label) + ' <span>Not enough data</span></div>';
-    }
-    return Studio.tiles.progress({ label: r.label, done: r.passed, total: r.total });
+  function cleanModel(label) {
+    var part = String(label).split('·').pop();
+    part = part.replace(/\b[sa]:\S+/g, '').replace(/[0-9a-f]{12,}/g, '');
+    return Studio.names.model(part.trim() || label);
+  }
+
+  function rowName(label) {
+    if (bsum.by === 'role') return Studio.names.role(label);
+    var family = Studio.names.provider(label);
+    var model = cleanModel(label);
+    return family === Studio.names.unknown ? model : family.toLowerCase() + ' · ' + model;
+  }
+
+  // One row per name, even when the route sends the same model more than once.
+  function mergeRows(rows) {
+    var byName = {};
+    var order = [];
+    (rows || []).forEach(function (r) {
+      var name = rowName(r.label);
+      if (!byName[name]) { byName[name] = { label: name, passed: 0, total: 0 }; order.push(name); }
+      byName[name].passed += r.passed || 0;
+      byName[name].total += r.total || 0;
+    });
+    return order.map(function (name) { return byName[name]; });
+  }
+
+  function firstTryTarget(d) {
+    var m = (d.measures || []).filter(function (x) { return x.id === 'firstTryRate'; })[0];
+    return m && m.target != null ? m.target : null;
+  }
+
+  function barRow(r, target) {
+    var rate = r.passed / r.total;
+    var tone = target != null && rate < target ? 'warn' : 'ok';
+    return { label: r.label, pct: Math.round(rate * 100), text: r.passed + ' / ' + r.total, tone: tone };
+  }
+
+  function noDataRow(r) {
+    return '<div class="bar-row bar-row-none"><span class="bar-label">' + esc(r.label) + '</span>' +
+      '<span class="bar-value">' + NOT_ENOUGH + '</span></div>';
   }
 
   function notRecordedRow(n) {
     if (!n) return '';
-    return '<p class="bsum-notrec" style="opacity:.7"><b>Not recorded</b> ' + esc(n) + ' ' +
-      esc(NOT_REC_NOTE) + '</p>';
+    return '<div class="bar-row bar-row-muted"><span class="bar-label">Not recorded</span>' +
+      '<div class="bar-track" aria-hidden="true"><div class="bar-fill bar-fill-muted"></div></div>' +
+      '<span class="bar-value">' + esc(n) + '</span></div><div class="bench-note">' +
+      esc(NOT_REC_NOTE) + '</div>';
   }
 
-  function trendChart(trend) {
-    var pts = (trend || []).filter(function (t) { return t.rate != null; });
-    if (!pts.length) return '<p class="muted">Not enough data for a trend yet.</p>';
-    var bars = pts.map(function (t) {
-      var pct = Math.round(t.rate * 100);
-      return '<div class="bsum-bar" title="' + esc(t.milestoneId + ' ' + pct + '%') +
-        '"><span style="height:' + pct + '%"></span><em>' + esc(t.milestoneId) + '</em></div>';
-    }).join('');
-    return '<div class="bsum-trend" role="img" aria-label="First-try rate by milestone">' + bars + '</div>';
+  function barsTile(d) {
+    var rows = mergeRows(d.rows);
+    var target = firstTryTarget(d);
+    var known = rows.filter(function (r) { return r.total > 0; }).map(function (r) {
+      return barRow(r, target);
+    });
+    var unknown = rows.filter(function (r) { return !r.total; });
+    return '<section class="bench-tile bench-span2"><h2 class="bench-h">Passed first try, by ' + bsum.by +
+      '</h2>' + Studio.tiles.barRows({ rows: known }) + unknown.map(noDataRow).join('') +
+      notRecordedRow(d.notRecorded) + '</section>';
   }
 
-  function suggestionCard(text) {
+  function trendBody(d, target) {
+    var points = (d.trend || []).filter(function (t) { return t.rate != null; }).map(function (t) {
+      return { label: t.milestoneId, value: Math.round(t.rate * 100) };
+    });
+    if (points.length < 2) return '<p class="bench-note">' + TREND_EMPTY + '</p>';
+    var pct = target == null ? undefined : Math.round(target * 100);
+    return Studio.tiles.trend({ points: points, target: pct, label: 'First-try rate by milestone' });
+  }
+
+  function trendTile(d) {
+    var active = Studio.activeMilestone(Studio.model);
+    var attr = active ? ' data-milestone="' + esc(active.id) + '"' : '';
+    return '<section class="bench-tile bench-span2 bench-trend" data-fact="milestone"' + attr +
+      '><h2 class="bench-h">First-try rate by milestone</h2>' + trendBody(d, firstTryTarget(d)) + '</section>';
+  }
+
+  function suggestionTile(text) {
     if (!text) return '';
-    return '<div class="bsum-suggest"><p>' + esc(text) + '</p><a class="btn" href="#models">' +
-      'Open model settings</a></div>';
+    return '<section class="bench-tile bench-full bench-suggest"><div class="bench-suggest-text">' +
+      '<h2 class="bench-h">Suggestion</h2><p>' + esc(text) + '</p></div>' +
+      Studio.ui.button({ text: 'Open model settings', variant: 'primary', size: 'lg',
+        data: { name: 'act', value: 'bsum-models' } }) + '</section>';
   }
 
-  function toggle(by, text) {
-    return '<button type="button" class="chip" data-act="bsum-by" data-by="' + by +
-      '" aria-pressed="' + (bsum.by === by) + '">' + text + '</button>';
+  function byPills() {
+    var items = [{ id: 'model', label: 'By model' }, { id: 'role', label: 'By role' }];
+    return Studio.ui.pills(items, bsum.by).replace(/data-pill=/g, 'data-act="bsum-by" data-pill=');
+  }
+
+  function benchHead() {
+    return Studio.ui.pageHeader({ title: 'Benchmarks', actions: byPills(),
+      sub: 'Is the team getting better? Green means on target, amber means worth a look.' });
   }
 
   function benchSummary() {
-    var intro = '<div class="bsum">';
     if (bsum.error && !bsum.data) {
-      return intro + '<p class="bad" role="alert">' + esc(bsum.error) +
-        '</p><button type="button" class="btn" data-act="bsum-retry">Retry</button></div>';
+      return benchHead() + '<p class="bench-error" role="alert">' + esc(bsum.error) + '</p>' +
+        Studio.ui.button({ text: 'Retry', data: { name: 'act', value: 'bsum-retry' } });
     }
     var d = bsum.data;
-    if (!d) return intro + '<div class="skeleton"></div></div>';
-    return intro + '<div class="bsum-cards">' + (d.measures || []).map(measureCard).join('') + '</div>' +
-      '<div class="chips">' + toggle('model', 'By model') + toggle('role', 'By role') + '</div>' +
-      (d.rows || []).map(rateRow).join('') + notRecordedRow(d.notRecorded) +
-      '<h3>First-try rate by milestone</h3>' + trendChart(d.trend) + suggestionCard(d.suggestion) +
-      '</div>';
+    if (!d) return benchHead() + Studio.ui.skeleton();
+    return benchHead() + '<div class="bench-grid">' + (d.measures || []).map(measureCard).join('') +
+      barsTile(d) + trendTile(d) + suggestionTile(d.suggestion) + '</div>';
   }
 
   function loadSummary() {

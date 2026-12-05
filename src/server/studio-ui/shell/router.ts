@@ -33,7 +33,7 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
     if (!Studio.pages[view]) return;
     var S = Studio.state;
     if (!opts.keepDetail) closeDetail(true);
-    if (opts.milestoneId) S.milestoneId = opts.milestoneId;
+    if (opts.milestoneId) { S.milestoneId = opts.milestoneId; Studio.tasksAll = false; }
     S.focusTaskId = opts.focusTaskId || null;
     setView(view);
     if (opts.scroll !== false) window.scrollTo(0, 0);
@@ -72,7 +72,9 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
 
   $('main').addEventListener('change', function (e) {
     if (!e.target.hasAttribute || !e.target.hasAttribute('data-ms-select')) return;
-    Studio.state.milestoneId = e.target.value;
+    // "All active" is a Tasks Board view only; it never reaches the shared milestone.
+    Studio.tasksAll = e.target.value === 'all-active';
+    if (!Studio.tasksAll) Studio.state.milestoneId = e.target.value;
     Studio.state.focusTaskId = null;
     repaintFor(null);
   });

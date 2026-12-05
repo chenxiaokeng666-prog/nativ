@@ -43,3 +43,9 @@ for (const w of ['Theme: ', "'Light', 'Dark', 'System'", 'Studio.setTheme', 'Stu
 }
 assert.match(html, /nativ-studio:theme/, 'saved value keeps its key');
 console.log('✔ Theme and dispatch commands are in the shell');
+
+for (const w of ["'Connect or disconnect '", 'Studio.openProviderForm(row[0])', "'antigravity', 'Antigravity'"]) {
+  assert.ok(html.includes(w), `shell has ${w}`);
+}
+assert.match(html, /id: 'connect-' \+ row\[0\][^]*?needsKey: true/, 'connect commands need the key');
+console.log('✔ Connect commands are in the shell and hidden without the session key');

@@ -18,6 +18,17 @@ export const commandsScript = String.raw`  // ─── Palette commands ──�
     });
   });
 
+  [['claude', 'Claude'], ['openai', 'OpenAI'], ['gemini', 'Gemini'], ['antigravity', 'Antigravity']]
+    .forEach(function (row) {
+      Studio.commands.add({
+        id: 'connect-' + row[0], label: 'Connect or disconnect ' + row[1],
+        words: 'connect disconnect sign in key provider access models ' + row[0],
+        needsKey: true,
+        enabled: function () { return true; },
+        run: function () { Studio.openProviderForm(row[0]); },
+      });
+    });
+
   Studio.commands.add({
     id: 'dispatch-next',
     get label() { var t = nextReadyTask(); return 'Dispatch ' + (t ? t.id : 'next task'); },
