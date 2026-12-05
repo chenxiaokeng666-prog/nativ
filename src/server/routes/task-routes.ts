@@ -15,6 +15,8 @@ import {
 import { countedTasks, doneTaskIds, isSettled } from '../../core/plan-status.js';
 import { loadCodeStyle } from '../../core/style/style-store.js';
 import { STYLE_RULES } from '../../core/style/style-types.js';
+import { resolveWorkerModel, roleForTask } from '../../core/model-routing.js';
+import type { MasterPlanTask } from '../../scanner/types.js';
 import { HttpError } from '../http-utils.js';
 import { assertQueueIdle } from './queue-routes.js';
 import { AI_DIR, findTask, parseTaskId, planMilestones, readPlan } from '../plan-utils.js';
@@ -141,6 +143,13 @@ export function handlePipelineTasks(root: string) {
   const plan = readPlan(root);
   const milestones = planMilestones(plan);
   const completedIds = plan ? doneTaskIds(plan) : new Set<string>();
+  // The model depends only on the role here, so settings are read once per role, not per task.
+  const modelByRole = new Map<string, string | null>();
+  const plannedModel = (task: MasterPlanTask): string | null => {
+    const role = roleForTask(task);
+    if (!modelByRole.has(role)) modelByRole.set(role, resolveWorkerModel(root, task));
+    return modelByRole.get(role) ?? null;
+  };
   return {
     ok: true,
     projectName: plan?.projectName ?? null,
@@ -161,6 +170,7 @@ export function handlePipelineTasks(root: string) {
           (t.status === 'pending' || t.status === 'in_progress') &&
           (t.dependencies ?? []).every((d) => completedIds.has(d)),
         circuitBreaker: CircuitBreaker.getStatus(root, t.id),
+        recommendedModel: plannedModel(t),
       })),
     })),
   };
