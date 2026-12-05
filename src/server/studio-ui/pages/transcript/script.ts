@@ -4,7 +4,8 @@ import { transcriptRowsScript } from './rows.js';
 export const transcriptScript = transcriptRowsScript + String.raw`
   var SHOW_LAST = 300;
   var PAUSE_TITLE = 'Pauses all agents after their current step';
-  var tv = { id: '', taskId: '', events: [], filter: 'all', error: '', loading: false, all: false, es: null };
+  var tv = { id: '', taskId: '', events: [], filter: 'all', error: '', loading: false, busy: false,
+    all: false, es: null };
 
   function scroller() { return document.getElementById('main') || document.scrollingElement; }
 
@@ -104,13 +105,15 @@ export const transcriptScript = transcriptRowsScript + String.raw`
 
   function load() {
     var url = '/api/pipeline/transcripts/lane?id=' + encodeURIComponent(tv.id) + '&after=' + lastSeq();
+    if (tv.busy) return Promise.resolve();
+    tv.busy = true;
     tv.loading = !tv.events.length;
     return api(url).then(function (body) {
       tv.events = tv.events.concat(body.events);
       tv.error = '';
     }, function (e) {
       tv.error = e.message || 'Could not load the transcript';
-    }).then(function () { tv.loading = false; Studio.repaint('transcripts'); });
+    }).then(function () { tv.busy = false; tv.loading = false; Studio.repaint('transcripts'); });
   }
 
   function onLive(msg) {
@@ -138,8 +141,8 @@ export const transcriptScript = transcriptRowsScript + String.raw`
 
   function reset(id, taskId) {
     stopListening();
-    tv = { id: id, taskId: taskId || '', events: [], filter: 'all', error: '', loading: false, all: false,
-      es: null };
+    tv = { id: id, taskId: taskId || '', events: [], filter: 'all', error: '', loading: false, busy: false,
+      all: false, es: null };
   }
 
   Studio.openTranscript = function (id, taskId) {

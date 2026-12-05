@@ -1,1 +1,14 @@
-[]
+[
+  { "text": "2", "property": "missing",
+    "reason": "#bento-data-gaps Transcript Files changed tile \"2 +69 −6\"" },
+  { "text": "+69", "property": "missing",
+    "reason": "#bento-data-gaps Transcript Files changed tile \"2 +69 −6\"" },
+  { "text": "−6", "property": "missing",
+    "reason": "#bento-data-gaps Transcript Files changed tile \"2 +69 −6\"" },
+  { "text": "1", "property": "extra",
+    "reason": "#bento-data-gaps Transcript Files changed tile \"2 +69 −6\"" },
+  { "text": "+3", "property": "extra",
+    "reason": "#bento-data-gaps Transcript Files changed tile \"2 +69 −6\"" },
+  { "text": "−1", "property": "extra",
+    "reason": "#bento-data-gaps Transcript Files changed tile \"2 +69 −6\"" }
+]
