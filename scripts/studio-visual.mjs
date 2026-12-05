@@ -244,7 +244,7 @@ async function realRun(browser, opts, screens, out) {
   try {
     for (const screen of screens) {
       const page = await openPage(browser, opts, `${studio.origin}/`, true, HASH[screen] || screen);
-      const read = await readScreen(page);
+      const read = await readScreen(page, screen);
       const shot = await shoot(page, opts.width);
       await page.close();
       fs.writeFileSync(path.join(out, `${label}-${screen}-${opts.width}-${opts.theme}.png`),

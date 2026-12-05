@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import {
   textIssues, agentIssues, tileIssues, disagreements, missingFacts, probeIssues
 } from './text-rules.mjs';
+import { REGIONS, regionName } from './collect.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const load = (file) => import(pathToFileURL(file).href);
@@ -31,36 +32,45 @@ export const PROBE = `(() => {
   XMLHttpRequest.prototype.open = function (m, u) { note(u, m); return open.apply(this, arguments); };
 })();`;
 
+// Studio selectors a screen is read on; same mapping as the canvas comparison (collect.mjs).
+export function regionSelectors(screen) {
+  const name = regionName(screen);
+  const keys = name === 'frame' ? ['sidebar', 'main', 'right'] : [name];
+  return keys.map((k) => REGIONS[k].studio);
+}
+
 // Runs in the page; mono and data-raw text is hidden while the words are read.
-const READER = String.raw`(() => {
-  const main = document.querySelector('main#main');
-  if (!main) return { text: '', cards: [], tiles: [], facts: [], loading: 'no main region' };
+const READER = String.raw`(sels) => {
+  const regions = sels.map((s) => document.querySelector(s)).filter(Boolean);
+  if (!regions.length) return { text: '', cards: [], tiles: [], facts: [], loading: 'no region',
+    probe: window.__probe };
+  const all = (q) => regions.flatMap((r) => [...r.querySelectorAll(q)]);
   const flat = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const cards = [...document.querySelectorAll('.agent-card, .agent-row, .agent-chip')].map((el) => {
+  const cards = all('.agent-card, .agent-row, .agent-chip').map((el) => {
     const text = el.innerText;
     const who = el.querySelector('.agent-name, .who');
     return { name: flat((who || el).innerText.split('\n')[0]), text, task: (/task-\d+/.exec(text) || [])[0] || '' };
   });
   const hidden = [];
-  for (const el of main.querySelectorAll('*')) {
+  for (const el of all('*')) {
     const mono = /mono/i.test(getComputedStyle(el).fontFamily);
     if (!mono && !el.hasAttribute('data-raw')) continue;
     hidden.push([el, el.style.display]);
     el.style.display = 'none';
   }
-  const tiles = [...main.querySelectorAll('section.tile')].map((el) => {
+  const tiles = all('section.tile').map((el) => {
     const title = flat(el.querySelector('h3')?.innerText);
     return { title, text: el.innerText.split('\n').slice(1).join('\n') };
   });
-  const text = main.innerText;
+  const text = regions.map((r) => r.innerText).join('\n');
   hidden.forEach(([el, d]) => { el.style.display = d; });
-  const facts = [...document.querySelectorAll('[data-fact]')].map((el) => ({
+  const facts = all('[data-fact]').map((el) => ({
     label: el.getAttribute('data-fact'), value: flat(el.textContent) }));
-  const busy = main.querySelector('.skeleton, .skel, [aria-busy="true"]');
-  const word = /\bLoading\b/.exec(main.innerText);
+  const busy = all('.skeleton, .skel, [aria-busy="true"]')[0];
+  const word = /\bLoading\b/.exec(text);
   return { text, cards, tiles, facts, loading: busy ? busy.className || 'busy' : (word ? word[0] : ''),
     probe: window.__probe };
-})()`;
+}`;
 
 function modelList(id, slow) {
   const model = { id: 'claude-sonnet-4-5', label: 'Sonnet 4.5', efforts: null, tier: 2 };
@@ -134,11 +144,12 @@ export function copyProject(mainRoot) {
 }
 
 // Waits up to 20 seconds for the screen to stop loading, then reads it.
-export async function readScreen(page) {
-  let read = await page.evaluate(READER);
+export async function readScreen(page, screen = 'home') {
+  const expr = `(${READER})(${JSON.stringify(regionSelectors(screen))})`;
+  let read = await page.evaluate(expr);
   for (let i = 0; i < 80 && read.loading; i++) {
     await sleep(250);
-    read = await page.evaluate(READER);
+    read = await page.evaluate(expr);
   }
   return read;
 }

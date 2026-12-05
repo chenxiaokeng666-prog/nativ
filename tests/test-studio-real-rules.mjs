@@ -87,3 +87,12 @@ try {
 }
 assert.equal(fs.existsSync(project.dir), false);
 console.log('✔ every rule has a failing and a near-miss case');
+
+// Each screen is read on its own region only.
+import { regionSelectors } from '../scripts/studio-visual/real.mjs';
+assert.deepEqual(regionSelectors('home'), ['main#main']);
+assert.deepEqual(regionSelectors('customize'), ['main#main']);
+assert.deepEqual(regionSelectors('sidebar'), ['aside.side']);
+assert.deepEqual(regionSelectors('right'), ['aside[aria-label="Decisions and messages"]']);
+assert.equal(regionSelectors('frame').length, 3);
+console.log('✔ regions');
