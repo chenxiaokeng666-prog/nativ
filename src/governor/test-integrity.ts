@@ -86,6 +86,21 @@ export function resolveGitHead(targetDir: string): string | null {
   return res.ok ? res.stdout.trim() || null : null;
 }
 
+/**
+ * After the base branch is merged into the task branch, its test changes are not the
+ * task's. Compare against the merged-in tip (the merge-base with it) when the baseline
+ * leads up to it; the task's own commits stay visible in that diff.
+ */
+function skipMergedInChanges(targetDir: string, baseline: string): string {
+  const merge = git(targetDir, ['rev-list', '--merges', '--parents', '-n', '1', `${baseline}..HEAD`]);
+  const mergedIn = merge.stdout.trim().split(/\s+/)[2];
+  if (!mergedIn) return baseline;
+  const base = git(targetDir, ['merge-base', 'HEAD', mergedIn]).stdout.trim();
+  if (!base) return baseline;
+  const descends = git(targetDir, ['merge-base', '--is-ancestor', baseline, base]);
+  return descends.ok ? base : baseline;
+}
+
 /** Test files and test-named scripts referenced by `package.json` test scripts. */
 function testScriptReferences(packageJson: string): { scripts: Set<string>; files: Set<string> } {
   const scripts = new Set<string>();
@@ -164,7 +179,8 @@ export class TestIntegrityGuard {
 
     const recorded = CircuitBreaker.getBaseline(targetDir, taskId);
     const recordedValid = recorded ? git(targetDir, ['cat-file', '-e', `${recorded}^{commit}`]).ok : false;
-    const baseline = recordedValid ? recorded! : resolveGitHead(targetDir);
+    const startRef = recordedValid ? recorded! : resolveGitHead(targetDir);
+    const baseline = startRef ? skipMergedInChanges(targetDir, startRef) : null;
     if (!baseline) return pass('Repository has no commits yet; nothing to protect.');
 
     const diff = git(targetDir, ['diff', '--name-status', '-M', '--relative', baseline, '--']);
