@@ -82,6 +82,7 @@ import {
 import {
   createAutoReview, handleDigest, handleDigestSeen, handleDigestUndo, handleReviewRun,
 } from './routes/digest-routes.js';
+import { handleFont, isFontPath } from './routes/font-routes.js';
 import {
   handleQueuePause, handleQueueStart, handleQueueStatus, handleQueueStop, handleStop, stopStudioQueue,
 } from './routes/queue-routes.js';
@@ -242,6 +243,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
       pathname = url.pathname;
       const fresh = url.searchParams.get('refresh') === '1';
       const route = `${req.method ?? 'GET'} ${url.pathname.replace(/\/+$/, '') || '/'}`;
+
+      if (isFontPath(url.pathname)) return handleFont(req, res, url.pathname);
 
       switch (route) {
         case 'GET /':
