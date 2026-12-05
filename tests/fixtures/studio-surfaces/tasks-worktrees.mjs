@@ -14,7 +14,9 @@ const tree = (taskId, state, extra) => ({ taskId, branch: `agent/${taskId}`, isA
 const trees = [
   tree('t-1', 'working', { filesChanged: 2, aheadOfDev: 3 }),
   tree('t-2', 'checking', { filesChanged: 4, aheadOfDev: 1, provider: 'openai', model: 'gpt-5' }),
-  tree('t-3', 'ready', { filesChanged: 3, aheadOfDev: 0 })
+  tree('t-3', 'ready', { filesChanged: 3, aheadOfDev: 0 }),
+  { branch: 'agent/loose-copy', isAgentWorktree: true, taskId: null, agent: null, provider: null,
+    model: null, state: 'ready', filesChanged: 1, aheadOfDev: 2 }
 ];
 
 async function page(answer) {
@@ -34,7 +36,7 @@ async function page(answer) {
 const shell = createStudio();
 
 export const states = [
-  { name: 'ready', html: await page(() => Promise.resolve({ worktrees: trees })) },
+  { name: 'ready', html: await page(() => Promise.resolve({ worktrees: trees, baseBranch: 'dev' })) },
   { name: 'loading', html: `<div class="panel" id="panel-tasks">${run(shell, 'Studio.ui.skeleton()')}</div>` },
   { name: 'empty', html: await page(() => Promise.resolve({ worktrees: [] })) },
   { name: 'error', html: await page(() => Promise.reject(new Error('Server unreachable'))) }

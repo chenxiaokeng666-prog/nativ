@@ -135,6 +135,12 @@ export interface StudioServerHandle {
 }
 
 // The optional ?provider=<id> filter; absent stays undefined.
+// The base branch comes from the route's own result; every entry carries the same one.
+async function worktreesBody(root: string, feed: Parameters<typeof describeWorktrees>[1]) {
+  const worktrees = await describeWorktrees(root, feed);
+  return { ok: true, worktrees, baseBranch: worktrees[0]?.baseBranch ?? null };
+}
+
 function providerParam(url: URL): Record<string, unknown> {
   const value = url.searchParams.get('provider');
   return value === null ? {} : { provider: value };
@@ -322,7 +328,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'GET /api/pipeline/runs/transcript':
           return sendJson(res, 200, handleRunTranscript(root, url.searchParams));
         case 'GET /api/pipeline/worktrees':
-          return sendJson(res, 200, { ok: true, worktrees: await describeWorktrees(root, feed) });
+          return sendJson(res, 200, await worktreesBody(root, feed));
         case 'POST /api/pipeline/worktrees/action':
           requireHuman(req, human);
           return sendJson(res, 200, await handleWorktreeAction(root, await readJsonBody(req)));

@@ -35,7 +35,7 @@ function setup(stored) {
     setItem: (k, v) => { store[k] = String(v); },
   };
   ctx.toast = () => {};
-  ctx.api = () => Promise.resolve({ worktrees });
+  ctx.api = () => Promise.resolve({ worktrees, baseBranch: 'dev' });
   ctx.__store = store;
   loadModel(ctx, api);
   vm.runInContext(wrapPage(pages.find((p) => p.id === 'tasks').script), ctx);

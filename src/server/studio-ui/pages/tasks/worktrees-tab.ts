@@ -1,10 +1,8 @@
 // Worktrees tab of the Tasks page. Read only: the project manager merges, so no merge button.
-export const tasksWorktreesScript = String.raw`  var wtView = { rows: null, error: '' };
+export const tasksWorktreesScript = String.raw`  var wtView = { rows: null, error: '', base: '' };
   var WT_STATE = { working: 'Working', checking: 'Checking', ready: 'Ready to merge' };
 
   var WT_INK = { working: '--run', checking: '--warn', ready: '--ok' };
-  // The worktrees route counts commits against dev, so dev is the base named here.
-  var WT_BASE = 'dev';
 
   function wtAgent(w) {
     var model = [w.provider, w.model].filter(Boolean).join(' ');
@@ -13,14 +11,18 @@ export const tasksWorktreesScript = String.raw`  var wtView = { rows: null, erro
 
   function wtAhead(w) {
     if (w.state === 'ready' && !w.aheadOfDev) return 'verified';
-    return w.aheadOfDev + (w.aheadOfDev === 1 ? ' commit' : ' commits') + ' ahead of ' + WT_BASE;
+    return w.aheadOfDev + (w.aheadOfDev === 1 ? ' commit' : ' commits') + ' ahead of ' + wtView.base;
   }
 
+  // A copy with no task in the plan opens its Changes view by branch.
   function wtAction(w) {
-    var id = Studio.ui.esc(w.taskId);
+    var esc = Studio.ui.esc;
+    var btn = '<button type="button" class="ui-btn ui-btn-sm ui-btn-outline" data-act="';
+    if (!w.taskId) {
+      return btn + 'wt-diff" data-key="' + esc(w.branch) + '">Details</button>';
+    }
     var live = w.state !== 'ready';
-    return '<button type="button" class="ui-btn ui-btn-sm ui-btn-outline" data-act="' +
-      (live ? 'tasks-wt-log' : 'tasks-wt-open') + '" data-tid="' + id + '">' +
+    return btn + (live ? 'tasks-wt-log' : 'tasks-wt-open') + '" data-tid="' + esc(w.taskId) + '">' +
       (live ? 'Transcript' : 'Details') + '</button>';
   }
 
@@ -37,7 +39,7 @@ export const tasksWorktreesScript = String.raw`  var wtView = { rows: null, erro
   function wtIntro(n) {
     var word = n === 1 ? '1 task is' : n + ' tasks are';
     return '<p class="wt-intro">' + word + ' running side by side, each in its own copy of the code. ' +
-      'The project manager merges a copy into <code>' + WT_BASE + '</code> once it is verified.</p>';
+      'The project manager merges a copy into <code>' + Studio.ui.esc(wtView.base) + '</code> once it is verified.</p>';
   }
 
   function renderWorktreesTab() {
@@ -57,7 +59,8 @@ export const tasksWorktreesScript = String.raw`  var wtView = { rows: null, erro
   function loadWorktreesTab() {
     return api('/api/pipeline/worktrees').then(function (body) {
       var list = Array.isArray(body.worktrees) ? body.worktrees : [];
-      wtView.rows = list.filter(function (w) { return w.isAgentWorktree && w.taskId; });
+      wtView.rows = list.filter(function (w) { return w.isAgentWorktree; });
+      wtView.base = body.baseBranch;
       wtView.error = '';
     }, function (e) {
       wtView.error = e.message || 'Request failed';

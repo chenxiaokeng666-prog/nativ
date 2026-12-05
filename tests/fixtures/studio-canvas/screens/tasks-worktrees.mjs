@@ -8,7 +8,7 @@ const tree = (id, state, extra) => ({ path: `/work/${id}`, head: 'abc1234', bran
 
 export default {
   ...tasks,
-  '/api/pipeline/worktrees': { ok: true, worktrees: [
+  '/api/pipeline/worktrees': { ok: true, baseBranch: 'dev', worktrees: [
     tree('task-241', 'working', { filesChanged: 2, aheadOfDev: 3 }),
     tree('task-240', 'checking', { filesChanged: 4, aheadOfDev: 2, provider: 'openai', model: 'gpt-5' }),
     tree('task-239', 'ready', { filesChanged: 3, aheadOfDev: 0 })
