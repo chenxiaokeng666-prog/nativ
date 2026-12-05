@@ -86,16 +86,25 @@ export function resolveGitHead(targetDir: string): string | null {
   return res.ok ? res.stdout.trim() || null : null;
 }
 
+/** Current branch of the main checkout when `targetDir` is a linked worktree, else null. */
+function mainCheckoutBranch(targetDir: string): string | null {
+  const dirs = git(targetDir, ['rev-parse', '--git-dir', '--git-common-dir']).stdout.trim().split('\n');
+  if (dirs.length < 2) return null;
+  const [gitDir, commonDir] = dirs.map((d) => path.resolve(targetDir, d.trim()));
+  if (gitDir === commonDir) return null;
+  const branch = git(path.dirname(commonDir), ['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
+  return branch && branch !== 'HEAD' ? branch : null;
+}
+
 /**
- * After the base branch is merged into the task branch, its test changes are not the
- * task's. Compare against the merged-in tip (the merge-base with it) when the baseline
- * leads up to it; the task's own commits stay visible in that diff.
+ * Base-branch test changes brought in by a merge or fast-forward are not the task's.
+ * When the baseline leads up to the merge-base with the main checkout's branch, compare
+ * against that merge-base; the task's own commits stay visible in that diff.
  */
 function skipMergedInChanges(targetDir: string, baseline: string): string {
-  const merge = git(targetDir, ['rev-list', '--merges', '--parents', '-n', '1', `${baseline}..HEAD`]);
-  const mergedIn = merge.stdout.trim().split(/\s+/)[2];
-  if (!mergedIn) return baseline;
-  const base = git(targetDir, ['merge-base', 'HEAD', mergedIn]).stdout.trim();
+  const branch = mainCheckoutBranch(targetDir);
+  if (!branch) return baseline;
+  const base = git(targetDir, ['merge-base', 'HEAD', branch]).stdout.trim();
   if (!base) return baseline;
   const descends = git(targetDir, ['merge-base', '--is-ancestor', baseline, base]);
   return descends.ok ? base : baseline;

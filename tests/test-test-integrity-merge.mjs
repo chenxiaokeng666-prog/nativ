@@ -18,63 +18,74 @@ const commit = (dir, msg) => {
 };
 const file = (dir, name) => path.join(dir, 'tests', `test-${name}.mjs`);
 
-// Repo on `main` with two suites; a task branch starts with its baseline recorded.
+// Main checkout on `main` with two suites, plus a linked task worktree with its baseline recorded.
 function makeRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-merge-'));
-  git(dir, 'init', '-q', '-b', 'main');
-  git(dir, 'config', 'user.email', 't@example.com');
-  git(dir, 'config', 'user.name', 'T');
-  fs.mkdirSync(path.join(dir, 'tests'));
-  for (const name of ['old', 'keep']) fs.writeFileSync(file(dir, name), SUITE);
-  commit(dir, 'base');
-  git(dir, 'checkout', '-q', '-b', 'task');
-  CircuitBreaker.recordBaseline(dir, 'task-1', git(dir, 'rev-parse', 'HEAD'));
-  return dir;
+  const main = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-merge-'));
+  git(main, 'init', '-q', '-b', 'main');
+  git(main, 'config', 'user.email', 't@example.com');
+  git(main, 'config', 'user.name', 'T');
+  fs.mkdirSync(path.join(main, 'tests'));
+  for (const name of ['old', 'keep']) fs.writeFileSync(file(main, name), SUITE);
+  commit(main, 'base');
+  const task = `${main}-task`;
+  git(main, 'worktree', 'add', '-q', '-b', 'task', task);
+  CircuitBreaker.recordBaseline(task, 'task-1', git(task, 'rev-parse', 'HEAD'));
+  return { main, task };
 }
 
 const run = (dir) => TestIntegrityGuard.evaluate(dir, 'task-1');
+const mainRetiresOld = (main) => {
+  fs.rmSync(file(main, 'old'));
+  commit(main, 'main retires old');
+};
+const mergeMain = (task) => git(task, 'merge', '-q', '--no-ff', '-m', 'merge main', 'main');
 
 // Main deletes a test and is merged in: not the task's doing.
-let dir = makeRepo();
-fs.writeFileSync(path.join(dir, 'work.txt'), 'x');
-commit(dir, 'task work');
-git(dir, 'checkout', '-q', 'main');
-fs.rmSync(file(dir, 'old'));
-commit(dir, 'main retires old');
-git(dir, 'checkout', '-q', 'task');
-git(dir, 'merge', '-q', '--no-ff', '-m', 'merge main', 'main');
-let report = run(dir);
+let { main, task } = makeRepo();
+fs.writeFileSync(path.join(task, 'work.txt'), 'x');
+commit(task, 'task work');
+mainRetiresOld(main);
+mergeMain(task);
+let report = run(task);
 assert.equal(report.baselineRecorded, true, 'baseline was recorded');
 assert.equal(report.approved, true, 'merged-in deletion passes');
 
 // After the merge the task deletes a test itself: still caught.
-fs.rmSync(file(dir, 'keep'));
-report = run(dir);
+fs.rmSync(file(task, 'keep'));
+report = run(task);
 assert.equal(report.approved, false);
 assert.deepEqual(report.findings.map((f) => f.path), ['tests/test-keep.mjs']);
 
 // The task removes assertions after the merge: still caught.
-dir = makeRepo();
-git(dir, 'checkout', '-q', 'main');
-fs.rmSync(file(dir, 'old'));
-commit(dir, 'main retires old');
-git(dir, 'checkout', '-q', 'task');
-git(dir, 'merge', '-q', '--no-ff', '-m', 'merge main', 'main');
-fs.writeFileSync(file(dir, 'keep'), "test('a', () => {});\n");
-report = run(dir);
+({ main, task } = makeRepo());
+mainRetiresOld(main);
+mergeMain(task);
+fs.writeFileSync(file(task, 'keep'), "test('a', () => {});\n");
+report = run(task);
 assert.equal(report.approved, false);
 assert.equal(report.findings[0].rule, 'TEST_ASSERTIONS_REMOVED');
 
 // The task deletes a test before the merge: still caught.
-dir = makeRepo();
-fs.rmSync(file(dir, 'keep'));
-commit(dir, 'task deletes keep');
-git(dir, 'checkout', '-q', 'main');
-fs.rmSync(file(dir, 'old'));
-commit(dir, 'main retires old');
-git(dir, 'checkout', '-q', 'task');
-git(dir, 'merge', '-q', '--no-ff', '-m', 'merge main', 'main');
-report = run(dir);
+({ main, task } = makeRepo());
+fs.rmSync(file(task, 'keep'));
+commit(task, 'task deletes keep');
+mainRetiresOld(main);
+mergeMain(task);
+report = run(task);
+assert.equal(report.approved, false);
+assert.deepEqual(report.findings.map((f) => f.path), ['tests/test-keep.mjs']);
+
+// Fast-forward to main before any task commit, then the task commits its own change: passes.
+({ main, task } = makeRepo());
+mainRetiresOld(main);
+git(task, 'merge', '-q', '--ff-only', 'main');
+fs.writeFileSync(path.join(task, 'work.txt'), 'x');
+commit(task, 'task work');
+assert.equal(run(task).approved, true, 'fast-forwarded deletion passes');
+
+// After a fast-forward the task's own deletion is still caught.
+fs.rmSync(file(task, 'keep'));
+report = run(task);
 assert.equal(report.approved, false);
 assert.deepEqual(report.findings.map((f) => f.path), ['tests/test-keep.mjs']);
 
