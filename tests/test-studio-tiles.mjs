@@ -85,6 +85,13 @@ for (const hasKey of [true, false]) {
   collect(right('reviewSummary', { lessons: 1, planChanges: 1, batch: null, hasKey, now: Date.now() }));
   collect(right('reviewSummary', { lessons: 0, planChanges: 0, batch, hasKey, now: Date.now() }));
 }
+for (const status of ['loading', 'error']) {
+  collect(right('needsYou', { cards: [], rows: [], hasKey: true, status, error: 'x' }));
+}
+collect(right('needsYou', { cards: [], rows: [], hasKey: true }));
+collect(right('needsYou', { cards: [{ ...card, kind: 'provider_auth' }], rows: [], hasKey: true,
+  pending: { 'c:a': true } }));
+collect(right('reviewSummary', { lessons: 1, planChanges: 1, held: 1, batch: { pending: true }, hasKey: true, now: 0 }));
 const agents = [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }];
 const msgs = [
   { id: '1', at: '', from: 'owner', text: 'hi', deliveredAt: '2026-01-01', step: 2 },

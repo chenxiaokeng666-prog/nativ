@@ -61,6 +61,4 @@ export const hooks = [
 // shell yet, so these stay listed until its styling task adds rules where it renders.
 hooks.push(
   { class: 'bad', reason: 'GAP: message-agent error has no rule outside #pulse, .heal-checks and #panel-transcripts' },
-  { class: 'review-summary', reason: 'GAP: only styled under #panel-review, but the right panel renders it' },
-  { class: 'done', reason: 'GAP: modifier on review-summary with no rule anywhere' },
 );

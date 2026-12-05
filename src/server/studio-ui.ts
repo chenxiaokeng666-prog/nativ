@@ -26,6 +26,7 @@ import { pipelineStateScript } from './studio-ui/shell/pipeline-state.js';
 import { reviewQueueScript } from './studio-ui/shell/review-queue.js';
 import { actionsScript } from './studio-ui/shell/actions.js';
 import { paintScript } from './studio-ui/shell/paint.js';
+import { rightMountScript } from './studio-ui/shell/right/index.js';
 import { dispatchScript } from './studio-ui/shell/dispatch.js';
 import { consoleScript } from './studio-ui/shell/console.js';
 import { triageScript } from './studio-ui/shell/triage.js';
@@ -71,6 +72,7 @@ const BODY = [
   reviewQueueScript,
   actionsScript,
   paintScript,
+  rightMountScript,
   dispatchScript,
   consoleScript,
   triageScript,
