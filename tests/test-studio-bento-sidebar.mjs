@@ -31,3 +31,34 @@ for (const [h, to] of [['activity', 'transcripts'], ['team', 'agents'], ['scorec
 assert.equal(rctx.Studio.resolveHash('#activity', ['home']), 'home');
 assert.equal(rctx.Studio.resolveHash('#flow', ['home', 'flow']), 'flow', 'existing page stays');
 console.log('ok redirects');
+
+// Every class the sidebar emits needs a rule in the assembled stylesheet.
+const { renderStudioHtml } = await import('../src/server/studio-ui.ts');
+const page = renderStudioHtml();
+const css = page.slice(page.indexOf('<style'), page.indexOf('</style>'));
+const selectors = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1]).filter((s) => !s.includes('#panel-'));
+const hasRule = (cls) => selectors.some((s) => new RegExp(`\.${cls}(?![\w-])`).test(s));
+// Hooks that need no style: none yet; add a class here with the reason when one appears.
+const HOOKS = new Set();
+const rich = vm.createContext({
+  Studio: { order: [...order, { id: 'tasks', group: 'project', label: 'Tasks', icon: '' }],
+    status: { isReady: () => true }, resolveHash: () => 'home' },
+  esc: (v) => String(v),
+  ui: { svg: () => '' },
+});
+vm.runInContext(sidebarViewScript, rich);
+const model = { needsYou: [1], running: [1], tasks: [{}], reviewUnread: 2 };
+const outputs = [
+  html,
+  rich.Studio.sidebarHtml({ model, view: 'tasks', worktreeCount: 3 }),
+  rich.Studio.sidebarHtml({ model: { ...model, running: [] }, view: 'home' }),
+  rich.Studio.sideFootHtml({ root: '/r', branch: 'dev' }),
+];
+const used = new Set();
+for (const out of outputs) {
+  for (const m of out.matchAll(/class="([^"]*)"/g)) m[1].split(/\s+/).filter(Boolean).forEach((c) => used.add(c));
+}
+assert.ok(used.has('nav-hint') && used.has('nav-badge'), 'collected sidebar classes');
+const unstyled = [...used].filter((c) => !hasRule(c) && !HOOKS.has(c));
+assert.deepEqual(unstyled, [], `classes without a stylesheet rule: ${unstyled.join(', ')}`);
+console.log('ok every sidebar class has a rule');
