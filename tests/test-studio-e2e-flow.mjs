@@ -15,23 +15,15 @@ await runSuite('Studio Flow end-to-end', 'ALL STUDIO FLOW E2E TESTS PASSED', asy
     no(html, /simulat|scenario|Play/i, 'no simulation controls');
     eq((html.match(/<path class="wire/g) || []).length, 9, 'nine links inside m2 with the implied one hidden');
     no(html, /data-from="d-3" data-to="e-6"/, 'implied link hidden by default');
-    match(html, /Show 1 implied link</, 'implied link counter');
+    no(html, /implied link|type="checkbox"/, 'no implied link control');
     const other = renderPage('flow', api, { state: { milestoneId: 'm3' } });
     match(other, /data-id="l-1"/);
     ok(!other.includes('e-4'), 'm3 draws no link to its dependency in m2');
     const fl = withActions('flow', api, { milestoneId: 'm2' });
-    fl.act('flow-mode', { getAttribute: () => 'timeline' });
-    const t = fl.render();
-    const gaps = [...t.matchAll(/data-gap="(\d+)"/g)].map((m) => Number(m[1]));
-    ok(gaps.length >= 1 && gaps.includes(85 * MIN), 'the 85 minute idle gap is squeezed');
-    match(t, /class="gap-line"/);
-    match(t, /Not on the timeline:/, 'untimed tasks are listed');
-    const tail = t.slice(t.indexOf('Not on the timeline:'));
-    match(tail, /data-task="d-6"/);
-    match(tail, /data-task="d-7"/);
-    match(t, /class="bar-c"/, 'check strip for the checked task');
-    match(t, /class="now-line"/, 'running task reaches the now line');
-    console.log('✔ Flow: selected milestone only, implied links hidden, gap squeezed, untimed listed');
+    eq(Object.keys(fl.ctx.Studio.pages.flow.actions).sort().join(), 'flow-clear,flow-focus', 'no mode or implied action');
+    no(html, /data-act="flow-mode"|What happened|gap-line|now-line/, 'no timeline in the tab');
+    match(html, /No blockers &middot; can run now/, 'a task with no blockers says so');
+    console.log('✔ Flow: selected milestone only, implied links not drawn, no timeline switch');
   }
 
   // The page renders without emojis or removed features.
@@ -47,7 +39,7 @@ await runSuite('Studio Flow end-to-end', 'ALL STUDIO FLOW E2E TESTS PASSED', asy
     const html = renderPage('flow', api);
     const text = html.replace(/<[^>]*>/g, ' ').replace(/Blocked after 3 failed checks/g, '');
     for (const w of oldWords) no(text, new RegExp('\\b' + w + '\\b'), `flow shows no "${w}"`);
-    no(html, / · /, 'flow has no middle dot separator');
+    no(html.replace(/No blockers &middot; can run now/g, ''), / · |&middot;/, 'flow has no other middle dot');
     no(html, /—/, 'flow has no em dash');
     console.log('✔ Flow vocabulary: no old words, no middle dot or em dash');
   }

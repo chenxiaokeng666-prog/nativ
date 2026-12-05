@@ -16,6 +16,7 @@ import { rightPanelCss } from './studio-ui/styles/right-panel.js';
 import { dialogsCss } from './studio-ui/styles/dialogs.js';
 import { responsiveCss } from './studio-ui/styles/responsive.js';
 import { pages } from './studio-ui/pages/index.js';
+import { dialogs } from './studio-ui/dialogs/index.js';
 import { markupHead, markupRight } from './studio-ui/shell/markup-head.js';
 import { markupPanels } from './studio-ui/shell/markup-panels.js';
 import { markupTools } from './studio-ui/shell/markup-tools.js';
@@ -57,11 +58,12 @@ const STYLES = [
   rightPanelCss,
   ...pages.map((p) => p.css),
   dialogsCss,
+  ...dialogs.map((d) => d.css),
   responsiveCss,
 ].join('');
 
 // The overlays markup starts by closing main; the right panel goes right after it.
-const TOOLS = markupTools.replace('</main>\n', '</main>\n' + markupRight);
+const TOOLS = markupTools.replace('</main>\n', '</main>\n' + markupRight) + dialogs.map((d) => d.markup).join('');
 
 const BODY = [
   markupPanels(pages),
@@ -85,6 +87,7 @@ const BODY = [
   detailScript,
   paletteScript,
   commandsScript,
+  ...dialogs.map((d) => d.script),
   eventsToolsScript,
   bootScript(pages),
 ].join('');

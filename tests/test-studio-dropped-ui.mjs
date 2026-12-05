@@ -80,13 +80,16 @@ test('inspector shows reason, replacement link and change id, no actions', () =>
   assert.ok(!S.detailHtml('task-4', {}).includes('Replaced by'));
 });
 
-test('flow legend lists dropped and dropped nodes are muted and dashed', () => {
+test('flow legend lists four states and dropped tasks are not drawn', () => {
   const c = studio();
   vm.runInContext(wrapPage('var ui = Studio.ui, fmt = Studio.fmt;' + flowLayoutScript + flowPlanScript +
     'Studio.__plan = flowPlan;'), c);
-  const html = c.Studio.__plan(c.Studio.model.milestones[0], null, { implied: false });
-  assert.ok(html.includes('<div class="legend">') && html.includes('title="dropped"'));
-  assert.ok(html.includes('class="node dropped"') && html.includes('border-style:dashed'));
+  const html = c.Studio.__plan(c.Studio.model.milestones[0], null);
+  const legend = [...html.matchAll(/<span class="key key-[a-z]+"><i>[^<]*<\/i> ([a-z]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(legend, ['done', 'working', 'checking', 'waiting']);
+  assert.ok(!html.includes('class="node dropped"') && !html.includes('border-style:dashed'));
+  assert.ok(!html.includes('data-id="task-2"') && !html.includes('data-id="task-4"'), 'dropped tasks have no node');
+  assert.ok(html.includes('data-id="task-1"') && html.includes('data-id="task-3"'));
 });
 
 test('buildModel copies drop and leaves dropped tasks out of milestone counts', () => {

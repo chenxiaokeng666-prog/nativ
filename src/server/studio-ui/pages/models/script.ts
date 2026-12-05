@@ -2,65 +2,38 @@
 import { modelsRolesScript } from './roles.js';
 import { modelsConnectScript } from './connect.js';
 import { modelsProvidersScript } from './providers.js';
+import { modelsSettingsScript } from './settings.js';
 
 export const modelsScript = String.raw`  var esc = Studio.ui.esc;
-` + modelsRolesScript + modelsConnectScript + modelsProvidersScript + String.raw`
-  var m = { providers: [], settings: null, defaults: {}, draft: {}, nums: {}, serverIssues: [],
+` + modelsRolesScript + modelsConnectScript + modelsProvidersScript + modelsSettingsScript + String.raw`
+  var m = { providers: [], settings: null, defaults: {}, draft: {}, nums: {}, serverIssues: [], hints: [], picked: null, saveError: '',
     error: '', busy: false, allow: null };
-  var NUM_FIELDS = [
-    ['queue.concurrency', 'Agents at once'],
-    ['checks.timeoutSeconds', 'Check timeout (seconds)'],
-    ['review.timeoutSeconds', 'Review timeout (seconds)'],
-    ['limits.cooldownMinutes.default', 'Cooldown after a limit (minutes)'],
-    ['activity.retainDays', 'Keep activity (days)'],
-    ['benchmarks.targets.firstTryRate', 'Target: first-try rate'],
-    ['benchmarks.targets.fixAttempts', 'Target: fix attempts'],
-    ['benchmarks.targets.minutesToVerified', 'Target: minutes to verified'],
-    ['benchmarks.targets.scopeViolations', 'Target: scope violations']
-  ];
-
-  function getPath(obj, path) {
-    return path.split('.').reduce(function (o, k) { return o == null ? undefined : o[k]; }, obj);
-  }
-
-  function setPath(obj, path, value) {
-    var keys = path.split('.');
-    var last = keys.pop();
-    var at = keys.reduce(function (o, k) { o[k] = o[k] || {}; return o[k]; }, obj);
-    at[last] = value;
-  }
-
-  function numField(path, label) {
-    var edit = m.nums[path];
-    var cur = edit !== undefined ? edit : getPath(m.settings, path);
-    var def = getPath(m.defaults, path);
-    var shown = cur === undefined ? '' : cur;
-    return '<label>' + esc(label) + '<input type="number" data-field="num" data-path="' + esc(path) +
-      '" value="' + esc(shown) + '"><span class="default">Default: ' + esc(def === undefined ? 'not set' : def) +
-      '</span></label>';
-  }
-
   function allowValue() {
     if (m.allow !== null) return m.allow;
     return !!getPath(m.settings, 'routing.allowStrongerModel');
   }
 
-  function settingsArea() {
-    var toggle = '<label><span><input type="checkbox" data-field="allow"' + (allowValue() ? ' checked' : '') +
-      '> Let complex tasks ask for a stronger model from the same provider</span>' +
-      '<span class="default">Default: ' + esc(getPath(m.defaults, 'routing.allowStrongerModel') ? 'on' : 'off') +
-      '</span></label>';
-    return '<h2>Settings</h2><div class="settings">' + toggle +
-      NUM_FIELDS.map(function (f) { return numField(f[0], f[1]); }).join('') + '</div>';
+  function saveState() {
+    var n = lockedIssues(m).length;
+    if (m.busy) return { label: 'Saving...', off: true };
+    if (n) return { label: 'Fix ' + n + ' locked model' + (n === 1 ? '' : 's') + ' to save', off: true };
+    if (pendingRoles(m).length) return { label: 'Checking...', off: true };
+    return { label: 'Save team', off: false };
   }
 
   function saveBar() {
-    var n = lockedIssues(m).length;
-    var blocked = n > 0;
-    var label = blocked ? 'Fix ' + n + ' locked model' + (n === 1 ? '' : 's') + ' to save' : 'Save team';
-    return '<div class="bar"><button type="button" class="btn" data-act="models-refresh">Refresh model list</button>' +
-      '<button type="button" class="btn primary" data-act="models-save"' + (blocked || m.busy ? ' disabled' : '') +
-      '>' + esc(label) + '</button></div>';
+    if (!hasSessionKey()) return '';
+    var st = saveState();
+    return '<button type="button" class="mfoot-refresh" data-act="models-refresh">Refresh model list</button>' +
+      '<button type="button" class="mfoot-save' + (st.off ? ' is-off' : '') + '" data-act="models-save"' +
+      (st.off ? ' aria-disabled="true"' : '') + '>' + esc(st.label) + '</button>';
+  }
+
+  function footArea() {
+    return '<div class="mfoot"><label class="mfoot-allow"><input type="checkbox" data-field="allow"' +
+      (allowValue() ? ' checked' : '') + '> Let complex tasks ask for a stronger model from the same provider' +
+      '</label><span class="mfoot-note">Models marked "no access" are locked: nativ found no subscription or ' +
+      'API key for their provider.</span>' + saveBar() + '</div>';
   }
 
   function serverIssueList() {
@@ -77,13 +50,12 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
 
   function rolesPart() {
     if (m.error && !m.settings) {
-      return '<p class="bad" role="alert">' + esc(m.error) +
+      return '<p class="locked-msg" role="alert">' + esc(m.error) +
         '</p><button type="button" class="btn" data-act="models-retry">Retry</button>';
     }
     if (!m.settings) return '<div class="skeleton"></div>';
-    return roleTable(m) + serverIssueList() +
-      '<p class="foot-note">Models marked "no access" are locked: nativ found no subscription or API key ' +
-      'for their provider.</p>' + settingsArea() + saveBar();
+    return '<section class="mroles" aria-label="Roles">' + roleTable(m) + footArea() + '</section>' +
+      serverIssueList() + saveErrorLine();
   }
 
   function renderModels() {
@@ -100,6 +72,9 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
     var el = role ? document.querySelector('#panel-models select[data-role="' + role + '"]') : null;
     if (!el) return;
     Studio.state.modelsRole = null;
+    m.picked = role;
+    var row = el.closest('[data-role-row]');
+    if (row) row.classList.add('is-picked');
     el.scrollIntoView();
     el.focus();
   }
@@ -108,6 +83,7 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
     return api('/api/pipeline/settings').then(function (r) {
       m.settings = r.settings;
       m.defaults = r.defaults || {};
+      m.hints = r.issues || [];
       m.error = '';
     }, function (e) {
       m.error = e.message || 'Request failed';
@@ -124,7 +100,12 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
     return patch;
   }
 
-  function resetDraft() { m.draft = {}; m.nums = {}; m.allow = null; m.serverIssues = []; }
+  function resetDraft() { m.draft = {}; m.nums = {}; m.allow = null; m.serverIssues = []; m.saveError = ''; }
+
+  function saveErrorLine() {
+    if (!m.saveError) return '';
+    return '<p class="locked-msg" role="alert">' + esc(m.saveError) + '</p>';
+  }
 
   // The refusal error has no issues list; the settings GET returns it.
   function loadServerIssues() {
@@ -134,7 +115,8 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
   }
 
   function saveModels() {
-    if (m.busy || lockedIssues(m).length) return;
+    if (m.busy || lockedIssues(m).length || pendingRoles(m).length) return;
+    m.saveError = '';
     m.busy = true;
     Studio.repaint('models');
     return api('/api/pipeline/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -144,7 +126,8 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
       return loadModels();
     }, function (e) {
       if (e.code === 'LOCKED_MODEL') return loadServerIssues();
-      toast('Could not save the team: ' + e.message);
+      m.saveError = 'Could not save the team: ' + e.message;
+      toast(m.saveError);
     }).then(function () {
       m.busy = false;
       Studio.repaint('models');
@@ -186,14 +169,35 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
     });
   }
 
+  // A provider answering changes the role selects; repaint them in place unless one has focus.
+  var rolesPainted = '';
+  function paintRoles() {
+    var panel = document.getElementById('panel-models');
+    var el = panel ? panel.querySelector('.mroles') : null;
+    if (!el || !m.settings || Studio.state.view !== 'models') return;
+    syncProviders();
+    var html = roleTable(m) + footArea();
+    if (html === rolesPainted) return;
+    if (el.contains(document.activeElement)) return;
+    rolesPainted = html;
+    el.innerHTML = html;
+  }
+  if (Studio.onPaint) Studio.onPaint(paintRoles);
+
   Studio.registerPage('models', {
     deps: [],
     render: function () { return renderModels(); },
-    onShow: function () { startFamilies(); return loadModels(); },
+    onShow: function () { startFamilies(); fetchPipeline(['agents']); return loadModels(); },
     actions: {
       'models-effort': function (el) {
         draftRole(el.getAttribute('data-role'), 'effort', el.getAttribute('data-val'));
         Studio.repaint('models');
+      },
+      'models-row-access': function (el) {
+        var f = el.getAttribute('data-family');
+        if (!famView.open[f]) toggleAccess(f);
+        var card = document.querySelector('#panel-models [data-family="' + f + '"].fam-card');
+        if (card) card.scrollIntoView();
       },
       'models-fallback': function (el) { useFallback(el.getAttribute('data-role')); },
       'models-refresh': function () { return refreshAll(); },
