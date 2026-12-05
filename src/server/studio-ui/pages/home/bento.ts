@@ -32,7 +32,7 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
 
   // The shared frame has no tile id, so the page adds it for lookups.
   function frame(id, part, props) {
-    props.title = TILE_TITLES[id];
+    props.title = props.title || TILE_TITLES[id];
     props.size = TILE_SIZE[id];
     if (part && bento.errors[part]) {
       props.state = 'error';
@@ -43,15 +43,31 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     return Studio.tiles.frame(props).replace('<section ', '<section data-tile="' + id + '" ');
   }
 
-  function agentName(a) {
-    var role = a.role.charAt(0).toUpperCase() + a.role.slice(1);
-    return a.taskId ? role + ' · ' + a.taskId : role;
+  // Chip words as the canvas writes them: family, model without its vendor prefix, short effort.
+  function chipParts(a) {
+    if (!a.provider && !a.model) return { provider: null, model: null, effort: null };
+    var family = Studio.names.provider(a.provider || a.model).toLowerCase();
+    var effort = Studio.names.effort(a.effort).replace(/^effort /, '');
+    return { provider: family === Studio.names.unknown ? null : family,
+      model: a.model ? Studio.names.model(a.model) : null,
+      effort: effort === Studio.names.unknown ? null : effort };
+  }
+
+  function doingLine(a) {
+    var base = a.doing || Studio.names.roleJob(a.role);
+    return a.state === 'working' && a.step ? base + ' · step ' + a.step : base;
   }
 
   function agentRow(a) {
-    var step = a.step ? ' · step ' + a.step : '';
-    return Studio.tiles.agentRow({ name: agentName(a), provider: a.provider,
-      model: a.model || 'model not set', effort: a.effort, status: a.doing + step });
+    var chip = chipParts(a);
+    return Studio.tiles.agentRow({ name: Studio.names.role(a.role), task: a.taskId,
+      initial: Studio.names.avatar(a.role), tint: Studio.names.tint(a.provider || a.model),
+      doing: doingLine(a), provider: chip.provider, model: chip.model, effort: chip.effort,
+      bar: 'unknown', paused: a.state === 'paused' });
+  }
+
+  function allAgentsLink() {
+    return '<a class="tile-link" href="#agents" data-act="home-agents">All agents →</a>';
   }
 
   function liveAgents(a) {
@@ -64,13 +80,14 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     if (data && !live.length) {
       return frame('agents', 'agents', { state: 'empty', emptyText: 'No agents running. Run queue to start.' });
     }
-    return frame('agents', 'agents', { state: 'ready', body: live.map(agentRow).join('') });
+    var body = allAgentsLink() + '<div class="tile-list">' + live.map(agentRow).join('') + '</div>';
+    return frame('agents', 'agents', { state: 'ready', body: body });
   }
 
   function resetsIn(iso) {
     var ms = Date.parse(iso) - Studio.now();
     if (!(ms > 0)) return '';
-    return 'Resets in ' + Studio.fmt.dur(ms);
+    return Studio.fmt.dur(ms);
   }
 
   function usageTile() {
@@ -79,8 +96,8 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
       return frame('usage', 'usage', { state: 'empty', emptyText: 'Usage share not measured yet' });
     }
     var at = bento.data.usage && bento.data.usage.resetsAt;
-    var label = at ? resetsIn(at) : '';
-    var body = u ? Studio.tiles.usageRing({ used: u.share, limit: 1, label: label }) : '';
+    var resets = at ? resetsIn(at) : '';
+    var body = u ? Studio.tiles.usageRing({ used: u.share, limit: 1, resets: resets }) : '';
     return frame('usage', 'usage', { state: 'ready', body: body });
   }
 
@@ -93,9 +110,27 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     var m = summaryMeasure(/first/i);
     var known = !bento.data.summary || (m && m.value !== null && m.value !== undefined);
     if (!known) return frame('first', 'summary', { state: 'empty', emptyText: 'No checked tasks yet.' });
-    var last = m && m.last !== null && m.last !== undefined ? 'Last milestone ' + m.last : '';
-    var body = m ? Studio.tiles.stat({ label: 'Passed first try', value: m.value, hint: last }) : '';
+    var body = m ? firstBody(m) : '';
     return frame('first', 'summary', { state: 'ready', body: body });
+  }
+
+  function shownRate(v) { return typeof v === 'number' ? Studio.fmt.pct(v) : v; }
+
+  // "Up from 81% last milestone"; warn color when the rate went down.
+  function firstDelta(m) {
+    if (typeof m.last !== 'number' || typeof m.value !== 'number') return '';
+    var word = m.value >= m.last ? 'Up from ' : 'Down from ';
+    var cls = m.value >= m.last ? 'delta-ok' : 'delta-warn';
+    return '<div class="stat-delta ' + cls + '">' + word + Studio.fmt.pct(m.last) + ' last milestone</div>';
+  }
+
+  function firstBody(m) {
+    var trend = (bento.data.summary && bento.data.summary.trend) || [];
+    var values = trend.map(function (p) { return p.rate; });
+    var value = '<div class="stat-tile"><div class="stat-value" data-fact="first-try">' +
+      esc(shownRate(m.value)) + '</div></div>';
+    return value + firstDelta(m) + Studio.tiles.sparkline({ values: values,
+      label: 'First-try pass rate over the last ' + values.length + ' milestones' });
   }
 
   function milestoneTile(model) {
@@ -104,34 +139,51 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     var pct = m.total ? Math.round((m.done / m.total) * 100) : 0;
     var running = model.running.length;
     var waiting = Math.max(0, m.total - m.done - running);
-    var hint = m.done + ' done · ' + running + ' running · ' + waiting + ' waiting';
-    var body = Studio.tiles.stat({ label: m.id + ' ' + m.name, value: pct + '%', hint: hint }) +
-      Studio.tiles.progress({ label: 'Progress', done: m.done, total: m.total });
-    return frame('milestone', null, { state: 'ready', body: body });
+    var parts = [{ count: m.done, kind: 'done', label: 'done' }, { count: running, kind: 'run', label: 'running' },
+      { count: waiting, kind: 'wait', label: 'waiting' }];
+    var value = '<div class="stat-tile"><div class="stat-value" data-fact="milestone">' + pct + '%</div></div>';
+    var title = 'Milestone ' + m.id;
+    return frame('milestone', null, { title: title, state: 'ready', body: value + Studio.tiles.segments({ parts: parts }) });
+  }
+
+  function dayWord(d) {
+    return { name: Studio.fmt.weekday(d.day), value: typeof d.usd === 'number' ? d.usd : null };
+  }
+
+  // The total shares one line with the highest-day note, as in the canvas.
+  function spendBody(s) {
+    var total = Studio.tiles.formatPrice(s.weekUsd);
+    var html = Studio.tiles.dayBars({ days: (s.days || []).map(dayWord) });
+    if (html.indexOf('chart-high">') < 0) return html + '<div class="chart-note">' + esc(total) + '</div>';
+    return html.replace('chart-high">', 'chart-high">' + esc(total) + ' · ');
   }
 
   function spendTile() {
     var s = bento.data.stats && bento.data.stats.spend;
-    var hint = '';
-    if (s && s.highestDay) hint = 'Highest day ' + s.highestDay.day + ' ' + Studio.tiles.formatPrice(s.highestDay.usd);
-    var body = s ? Studio.tiles.stat({ label: 'Spend', value: Studio.tiles.formatPrice(s.weekUsd), hint: hint }) : '';
-    return frame('spend', 'stats', { state: 'ready', body: body });
+    return frame('spend', 'stats', { state: 'ready', body: s ? spendBody(s) : '' });
   }
 
-  function mixRow(p) {
-    return Studio.tiles.stat({ label: p.provider, value: Math.round(p.share * 100) + '%' });
+  function mixParts(mix) {
+    return mix.providers.map(function (p) {
+      return { label: Studio.names.provider(p.provider), value: p.steps };
+    });
   }
 
   function mixTile() {
     var mix = bento.data.stats && bento.data.stats.mix;
     if (mix && !mix.providers.length) {
-      return frame('mix', 'stats', { state: 'empty', emptyText: 'No steps yet today.' });
+      var text = mix.notRecorded > 0 ? mix.notRecorded + ' steps today, provider not recorded.' : 'No steps yet today.';
+      return frame('mix', 'stats', { state: 'empty', emptyText: text });
     }
-    return frame('mix', 'stats', { state: 'ready', body: mix ? mix.providers.map(mixRow).join('') : '' });
+    var html = mix ? Studio.tiles.mixBar({ parts: mixParts(mix) }).replace('%</li>', '% of steps</li>') : '';
+    return frame('mix', 'stats', { state: 'ready', body: html });
   }
 
+  var FEED_KIND = { done: 'ok', running: 'run', stuck: 'bad', next: 'warn' };
+
   function feedRow(e) {
-    return Studio.tiles.feedRow({ title: e.task.title, detail: activityState(e.task), time: Studio.fmt.ago(e.at) });
+    return Studio.tiles.feedRow({ title: e.task.title, detail: activityState(e.task),
+      time: Studio.fmt.clock(e.at), kind: FEED_KIND[Studio.status.bucket(e.task)] });
   }
 
   function feedTile(model) {
@@ -161,10 +213,10 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     return '<div class="bento-grid">' + cells.join('') + '</div>';
   }
 
-  function queueBtn(act, text, busyText, cls) {
+  function queueBtn(act, text, busyText, variant, icon) {
     var busy = bento.busy === act;
-    return '<button type="button" class="btn ' + cls + '" data-act="' + act + '"' + (busy ? ' disabled' : '') +
-      '>' + esc(busy ? busyText : text) + '</button>';
+    return Studio.ui.button({ text: busy ? busyText : text, variant: variant, size: 'lg',
+      icon: Studio.ui.line(icon), disabled: busy, data: { name: 'act', value: act } });
   }
 
   function queueOf() { return typeof pipe !== 'undefined' ? pipe.queue : null; }
@@ -176,13 +228,15 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
   }
 
   function stopItem(act, text) {
-    return '<button type="button" class="btn" role="menuitem" data-act="' + act + '">' + esc(text) + '</button>';
+    return '<button type="button" class="ui-btn ui-btn-sm ui-btn-outline" role="menuitem" data-act="' + act +
+      '">' + esc(text) + '</button>';
   }
 
   function stopControl() {
     var stopping = bento.busy === 'home-stop-after' || bento.busy === 'home-stop-now';
     var open = bento.menu && !stopping;
-    var btn = '<button type="button" class="btn danger" id="home-stop-btn" data-act="home-stop-menu"' +
+    var btn = '<button type="button" class="ui-btn ui-btn-lg ui-btn-outline" id="home-stop-btn" ' +
+      'data-act="home-stop-menu"' +
       ' aria-haspopup="menu" aria-expanded="' + open + '"' + (stopping ? ' disabled' : '') + '>' +
       (stopping ? 'Stopping...' : 'Stop queue') + '</button>';
     var menu = open ? '<div class="home-stop-menu" role="menu" aria-label="Stop queue" ' +
@@ -192,14 +246,19 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     return '<div class="home-stop" style="position:relative">' + btn + menu + '</div>';
   }
 
-  function bentoHead() {
-    var acts = '';
+  function headContext(model) {
+    var m = model && model.milestones.filter(function (x) { return x.id === model.activeMilestoneId; })[0];
+    if (!m) return '';
+    return 'Milestone ' + m.id + ' · ' + m.name + ' · ' + m.done + ' of ' + m.total + ' tasks done';
+  }
+
+  function bentoHead(model) {
+    var acts = [];
     if (hasKey()) {
-      var main = stopMode() ? stopControl() : queueBtn('home-run', 'Run queue', 'Starting...', 'primary');
-      acts = '<div class="head-actions">' + queueBtn('home-pause', 'Pause all after step', 'Pausing...', 'outline') +
-        main + '</div>';
+      var main = stopMode() ? stopControl() : queueBtn('home-run', 'Run queue', 'Starting...', 'primary', 'play');
+      acts = [queueBtn('home-pause', 'Pause all after step', 'Pausing...', 'outline', 'pause'), main];
     }
-    return '<div class="page-head"><h1>Mission Control</h1>' + acts + '</div>';
+    return Studio.ui.pageHeader({ context: headContext(model), title: 'Mission Control', actions: acts });
   }
 
   // Where a header button posts: pause stops after the step, Run resumes an owner pause.

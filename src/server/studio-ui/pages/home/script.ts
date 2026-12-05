@@ -33,7 +33,7 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
       return '<div class="home">' + bentoHead() +
         '<div class="row calm">No plan yet. Ask the architect to design one.</div></div>';
     }
-    return '<div class="home">' + bentoHead() + bentoGrid(model) + '</div>';
+    return '<div class="home">' + bentoHead(model) + bentoGrid(model) + '</div>';
   }
 
   function copyStyle(el) { copyText(el.getAttribute('data-cmd'), el); }
@@ -48,7 +48,8 @@ export const homeScript = String.raw`  var esc = Studio.ui.esc;
     skeleton: skeleton,
     onShow: function () { loadBento(); },
     actions: {
-      'retry': retryTile, 'home-pause': queueCall('home-pause'),
+      'retry': retryTile, 'home-agents': function () { Studio.go('agents'); },
+'home-pause': queueCall('home-pause'),
       'home-run': queueCall('home-run'), 'home-stop-menu': toggleStopMenu,
       'home-stop-after': queueCall('home-stop-after'), 'home-stop-now': stopNow,
       'home-start': forward('start'), 'home-proposal': forward('proposal'), 'home-ask': forward('ask'),
