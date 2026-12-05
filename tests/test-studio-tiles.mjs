@@ -23,9 +23,9 @@ assert.ok(!agentRow({ name: 'w', provider: 'a', model: 'b' }).includes('undefine
 assert.equal(agentRow(props), agentRow(props));
 assert.ok(agentRow({ name: '<b>', provider: 'a', model: 'b' }).includes('&lt;b&gt;'));
 
-assert.ok(usageRing({ used: 5, limit: 10 }).includes('50%'));
-assert.ok(usageRing({ used: 5, limit: 0 }).includes('0%'));
-assert.ok(usageRing({ used: 50, limit: 10 }).includes('100%'));
+assert.ok(usageRing({ used: 5, limit: 10 }).includes('>50%<'));
+assert.ok(usageRing({ used: 5, limit: 0 }).includes('Usage share not measured yet'));
+assert.ok(usageRing({ used: 50, limit: 10 }).includes('>100%<'));
 
 assert.equal(formatPrice(null), 'price unknown');
 assert.equal(formatPrice(undefined), 'price unknown');

@@ -8,7 +8,7 @@ export const statTileScript = String.raw`  // ─── Tile: stat (pure) ──
     return '$' + value.toFixed(2);
   };
 
-  /** props = { label, value, unit?, hint? }. */
+  /** props = { label, value, unit?, hint? }; CSS order shows the value first, as in the canvas. */
   Studio.tiles.stat = function (props) {
     var empty = props.value == null || props.value === '';
     var value = empty ? '-' : esc(props.value) + (props.unit ? esc(props.unit) : '');

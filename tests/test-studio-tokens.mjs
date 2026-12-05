@@ -68,6 +68,17 @@ assert.equal(ev("Studio.names.tint('claude-sonnet-5-5').color"), 'var(--run)');
 assert.equal(ev("Studio.names.tint('openai').color"), 'var(--warn)');
 assert.equal(ev("Studio.names.tint('gemini').color"), 'var(--violet)');
 assert.equal(ev("Studio.names.tint('antigravity').color"), 'var(--ok)');
+assert.equal(ev("Studio.names.role('triage')"), 'Triage');
+assert.equal(ev("Studio.names.role('backend')"), 'Backend worker');
+assert.equal(ev("Studio.names.role('nativ:qa-tester')"), 'QA worker');
+const { ROLES } = await import('../src/core/settings/schema.ts');
+const nativRoles = ['architect', 'worker', 'verifier', 'explorer', 'backend', 'frontend', 'database',
+  'db-migration', 'devops-agent', 'flutter-developer', 'qa-tester', 'security-auditor', 'documenter',
+  'researcher', 'main'];
+for (const r of [...ROLES, ...nativRoles]) {
+  assert.notEqual(ev(`Studio.names.role('${r}')`), 'unknown', `role ${r}`);
+  assert.notEqual(ev(`Studio.names.roleJob('${r}')`), 'unknown', `job ${r}`);
+}
 for (const call of ['role', 'roleJob', 'model', 'provider', 'effort']) {
   assert.equal(ev(`Studio.names.${call}('zzz')`), call === 'model' ? 'zzz' : 'unknown', call);
   assert.equal(ev(`Studio.names.${call}(null)`), 'unknown', `${call} null`);

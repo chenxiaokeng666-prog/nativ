@@ -3,7 +3,10 @@ import { FILLED_LINE_ICONS, LINE_ICONS, LINE_ICON_WIDTHS } from './line-icons.js
 // Plain names, tints and wording helpers every screen shares. Pure, no DOM; runs after format.ts.
 export const namesScript = String.raw`  // ─── Plain names and wording helpers (pure) ───────────────────────────────
   var ROLE_WORD = { worker: 'Worker', verifier: 'Verifier', pm: 'Project manager', architect: 'Architect',
-    explorer: 'Explorer', researcher: 'Researcher', documenter: 'Documenter' };
+    explorer: 'Explorer', researcher: 'Researcher', documenter: 'Documenter', triage: 'Triage',
+    backend: 'Backend worker', frontend: 'Frontend worker', database: 'Database worker',
+    'db-migration': 'Migration worker', 'devops-agent': 'DevOps worker', 'flutter-developer': 'Flutter worker',
+    'qa-tester': 'QA worker', 'security-auditor': 'Security worker', main: 'Project manager' };
   var ROLE_JOB = {
     worker: 'Builds one task at a time in its own worktree.',
     verifier: 'Checks finished work against the plan and reports defects.',
@@ -11,7 +14,17 @@ export const namesScript = String.raw`  // ─── Plain names and wording hel
     architect: 'Designs the contracts and settles disagreements.',
     explorer: 'Reads the code and reports what exists.',
     researcher: 'Looks things up in docs and on the web.',
-    documenter: 'Updates the docs after a milestone passes.'
+    documenter: 'Updates the docs after a milestone passes.',
+    triage: 'Sorts new work and decides who takes it.',
+    backend: 'Builds server code for one task in its own worktree.',
+    frontend: 'Builds screens for one task in its own worktree.',
+    database: 'Changes the schema for one task in its own worktree.',
+    'db-migration': 'Writes and checks database migrations.',
+    'devops-agent': 'Builds pipelines and deploy setup for one task.',
+    'flutter-developer': 'Builds the mobile app for one task.',
+    'qa-tester': 'Writes and runs tests for finished work.',
+    'security-auditor': 'Looks for security problems and reports them.',
+    main: 'Runs the task loop, hands out work and reports to you.'
   };
   var FAMILIES = [['claude', 'Claude'], ['anthropic', 'Claude'], ['gpt', 'OpenAI'], ['openai', 'OpenAI'],
     ['codex', 'OpenAI'], ['gemini', 'Gemini'], ['google', 'Gemini'], ['antigravity', 'Antigravity']];
@@ -20,7 +33,10 @@ export const namesScript = String.raw`  // ─── Plain names and wording hel
   var UNKNOWN = 'unknown';
 
   function lower(v) { return String(v == null ? '' : v).toLowerCase(); }
-  function roleKey(role) { return ROLE_WORD[lower(role)] ? lower(role) : ''; }
+  function roleKey(role) {
+    var key = lower(role).replace(/^nativ:/, '');
+    return ROLE_WORD[key] ? key : '';
+  }
 
   var names = {
     unknown: UNKNOWN,

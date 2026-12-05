@@ -27,7 +27,11 @@ export const states = [
     ...['claude', 'openai', 'gemini'].map((provider) =>
       tile('agentRow', { name: 'w', provider, model: 'm', effort: 'low', status: 'busy' })),
     tile('agentRow', { name: 'w', provider: 'claude', model: 'opus', effort: 'high' }),
-    tile('usageRing', { used: 5, limit: 10, label: 'used' }),
+    tile('agentRow', { name: 'Worker', provider: 'claude', model: 'm', initial: 'W', task: 'task-1',
+      doing: 'Writing', bar: 'unknown' }),
+    tile('agentRow', { name: 'Worker', provider: null, model: null, bar: 40 }),
+    tile('usageRing', { used: 5, limit: 10, label: 'used', resets: '2h' }),
+    tile('usageRing', { used: null, limit: 0 }),
     tile('stat', { label: 'a', value: 1, unit: 'x', hint: 'h' }),
     tile('progress', { label: 'm', done: 1, total: 4 }),
     tile('feedRow', { title: 't', detail: 'd', time: '1m', kind: 'ok' }),

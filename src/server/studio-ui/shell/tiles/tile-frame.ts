@@ -12,7 +12,12 @@ export const tileFrameScript = String.raw`  // ─── Tile: frame (pure) ─�
       var text = esc(props.errorText == null ? 'This tile could not load.' : props.errorText);
       return '<p class="tile-error">' + text + '</p><button class="tile-retry" data-act="retry">Retry</button>';
     }
-    return props.body || '';
+    return dropTitleLabel(props.body || '', props.title);
+  }
+
+  // A stat label that repeats the tile title is dropped, so the title shows once.
+  function dropTitleLabel(body, title) {
+    return body.split('<div class="stat-label">' + esc(title) + '</div>').join('');
   }
 
   /**
