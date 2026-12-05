@@ -164,3 +164,11 @@ await runSuite('Studio shell end-to-end', 'ALL STUDIO SHELL E2E TESTS PASSED', a
     console.log('✔ Old links: #canvas to #flow, #pods to #agents, #overview to #home');
   }
 }, { countSetup: true });
+
+// The emoji check flags real emoji but allows the canvas glyphs.
+{
+  const flagged = ['\u{1F680}', '\u{2705}'];
+  const allowed = ['\u{2713}', '\u{2714}', '\u{25CF}'];
+  for (const ch of flagged) if (!emoji.test(ch)) throw new Error(`emoji should match U+${ch.codePointAt(0).toString(16)}`);
+  for (const ch of allowed) if (emoji.test(ch)) throw new Error(`emoji should not match U+${ch.codePointAt(0).toString(16)}`);
+}

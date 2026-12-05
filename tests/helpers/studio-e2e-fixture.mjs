@@ -12,7 +12,8 @@ import { pages } from '../../dist/server/studio-ui/pages/index.js';
 
 export const NOW = Date.parse('2026-09-30T12:00:00.000Z');
 export const MIN = 60_000;
-export const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+// Skips the check marks U+2713 and U+2714, which the canvas writes as text.
+export const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{2712}\u{2715}-\u{27BF}]/u;
 export const iso = (minsAgo) => new Date(NOW - minsAgo * MIN).toISOString();
 
 // Assertion helpers that count every check they run.
