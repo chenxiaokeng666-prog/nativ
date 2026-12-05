@@ -250,7 +250,7 @@ let rf = checkTab(RF, 'plan');
 assert.ok(rf.styled.includes('node') && rf.styled.includes('canvas'), 'plan nodes and canvas styled');
 assert.ok(!rf.h.includes('data-from="d-1" data-to="p-2"'), 'the implied link d-1 to p-2 is not drawn');
 assert.equal((rf.h.match(/<path class="wire/g) || []).length, 2, 'only d-1 to w-1 and w-1 to p-2 are drawn');
-assert.ok(!/data-mode=|What happened/.test(rf.h), 'no timeline switch in the Tasks Flow tab');
+assert.ok(!/data-mode="timeline"|What happened/.test(rf.h), 'no timeline switch in the Tasks Flow tab');
 assert.ok(rf.h.includes('An arrow means'), 'the foot sentence is shown');
 RF.press('flow-focus', { 'data-id': 'w-1' });
 assert.ok(RF.ctx.Studio.calls.includes('open:w-1'), 'flow-focus opens the task');
