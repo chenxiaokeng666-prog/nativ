@@ -81,6 +81,7 @@ button.nav-hint:hover { background: var(--surface-2); color: var(--fg); }
   overflow-y: auto;
   min-width: 0;
 }
+.bento-side, .bento-main, #bento-right-panel { font-size: 16px; }
 .bento-main { min-width: 0; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px; }
 #bento-right-panel {
   background: var(--surface-0);

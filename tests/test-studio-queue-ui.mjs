@@ -120,7 +120,7 @@ test('top bar markup keeps only the banner', () => {
   const page = renderStudioHtml({ version: '1.0.0' });
   assert.ok(page.includes('id="queue-banner"'));
   assert.ok(page.includes('id="queue-banner-text"'));
-  assert.ok(page.includes('id="btn-find"') && page.includes('id="btn-theme"'));
+  assert.ok(!page.includes('id="btn-find"') && !page.includes('id="btn-theme"'));
   for (const id of ['queue-chip', 'queue-start', 'queue-stop', 'queue-stop-now', 'btn-dispatch-next']) {
     assert.ok(!page.includes('id="' + id + '"'), id);
   }
