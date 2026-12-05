@@ -295,7 +295,7 @@ const api = {
 // 6. routing
 {
   const ctx = createStudio();
-  const ids = ['home', 'activity', 'tasks', 'flow', 'agents', 'worktrees', 'benchmarks', 'database'];
+  const ids = ['home', 'transcripts', 'tasks', 'flow', 'agents', 'worktrees', 'benchmarks', 'database'];
   const hash = (h) => run(ctx, `Studio.resolveHash(${JSON.stringify(h)}, ${JSON.stringify(ids)})`);
   assert.equal(hash('#overview'), 'home');
   assert.equal(hash('#canvas'), 'flow');
@@ -303,6 +303,7 @@ const api = {
   assert.equal(hash('#tasks'), 'tasks');
   assert.equal(hash(''), 'home');
   assert.equal(hash('#nonsense'), 'home');
+  assert.equal(hash('#activity'), 'home', 'without the router the old activity address lands on Home');
   console.log('✔ Old hashes redirect (overview, canvas, pods) and unknown hashes land on Home');
 }
 

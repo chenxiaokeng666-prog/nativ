@@ -36,7 +36,7 @@ const Studio = {
 };
 const api = (url) => { calls.push(url); return Promise.resolve({ ok: true, events }); };
 function EventSource() {
-  this.addEventListener = (n, f) => { listener = f; };
+  this.addEventListener = (n, f) => { if (n === 'transcript_event') listener = f; };
   this.close = () => {};
 }
 const ctx = vm.createContext({ pipe: { runs: [] }, document: { getElementById: () => null }, Studio, api, toast: () => {}, EventSource });

@@ -1,11 +1,12 @@
 import { transcriptRowsScript } from './rows.js';
+import { runsListScript } from './runs-list.js';
 
 // Transcript page: one run or lane, loaded once and then appended from transcript_event.
-export const transcriptScript = transcriptRowsScript + String.raw`
+export const transcriptScript = transcriptRowsScript + runsListScript + String.raw`
   var SHOW_LAST = 300;
   var PAUSE_TITLE = 'Pauses all agents after their current step';
   var tv = { id: '', taskId: '', events: [], filter: 'all', error: '', loading: false, busy: false,
-    all: false, es: null };
+    all: false, es: null, list: false };
 
   function scroller() { return document.getElementById('main') || document.scrollingElement; }
 
@@ -23,7 +24,7 @@ export const transcriptScript = transcriptRowsScript + String.raw`
   function newestRun(runs) {
     var list = runs.slice().sort(function (a, b) { return String(b.startedAt).localeCompare(String(a.startedAt)); });
     var live = list.filter(function (r) { return r.status === 'running'; });
-    return live[0] || list[0] || null;
+    return live[0] || null;
   }
 
   function roleOf() { return tv.taskId ? 'worker' : 'pm'; }
@@ -84,12 +85,9 @@ export const transcriptScript = transcriptRowsScript + String.raw`
     return '<ol class="rows">' + more + list.map(function (e) { return rowHtml(e, ctx); }).join('') + '</ol>';
   }
 
-  function emptyHtml() {
-    return '<div class="transcript"><p class="tr-empty">No agent has run yet. Run queue to start.</p></div>';
-  }
-
   function renderTranscript() {
-    if (!tv.id) return emptyHtml();
+    if (tv.list) return runsListHtml();
+    if (!tv.id) return Studio.ui.skeleton();
     if (tv.loading) return Studio.ui.skeleton();
     if (tv.error) {
       return '<div class="transcript">' + headHtml() + '<p class="tr-error" role="alert">' + esc(tv.error) +
@@ -132,6 +130,7 @@ export const transcriptScript = transcriptRowsScript + String.raw`
     if (typeof EventSource !== 'function') return;
     tv.es = new EventSource('/api/events');
     tv.es.addEventListener('transcript_event', onLive);
+    tv.es.addEventListener('activity_change', function () { if (tv.list) fetchList(); });
   }
 
   function stopListening() {
@@ -142,11 +141,18 @@ export const transcriptScript = transcriptRowsScript + String.raw`
   function reset(id, taskId) {
     stopListening();
     tv = { id: id, taskId: taskId || '', events: [], filter: 'all', error: '', loading: false, busy: false,
-      all: false, es: null };
+      all: false, es: null, list: false };
   }
 
   Studio.openTranscript = function (id, taskId) {
     reset(id, taskId);
+    Studio.go('transcripts');
+  };
+
+  // "All runs", the palette and #activity always open the list.
+  Studio.openRunList = function () {
+    reset('', '');
+    tv.list = true;
     Studio.go('transcripts');
   };
 
@@ -165,22 +171,29 @@ export const transcriptScript = transcriptRowsScript + String.raw`
   }
 
   function pickRun() {
-    if (tv.id) return false;
+    if (tv.id || tv.list) return false;
+    if (pipe.loaded && !pipe.loaded.runs) return false;
     var run = newestRun(pipe.runs || []);
     if (run) reset(run.runId, run.taskId);
+    else tv.list = true;
     return !!run;
   }
 
   function show() {
+    if (tv.list) { fetchList(); listen(); return; }
     if (!tv.id) return;
     load();
     listen();
   }
 
-  Studio.registerPage('transcripts', {
-    deps: ['runs', 'session'],
-    render: function () { if (pickRun()) show(); return renderTranscript(); },
-    onShow: function () { if (!pickRun()) show(); },
+  function wantsList() {
+    if (!Studio.wantRunList) return;
+    Studio.wantRunList = false;
+    reset('', '');
+    tv.list = true;
+  }
+
+  var trActions = {
     actions: {
       'tr-filter': function (el) { tv.filter = el.getAttribute('data-pill'); Studio.repaint('transcripts'); },
       'tr-download': download,
@@ -190,5 +203,13 @@ export const transcriptScript = transcriptRowsScript + String.raw`
       'tr-earlier': function () { tv.all = true; Studio.repaint('transcripts'); },
       'tr-retry': function () { tv.error = ''; tv.events = []; return load(); }
     }
+  };
+  Object.keys(runsListActions).forEach(function (k) { trActions.actions[k] = runsListActions[k]; });
+
+  Studio.registerPage('transcripts', {
+    deps: ['runs', 'session'],
+    render: function () { if (pickRun()) show(); return renderTranscript(); },
+    onShow: function () { wantsList(); if (!pickRun()) show(); },
+    actions: trActions.actions
   });
 `;
