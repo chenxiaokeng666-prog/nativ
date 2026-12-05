@@ -106,10 +106,15 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     return list.filter(function (m) { return re.test(m.id); })[0] || null;
   }
 
+  function notEnough(m) {
+    if (!m || typeof m.checked !== 'number') return 'Not enough data';
+    return 'Not enough data: ' + m.checked + ' of ' + m.needed + ' checked tasks';
+  }
+
   function firstTile() {
     var m = summaryMeasure(/first/i);
     var known = !bento.data.summary || (m && m.value !== null && m.value !== undefined);
-    if (!known) return frame('first', 'summary', { state: 'empty', emptyText: 'No checked tasks yet.' });
+    if (!known) return frame('first', 'summary', { state: 'empty', emptyText: notEnough(m) });
     var body = m ? firstBody(m) : '';
     return frame('first', 'summary', { state: 'ready', body: body });
   }
@@ -134,7 +139,7 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
   }
 
   function milestoneTile(model) {
-    var m = model.milestones.filter(function (x) { return x.id === model.activeMilestoneId; })[0];
+    var m = Studio.activeMilestone(model);
     if (!m) return frame('milestone', null, { state: 'empty', emptyText: 'No milestone is active.' });
     var pct = m.total ? Math.round((m.done / m.total) * 100) : 0;
     var running = model.running.length;
@@ -165,7 +170,8 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
 
   function mixParts(mix) {
     return mix.providers.map(function (p) {
-      return { label: Studio.names.provider(p.provider), value: p.steps };
+      return { label: Studio.names.provider(p.provider), value: p.steps,
+        color: Studio.names.tint(p.provider).color };
     });
   }
 
@@ -179,15 +185,55 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     return frame('mix', 'stats', { state: 'ready', body: html });
   }
 
-  var FEED_KIND = { done: 'ok', running: 'run', stuck: 'bad', next: 'warn' };
+  var FEED_CAP = 4;
+  var DECISION_KIND = { escalation: 'Escalation', 'plan-change': 'Plan change', plan_change: 'Plan change',
+    planChange: 'Plan change', lesson: 'Lesson', style: 'Style rule' };
 
-  function feedRow(e) {
-    return Studio.tiles.feedRow({ title: e.task.title, detail: activityState(e.task),
-      time: new Date(e.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), kind: FEED_KIND[Studio.status.bucket(e.task)] });
+  function verifySentence(e) {
+    var id = e.task && e.task.id;
+    if (!id || e.data.skipped) return null;
+    if (e.data.pass) return { text: id + ' passed its check', kind: 'ok' };
+    var word = e.data.cause === 'timeout' ? ' check timed out' : ' check failed';
+    return { text: id + word, kind: 'warn' };
   }
 
-  function feedTile(model) {
-    var list = activityEvents(model);
+  function taskSentence(e) {
+    var id = e.task && e.task.id;
+    if (!id) return null;
+    if (e.data.action === 'block') return { text: id + ' is blocked', kind: 'bad' };
+    if (e.data.action === 'escalate') return { text: id + ' was escalated', kind: 'bad' };
+    return null;
+  }
+
+  function decisionSentence(e) {
+    var kind = DECISION_KIND[e.data.kind];
+    if (!kind || (e.data.action !== 'decide' && e.data.action !== 'hold')) return null;
+    var verdict = e.data.action === 'decide' ? e.data.verdict : '';
+    var word = { approve: 'approved', reject: 'rejected' }[verdict] || 'held for you';
+    var tone = verdict === 'approve' ? 'ok' : 'warn';
+    return { text: kind + ' ' + word + ': ' + e.data.ref, kind: tone };
+  }
+
+  var SENTENCES = { verify: verifySentence, task: taskSentence, decision: decisionSentence };
+
+  function feedEvents() {
+    var list = typeof pipe !== 'undefined' && pipe.activity ? pipe.activity.events : [];
+    var rows = [];
+    list.slice().sort(function (a, b) { return Date.parse(b.at) - Date.parse(a.at); }).forEach(function (e) {
+      var make = SENTENCES[e.kind];
+      var line = make && e.data ? make(e) : null;
+      if (line) rows.push({ at: e.at, line: line });
+    });
+    return rows.slice(0, FEED_CAP);
+  }
+
+  function feedRow(r) {
+    var hhmm = new Date(r.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return Studio.tiles.feedRow({ title: r.line.text, time: hhmm, kind: r.line.kind });
+  }
+
+  function feedTile() {
+    var list = feedEvents();
     if (!list.length) return frame('feed', null, { state: 'empty', emptyText: 'Nothing has happened yet.' });
     return frame('feed', null, { state: 'ready', body: list.map(feedRow).join('') });
   }
@@ -210,7 +256,17 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
 
   function bentoGrid(model) {
     var cells = visibleTiles().map(function (id) { return renderTile(id, model); });
-    return '<div class="bento-grid">' + cells.join('') + '</div>';
+    var layout = bento.data.layout;
+    var compact = layout && layout.density === 'compact' ? ' compact' : '';
+    return '<div class="bento-grid' + compact + '">' + cells.join('') + '</div>';
+  }
+
+  // With the right panel hidden, open items stay visible in the header.
+  function needsYouChip(model) {
+    var hidden = typeof Studio.prefs === 'object' && Studio.prefs && Studio.prefs.rightPanel === false;
+    var count = model ? model.needsYou.length : 0;
+    if (!hidden || !count) return '';
+    return '<span class="home-needs">Needs you · ' + count + '</span>';
   }
 
   function queueBtn(act, text, busyText, variant, icon) {
@@ -247,16 +303,16 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
   }
 
   function headContext(model) {
-    var m = model && model.milestones.filter(function (x) { return x.id === model.activeMilestoneId; })[0];
+    var m = model ? Studio.activeMilestone(model) : null;
     if (!m) return '';
     return 'Milestone ' + m.id + ' · ' + m.name + ' · ' + m.done + ' of ' + m.total + ' tasks done';
   }
 
   function bentoHead(model) {
-    var acts = [];
+    var acts = [needsYouChip(model)];
     if (hasKey()) {
       var main = stopMode() ? stopControl() : queueBtn('home-run', 'Run queue', 'Starting...', 'primary', 'play');
-      acts = [queueBtn('home-pause', 'Pause all after step', 'Pausing...', 'outline', 'pause'), main];
+      acts.push(queueBtn('home-pause', 'Pause all after step', 'Pausing...', 'outline', 'pause'), main);
     }
     return Studio.ui.pageHeader({ context: headContext(model), title: 'Mission Control', actions: acts });
   }
