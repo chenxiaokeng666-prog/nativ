@@ -13,8 +13,9 @@ await runSuite('Studio shell end-to-end', 'ALL STUDIO SHELL E2E TESTS PASSED', a
     const order = JSON.parse(/Studio\.order = (\[.*?\]);/.exec(served)[1]);
     same(order.filter((p) => p.nav !== false).map((p) => p.id), [
       'home', 'review', 'tasks', 'flow', 'agents',
-      'worktrees', 'benchmarks', 'models', 'scorecard', 'database'],
-      'ten sidebar entries, the activity page is gone');
+      'worktrees', 'benchmarks', 'models', 'database'],
+      'nine sidebar entries, the activity and scorecard pages are gone');
+    ok(!order.some((p) => p.id === 'scorecard' || p.id === 'team'), 'no scorecard or team page');
     ok(!order.some((p) => p.id === 'activity'), 'no activity page is registered');
     same([...new Set(order.map((p) => p.group))].length, 3, 'three groups');
     const ctx = createStudio();

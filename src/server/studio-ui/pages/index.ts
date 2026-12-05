@@ -8,7 +8,6 @@ import { worktreesPage } from './worktrees/index.js';
 import { benchmarksPage } from './benchmarks/index.js';
 import { databasePage } from './database/index.js';
 import { modelsPage } from './models/index.js';
-import { scorecardPage } from './scorecard/index.js';
 import { transcriptPage } from './transcript/index.js';
 import { customizePage } from './customize/index.js';
 
@@ -22,7 +21,6 @@ export const pages: PageModule[] = [
   worktreesPage,
   benchmarksPage,
   modelsPage,
-  scorecardPage,
   databasePage,
   transcriptPage,
   customizePage,

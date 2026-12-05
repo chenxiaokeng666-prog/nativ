@@ -28,7 +28,7 @@ assert.ok(!/\.eyebrow/.test(styles) && !/text-transform:\s*uppercase/.test(style
 assert.ok(!/eyebrow/.test(read('benchmarks/script.ts')));
 
 const script = read('benchmarks/script.ts');
-assert.match(script, /Not run: ' +/, 'not-run scenarios collapse to one line');
+assert.ok(!script.includes('Not run:'), 'no synthetic matrix lines on Benchmarks');
 assert.ok(!script.includes('Not part of the last run'), 'per-scenario not-run card remains');
 
 console.log('✓ studio db/bench polish checks passed');

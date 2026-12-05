@@ -37,7 +37,10 @@ export const commandsScript = String.raw`  // ─── Palette commands ──�
     } else { fallbackCopy(text); done(); }
   }
 
-  [['nativ watch', 'watch live agents activity runs'], ['nativ runs list', 'runs list history transcripts']]
+  [['nativ watch', 'watch live agents activity runs'], ['nativ runs list', 'runs list history transcripts'],
+    ['nativ scorecard', 'scorecard full team totals first try'],
+    ['nativ scorecard --by role', 'scorecard by role team totals'],
+    ['nativ bench', 'bench benchmark speed tests']]
     .forEach(function (row) {
       Studio.commands.add({
         id: 'cli-' + row[0].replace(/ /g, '-'), label: row[0], right: row[0], named: true,
