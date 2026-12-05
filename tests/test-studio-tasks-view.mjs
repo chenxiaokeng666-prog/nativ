@@ -264,6 +264,37 @@ assert.ok(RF.paint().includes('class="canvas focus"'), 'focus dims the Tasks flo
 RF.press('flow-clear', {});
 assert.equal(RF.ctx.Studio.state.focusTaskId, null, 'flow-clear closes');
 
+// All active: a Board view that never writes the shared milestone.
+const multi = JSON.parse(JSON.stringify(api));
+multi.milestones[0].tasks = multi.milestones[0].tasks.slice(0, 2);
+multi.milestones.push(
+  { id: 'm0', name: 'Old work', status: 'completed', tasks: [task('x-1', 'completed')] },
+  { id: 'm2', name: 'Next work', status: 'pending', tasks: [task('n-1', 'pending'), task('n-2', 'dropped')] },
+);
+const A = setup();
+loadModel(A.ctx, multi);
+html = A.paint();
+assert.ok(html.includes('value="all-active"') && html.includes('>All active<'), 'select offers All active');
+assert.ok(html.lastIndexOf('>All active<') > html.indexOf('m2 '), 'All active comes after the milestones');
+assert.ok(!/value="all-active" selected/.test(html), 'not on by default');
+A.ctx.Studio.tasksAll = true;
+html = A.paint();
+assert.match(html, /value="all-active" selected/, 'All active is selected');
+assert.ok(html.includes('tasks in active milestones') && !html.includes('tasks in m1'), 'first tile');
+assert.deepEqual(idsIn(html, 'waiting'), ['n-1'], 'waiting tasks of every active milestone');
+assert.deepEqual(idsIn(html, 'working'), ['w-1'], 'working task of the first milestone');
+assert.deepEqual(idsIn(html, 'done'), ['d-1'], 'done task of the first milestone');
+assert.ok(!html.includes('data-tid="x-1"'), 'completed milestone is left out');
+assert.equal(A.ctx.Studio.state.milestoneId, 'm1', 'shared milestone untouched');
+A.press('tasks-tab', { 'data-tab': 'flow' });
+html = A.paint();
+assert.ok(!/value="all-active" selected/.test(html), 'Flow shows the shared milestone');
+A.press('tasks-tab', { 'data-tab': 'board' });
+assert.match(A.paint(), /value="all-active" selected/, 'All active returns on Board');
+A.ctx.Studio.tasksAll = false;
+assert.ok(A.paint().includes('tasks in m1'), 'picking a milestone ends it');
+assert.ok(!page.script.includes('localStorage.setItem(KEY, allActive'), 'All active is not stored');
+
 // Empty plan and source hygiene.
 const E = createStudio();
 loadModel(E, { milestones: [] });
