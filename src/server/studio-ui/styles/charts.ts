@@ -28,5 +28,9 @@ export const chartsCss = String.raw`/* Shared charts (sizes from the approved de
 .mix-4 { background: var(--line-2); }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 0; padding: 0; list-style: none; }
 .chart-legend li { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-2); }
-.chart-legend .mix-dot { width: 8px; height: 8px; border-radius: 99px; }
+.chart-legend .mix-dot { line-height: 1; }
+.chart-legend .mix-1 { background: none; color: var(--run); }
+.chart-legend .mix-2 { background: none; color: var(--ok); }
+.chart-legend .mix-3 { background: none; color: var(--warn); }
+.chart-legend .mix-4 { background: none; color: var(--line-2); }
 `;
