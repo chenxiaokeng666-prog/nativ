@@ -22,6 +22,7 @@ import { coreScript } from './studio-ui/shell/core.js';
 import { pureScript, wrapPage } from './studio-ui/shell/pure.js';
 import { toastsFormatScript } from './studio-ui/shell/toasts-format.js';
 import { pipelineStateScript } from './studio-ui/shell/pipeline-state.js';
+import { reviewQueueScript } from './studio-ui/shell/review-queue.js';
 import { actionsScript } from './studio-ui/shell/actions.js';
 import { paintScript } from './studio-ui/shell/paint.js';
 import { dispatchScript } from './studio-ui/shell/dispatch.js';
@@ -63,6 +64,7 @@ const BODY = [
   pureScript,
   toastsFormatScript,
   pipelineStateScript,
+  reviewQueueScript,
   actionsScript,
   paintScript,
   dispatchScript,

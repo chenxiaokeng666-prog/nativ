@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { reviewScript } from '../dist/server/studio-ui/pages/review/script.js';
+import { reviewQueueScript } from '../dist/server/studio-ui/shell/review-queue.js';
 import { reviewPage } from '../dist/server/studio-ui/pages/review/index.js';
 import { pages } from '../dist/server/studio-ui/pages/index.js';
 
@@ -32,7 +33,7 @@ function load({ human, entries, errors = {} }) {
     localStorage: { getItem: () => null, setItem: () => {} },
     errorCard: (what, msg) => `<error>${msg}</error>`,
     staleNote: () => '',
-    fetchPipeline: () => {},
+    fetchPipeline: () => Promise.resolve(),
     copyText: () => {},
     toast: (m, k) => toasts.push([m, k]),
     postJson: (path, body) => {
@@ -43,6 +44,7 @@ function load({ human, entries, errors = {} }) {
     Date, Promise,
   };
   vm.createContext(ctx);
+  vm.runInContext(reviewQueueScript, ctx);
   vm.runInContext(reviewScript, ctx);
   const el = (act, id) => ({ getAttribute: (n) => (n === 'data-id' ? id : n === 'data-f' ? id : null) });
   return { ctx, page, calls, toasts, el };
@@ -136,7 +138,9 @@ const lowPart = bhtml.split('Needs one click each')[0];
 assert.ok(!lowPart.includes('Drop it') && !lowPart.includes('credential'));
 b.ctx.reply = () => Promise.resolve({ ok: true, batchId: 'bk-1', approved: ['ls-1', 'pc-1'], skipped: [] });
 b.page.actions['rv-bulk']();
-assert.ok(b.page.render().includes('Approving...'));
+// The rows leave and the banner shows at once, before the server answers.
+assert.ok(b.page.render().includes('2 approved'));
+assert.ok(!b.page.render().includes('Low risk · 2'));
 await new Promise((r) => setTimeout(r, 0));
 assert.equal(JSON.stringify(b.calls[0]), JSON.stringify(['/api/pipeline/review/bulk', { ids: ['ls-1', 'pc-1'] }]));
 bhtml = b.page.render();
@@ -159,4 +163,21 @@ assert.ok(b.toasts.some((t) => t[0].includes('Undo window passed')));
 assert.ok(!b.page.render().includes("data-undo"));
 b.page.actions['rv-decide']();
 assert.equal(b.ctx.went, 'home');
+
+// A failed bulk request puts the rows back and tells the owner.
+const f = bulkLoad();
+f.ctx.reply = () => Promise.reject(new Error('Bulk refused'));
+f.page.actions['rv-bulk']();
+assert.ok(!f.page.render().includes('Low risk · 2'));
+await new Promise((r) => setTimeout(r, 0));
+assert.ok(f.page.render().includes('Low risk · 2'));
+assert.ok(f.toasts.some((t) => t[0] === 'Bulk refused'));
+
+// Decided entries are never open rows, however full the digest is.
+const decided = ['approved', 'rejected', 'applied'].map((d, i) => entry(`rd-${i}`, { decision: d, ref: ['ls-1', 'pc-1', 'pc-2'][i] }));
+const d = bulkLoad({ digest: { entries: decided, unread: 0 } });
+const q = d.ctx.Studio.reviewQueue;
+assert.equal(q.lowCount, 0);
+assert.equal(q.oneCount, 1);
+assert.equal(q.count, 1);
 console.log('ok bulk');

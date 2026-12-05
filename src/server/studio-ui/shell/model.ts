@@ -183,6 +183,18 @@ export const modelScript = String.raw`  // ─── Studio client model: buildM
     };
   }
 
+  function isOpenTask(t) { return t.status !== 'completed' && t.status !== 'dropped'; }
+
+  /** The status id wins; else the first milestone with an open task; else the last one. */
+  function pickActive(milestones, status) {
+    var wanted = status && status.activeMilestoneId;
+    var named = milestones.filter(function (m) { return m.id === wanted; })[0];
+    if (named) return named.id;
+    var open = milestones.filter(function (m) { return m.tasks.some(isOpenTask); })[0];
+    if (open) return open.id;
+    return milestones.length ? milestones[milestones.length - 1].id : null;
+  }
+
   /** api = { milestones, status, telemetry, runs, escalations, planChanges, logTail },
    *  the raw slices from the server. */
   function buildModel(api) {
@@ -203,13 +215,7 @@ export const modelScript = String.raw`  // ─── Studio client model: buildM
     });
     linkTasks(tasks, byId, archivedIds);
     milestones.forEach(finishMilestone);
-    var active = null;
-    milestones.some(function (m) {
-      var open = m.tasks.some(function (t) { return t.status !== 'completed'; });
-      if (open) active = m.id;
-      return open;
-    });
-    if (!active && milestones.length) active = milestones[milestones.length - 1].id;
+    var active = pickActive(milestones, api.status);
     // Until the pipeline status has loaded there are no style decisions to list
     var styleDecisions = api.status ? api.status.styleDecisions : [];
     return {
@@ -225,13 +231,27 @@ export const modelScript = String.raw`  // ─── Studio client model: buildM
     };
   }
 
-  /** Stores the model and keeps the shared milestone selection valid. */
+  /** Stores the model. The selection follows the active milestone unless the owner picked another. */
   Studio.setModel = function (model) {
-    Studio.model = model;
     var S = Studio.state;
     var known = model.milestones.some(function (m) { return m.id === S.milestoneId; });
-    if (!known) S.milestoneId = model.activeMilestoneId;
+    var followed = !S.milestoneId || S.milestoneId === S.autoMilestoneId;
+    Studio.model = model;
+    if (!known || followed) S.milestoneId = model.activeMilestoneId;
+    S.autoMilestoneId = model.activeMilestoneId;
   };
+  // The only place that answers which milestone is active (the router once defined its own).
+  Object.defineProperty(Studio, 'activeMilestone', {
+    configurable: true,
+    get: function () {
+      return function (model) {
+        var m = model || Studio.model;
+        var list = (m && m.milestones) || [];
+        return list.filter(function (x) { return x.id === m.activeMilestoneId; })[0] || null;
+      };
+    },
+    set: function () { /* an older definition must not replace this one */ }
+  });
   Studio.buildModel = buildModel;
 
 `;

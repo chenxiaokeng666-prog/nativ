@@ -103,39 +103,8 @@ export const reviewScript = String.raw`  var esc = Studio.ui.esc;
   }
   Studio.reviewRow = reviewRow;
 
-  // ─── Bulk review: low-risk group, undo banner and the one-click group ───
-  var LOW_KEYS = ['addDependencies', 'removeDependencies', 'notes'];
-  var batch = null;
-  var bulkBusy = false;
-
-  function notHeld(x) { return x.status === 'proposed' && !(x.review && x.review.held); }
-  function isLowChange(c) {
-    var keys = Object.keys(c.change || {});
-    return notHeld(c) && keys.length > 0 && keys.every(function (k) { return LOW_KEYS.indexOf(k) >= 0; });
-  }
-
-  function lowRisk() {
-    var out = [];
-    (pipe.lessons || []).filter(notHeld).forEach(function (l) {
-      out.push({ id: l.id, kind: 'lesson', tag: 'Lesson', text: l.insight || l.text || l.id });
-    });
-    (pipe.planChanges || []).filter(isLowChange).forEach(function (c) {
-      out.push({ id: c.id, kind: 'plan_change', tag: 'Plan change', text: c.reason || c.summary || c.id });
-    });
-    return out;
-  }
-
-  // Only plan changes that touch more than notes and dependencies, and escalations.
-  function oneClick() {
-    var out = [];
-    (pipe.planChanges || []).filter(function (c) { return notHeld(c) && !isLowChange(c); }).forEach(function (c) {
-      out.push({ id: c.id, tag: 'Plan change', text: c.reason || c.summary || c.id });
-    });
-    (pipe.escalations || []).forEach(function (e) {
-      out.push({ id: e.id || e.taskId, tag: 'Escalation', text: e.details || e.type || 'Needs a decision' });
-    });
-    return out;
-  }
+  // ─── Bulk review: rows and actions come from Studio.reviewQueue ───
+  var queue = Studio.reviewQueue;
 
   function lowRow(i) {
     return Studio.tiles.feedRow({ title: i.tag, detail: i.text, kind: i.kind });
@@ -149,18 +118,16 @@ export const reviewScript = String.raw`  var esc = Studio.ui.esc;
 
   function summaryHtml(low) {
     var lessons = low.filter(function (i) { return i.kind === 'lesson'; }).length;
-    var html = Studio.right.reviewSummary({ lessons: lessons, planChanges: low.length - lessons,
-      batch: batch, hasKey: !!pipe.session.human, now: Date.now() });
-    if (bulkBusy) return '<div class="review-summary"><strong>Approving...</strong></div>';
-    return html;
+    return Studio.right.reviewSummary({ lessons: lessons, planChanges: low.length - lessons,
+      batch: queue.batch, hasKey: !!pipe.session.human, now: Date.now() });
   }
 
   function bulkHtml() {
     if (typeof Studio.tiles === 'undefined' || !Studio.tiles.frame) return '';
-    var low = lowRisk();
-    var one = oneClick();
+    var low = queue.low;
+    var one = queue.one;
     var out = '';
-    if (low.length || batch) {
+    if (low.length || queue.batch) {
       out += summaryHtml(low) + Studio.tiles.frame({ title: 'Low risk · ' + low.length,
         state: low.length ? 'ready' : 'empty', emptyText: 'Nothing low-risk is waiting.',
         body: '<p class="rv-note-line">Lessons and plan reorders. None of them change data or contracts.</p>' +
@@ -172,39 +139,6 @@ export const reviewScript = String.raw`  var esc = Studio.ui.esc;
           'changes are never bulk-approved.</p>' + one.map(oneRow).join('') });
     }
     return out;
-  }
-
-  function bulkApprove() {
-    bulkBusy = true;
-    Studio.repaint('review');
-    postJson('/api/pipeline/review/bulk', { ids: lowRisk().map(function (i) { return i.id; }) }).then(function (r) {
-      bulkBusy = false;
-      if (r.batchId) {
-        var items = r.approved.map(function (id) { return { ref: id }; });
-        batch = { id: r.batchId, at: new Date().toISOString(), items: items };
-      }
-      fetchPipeline(['lessons', 'planChanges', 'digest']);
-      Studio.repaint('review');
-    }, function (err) {
-      bulkBusy = false;
-      toast(err.message);
-      Studio.repaint('review');
-    });
-  }
-
-  function bulkUndo() {
-    var id = batch.id;
-    postJson('/api/pipeline/review/bulk/undo', { batchId: id }).then(function () {
-      batch = null;
-      toast('Undone', 'ok');
-      fetchPipeline(['lessons', 'planChanges', 'digest']);
-      Studio.repaint('review');
-    }, function (err) {
-      var gone = err.code === 'UNDO_EXPIRED' || err.code === 'UNDO_DONE' || err.code === 'BATCH_NOT_FOUND';
-      if (gone) batch = null;
-      toast(err.message);
-      Studio.repaint('review');
-    });
   }
 
   function entries() { return pipe.digest.entries.map(current); }
@@ -292,8 +226,8 @@ export const reviewScript = String.raw`  var esc = Studio.ui.esc;
   Studio.registerPage('review', {
     deps: ['digest', 'session', 'lessons', 'planChanges', 'escalations'],
     actions: {
-      'rv-bulk': bulkApprove,
-      'rv-bulk-undo': bulkUndo,
+      'rv-bulk': function () { queue.markAllGood(); },
+      'rv-bulk-undo': function () { queue.undo(); },
       'rv-details': function () { Studio.go('home'); },
       'rv-decide': function () { Studio.go('home'); },
       'rv-filter': setFilter,

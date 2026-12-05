@@ -16,8 +16,14 @@ export const syncScript = queuePureScript + queueScript + String.raw`  // ──
     // Activity lanes and events; only the activity page reads this slice.
     'activity_change': ['activity'],
     // queue.json changes: the top-bar chip, Home queue line and long-pause banner.
-    'queue_change': ['queue']
+    'queue_change': ['queue'],
+    'attention_change': ['attention', 'agents'],
+    'inbox_change': ['attention', 'agents'],
+    'settings_change': ['agents', 'providers'],
+    'provider_change': ['providers', 'agents', 'attention']
   };
+  // These also move the live agents and the open decisions.
+  var LIVE_TRIGGERS = { activity_change: true, queue_change: true };
 
   function setLive(mode, detail) {
     live.mode = mode;
@@ -54,6 +60,7 @@ export const syncScript = queuePureScript + queueScript + String.raw`  // ──
     if (!parts) return;
     flashLive();
     queueRefresh(parts);
+    if (LIVE_TRIGGERS[type]) refetchLiveSlices();
     if (parts.indexOf('worktrees') !== -1) queueConsoleDiff();
   }
 
