@@ -30,7 +30,7 @@ console.log('ok muted not recorded row, trend, suggestion');
 assert.match(sum, /Is the team getting better\?/);
 assert.match(script, /onShow: function \(\) \{ loadSummary/);
 assert.match(script, /'bsum-by'/);
-assert.match(script, /title: 'Speed tests'/);
+assert.doesNotMatch(script, /title: 'Speed/, 'no fold title');
 console.log('ok page wires summary into the benchmarks screen');
 
 for (const id of ['firstTryRate', 'fixAttempts', 'minutesToVerified', 'scopeViolations']) {
@@ -48,6 +48,7 @@ assert.match(sum, /data-fact="milestone"/);
 assert.match(sum, /Studio\.names\.provider/);
 assert.match(sum, /The trend starts after two finished milestones\./);
 assert.match(css, /max-width: 1599px/);
-assert.match(script, /Studio\.ui\.fold/);
+assert.doesNotMatch(script, /Studio\.ui\.fold/, 'no fold on Benchmarks');
+assert.ok(!script.includes('Speed tests'), 'no Speed tests section');
 assert.ok(!/\bbtn primary\b/.test(script), 'old buttons gone');
-console.log('ok canvas facts, names helpers, two columns, folded speed tests');
+console.log('ok canvas facts, names helpers, two columns, no folds');

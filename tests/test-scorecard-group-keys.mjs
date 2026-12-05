@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { groupKey, Groups } from '../dist/core/scorecard/groups.js';
 import { renderScorecard } from '../dist/commands/scorecard-render.js';
-import { scorecardPage } from '../dist/server/studio-ui/pages/scorecard/index.js';
 
 // Keys keep null; absent means not grouped by it
 assert.deepEqual(groupKey('both', null, null), { role: null, model: null });
@@ -28,17 +27,11 @@ assert.doesNotMatch(text({ role: 'worker' }), /model/);
 assert.doesNotMatch(text({ model: 'sonnet' }), /role/);
 assert.match(text({ model: null }), /^model not recorded: /m);
 
-// Studio page
-const Studio = {
-  ui: { esc: String, skeleton: () => '' }, fmt: {}, api: () => new Promise(() => {}),
-  repaint() {}, registerPage() {},
-};
-new Function('Studio', scorecardPage.script)(Studio);
-const label = Studio.scorecardGroupLabel;
-assert.equal(label({ key: { role: 'w', model: null } }), 'w / model not recorded');
-assert.equal(label({ key: { role: null, model: 'm' } }), 'role not recorded / m');
-assert.equal(label({ key: { role: 'w' } }), 'w');
-assert.equal(label({ key: { model: null } }), 'model not recorded');
-assert.equal(label({ key: { role: null } }), 'role not recorded');
-assert.ok(!label({ key: { role: 'w' } }).includes('model'));
+// Labels in the printed scorecard (the Studio page is gone; nativ scorecard prints them)
+assert.match(text({ role: 'w', model: null }), /^w \/ model not recorded: /m);
+assert.match(text({ role: null, model: 'm' }), /^role not recorded \/ m: /m);
+assert.match(text({ role: 'w' }), /^w: /m);
+assert.match(text({ model: null }), /^model not recorded: /m);
+assert.match(text({ role: null }), /^role not recorded: /m);
+assert.doesNotMatch(text({ role: 'w' }), /model/);
 console.log('scorecard group keys ok');

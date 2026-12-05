@@ -71,11 +71,11 @@ assert.ok((await render({ ...base, trend: [] })).includes('The trend starts afte
 assert.match(html, /data-fact="milestone"/);
 console.log('ok trend and suggestion');
 
-// Speed tests folded at the bottom
-assert.match(html, /<details class="ui-fold"><summary class="ui-fold-summary">Speed tests/);
-assert.ok(html.indexOf('Speed tests') > html.indexOf('Open model settings') || html.indexOf('Speed tests') > html.indexOf('bench-grid'));
-assert.ok(html.includes('data-act="bench-run"'));
-console.log('ok speed tests folded');
+// No folds: Speed tests moved to Ctrl K (nativ bench)
+assert.ok(!html.includes('ui-fold'), 'no fold');
+assert.ok(!html.includes('Speed tests'), 'no Speed tests section');
+assert.ok(!html.includes('data-act="bench-run"'), 'no Run Benchmark control');
+console.log('ok no folds');
 
 // Two columns from 1599px down
 assert.match(benchmarksCss, /max-width: 1599px\) \{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
