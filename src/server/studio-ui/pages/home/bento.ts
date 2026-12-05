@@ -3,7 +3,7 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
   var TILE_TITLES = { agents: 'Live agents', usage: 'Usage window', first: 'Passed first try',
     milestone: 'Milestone', spend: 'Spend this week', mix: 'Model mix today', feed: 'Just happened',
     worktrees: 'Worktrees' };
-  var TILE_SIZE = { agents: 'span2 row2', feed: 'span2' };
+  var TILE_SIZE = { agents: 'span2 row2', mix: 'span2', feed: 'span2' };
   var TILE_ROUTES = { layout: '/api/pipeline/studio/home', agents: '/api/pipeline/agents',
     summary: '/api/pipeline/benchmarks/summary', usage: '/api/pipeline/usage',
     stats: '/api/pipeline/studio/home/stats' };
@@ -49,7 +49,7 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     var family = Studio.names.provider(a.provider || a.model).toLowerCase();
     var effort = Studio.names.effort(a.effort).replace(/^effort /, '');
     return { provider: family === Studio.names.unknown ? null : family,
-      model: a.model ? Studio.names.model(a.model) : null,
+      model: a.model ? Studio.names.model(a.model).replace(/^gemini-/, '') : null,
       effort: effort === Studio.names.unknown ? null : effort };
   }
 
@@ -183,7 +183,7 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
 
   function feedRow(e) {
     return Studio.tiles.feedRow({ title: e.task.title, detail: activityState(e.task),
-      time: Studio.fmt.clock(e.at), kind: FEED_KIND[Studio.status.bucket(e.task)] });
+      time: new Date(e.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), kind: FEED_KIND[Studio.status.bucket(e.task)] });
   }
 
   function feedTile(model) {
