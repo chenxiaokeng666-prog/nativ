@@ -212,6 +212,58 @@ assert.equal(typeof S.ctx.Studio.pages.tasks.actions['tasks-add'], 'function', '
 assert.equal(typeof S.ctx.Studio.pages.tasks.actions['tasks-wt-retry'], 'function', 'retry registered');
 assert.equal(S.ctx.Studio.pages.tasks.deps.slice().sort().join(), 'escalations,runs,tasks', 'deps');
 
+// Real Flow page inside the Tasks page: styled by a class that exists outside #panel-flow, and clickable.
+function realFlow() {
+  const R = setup('flow');
+  // d-1 -> w-1 -> p-2 makes the direct d-1 -> p-2 link implied.
+  const linked = JSON.parse(JSON.stringify(api));
+  const byId = (id) => linked.milestones[0].tasks.find((t) => t.id === id);
+  byId('w-1').dependencies = ['d-1'];
+  byId('p-2').dependencies = ['w-1', 'd-1'];
+  loadModel(R.ctx, linked);
+  vm.runInContext(wrapPage(pages.find((p) => p.id === 'flow').script), R.ctx);
+  vm.runInContext('Studio.calls = []; Studio.repaint = function () { Studio.calls.push("repaint"); };'
+    + ' Studio.openTask = function (id) { Studio.calls.push("open:" + id); };'
+    + ' Studio.closeDetail = function () { Studio.state.focusTaskId = null; };', R.ctx);
+  return R;
+}
+const flowCss = pages.find((p) => p.id === 'flow').css;
+const flowLines = flowCss.split('\n').filter(Boolean);
+assert.ok(flowLines.every((l) => l.startsWith('.flow-view ')), 'flow rules hang on .flow-view only');
+const classesIn = (h) => new Set([...h.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)));
+function checkTab(R, label) {
+  const h = R.paint();
+  assert.ok(h.includes('class="flow-view"'), `${label}: flow markup sits in .flow-view`);
+  assert.equal((h.match(/<h1>/g) || []).length, 1, `${label}: one heading`);
+  assert.equal((h.match(/data-ms-select/g) || []).length, 1, `${label}: one milestone select`);
+  const inside = h.slice(h.indexOf('class="flow-view"'));
+  const styled = [...classesIn(inside)].filter((c) => flowCss.includes('.' + c));
+  assert.ok(styled.includes('seg'), `${label}: switch is styled`);
+  for (const c of styled) {
+    assert.ok(flowLines.some((l) => l.includes('.flow-view') && l.includes('.' + c)), `${label}: ${c} rule`);
+  }
+  return { h, styled };
+}
+const RF = realFlow();
+let rf = checkTab(RF, 'plan');
+assert.ok(rf.styled.includes('node') && rf.styled.includes('canvas'), 'plan nodes and canvas styled');
+RF.press('flow-mode', { 'data-mode': 'timeline' });
+const planHtml = rf.h;
+rf = checkTab(RF, 'timeline');
+assert.notEqual(rf.h, planHtml, 'flow-mode changes the Tasks output');
+assert.match(rf.h, /data-mode="timeline" aria-pressed="true"/, 'timeline pressed');
+RF.press('flow-mode', { 'data-mode': 'plan' });
+const before = RF.paint();
+RF.ctx.__el = { checked: true };
+vm.runInContext("Studio.pages.tasks.actions['flow-implied'](__el, {})", RF.ctx);
+assert.ok(RF.ctx.Studio.calls.includes('repaint'), 'flow handlers repaint the current view');
+assert.notEqual(RF.paint(), before, 'flow-implied changes the Tasks output');
+RF.press('flow-focus', { 'data-id': 'w-1' });
+assert.ok(RF.ctx.Studio.calls.includes('open:w-1'), 'flow-focus opens the task');
+assert.ok(RF.paint().includes('class="canvas focus"'), 'focus dims the Tasks flow');
+RF.press('flow-clear', {});
+assert.equal(RF.ctx.Studio.state.focusTaskId, null, 'flow-clear closes');
+
 // Empty plan and source hygiene.
 const E = createStudio();
 loadModel(E, { milestones: [] });
