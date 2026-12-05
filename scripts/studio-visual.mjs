@@ -11,7 +11,7 @@ import { launchBrowser, BrowserError, findBrowser } from './studio-visual/browse
 import { collectPage } from './studio-visual/collect.mjs';
 import { compareItems, pageIssues, parseSpecRows, applyAllow, AllowError } from './studio-visual/compare.mjs';
 import { startVisualServer, loadAnswers, FIXTURE_DIR } from './studio-visual/server.mjs';
-import { loadMessyAnswers, messyIssues } from './studio-visual/real.mjs';
+import { PROBE, startStudio, copyProject, readScreen, screenIssues, factIssues } from './studio-visual/real.mjs';
 
 const { NOW: CLOCK } = await import(pathToFileURL(path.join(FIXTURE_DIR, 'base.mjs')).href);
 
@@ -29,13 +29,14 @@ class UsageError extends Error {}
 const ALLOW_DIR = path.join(FIXTURE_DIR, 'allow');
 
 function parseArgs(argv) {
-  const opts = { screen: null, width: 1440, theme: 'dark', check: false, messy: false, report: false,
+  const opts = { screen: null, width: 1440, theme: 'dark', check: false, messy: false, real: false, report: false,
     canvas: null, out: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--check') opts.check = true;
     else if (a === '--messy') opts.messy = true;
     else if (a === '--report') opts.report = true;
+    else if (a === '--real') opts.real = true;
     else if (['--width', '--theme', '--canvas', '--out'].includes(a)) {
       if (i + 1 >= argv.length) throw new UsageError(`${a} needs a value.`);
       opts[a.slice(2)] = argv[++i];
@@ -90,6 +91,7 @@ async function openPage(browser, opts, url, isStudio, hash) {
   await send('Emulation.setEmulatedMedia', { features: [
     { name: 'prefers-color-scheme', value: opts.theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: clockScript });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: PROBE });
   await send('Page.navigate', { url: url + (isStudio ? `#${hash}` : '') });
   await settle(page, isStudio, opts.theme);
   return page;
@@ -198,7 +200,7 @@ async function main() {
   const rows = specRows(dir);
   const browser = await launchBrowser(exe);
   try {
-    if (opts.messy) failures.push(...await messyRun(browser, opts, screens, renderStudioHtml));
+    if (opts.messy || opts.real) failures.push(...await realRun(browser, opts, screens, out));
     else for (const screen of screens) {
       const answers = await loadAnswers(screen);
       const server = await startVisualServer({ html: renderStudioHtml({ version: '1.0.0' }), answers });
@@ -217,30 +219,51 @@ async function main() {
   }
   writeIndex(out, names);
   console.log(`${failures.length} differences. Pictures written to ${out}`);
-  if ((opts.check || opts.messy) && !opts.report && failures.length) process.exitCode = 1;
+  if ((opts.check || opts.messy || opts.real) && !opts.report && failures.length) process.exitCode = 1;
 }
 
-// Studio alone on untidy answers; the words on each screen must follow the text rules.
-async function messyRun(browser, opts, screens, renderStudioHtml) {
-  const answers = await loadMessyAnswers();
-  const html = renderStudioHtml({ version: '1.0.0' });
-  const found = [];
-  for (const screen of screens) {
-    const server = await startVisualServer({ html, answers });
-    try {
-      const page = await openPage(browser, opts, `${server.origin}/`, true, HASH[screen] || screen);
-      const lines = await messyIssues(page, screen);
-      await page.close();
-      lines.forEach((l) => console.log(`messy ${l}`));
-      found.push(...lines);
-    } finally {
-      await server.close();
-    }
+// The untidy temp project (--messy) or a clean copy of the main checkout's records (--real).
+async function makeProject(opts) {
+  if (!opts.messy) {
+    const canvas = mainCheckoutCanvas();
+    return copyProject(canvas ? path.resolve(canvas, '..', '..', '..') : root);
   }
+  const file = path.join(root, 'tests', 'fixtures', 'studio-real', 'project.mjs');
+  const mod = await import(pathToFileURL(file).href);
+  return mod.buildMessyProject(path.join(root, 'dist'));
+}
+
+// The real Studio server on that project; the words, agents, tiles and facts of each screen are checked.
+async function realRun(browser, opts, screens, out) {
+  const label = opts.messy ? 'messy' : 'real';
+  const project = await makeProject(opts);
+  const studio = await startStudio({ distDir: path.join(root, 'dist'), project: project.dir,
+    slowProvider: opts.messy ? 'gemini-cli' : null });
+  const found = [];
+  const reads = [];
+  try {
+    for (const screen of screens) {
+      const page = await openPage(browser, opts, `${studio.origin}/`, true, HASH[screen] || screen);
+      const read = await readScreen(page);
+      const shot = await shoot(page, opts.width);
+      await page.close();
+      fs.writeFileSync(path.join(out, `${label}-${screen}-${opts.width}-${opts.theme}.png`),
+        Buffer.from(shot.data, 'base64'));
+      reads.push({ screen, read });
+      found.push(...screenIssues(screen, read, project.workers, studio.refused));
+    }
+    if (opts.screen === 'all') found.push(...factIssues(reads));
+    found.push(...studio.written());
+  } finally {
+    await studio.close();
+    project.remove();
+  }
+  found.forEach((l) => console.log(`${label} ${l}`));
   return found;
 }
 
-main().catch((err) => {
+// The Studio server code keeps timers alive, so the process ends here once the work is done.
+main().then(() => process.exit(process.exitCode ?? 0)).catch((err) => {
   const known = err instanceof AllowError || err instanceof CanvasError
     || err instanceof BrowserError || err instanceof UsageError;
   console.error(known ? err.message : (err.stack || String(err)));
