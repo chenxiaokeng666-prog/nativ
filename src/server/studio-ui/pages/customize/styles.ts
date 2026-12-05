@@ -5,7 +5,7 @@ html[data-right-panel="off"] .bento-app { grid-template-columns: var(--bento-sid
 @media (max-width: 720px) {
   html[data-right-panel="off"] .bento-app { grid-template-columns: minmax(0, 1fr); }
 }
-#panel-customize .cz { display: flex; flex-direction: column; gap: 18px; }
+#panel-customize .cz { display: flex; flex-direction: column; gap: 18px; line-height: normal; }
 #panel-customize .cz h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
 #panel-customize .cz-sub { font-size: 13px; color: var(--fg-3); margin-top: 4px; }
 #panel-customize .cz-tiles {
@@ -32,13 +32,13 @@ html[data-right-panel="off"] .bento-app { grid-template-columns: var(--bento-sid
 #panel-customize .cz-count { font-size: 12px; color: var(--fg-3); }
 #panel-customize .cz-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 #panel-customize .cz-tile {
-  min-height: 84px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line);
+  box-sizing: content-box; min-height: 84px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line);
   padding: 12px; font-size: 12px; color: var(--fg-2);
 }
 #panel-customize .cz-tile.span2 { grid-column: span 2; }
 #panel-customize .cz-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
 #panel-customize .cz-label { font-size: 13px; color: var(--fg-2); }
-#panel-customize .ui-seg { background: var(--surface); border: 1px solid var(--line); }
+#panel-customize .ui-seg { gap: 0; background: var(--surface); border: 1px solid var(--line); }
 #panel-customize .ui-seg-btn { min-height: 36px; padding: 0 14px; color: var(--fg-2); }
 #panel-customize .ui-seg-btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 #panel-customize .cz-panel {

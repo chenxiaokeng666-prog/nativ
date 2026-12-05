@@ -1,0 +1,16 @@
+[
+  { "text": "Theme", "property": "extra",
+    "reason": "#bento-placement Theme: the owner's task puts the theme switch below the canvas part" },
+  { "text": "Light", "property": "extra",
+    "reason": "#bento-placement Theme: the owner's task puts the theme switch below the canvas part" },
+  { "text": "Dark", "property": "extra",
+    "reason": "#bento-placement Theme: the owner's task puts the theme switch below the canvas part" },
+  { "text": "System", "property": "extra",
+    "reason": "#bento-placement Theme: the owner's task puts the theme switch below the canvas part" },
+  { "text": "About this workspace", "property": "extra",
+    "reason": "#bento-placement Project, branch, version: shown below the canvas part, not only in a tooltip" },
+  { "text": "Version", "property": "extra",
+    "reason": "#bento-placement Project, branch, version: shown below the canvas part, not only in a tooltip" },
+  { "text": "v1.0.0", "property": "extra",
+    "reason": "#bento-placement Project, branch, version: shown below the canvas part, not only in a tooltip" }
+]

@@ -20,7 +20,7 @@ export const customizeScript = String.raw`
   }
 
   function czPreviewTile(t) {
-    return '<div class="cz-tile span' + t[2] + '">' + esc(t[1]) + '</div>';
+    return '<div class="cz-tile' + (t[2] === 2 ? ' span2' : '') + '">' + esc(t[1]) + '</div>';
   }
 
   function czShown() { return CZ_TILES.filter(function (t) { return cz.tiles.indexOf(t[0]) >= 0; }); }
@@ -59,7 +59,7 @@ export const customizeScript = String.raw`
     var note = czHasKey() ? '' : '<p class="cz-note">' + CZ_KEY_NOTE + '</p>';
     var shown = czShown();
     return '<section class="cz-tiles">' + CZ_TILES.map(czToggleBtn).join('') + '</section>' + note +
-      '<section class="cz-preview cz-' + cz.density + '" aria-label="Preview">' +
+      '<section class="cz-preview" aria-label="Preview">' +
       '<div class="cz-count">Home preview · ' + shown.length + ' tiles</div>' +
       '<div class="cz-grid">' + shown.map(czPreviewTile).join('') + '</div></section>' +
       '<section class="cz-row"><span class="cz-label">Density</span>' + czDensity() + czPanelBox() + '</section>';
