@@ -31,4 +31,8 @@ const bench = pages.find((p) => p.id === 'benchmarks');
 assert.ok(!bench.script.includes('sc-retry') && !bench.css.includes('.sc-chip'), 'no scorecard leftovers');
 assert.ok(!bench.script.includes('REFRESH_MS = 2000'), 'no scorecard refresh timer');
 assert.ok(!bench.script.includes('Not measured:'), 'no scorecard notes');
+assert.ok(!bench.script.includes('scorecardGroupLabel'), 'no scorecard label helper in the page');
+assert.ok(commandsScript.includes("'nativ bench'"), 'speed tests are a named command too');
+assert.ok(!ids.includes('team'), 'no team page either');
+assert.equal(ids.filter((id) => id === 'benchmarks').length, 1, 'one Benchmarks page');
 console.log('scorecard page removal ok');
