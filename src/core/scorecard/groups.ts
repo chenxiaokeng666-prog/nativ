@@ -1,6 +1,7 @@
 // Groups scores by role and model; a missing role or model is kept as null.
 import type { ScorecardBy, ScorecardGroup } from './types.js';
 
+// The main chat session is the project manager, so "main" and "pm" share one group.
 // A key without role or model means "not grouped by this"; null means "not recorded".
 export function groupKey(
   by: ScorecardBy,
@@ -8,7 +9,7 @@ export function groupKey(
   model: string | null,
 ): ScorecardGroup['key'] {
   const key: ScorecardGroup['key'] = {};
-  if (by !== 'model') key.role = role;
+  if (by !== 'model') key.role = role === 'main' ? 'pm' : role;
   if (by !== 'role') key.model = model;
   return key;
 }

@@ -126,6 +126,13 @@ function scopeTask(g: Group, active: MasterPlanTask[]): string | null {
   return found.size === 1 ? [...found][0] : null;
 }
 
+// The main session only handed out a task another agent holds; it gets no credit for that.
+function dropHandedOut(groups: Group[]): void {
+  const held = new Set<string>();
+  for (const g of groups) if (g.kind !== 'main' && g.kind !== 'cli' && g.task) held.add(g.task.id);
+  for (const g of groups) if (g.kind === 'main' && g.task && held.has(g.task.id)) g.task = null;
+}
+
 function attribute(groups: Group[], plan: MasterPlan): Group[] {
   for (const g of groups) g.task = ownTask(g.events);
   const joined = joinCliEvents(groups);
@@ -139,6 +146,7 @@ function attribute(groups: Group[], plan: MasterPlan): Group[] {
     const id = scopeTask(g, active);
     if (id) g.task = { id, via: 'scope' };
   }
+  dropHandedOut(joined);
   return joined;
 }
 

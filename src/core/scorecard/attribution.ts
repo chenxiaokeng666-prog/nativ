@@ -84,12 +84,14 @@ function isHolder(e: ActivityEvent, taskId: string): boolean {
   return e.task?.id === taskId && HOLD_VIA.has(e.task.via);
 }
 
-// An agent lane or a worktree/env hold beats the main session's command.
-function isStrongHolder(e: ActivityEvent): boolean {
-  return e.lane.id.includes('/a:') || e.task?.via !== 'command';
+function isMainLane(id: string): boolean {
+  return !id.includes('/') && !id.startsWith('run:') && !id.startsWith('cli:');
 }
 
-/** Lane that last wrote a target file before `before`, else the lane holding the task. */
+/**
+ * Lane that last wrote a target file before `before`, else the last other lane holding the
+ * task. The main session only gets the task by holding it when no other lane did.
+ */
 export function doerLane(
   events: ActivityEvent[],
   task: ScoreTask,
@@ -97,18 +99,18 @@ export function doerLane(
 ): string | null {
   let writer: string | null = null;
   let holder: string | null = null;
-  let strongHolder: string | null = null;
+  let mainHolder: string | null = null;
   for (const e of events) {
     if (e.at > before) break;
     if (isHolder(e, task.id)) {
-      holder = e.lane.id;
-      if (isStrongHolder(e)) strongHolder = e.lane.id;
+      if (isMainLane(e.lane.id)) mainHolder = e.lane.id;
+      else holder = e.lane.id;
     }
     if (e.kind !== 'tool' || !e.data.path || e.data.outside) continue;
     const path = e.data.path;
     if (task.targetFiles.some((t) => matchesTarget(path, t))) writer = e.lane.id;
   }
-  return writer ?? strongHolder ?? holder;
+  return writer ?? holder ?? mainHolder;
 }
 
 export function doerOf(lane: string | null, infos: Map<string, LaneInfo>): Doer {

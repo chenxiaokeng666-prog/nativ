@@ -105,6 +105,20 @@ console.log('  ok ordering');
   console.log('  ok cli verify joins holder lane');
 }
 
+// The main session only handed out a task a worker holds: its lane has no task.
+{
+  const evs = [
+    ev(1, main, 'tool', { name: 'Bash', ok: true, nativ: 'task start', taskId: 'task-1' }, { task: wt('task-1') }),
+    ev(2, w1, 'tool', { name: 'Edit', ok: true, path: 'src/a.ts', added: 1, removed: 0 }, { task: wt('task-1') }),
+  ];
+  const out = foldLanes(evs, plan, NOW, opts);
+  assert.equal(out.find((l) => l.id === main.id).task, null);
+  assert.equal(out.find((l) => l.id === w1.id).task.id, 'task-1');
+  const alone = foldLanes([evs[0]], plan, NOW, opts);
+  assert.equal(alone[0].task.id, 'task-1');
+  console.log('  ok main session keeps no task a worker holds');
+}
+
 // Rule 3: a worker with no task takes the only in_progress task.
 {
   const one = planOf([task('task-1', 'in_progress'), task('task-2', 'pending')]);

@@ -125,7 +125,7 @@ assert.equal(r.scorecard.unattributedViolations, 1);
 const w = r.scorecard.groups.find((g) => g.key.role === 'worker');
 assert.equal(w.violations.byRule.out_of_scope, 3);
 assert.equal(w.violations.byRule.protected_path, 1);
-const main = r.scorecard.groups.find((g) => g.key.role === 'main');
+const main = r.scorecard.groups.find((g) => g.key.role === 'pm');
 assert.equal(main.violations.byRule.out_of_scope, 1);
 assert.equal(score(r, 't10').violations.late, 1);
 assert.equal(score(r, 't10').violations.protected_path, 1);

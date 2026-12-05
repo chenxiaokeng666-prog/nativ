@@ -27,3 +27,11 @@ console.log('  ok later main command does not override');
 events = [ev(main, 'tool', { name: 'Bash', ok: true }, hold)];
 assert.equal(doerLane(events, task, before), main.id);
 console.log('  ok main credited when no agent held');
+
+events = [
+  ev(main, 'tool', { name: 'Bash', ok: true }, { id: 'task-1', via: 'worktree' }),
+  ev(worker, 'tool', { name: 'Bash', ok: true }, hold),
+  ev(main, 'tool', { name: 'Bash', ok: true }, { id: 'task-1', via: 'worktree' }),
+];
+assert.equal(doerLane(events, task, before), worker.id);
+console.log('  ok main worktree command does not take the task from an agent');

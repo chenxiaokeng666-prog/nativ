@@ -10,7 +10,8 @@ import type { ScorecardGroup } from '../../core/scorecard/types.js';
 import { readTranscript } from '../../runner/transcript-view.js';
 import { transcriptFile } from '../../runner/transcript.js';
 import { loadSettings } from '../../core/settings/load.js';
-import { ROLES } from '../../core/settings/schema.js';
+import { familyOf } from '../../core/scorecard/benchmarks.js';
+import { ROLES, type SettingsRole } from '../../core/settings/schema.js';
 import type { ActivityFeed } from '../activity-feed.js';
 import { HttpError } from '../http-utils.js';
 import { readPlan } from '../plan-utils.js';
@@ -20,7 +21,7 @@ type Stats = { tasks: number; firstTryRate: number | null; costUsd: number | nul
 
 interface Card {
   key: string; role: string; taskId: string | null; runId: string | null;
-  provider: string; model: string | null; effort: string | null;
+  provider: string | null; model: string | null; effort: string | null;
   state: AgentState; step: number | null; doing: string; stats: Stats;
 }
 
@@ -49,8 +50,9 @@ function runsByRole(events: ActivityEvent[]): Map<string, number> {
   const counts = new Map<string, number>();
   const seen = new Set<string>();
   for (const e of events) {
-    const role = e.lane.role ?? infos.get(e.lane.id)?.role;
-    if (!role) continue;
+    const recorded = e.lane.role ?? infos.get(e.lane.id)?.role;
+    if (!recorded) continue;
+    const role = recorded === 'main' ? 'pm' : recorded;
     const ended = e.kind === 'run' && FINISHED.has(e.data.status) && !seen.has(e.data.runId);
     const stopped = e.kind === 'agent' && e.data.phase === 'stop' && !e.lane.runId;
     if (!ended && !stopped) continue;
@@ -70,6 +72,52 @@ function stepOf(root: string, runId: string | null): number | null {
   return last > 0 ? last : null;
 }
 
+const LIVE = ['active', 'paused'];
+
+// The main chat session shows even with no task; every other lane needs one.
+function isLiveCard(lane: Lane): boolean {
+  if (!LIVE.includes(lane.status)) return false;
+  if (lane.kind === 'main') return true;
+  return lane.role !== null && lane.task !== null;
+}
+
+// The main chat session is the project manager unless it started with another role.
+function cardRole(lane: Lane): string {
+  if (lane.kind === 'main' && (lane.role === null || lane.role === 'main')) return 'pm';
+  return lane.role as string;
+}
+
+function isSettingsRole(role: string): role is SettingsRole {
+  return (ROLES as readonly string[]).includes(role);
+}
+
+function liveCard(
+  root: string,
+  lane: Lane,
+  settings: ReturnType<typeof loadSettings>,
+  byRole: Map<string | null, ScorecardGroup>,
+  runs: Map<string, number>,
+): Card {
+  const role = cardRole(lane);
+  // Roles outside the settings list (qa-tester, backend) run on the worker setting.
+  const setting = settings.roles[isSettingsRole(role) ? role : 'worker'];
+  const recorded = lane.provider ?? familyOf(lane.model);
+  const ownSession = lane.kind === 'main' && role === 'pm';
+  return {
+    key: lane.id,
+    role,
+    taskId: lane.task?.id ?? null,
+    runId: lane.runId,
+    provider: ownSession ? recorded : recorded ?? setting.provider,
+    model: ownSession ? lane.model : lane.model ?? setting.model,
+    effort: ownSession ? lane.effort ?? null : lane.effort ?? setting.effort,
+    state: stateOf(lane),
+    step: stepOf(root, lane.runId),
+    doing: lane.last?.text ?? lane.task?.title ?? '',
+    stats: statsOf(byRole.get(role), runs.get(role) ?? 0),
+  };
+}
+
 /** GET /api/pipeline/agents: live runs plus idle roles; read-only. */
 export function handleAgents(root: string, feed: ActivityFeed) {
   const plan = readPlan(root);
@@ -83,26 +131,9 @@ export function handleAgents(root: string, feed: ActivityFeed) {
   const byRole = new Map<string | null, ScorecardGroup>();
   for (const g of folded.scorecard.groups) byRole.set(g.key.role ?? null, g);
 
-  const live = feed.snapshot().lanes.filter(
-    (l) => l.role !== null && l.task !== null && (l.status === 'active' || l.status === 'paused'),
-  );
-  const agents: Card[] = live.map((lane) => {
-    const setting = settings.roles[lane.role as (typeof ROLES)[number]];
-    return {
-      key: lane.id,
-      role: lane.role as string,
-      taskId: lane.task!.id,
-      runId: lane.runId,
-      provider: setting?.provider ?? 'unknown',
-      model: lane.model ?? setting?.model ?? null,
-      effort: setting?.effort ?? null,
-      state: stateOf(lane),
-      step: stepOf(root, lane.runId),
-      doing: lane.last?.text ?? lane.task!.title ?? '',
-      stats: statsOf(byRole.get(lane.role), runs.get(lane.role as string) ?? 0),
-    };
-  });
-  const busy = new Set(live.map((l) => l.role));
+  const live = feed.snapshot().lanes.filter(isLiveCard);
+  const agents = live.map((lane) => liveCard(root, lane, settings, byRole, runs));
+  const busy = new Set(agents.map((a) => a.role));
   for (const role of ROLES) {
     if (busy.has(role)) continue;
     const setting = settings.roles[role];
