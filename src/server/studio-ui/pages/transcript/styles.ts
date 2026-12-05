@@ -1,5 +1,7 @@
+import { runsListCss } from './runs-list.js';
+
 // Transcript page styles, scoped under #panel-transcripts (values from the Bento transcript canvas).
-export const transcriptCss = String.raw`
+const runCss = String.raw`
 #panel-transcripts .transcript { line-height: normal; display: flex; flex-direction: column; gap: 16px; }
 #panel-transcripts .thead { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 #panel-transcripts .thead-text { flex: 1 1 320px; }
@@ -65,3 +67,5 @@ export const transcriptCss = String.raw`
 #panel-transcripts .tr-empty { color: var(--fg-3); font-size: 13px; margin: 0; }
 #panel-transcripts .tr-error { color: var(--bad); margin: 0; }
 `;
+
+export const transcriptCss = runCss + runsListCss;

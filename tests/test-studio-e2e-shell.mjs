@@ -12,9 +12,10 @@ await runSuite('Studio shell end-to-end', 'ALL STUDIO SHELL E2E TESTS PASSED', a
   {
     const order = JSON.parse(/Studio\.order = (\[.*?\]);/.exec(served)[1]);
     same(order.filter((p) => p.nav !== false).map((p) => p.id), [
-      'home', 'activity', 'review', 'tasks', 'flow', 'agents',
+      'home', 'review', 'tasks', 'flow', 'agents',
       'worktrees', 'benchmarks', 'models', 'scorecard', 'database'],
-      'eleven sidebar entries');
+      'ten sidebar entries, the activity page is gone');
+    ok(!order.some((p) => p.id === 'activity'), 'no activity page is registered');
     same([...new Set(order.map((p) => p.group))].length, 3, 'three groups');
     const ctx = createStudio();
     loadModel(ctx, api);
@@ -149,7 +150,8 @@ await runSuite('Studio shell end-to-end', 'ALL STUDIO SHELL E2E TESTS PASSED', a
     run(ctx, `(function () { ${routerScript}\n })()`);
     ok(typeof listeners.hashchange === 'function', 'router listens for hashchange');
     ctx.Studio.state.view = 'tasks';
-    const cases = [['#canvas', 'flow'], ['#pods', 'agents'], ['#overview', 'home']];
+    const cases = [['#canvas', 'flow'], ['#pods', 'agents'], ['#overview', 'home'],
+      ['#activity', 'transcripts']];
     for (const [hash, view] of cases) {
       location.hash = hash;
       listeners.hashchange();
@@ -158,6 +160,15 @@ await runSuite('Studio shell end-to-end', 'ALL STUDIO SHELL E2E TESTS PASSED', a
       eq(els['crumb-view'], undefined, `${hash} touches no crumb`);
       ctx.Studio.state.view = 'tasks';
     }
+    eq(ctx.Studio.wantRunList, true, '#activity asks Transcripts for the list of runs');
     console.log('✔ Old links: #canvas to #flow, #pods to #agents, #overview to #home');
   }
 }, { countSetup: true });
+
+// The emoji check flags real emoji but allows the canvas glyphs.
+{
+  const flagged = ['\u{1F680}', '\u{2705}'];
+  const allowed = ['\u{2713}', '\u{2714}', '\u{25CF}'];
+  for (const ch of flagged) if (!emoji.test(ch)) throw new Error(`emoji should match U+${ch.codePointAt(0).toString(16)}`);
+  for (const ch of allowed) if (emoji.test(ch)) throw new Error(`emoji should not match U+${ch.codePointAt(0).toString(16)}`);
+}

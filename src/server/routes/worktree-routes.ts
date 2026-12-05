@@ -18,6 +18,7 @@ export interface PipelineWorktree extends WorktreeInfo {
   model: string | null;
   filesChanged: number;
   aheadOfDev: number;
+  baseBranch: string;
   gitError: string | null;
   state: 'working' | 'checking' | 'ready';
 }
@@ -27,8 +28,18 @@ async function countChanged(cwd: string): Promise<number> {
   return out.split('\n').filter(Boolean).length;
 }
 
-async function countAhead(cwd: string): Promise<number> {
-  const out = await git(cwd, ['rev-list', '--count', 'dev..HEAD']);
+export const DETACHED_BASE = 'detached HEAD';
+
+/** The main checkout's current branch: where worktree merges go. Throws on a detached HEAD. */
+async function baseBranchOf(root: string): Promise<string> {
+  const out = await git(root, ['symbolic-ref', '--short', 'HEAD']).catch(() => {
+    throw new Error(`the main checkout is on a detached HEAD, so there is no base branch`);
+  });
+  return out.trim();
+}
+
+async function countAhead(cwd: string, base: string): Promise<number> {
+  const out = await git(cwd, ['rev-list', '--count', `${base}..HEAD`]);
   return Number.parseInt(out.trim(), 10) || 0;
 }
 
@@ -39,7 +50,7 @@ interface GitCounts {
 }
 
 // A git failure is reported in `error` so the UI can show it, not hidden as 0.
-async function gitCounts(cwd: string): Promise<GitCounts> {
+async function gitCounts(cwd: string, base: string | null): Promise<GitCounts> {
   const errors: string[] = [];
   const count = async (read: (dir: string) => Promise<number>): Promise<number> => {
     try {
@@ -50,7 +61,7 @@ async function gitCounts(cwd: string): Promise<GitCounts> {
     }
   };
   const filesChanged = await count(countChanged);
-  const aheadOfDev = await count(countAhead);
+  const aheadOfDev = base === null ? 0 : await count((dir) => countAhead(dir, base));
   return { filesChanged, aheadOfDev, error: errors.length ? errors.join('; ') : null };
 }
 
@@ -124,6 +135,13 @@ export async function describeWorktrees(root: string, feed?: ActivityFeed): Prom
       .filter((l) => l.role === 'verifier' && l.status === 'active' && l.task)
       .map((l) => l.task!.id),
   );
+  let base: string | null = null;
+  let baseError: string | null = null;
+  try {
+    base = await baseBranchOf(root);
+  } catch (err) {
+    baseError = (err as Error).message;
+  }
   return Promise.all((await listGitWorktrees(root)).map(async (wt) => {
     const taskStatus = (wt.taskId && statusById.get(wt.taskId)) || null;
     let mergeBlockedReason: string | null = null;
@@ -133,11 +151,12 @@ export async function describeWorktrees(root: string, feed?: ActivityFeed): Prom
     else if (CircuitBreaker.getStatus(root, wt.taskId).tripped) mergeBlockedReason = 'Circuit breaker is tripped; resolve the escalation before merging';
     const agent = (wt.taskId && agentById.get(wt.taskId)) || null;
     const setting = agent ? roles[agent] : undefined;
-    const counts = await gitCounts(wt.path);
+    const counts = await gitCounts(wt.path, base);
     return {
       ...wt, taskStatus, mergeEligible: mergeBlockedReason === null, mergeBlockedReason,
       agent, provider: setting?.provider ?? null, model: setting?.model ?? null,
-      filesChanged: counts.filesChanged, aheadOfDev: counts.aheadOfDev, gitError: counts.error,
+      filesChanged: counts.filesChanged, aheadOfDev: counts.aheadOfDev, baseBranch: base ?? DETACHED_BASE,
+      gitError: [baseError, counts.error].filter(Boolean).join('; ') || null,
       state: stateOf(taskStatus, checkers.has(wt.taskId ?? '')),
     };
   }));
