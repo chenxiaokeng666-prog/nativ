@@ -4,6 +4,7 @@ export const flowCss = String.raw`.flow-view { min-width: 0; }
 .flow-view .fl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .flow-view .fl-top h2 { margin: 0; font-size: 14px; font-weight: 600; flex: 1 1 200px; }
 .flow-view .key { font-size: 12px; color: var(--fg-2); }
+.flow-view .key-done, .flow-view .key-working, .flow-view .key-checking, .flow-view .key-waiting { white-space: nowrap; }
 .flow-view .key-done i { color: var(--ok); font-style: normal; }
 .flow-view .key-working i { color: var(--run); font-style: normal; }
 .flow-view .key-checking i { color: var(--warn); font-style: normal; }
@@ -23,5 +24,6 @@ export const flowCss = String.raw`.flow-view { min-width: 0; }
 .flow-view .node.free { border: 1px dashed var(--ok); }
 .flow-view .canvas.focus .node:not(.hot) { opacity: .3; }
 .flow-view .node.sel { box-shadow: 0 0 0 3px var(--accent-soft); }
+.flow-view .fl-panel { line-height: normal; }
 .flow-view .fl-foot { font-size: 12px; color: var(--fg-3); }
 `;

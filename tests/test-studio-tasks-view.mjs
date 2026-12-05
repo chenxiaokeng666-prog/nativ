@@ -238,7 +238,8 @@ function checkTab(R, label) {
   assert.equal((h.match(/data-ms-select/g) || []).length, 1, `${label}: one milestone select`);
   const inside = h.slice(h.indexOf('class="flow-view"'));
   const styled = [...classesIn(inside)].filter((c) => flowCss.includes('.' + c));
-  assert.ok(styled.includes('seg'), `${label}: switch is styled`);
+  assert.ok(!styled.includes('seg') && !/data-act="flow-(mode|implied)"/.test(h), `${label}: no switch`);
+  assert.ok(!/implied link|type="checkbox"/.test(h), `${label}: no implied link control`);
   for (const c of styled) {
     assert.ok(flowLines.some((l) => l.includes('.flow-view') && l.includes('.' + c)), `${label}: ${c} rule`);
   }
@@ -247,17 +248,10 @@ function checkTab(R, label) {
 const RF = realFlow();
 let rf = checkTab(RF, 'plan');
 assert.ok(rf.styled.includes('node') && rf.styled.includes('canvas'), 'plan nodes and canvas styled');
-RF.press('flow-mode', { 'data-mode': 'timeline' });
-const planHtml = rf.h;
-rf = checkTab(RF, 'timeline');
-assert.notEqual(rf.h, planHtml, 'flow-mode changes the Tasks output');
-assert.match(rf.h, /data-mode="timeline" aria-pressed="true"/, 'timeline pressed');
-RF.press('flow-mode', { 'data-mode': 'plan' });
-const before = RF.paint();
-RF.ctx.__el = { checked: true };
-vm.runInContext("Studio.pages.tasks.actions['flow-implied'](__el, {})", RF.ctx);
-assert.ok(RF.ctx.Studio.calls.includes('repaint'), 'flow handlers repaint the current view');
-assert.notEqual(RF.paint(), before, 'flow-implied changes the Tasks output');
+assert.ok(!rf.h.includes('data-from="d-1" data-to="p-2"'), 'the implied link d-1 to p-2 is not drawn');
+assert.equal((rf.h.match(/<path class="wire/g) || []).length, 2, 'only d-1 to w-1 and w-1 to p-2 are drawn');
+assert.ok(!/data-mode=|What happened/.test(rf.h), 'no timeline switch in the Tasks Flow tab');
+assert.ok(rf.h.includes('An arrow means'), 'the foot sentence is shown');
 RF.press('flow-focus', { 'data-id': 'w-1' });
 assert.ok(RF.ctx.Studio.calls.includes('open:w-1'), 'flow-focus opens the task');
 assert.ok(RF.paint().includes('class="canvas focus"'), 'focus dims the Tasks flow');
