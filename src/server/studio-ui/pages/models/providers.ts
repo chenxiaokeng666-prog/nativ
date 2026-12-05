@@ -192,6 +192,13 @@ export const modelsProvidersScript = String.raw`  var ROUTES = ${JSON.stringify(
     paintFamilies();
   }
 
+  // Entry point for Ctrl K: the family's existing connect form, open in its card.
+  Studio.openProviderForm = function (f) {
+    famView.open[f] = true;
+    Studio.go('models');
+    paintFamilies();
+  };
+
   function startFamilies() {
     famView.since = Date.now();
     armNoAnswer();

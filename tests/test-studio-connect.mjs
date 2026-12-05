@@ -79,3 +79,18 @@ await page.actions['models-save-key'](keyEl);
 html = parts.openaiform.innerHTML;
 assert.ok(html.includes('no system credential store on this machine'), 'store unavailable');
 console.log('ok api states');
+
+// Ctrl K entry point: opens the family's form, and a connected family can disconnect there.
+const went = [];
+Studio.go = (v) => went.push(v);
+providers = [providers[0], { ...providers[1], state: 'connected', keySource: 'system credential store' }];
+pipe.providers = providers;
+Studio.openProviderForm('openai');
+assert.deepEqual(went, ['models'], 'opens Models');
+assert.ok(parts.openaiform.innerHTML.includes('Disconnect'), 'form open in the card');
+assert.ok(parts.openaihead.innerHTML.includes('Re-check'), 'card button stays Re-check');
+reply = { ok: true, body: { ok: true } };
+await page.actions['models-disconnect'](attr({ 'data-provider': 'openai-api' }));
+assert.ok(posts.some((p) => p.url === '/api/pipeline/providers/disconnect'), 'disconnect route');
+assert.ok(!parts.openaiform.innerHTML.includes('sk-test-value'), 'no key shown');
+console.log('ok ctrl k connect');
