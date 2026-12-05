@@ -37,4 +37,22 @@ assert.throws(() => applyAllow([], [entry], rows, 1440), AllowError, 'stale entr
 assert.throws(() => validateAllow([{ ...entry, text: '*' }], rows), AllowError, 'wildcard');
 assert.throws(() => validateAllow([{ ...entry, reason: '#bento-placement Nope' }], rows),
   AllowError, 'unknown row');
+const ph = (text) => item({ text });
+assert.deepEqual(compareItems([ph('[$]')], [ph('$18.40')]), [], 'single amount');
+assert.deepEqual(compareItems([ph('[$]')], [ph('$1,204.50')]), [], 'thousands commas');
+const sentence = 'would save about [$] a milestone.';
+assert.deepEqual(compareItems([ph(sentence)], [ph('would save about $3 a milestone.')]), [],
+  'in a sentence');
+assert.deepEqual(props(compareItems([ph(sentence)], [ph('would save about lots a milestone.')])),
+  ['missing', 'extra'], 'sentence text must match');
+const styled = compareItems([ph('[$]')], [item({ text: '$18.40', fontSize: 16 })]);
+assert.deepEqual(props(styled), ['fontSize'], 'style still checked');
+assert.equal(styled[0].text, '[$]', 'allow uses canvas text');
+assert.match(styled[0].line, /^"\[\$\]" \(as "\$18\.40"\) fontSize/, 'report names the pair');
+assert.deepEqual(props(compareItems([ph('[$]')], [])), ['missing'], 'unpaired placeholder');
+assert.deepEqual(props(compareItems([], [ph('$18.40')])), ['extra'], 'leftover amount');
+const two = compareItems([ph('[$]'), ph('[$]')], [ph('$1.00')]);
+assert.deepEqual(props(two), ['missing'], 'second placeholder unpaired');
+assert.deepEqual(props(compareItems([ph('[n]')], [ph('4')])), ['missing', 'extra'], 'literal [n]');
+assert.deepEqual(compareItems([ph('[n]')], [ph('[n]')]), [], 'equal [n]');
 console.log('studio visual compare: ok');
