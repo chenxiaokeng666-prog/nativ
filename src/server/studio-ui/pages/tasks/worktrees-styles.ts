@@ -19,5 +19,11 @@ export const worktreesCss = `
 #panel-tasks .wt-sub { font-size: 12px; color: var(--fg-2); }
 #panel-tasks .wt-files { font-size: 14px; font-weight: 600; }
 #panel-tasks .wt-state { font-size: 13px; font-weight: 500; }
-#panel-tasks .wt-card .ui-btn { min-height: 40px; padding: 0 14px; border-radius: 8px; font-weight: 400; }
+#panel-tasks .wt-card .ui-btn {
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: transparent;
+  font-weight: 400;
+}
 `;

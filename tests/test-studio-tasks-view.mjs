@@ -104,7 +104,7 @@ assert.ok(!/merge"|>Merge</i.test(html.replace(/Ready to merge|merges a copy/g, 
 
 // Every worktree field shows, and a failed load shows Retry.
 for (const w of worktrees) {
-  for (const field of [w.branch, w.agent, w.provider, w.model, `${w.filesChanged} files`]) {
+  for (const field of [w.branch, w.agent, w.provider, w.model, `${w.filesChanged} file${w.filesChanged === 1 ? '' : 's'} changed`]) {
     assert.ok(html.includes(field), `worktree ${w.taskId} shows ${field}`);
   }
 }
@@ -186,7 +186,7 @@ assert.ok(!page.script.includes('wt-merge'), 'no merge hook');
 assert.ok(!page.script.includes('worktrees/action'), 'no merge endpoint');
 assert.ok(!page.script.includes('Merge to'), 'no merge dialog');
 assert.ok(page.script.includes('Studio.tiles.stat'), 'uses the stat tile');
-assert.ok(page.script.includes('Studio.tiles.agentRow'), 'uses the agent row');
+assert.ok(page.script.includes('ui-btn-outline'), 'uses the shared outline button');
 assert.ok(page.script.includes('/api/pipeline/worktrees'), 'reads worktrees');
 assert.ok(page.script.includes('nativ-studio:tasks-tab'), 'storage key');
 assert.ok(html.includes('class="board"'), 'board element');
