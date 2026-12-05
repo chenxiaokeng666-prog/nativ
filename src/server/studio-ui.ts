@@ -11,6 +11,7 @@ import { shellCss } from './studio-ui/styles/shell.js';
 import { consoleCss } from './studio-ui/styles/console.js';
 import { strategistCss } from './studio-ui/styles/strategist.js';
 import { tilesCss } from './studio-ui/styles/tiles.js';
+import { controlsCss } from './studio-ui/styles/controls.js';
 import { rightPanelCss } from './studio-ui/styles/right-panel.js';
 import { dialogsCss } from './studio-ui/styles/dialogs.js';
 import { responsiveCss } from './studio-ui/styles/responsive.js';
@@ -50,6 +51,7 @@ const STYLES = [
   consoleCss,
   strategistCss,
   tilesCss,
+  controlsCss,
   rightPanelCss,
   ...pages.map((p) => p.css),
   dialogsCss,
