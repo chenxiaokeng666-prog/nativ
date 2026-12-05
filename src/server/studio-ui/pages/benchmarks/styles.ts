@@ -12,7 +12,10 @@ export const benchmarksCss = String.raw`/* Benchmarks */
 #panel-benchmarks .bench-card { gap: 6px; padding: 16px; }
 #panel-benchmarks .bench-tile { gap: 14px; padding: 18px; }
 #panel-benchmarks .bench-span2 { grid-column: span 2; }
+#panel-benchmarks .bench-trend { gap: 10px; }
 #panel-benchmarks .bench-full { grid-column: 1 / -1; }
+#panel-benchmarks .bench-verdict, #panel-benchmarks .bench-sofar, #panel-benchmarks .bench-target, #panel-benchmarks .bench-note, #panel-benchmarks .bench-h, #panel-benchmarks .bar-row { line-height: normal; }
+#panel-benchmarks .bench-suggest .ui-btn-primary { border: 0; }
 #panel-benchmarks .bench-verdict { font-size: 12px; font-weight: 600; }
 #panel-benchmarks .bench-value { font-size: 32px; font-weight: 600; letter-spacing: -0.02em; line-height: normal; }
 #panel-benchmarks .bench-value-empty { font-size: 20px; }

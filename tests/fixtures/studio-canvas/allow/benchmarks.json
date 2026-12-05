@@ -1,1 +1,17 @@
-[]
+[
+  {
+    "text": "Speed tests",
+    "property": "extra",
+    "reason": "#bento-placement Speed tests: kept as a folded section at the bottom, the canvas has no place for it"
+  },
+  {
+    "text": "Run Benchmark",
+    "property": "extra",
+    "reason": "#bento-placement Speed tests: the run button inside the folded section"
+  },
+  {
+    "text": "No benchmark report yet. Run the synthetic matrix to score all five pipeline scenarios.",
+    "property": "extra",
+    "reason": "#bento-placement Speed tests: the empty line inside the folded section"
+  }
+]

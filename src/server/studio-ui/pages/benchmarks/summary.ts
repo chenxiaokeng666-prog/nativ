@@ -115,7 +115,7 @@ export const summaryScript = String.raw`  var esc = Studio.ui.esc;
   function trendTile(d) {
     var active = Studio.activeMilestone(Studio.model);
     var attr = active ? ' data-milestone="' + esc(active.id) + '"' : '';
-    return '<section class="bench-tile bench-span2" data-fact="milestone"' + attr +
+    return '<section class="bench-tile bench-span2 bench-trend" data-fact="milestone"' + attr +
       '><h2 class="bench-h">First-try rate by milestone</h2>' + trendBody(d, firstTryTarget(d)) + '</section>';
   }
 
