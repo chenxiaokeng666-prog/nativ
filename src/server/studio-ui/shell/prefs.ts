@@ -29,10 +29,4 @@ export const prefsScript = String.raw`  // ─── Browser preferences ──�
   document.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('.home-needs')) Studio.setRightPanel(true);
   });
-  Studio.onPaint(function () {
-    document.querySelectorAll('.home-needs:not([role])').forEach(function (el) {
-      el.setAttribute('role', 'button');
-      el.setAttribute('tabindex', '0');
-    });
-  });
 `;

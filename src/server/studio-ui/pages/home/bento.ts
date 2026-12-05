@@ -266,7 +266,7 @@ export const bentoScript = String.raw`  var DEFAULT_TILES = ['agents', 'usage', 
     var hidden = typeof Studio.prefs === 'object' && Studio.prefs && Studio.prefs.rightPanel === false;
     var count = model ? model.needsYou.length : 0;
     if (!hidden || !count) return '';
-    return '<span class="home-needs">Needs you · ' + count + '</span>';
+    return '<button type="button" class="home-needs">Needs you · ' + count + '</button>';
   }
 
   function queueBtn(act, text, busyText, variant, icon) {

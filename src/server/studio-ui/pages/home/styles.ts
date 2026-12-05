@@ -31,7 +31,7 @@ export const homeCss = String.raw`#panel-home .home { display: flex; flex-direct
 #panel-home .ui-head-actions { position: relative; }
 #panel-home .tile { line-height: normal; display: flex; flex-direction: column; gap: 10px; position: relative; }
 #panel-home .tile h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--fg); }
-#panel-home .home-needs { align-self: center; font-size: 13px; color: var(--warn); }
+#panel-home .home-needs { align-self: center; font-size: 13px; color: var(--warn); font-family: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
 #panel-home .bento-grid.compact { gap: 10px; }
 #panel-home .bento-grid.compact .tile { padding: 14px; }
 #panel-home .bento-grid.compact .agent-row { padding: 8px; }
