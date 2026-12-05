@@ -70,7 +70,7 @@ const NODE_SUITES = [
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
-  'studio-team', 'studio-redesign-e2e',
+  'studio-team', 'studio-e2e-shell', 'studio-e2e-tasks', 'studio-e2e-flow', 'studio-e2e-home', 'studio-e2e-agents',
   'studio-brand', 'studio-topbar', 'studio-pulse', 'studio-inspector', 'studio-worktrees',
   'studio-activity-api', 'studio-activity-shell', 'studio-activity', 'studio-activity-inspector',
   'studio-review-shell', 'studio-review-ui', 'studio-home-review', 'studio-review-sidebar',
