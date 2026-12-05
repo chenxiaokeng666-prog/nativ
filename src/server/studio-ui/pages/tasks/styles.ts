@@ -71,9 +71,12 @@ export const tasksCss = String.raw`#panel-tasks .tasks { display: flex; flex-dir
 #panel-tasks .col-head .dot { width: 8px; height: 8px; border-radius: 99px; }
 #panel-tasks .col-head .count {
   margin-left: auto;
+  min-width: 0;
   padding: 0;
   background: transparent;
+  border: 0;
   border-radius: 0;
+  line-height: normal;
   font-size: 12px;
   font-weight: 400;
   color: var(--fg-3);
@@ -111,5 +114,8 @@ export const tasksCss = String.raw`#panel-tasks .tasks { display: flex; flex-dir
 }
 #panel-tasks .wt-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 #panel-tasks .flow-bar { margin-bottom: 12px; }
+#panel-tasks .bad { color: var(--bad); }
+#panel-tasks .ui-fold-body .dropped { color: var(--fg-3); }
+#panel-tasks .ui-fold-body .row-right { margin-left: auto; }
 #panel-tasks .tempty { color: var(--fg-2); padding: 24px 0; }
 `;

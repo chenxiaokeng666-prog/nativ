@@ -128,7 +128,7 @@ for (const [id, col] of Object.entries(lanes)) {
   assert.ok(idsIn(html, col).includes(id), `${id} sits in ${col}`);
   assert.ok(html.includes(`Title of ${id}`), `${id} title`);
   assert.ok(html.includes(`data-act="tasks-open" data-tid="${id}"`), `${id} opens the inspector`);
-  assert.ok(html.includes('Backend'), `${id} agent label`);
+  assert.ok(html.includes('class="twho">backend'), `${id} role chip`);
   assert.ok(!html.includes(`data-act="task-dispatch" data-tid="${id}"`), `${id} has no dispatch`);
 }
 for (const [col, n] of [['waiting', 3], ['working', 1], ['checking', 1], ['done', 1]]) {
@@ -142,7 +142,7 @@ for (const tab of ['board', 'flow', 'worktrees']) {
   assert.ok(html.includes(`data-tab="${tab}"`), `tab ${tab}`);
 }
 assert.ok(html.includes('data-act="tasks-add"'), 'Add task button');
-assert.ok(html.includes('paused'), 'blocked card note');
+assert.ok(html.includes('style="color:var(--bad)">blocked<'), 'blocked card note in red');
 assert.ok(html.includes('ready'), 'ready card note');
 
 // A stored unknown tab falls back to Board, and clicks open the inspector.
@@ -199,7 +199,7 @@ assert.ok(!html.includes('<table'), 'board has no table');
 assert.ok(!/>Merge</.test(html), 'board has no merge button');
 assert.ok(!html.includes('Dispatch'), 'board has no dispatch button');
 assert.ok(html.includes('try 1 of 3'), 'running note');
-assert.ok(html.includes('Backend'), 'agent label on cards');
+assert.ok(html.includes('class="tmeta"'), 'role chip and note on cards');
 assert.ok(html.includes('class="tstats"'), 'stat row');
 assert.ok(html.includes('data-act="tasks-tab" data-tab="flow"'), 'flow tab action');
 assert.ok(html.includes('data-act="tasks-tab" data-tab="worktrees"'), 'worktrees tab action');
@@ -210,7 +210,7 @@ assert.equal(S.ctx.__store['nativ-studio:tasks-tab'], 'worktrees', 'last tab cho
 assert.equal(typeof S.ctx.Studio.pages.tasks.actions['tasks-tab'], 'function', 'tab action registered');
 assert.equal(typeof S.ctx.Studio.pages.tasks.actions['tasks-add'], 'function', 'add action registered');
 assert.equal(typeof S.ctx.Studio.pages.tasks.actions['tasks-wt-retry'], 'function', 'retry registered');
-assert.equal(S.ctx.Studio.pages.tasks.deps.slice().sort().join(), 'escalations,runs,tasks', 'deps');
+assert.equal(S.ctx.Studio.pages.tasks.deps.slice().sort().join(), 'agents,escalations,runs,tasks', 'deps');
 
 // Real Flow page inside the Tasks page: styled by a class that exists outside #panel-flow, and clickable.
 function realFlow() {
