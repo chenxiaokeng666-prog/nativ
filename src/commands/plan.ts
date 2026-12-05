@@ -29,6 +29,8 @@ export interface PlanProposeOptions {
   addFiles?: string;
   retiresTests?: string;
   notes?: string;
+  verifyTimeout?: number;
+  verify?: string;
   release?: boolean;
   drop?: boolean;
   replacedBy?: string;
@@ -65,6 +67,7 @@ function changeLines(c: PlanChange): string[] {
   if (b.release) lines.push('release: blocked to pending');
   if (b.notes !== undefined) lines.push(`notes become: ${b.notes}`);
   if (b.verifyTimeoutMs !== undefined) lines.push(`gate time limit becomes ${b.verifyTimeoutMs} ms`);
+  if (b.verificationCommand !== undefined) lines.push(`verify command becomes: ${b.verificationCommand}`);
   if (b.drop) {
     const to = b.drop.replacedBy ? `, replaced by ${b.drop.replacedBy}` : '';
     lines.push(`drop the task (${b.drop.reason}${to})`);
@@ -116,6 +119,8 @@ export async function runPlanPropose(taskId: string, targetDirArg?: string, opti
     addTargetFiles: ids(options.addFiles),
     retiresTests: retiresOf(options.retiresTests),
     notes: options.notes,
+    verifyTimeoutMs: options.verifyTimeout,
+    verificationCommand: options.verify,
     release: options.release,
     drop: options.drop ? { reason: options.reason, replacedBy: options.replacedBy } : undefined,
     reason: options.reason ?? '',
@@ -203,6 +208,7 @@ export interface PlanEditOptions {
   retiresTests?: string;
   notes?: string;
   verifyTimeout?: number;
+  verify?: string;
   release?: boolean;
   json?: boolean;
 }
@@ -218,6 +224,7 @@ export async function runPlanEdit(taskId: string, targetDirArg?: string, options
     retiresTests: retiresOf(options.retiresTests),
     notes: options.notes,
     verifyTimeoutMs: options.verifyTimeout,
+    verificationCommand: options.verify,
     release: options.release,
     reason: options.reason,
   });

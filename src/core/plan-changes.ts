@@ -32,6 +32,10 @@ function retiresRefusal(plan: MasterPlan, taskId: string, list: string[]): strin
 export function checkPlanChange(
   plan: MasterPlan, taskId: string, c: PlanChangeBody,
 ): string | { rewired: Rewire[] } {
+  const status = indexPlan(plan).live.get(taskId)?.status;
+  if (c.verificationCommand !== undefined && status === 'completed') {
+    return `${taskId} is completed, so its verification command can no longer change.`;
+  }
   if (c.retiresTests === undefined) return checkBase(plan, taskId, c);
   const refusal = retiresRefusal(plan, taskId, c.retiresTests);
   if (refusal) return refusal;
@@ -58,6 +62,7 @@ export interface PlanChangeBody {
   retiresTests?: string[];
   notes?: string;
   verifyTimeoutMs?: number;
+  verificationCommand?: string;
   release?: true;
   drop?: { reason: string; replacedBy?: string };
 }
@@ -103,6 +108,7 @@ export interface ProposePlanChangeInput {
   retiresTests?: string[];
   notes?: string;
   verifyTimeoutMs?: number;
+  verificationCommand?: string;
   release?: boolean;
   drop?: { reason?: string; replacedBy?: string };
   reason: string;
@@ -116,6 +122,7 @@ export const MAX_REASON = 500;
 export const MAX_NOTES = 2000;
 export const MAX_ID = 64;
 export const MAX_PATH = 260;
+export const MAX_COMMAND = 2000;
 const MAX_PENDING = 50;
 export function planChangesPath(root: string): string {
   return path.join(root, '.ai', 'plan_changes.json');
@@ -220,7 +227,7 @@ function equivalentKey(c: PlanChangeBody): string {
   return JSON.stringify([
     sorted(c.addDependencies), sorted(c.removeDependencies), sorted(c.addTargetFiles),
     c.retiresTests ? sorted(c.retiresTests) : null,
-    !!c.release, c.verifyTimeoutMs ?? null, c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
+    !!c.release, c.verifyTimeoutMs ?? null, c.verificationCommand ?? null, c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
     Object.keys(c).every((k) => k === 'notes') ? c.notes : null,
   ]);
 }

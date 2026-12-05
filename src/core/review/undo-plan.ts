@@ -45,6 +45,10 @@ function restoreTimeout(task: MasterPlanTask, before: Json): void {
   else delete task.verifyTimeoutMs;
 }
 
+function restoreCommand(task: MasterPlanTask, before: Json): void {
+  if (typeof before.verificationCommand === 'string') task.verificationCommand = before.verificationCommand;
+}
+
 function restoreRetires(task: MasterPlanTask, before: Json): void {
   if (Array.isArray(before.retiresTests)) task.retiresTests = [...before.retiresTests];
   else delete task.retiresTests;
@@ -91,6 +95,9 @@ function revertInPlan(plan: MasterPlan, rec: Json, before: Json): string | null 
   if (c.verifyTimeoutMs !== undefined && task.verifyTimeoutMs !== c.verifyTimeoutMs) {
     return `The gate time limit of ${task.id} changed since.`;
   }
+  if (c.verificationCommand !== undefined && task.verificationCommand !== c.verificationCommand) {
+    return `The verification command of ${task.id} changed since.`;
+  }
   if (c.retiresTests !== undefined && ['completed', 'dropped'].includes(task.status)) {
     return `${task.id} is ${task.status}.`;
   }
@@ -99,6 +106,7 @@ function revertInPlan(plan: MasterPlan, rec: Json, before: Json): string | null 
   if (c.notes !== undefined || c.release) restoreNotes(task, before);
   if (c.retiresTests !== undefined) restoreRetires(task, before);
   if (c.verifyTimeoutMs !== undefined) restoreTimeout(task, before);
+  if (c.verificationCommand !== undefined) restoreCommand(task, before);
   if (c.release) task.status = 'blocked';
   return null;
 }
