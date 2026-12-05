@@ -6,7 +6,7 @@ import { modelsSettingsScript } from './settings.js';
 
 export const modelsScript = String.raw`  var esc = Studio.ui.esc;
 ` + modelsRolesScript + modelsConnectScript + modelsProvidersScript + modelsSettingsScript + String.raw`
-  var m = { providers: [], settings: null, defaults: {}, draft: {}, nums: {}, serverIssues: [], hints: [], more: false, picked: null, saveError: '',
+  var m = { providers: [], settings: null, defaults: {}, draft: {}, nums: {}, serverIssues: [], hints: [], picked: null, saveError: '',
     error: '', busy: false, allow: null };
   function allowValue() {
     if (m.allow !== null) return m.allow;
@@ -55,7 +55,7 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
     }
     if (!m.settings) return '<div class="skeleton"></div>';
     return '<section class="mroles" aria-label="Roles">' + roleTable(m) + footArea() + '</section>' +
-      serverIssueList() + saveErrorLine() + moreArea();
+      serverIssueList() + saveErrorLine();
   }
 
   function renderModels() {
@@ -193,8 +193,6 @@ export const modelsScript = String.raw`  var esc = Studio.ui.esc;
         draftRole(el.getAttribute('data-role'), 'effort', el.getAttribute('data-val'));
         Studio.repaint('models');
       },
-      'models-more': function () { m.more = !m.more; Studio.repaint('models'); },
-      'models-tier1': function () { if (Studio.openTier1) Studio.openTier1(); },
       'models-row-access': function (el) {
         var f = el.getAttribute('data-family');
         if (!famView.open[f]) toggleAccess(f);

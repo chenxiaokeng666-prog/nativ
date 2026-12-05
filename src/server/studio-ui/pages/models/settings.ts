@@ -32,17 +32,8 @@ export const modelsSettingsScript = String.raw`  var NUM_FIELDS = [
       '</span></label>';
   }
 
-  function tier1Row() {
-    return '<div class="more-tier"><span>Tier 1 AI</span>' +
-      '<button type="button" class="more-open" data-act="models-tier1">Open</button></div>';
-  }
-
-  function moreArea() {
-    var open = !!m.more;
-    var head = '<button type="button" class="more-toggle" data-act="models-more" aria-expanded="' + open +
-      '">More settings</button>';
-    if (!open) return '<div class="more">' + head + '</div>';
-    return '<div class="more">' + head + '<div class="settings">' +
-      NUM_FIELDS.map(function (f) { return numField(f[0], f[1]); }).join('') + '</div>' + tier1Row() + '</div>';
+  // Kept for the Settings dialog; the Models page does not render it.
+  function numberSettings() {
+    return '<div class="settings">' + NUM_FIELDS.map(function (f) { return numField(f[0], f[1]); }).join('') + '</div>';
   }
 `;

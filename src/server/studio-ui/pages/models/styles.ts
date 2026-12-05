@@ -56,9 +56,6 @@ export const modelsCss = String.raw`#panel-models .models { display: flex; flex-
 #panel-models .mfoot-refresh { border: 1px solid var(--line-2); background: transparent; color: var(--fg); }
 #panel-models .mfoot-save { border: 0; background: var(--fg); color: var(--bg); font-weight: 600; }
 #panel-models .mfoot-save.is-off { background: var(--line); color: var(--fg-2); cursor: not-allowed; }
-#panel-models .more-toggle, #panel-models .more-open { align-self: flex-start; background: none; border: 1px solid var(--line-2); border-radius: 8px; color: var(--fg); padding: 8px 12px; font-size: 13px; font-family: inherit; cursor: pointer; }
-#panel-models .more { display: flex; flex-direction: column; gap: 10px; }
-#panel-models .more-tier { display: flex; align-items: center; gap: 12px; font-size: 13px; }
 #panel-models .locked-msg { color: var(--bad); font-size: 12.5px; margin: 6px 0 0; }
 #panel-models .settings { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 #panel-models .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
