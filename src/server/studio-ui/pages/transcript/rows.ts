@@ -45,8 +45,8 @@ export const transcriptRowsScript = String.raw`  var esc = Studio.ui.esc;
   }
 
   function bubble(text, meta, plain) {
-    return '<div class="bubble' + (plain ? ' plain' : '') + '"><span data-raw>' + esc(text) +
-      '</span><div class="meta">' + esc(meta) + '</div></div>';
+    return '<div class="bubble' + (plain ? ' plain' : '') + '" data-raw>' + esc(text) +
+      '<div class="meta">' + esc(meta) + '</div></div>';
   }
 
   var YOU_TINT = { color: 'var(--fg)', bg: 'var(--surface-2)' };
