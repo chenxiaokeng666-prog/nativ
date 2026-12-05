@@ -30,7 +30,7 @@ console.log('ok muted not recorded row, trend, suggestion');
 assert.match(sum, /Is the team getting better\?/);
 assert.match(script, /onShow: function \(\) \{ loadSummary/);
 assert.match(script, /'bsum-by'/);
-assert.match(script, /title: 'Speed tests'/);
+assert.doesNotMatch(script, /title: 'Speed/, 'no fold title');
 console.log('ok page wires summary into the benchmarks screen');
 
 for (const id of ['firstTryRate', 'fixAttempts', 'minutesToVerified', 'scopeViolations']) {

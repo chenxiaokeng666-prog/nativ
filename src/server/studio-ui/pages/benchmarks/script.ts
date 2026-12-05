@@ -1,7 +1,7 @@
 // Benchmarks view script.
 import { summaryScript } from './summary.js';
 
-export const benchmarksScript = summaryScript + String.raw`  // Speed tests live in the terminal (nativ bench); this screen has no folds.
+export const benchmarksScript = summaryScript + String.raw`  // Speed runs live in the terminal (nativ bench); this screen has no folds.
   function renderBenchmarks() {
     return '<div class="bench">' + benchSummary() + '</div>';
   }
