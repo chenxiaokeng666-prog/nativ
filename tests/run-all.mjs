@@ -86,12 +86,13 @@ const TSX_SUITES = [
   'studio-tiles', 'studio-transcript-api', 'studio-transcript',
   'studio-bento-responsive', 'studio-home-queue', 'plan-check',
   'validate-strict', 'plan-check-refusal', 'module-boundaries', 'state-paths',
-  'single-writer',
+  'undo-owners',
 ];
 
-// Suites that need arguments. Widen the lint to all of src once the routing tasks are done.
+// Suites that need arguments; the lint covers all of src.
 const SCOPED_SUITES = [
-  { name: 'no-state-literals', args: ['src/modules/state'] },
+  { name: 'no-state-literals', args: ['src'] },
+  { name: 'single-writer', args: ['--strict'] },
 ];
 
 export const SUITE_NAMES = [...NODE_SUITES, ...TSX_SUITES, ...SCOPED_SUITES.map((s) => s.name)];

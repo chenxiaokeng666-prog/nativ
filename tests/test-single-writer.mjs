@@ -15,6 +15,38 @@ const OWNERS = {
   plan: ['src/modules/plan/plan-store.ts'],
   escalations: ['src/modules/governance/escalation-store.ts'],
   config: ['src/modules/settings/settings-write.ts'],
+  learnings: ['src/core/learnings.ts'],
+  planChanges: ['src/core/plan-changes.ts'],
+  dbSchema: ['src/governor/patch-applier.ts'],
+  apiContracts: ['src/governor/patch-applier.ts'],
+  auditLog: ['src/governor/patch-applier.ts'],
+  context: ['src/core/setup/project-seed.ts'],
+  uiSpecs: ['src/core/setup/project-seed.ts'],
+  subagentsDir: ['src/core/setup/project-seed.ts'],
+  tasteDir: ['src/core/setup/project-seed.ts'],
+  telemetry: ['src/core/telemetry.ts'],
+  providerState: ['src/providers/access.ts'],
+  eventsDir: ['src/core/activity/event-log.ts'],
+  stop: ['src/core/stop-flag.ts'],
+  benchmarkReport: ['src/commands/bench.ts'],
+  eventsPruneStamp: ['src/commands/hook-event.ts'],
+  attention: ['src/core/attention.ts'],
+  conversations: ['src/core/hooks/conversation-map.ts'],
+  inboxDir: ['src/core/inbox.ts'],
+  archiveDir: ['src/core/milestone-archive.ts'],
+  notifyState: ['src/core/notify.ts'],
+  reviewDigest: ['src/core/review-digest.ts'],
+  reviewBulk: ['src/core/review/bulk.ts'],
+  reviewLock: ['src/core/review/review-run.ts'],
+  scorecardLock: ['src/core/scorecard/rollup.ts'],
+  ledger: ['src/core/task-ledger.ts'],
+  logsDir: ['src/core/verifier/output-digest.ts'],
+  modelsCache: ['src/providers/discovery.ts'],
+  runsDir: ['src/runner/agent-supervisor.ts'],
+  queue: ['src/runner/orchestrator.ts'],
+  queueLock: ['src/runner/orchestrator.ts'],
+  transcriptsDir: ['src/runner/transcript.ts'],
+  prodAudit: ['src/server/routes/db-routes.ts'],
 };
 const WRITE_CALLS = [
   'writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'renameSync', 'rename',
@@ -42,16 +74,34 @@ function catalogue() {
 const entries = catalogue();
 assert.ok(entries.length > 30, 'state catalogue parsed');
 
-function referencedNames(text) {
+// Code lines only: comments, console output and lines marked as allowed literals do not count.
+function codeOnly(text) {
+  return text.split('\n').filter((line) => {
+    const code = line.trim();
+    if (code.startsWith('//') || code.startsWith('*') || code.startsWith('/*')) return false;
+    if (/\bconsole\.\w+\(/.test(line)) return false;
+    return !line.includes('nativ-allow-state-literal');
+  }).join('\n');
+}
+
+// A catalogue name counts as a statePath( argument or a const value, so aliases are caught.
+function namesState(text, name) {
+  const q = `[\\x27"\\x60]${name}[\\x27"\\x60]`;
+  const call = new RegExp(`statePath\\([^\\n]*${q}`);
+  const constant = new RegExp(`\\bconst\\s+\\w+(?:\\s*:\\s*\\w+)?\\s*=\\s*${q}`);
+  return call.test(text) || constant.test(text);
+}
+
+function referencedNames(raw) {
   const found = [];
-  // A quoted name anywhere in a statePath file counts, so constants are caught too.
+  const text = codeOnly(raw);
   const usesStatePath = /statePath[(]/.test(text);
   for (const e of entries) {
-    const viaName = usesStatePath
-      && new RegExp(`[\x27"\x60]${e.name}[\x27"\x60]`).test(text);
+    const viaName = usesStatePath && namesState(text, e.name);
     const dotted = e.rel.replace(/\./g, '\\.');
+    // Only a quoted path counts; text with spaces is prose, such as an error message.
     const viaFile = !e.isDir && !e.rel.includes('*')
-      && new RegExp(`[\\x27"\\x60/]${dotted}[\\x27"\\x60]`).test(text);
+      && new RegExp(`[\\x27"\\x60](?:[^\\x27"\\x60\\s]*/)?${dotted}[\\x27"\\x60]`).test(text);
     if (viaName || viaFile) found.push(e.name);
   }
   return found;
@@ -83,4 +133,7 @@ const fixed = [...baseline].filter((v) => !current.has(v));
 assert.deepEqual(added, [], `new writers outside the owner:\n${added.join('\n')}`);
 assert.deepEqual(fixed, [], `fixed writers still in the baseline, remove them:\n${fixed.join('\n')}`);
 
+if (process.argv.includes('--strict')) {
+  assert.deepEqual(sorted, [], `--strict: the baseline must be empty:\n${sorted.join('\n')}`);
+}
 console.log(`single writer ok (${sorted.length} baselined)`);
