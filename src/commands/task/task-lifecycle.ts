@@ -33,6 +33,7 @@ import { claimConflict, droppedRefusal, resolveAgentId, startRefusal } from '../
 import { isSettled, settleMilestone } from '../../core/plan-status.js';
 import {
   getPlanPath,
+  planCheckRefusal,
   TaskUnlockOptions,
   TaskCompleteOptions,
 } from './task-common.js';
@@ -42,6 +43,8 @@ export interface TaskStartOptions {
   agent?: string;
   /** Human override: start a blocked task or one whose dependencies are unfinished. */
   force?: boolean;
+  /** Person-only override: start even when the plan check rejects the task. */
+  skipPlanCheck?: boolean;
 }
 
 const QUEUE_REFUSAL =
@@ -49,6 +52,7 @@ const QUEUE_REFUSAL =
 
 export async function runTaskStart(taskId: string, targetDirArg?: string, options: TaskStartOptions = {}) {
   if (options.force && refuseHeadless('nativ task start --force')) return;
+  if (options.skipPlanCheck && refuseHeadless('nativ task start --skip-plan-check')) return;
   const { targetDir, planPath } = getPlanPath(targetDirArg);
   if (!options.force && !process.env.NATIV_RUN_ID && queueOwnsLoop(resolveMainRoot(targetDir))) {
     console.error(pc.red(`\n✖ ${QUEUE_REFUSAL}\n`));
@@ -92,6 +96,14 @@ export async function runTaskStart(taskId: string, targetDirArg?: string, option
     if (refusal) {
       ctx.abort();
       console.error(pc.red(`\n✖ ${refusal}\n`));
+      process.exitCode = 1;
+      return;
+    }
+
+    const planRefusal = options.skipPlanCheck ? null : planCheckRefusal(plan, foundTask, targetDir);
+    if (planRefusal) {
+      ctx.abort();
+      console.error(pc.red(`\n✖ ${planRefusal}\n`));
       process.exitCode = 1;
       return;
     }

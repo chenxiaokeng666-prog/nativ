@@ -18,9 +18,11 @@ import { cliString, resolveCliInvocation } from '../../core/setup/types.js';
 import { withPlanLock } from '../../core/lock-manager.js';
 import { checkPlanChange, isRefusal, proposePlanChange } from '../../core/plan-changes.js';
 import { archivedTaskIds } from '../../core/milestone-archive.js';
+import { refuseHeadless } from '../../core/human-gate.js';
 import {
   getPlanPath,
   getRoleGuide,
+  planCheckRefusal,
   TaskAddOptions,
   TaskAddResult,
 } from './task-common.js';
@@ -127,6 +129,7 @@ export async function runTaskAdd(
     retiresTests?: string | string[];
   } = {},
 ): Promise<(TaskAddResult & { retires?: RetiresOutcome }) | null> {
+  if (options.skipPlanCheck && refuseHeadless('nativ task add --skip-plan-check')) return null;
   const { planPath, targetDir } = getPlanPath(targetDirArg);
   const added = await withPlanLock(planPath, (plan, ctx) => {
     if (!Array.isArray(plan.milestones)) {
@@ -299,6 +302,11 @@ export async function runTaskAdd(
     }
 
     milestone.tasks.push(task);
+    const planRefusal = options.skipPlanCheck ? null : planCheckRefusal(plan, task, targetDir);
+    if (planRefusal) {
+      ctx.abort();
+      return failTaskAdd('PLAN_CHECK_FAILED', planRefusal, options.json);
+    }
     const retiresVerdict = retiresTests.length ? checkPlanChange(plan, task.id, { retiresTests }) : null;
     if (typeof retiresVerdict === 'string') {
       ctx.abort();
