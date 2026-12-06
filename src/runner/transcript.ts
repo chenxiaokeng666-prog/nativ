@@ -31,7 +31,11 @@ export type TranscriptPart = [TranscriptType, TranscriptFields];
 export type V2Part = [TranscriptKind, TranscriptFields];
 export type TranscriptEvent = TranscriptFields & { v: number; seq: number; at: string; step: number; kind: string };
 
-export const transcriptDir = (root: string): string => statePath(resolveState(root), 'transcriptsDir');
+/** A root that does not exist has no transcripts; it must not resolve to a parent's folder. */
+export const transcriptDir = (root: string): string =>
+  fs.existsSync(root)
+    ? statePath(resolveState(root), 'transcriptsDir')
+    : path.join(root, 'nativ-missing-root', 'transcripts');
 export const transcriptFile = (root: string, runId: string): string =>
   path.join(transcriptDir(root), `${runId}.jsonl`);
 
