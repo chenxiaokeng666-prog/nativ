@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { resolveState, statePath } from '../modules/state/index.js';
 import pc from 'picocolors';
 import { withPlanLock, loadPlan } from './lock-manager.js';
 import { ContractGovernor, ContractPatch } from '../governor/index.js';
@@ -67,11 +68,11 @@ export interface BenchmarkOptions {
  */
 export function createBenchmarkSandbox(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-bench-'));
-  const aiDir = path.join(dir, '.ai');
+  const aiDir = resolveState(dir).stateDir;
   fs.mkdirSync(aiDir, { recursive: true });
 
   fs.writeFileSync(
-    path.join(aiDir, 'context.md'),
+    statePath(resolveState(dir), 'context'),
     '# Benchmark Project\nArchitecture: Node.js / TypeScript microservices with SQLite / PostgreSQL.\n',
     'utf8'
   );
@@ -140,7 +141,7 @@ export function createBenchmarkSandbox(): string {
     ],
   };
 
-  fs.writeFileSync(path.join(aiDir, 'master_plan.json'), JSON.stringify(initialPlan, null, 2), 'utf8');
+  fs.writeFileSync(statePath(resolveState(dir), 'plan'), JSON.stringify(initialPlan, null, 2), 'utf8');
 
   const dbSchema = {
     version: '1.0.0',
@@ -156,7 +157,7 @@ export function createBenchmarkSandbox(): string {
       },
     ],
   };
-  fs.writeFileSync(path.join(aiDir, 'db_schema.json'), JSON.stringify(dbSchema, null, 2), 'utf8');
+  fs.writeFileSync(statePath(resolveState(dir), 'dbSchema'), JSON.stringify(dbSchema, null, 2), 'utf8');
 
   const apiContracts = {
     version: '1.0.0',
@@ -177,7 +178,7 @@ export function createBenchmarkSandbox(): string {
       },
     ],
   };
-  fs.writeFileSync(path.join(aiDir, 'api_contracts.json'), JSON.stringify(apiContracts, null, 2), 'utf8');
+  fs.writeFileSync(statePath(resolveState(dir), 'apiContracts'), JSON.stringify(apiContracts, null, 2), 'utf8');
 
   return dir;
 }
@@ -225,7 +226,7 @@ async function silent<T>(fn: () => Promise<T>): Promise<T> {
  */
 async function runConcurrencyScenario(concurrency: number = 6): Promise<BenchmarkScenarioResult> {
   const sandbox = createBenchmarkSandbox();
-  const planPath = path.join(sandbox, '.ai', 'master_plan.json');
+  const planPath = statePath(resolveState(sandbox), 'plan');
   const errors: string[] = [];
   let assertionsPassed = 0;
   let assertionsFailed = 0;
@@ -449,7 +450,7 @@ async function runGovernorScenario(): Promise<BenchmarkScenarioResult> {
       errors.push('Governor circuit breaker did not trip after 3 consecutive destructive violations.');
     }
 
-    const escalationPath = path.join(sandbox, '.ai', 'escalation.json');
+    const escalationPath = statePath(resolveState(sandbox), 'escalations');
     if (fs.existsSync(escalationPath)) {
       const esc = JSON.parse(fs.readFileSync(escalationPath, 'utf8'));
       if (esc.escalations.length > 0) {
@@ -577,7 +578,7 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
   let operations = 0;
 
   try {
-    const telemetryPath = path.join(sandbox, '.ai', 'telemetry.json');
+    const telemetryPath = statePath(resolveState(sandbox), 'telemetry');
 
     // Create synthetic target files for token weight calculation
     fs.writeFileSync(path.join(sandbox, 'service.ts'), 'export function execute() { return true; }\n'.repeat(40), 'utf8');
@@ -691,7 +692,7 @@ async function runE2EPipelineScenario(): Promise<BenchmarkScenarioResult> {
   let operations = 0;
 
   try {
-    const planPath = path.join(sandbox, '.ai', 'master_plan.json');
+    const planPath = statePath(resolveState(sandbox), 'plan');
 
     // 1. Task 1 lifecycle
     operations++;

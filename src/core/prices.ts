@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState } from '../modules/state/index.js';
 import { fileURLToPath } from 'node:url';
 
 export interface ModelPricing {
@@ -24,11 +25,11 @@ function readModels(file: string): PriceTable {
   return parsed.models ?? {};
 }
 
-/** Shipped prices, with `.nativ/model-prices.json` of the project merged over them. */
+/** Shipped prices, with the project model-prices file merged over them. */
 export function loadModelPrices(root?: string): PriceTable {
   const shipped = readModels(SHIPPED_FILE);
   if (!root) return shipped;
-  const override = path.join(root, '.nativ', 'model-prices.json');
+  const override = path.join(resolveState(root).settingsDir, 'model-prices.json');
   if (!fs.existsSync(override)) return shipped;
   return { ...shipped, ...readModels(override) };
 }
@@ -58,7 +59,7 @@ function readRules(file: string): TierRule[] {
 /** Project rules come first so they override and extend the shipped ones. */
 export function loadTierRules(root?: string): TierRule[] {
   const shipped = readRules(SHIPPED_FILE);
-  const override = root ? path.join(root, '.nativ', 'model-prices.json') : '';
+  const override = root ? path.join(resolveState(root).settingsDir, 'model-prices.json') : '';
   if (!override || !fs.existsSync(override)) return shipped;
   return [...readRules(override), ...shipped];
 }
@@ -86,7 +87,7 @@ function readEffortRules(file: string): EffortRule[] {
 /** Project rules come first so they override and extend the shipped ones. */
 export function loadEffortRules(root?: string): EffortRule[] {
   const shipped = readEffortRules(SHIPPED_FILE);
-  const override = root ? path.join(root, '.nativ', 'model-prices.json') : '';
+  const override = root ? path.join(resolveState(root).settingsDir, 'model-prices.json') : '';
   if (!override || !fs.existsSync(override)) return shipped;
   return [...readEffortRules(override), ...shipped];
 }
