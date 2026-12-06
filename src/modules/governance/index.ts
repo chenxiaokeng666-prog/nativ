@@ -11,3 +11,4 @@ export {
   planFile, aiFile, readDoc, editRecords, editPlan, backToProposed, childOf, undoDigestEntry,
 } from '../../core/review/undo.js';
 export * from '../../governor/store.js';
+export * as escalationStore from './escalation-store.js';
