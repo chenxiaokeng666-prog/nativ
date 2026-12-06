@@ -2,7 +2,7 @@ import { loadSettings, writeSettings } from '../../core/settings/load.js';
 import { checkRoleModels, type AccessMap, type CatalogMap } from '../../core/settings/role-check.js';
 import { isRecord, parseSettings, SETTINGS_DEFAULTS } from '../../core/settings/schema.js';
 import { apiKeyVariable } from '../../providers/access.js';
-import { apiKeySource, type ApiProvider } from '../../providers/api-key.js';
+import { apiKeySource, type ApiProvider } from '../../core/api-key.js';
 import { listModelsSafe, type DiscoveryDeps } from '../../providers/discovery.js';
 import { PROVIDER_IDS, providerFamily, type CurrentProviderId } from '../../providers/types.js';
 import { HttpError } from '../http-utils.js';

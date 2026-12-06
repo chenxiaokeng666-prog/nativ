@@ -113,6 +113,8 @@
         "src/core/enforcement-roles.ts",
         "src/core/credential-read-guard.ts",
         "src/core/credential-store.ts",
+        "src/core/api-key.ts",
+        "src/core/redact-keys.ts",
         "src/core/env-reads.ts",
         "src/core/generic-key-check.ts",
         "src/core/web-guard.ts",

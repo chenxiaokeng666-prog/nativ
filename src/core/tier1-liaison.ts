@@ -17,7 +17,7 @@ import { mutateJsonFileSync } from './lock-manager.js';
 import { childOf } from './review/undo.js';
 import { appendDigest } from './review-digest.js';
 import type { Decider } from './decider.js';
-import { secretsToRedact } from '../providers/redact-keys.js';
+import { secretsToRedact } from './redact-keys.js';
 import type { CandidatePatch, SelfHealingEscalationRecord, SelfHealingProposal } from '../governor/circuit-breaker.js';
 import {
   completeWithChain,
