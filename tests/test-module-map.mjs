@@ -1,0 +1,110 @@
+// Module map: every tracked src file has one owner, and the allowed edges form a downward DAG.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const mapFile = 'docs/architecture/module-map.json';
+
+function tracked(spec) {
+  const out = execFileSync('git', ['ls-files', '--', spec], { cwd: root, encoding: 'utf8' });
+  return out.split('\n').filter(Boolean);
+}
+
+assert.deepEqual(tracked(mapFile), [mapFile], 'module-map.json must be git-tracked');
+const map = JSON.parse(fs.readFileSync(path.join(root, mapFile), 'utf8'));
+
+const NAMES = [
+  'state', 'settings', 'plan', 'gate', 'guards', 'governance', 'contracts',
+  'execution', 'insights', 'learning', 'setup', 'release', 'db', 'studio',
+];
+const LAYERS = ['L0', 'L1', 'L2', 'L3', 'L4'];
+const modules = map.modules;
+const rank = (name) => LAYERS.indexOf(modules[name].layer);
+const isCore = (name) => modules[name].part === 'core';
+
+function toRegex(glob) {
+  const body = glob.split('**').map((s) => s.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*'));
+  return new RegExp(`^${body.join('.*')}$`);
+}
+
+const matches = (globs, file) => (globs ?? []).some((g) => toRegex(g).test(file));
+
+// Modules: names, layers and parts.
+assert.deepEqual(Object.keys(modules).sort(), [...NAMES].sort(), 'module names');
+for (const [name, mod] of Object.entries(modules)) {
+  assert.ok(LAYERS.includes(mod.layer), `${name}: layer ${mod.layer}`);
+  assert.equal(typeof mod.part, 'string', `${name}: part`);
+  assert.ok(Array.isArray(mod.owns) && mod.owns.length > 0, `${name}: owns`);
+  for (const globs of Object.values(mod.optionalParts ?? {})) {
+    for (const g of globs) assert.ok(mod.owns.includes(g), `${name}: optional glob ${g} not owned`);
+  }
+}
+
+// Groups: interfaces and tools, never modules.
+const groups = map.groups;
+for (const [name, group] of Object.entries(groups)) {
+  assert.ok(!NAMES.includes(name), `group ${name} shadows a module`);
+  assert.ok(['interface', 'tool'].includes(group.kind), `group ${name}: kind`);
+}
+assert.ok(Object.values(groups).some((g) => g.kind === 'tool' && g.owns.includes('src/core/benchmark.ts')));
+
+// Every tracked src/**/*.ts file maps to exactly one owner.
+const owners = [
+  ...Object.entries(modules).map(([name, m]) => ({ name, owns: m.owns, except: m.except })),
+  ...Object.entries(groups).map(([name, g]) => ({ name, owns: g.owns, except: g.except })),
+];
+const files = tracked('src').filter((f) => f.endsWith('.ts'));
+assert.ok(files.length > 100, 'tracked src files found');
+const unmapped = [];
+const doubled = [];
+for (const file of files) {
+  const hits = owners.filter((o) => matches(o.owns, file) && !matches(o.except, file));
+  if (hits.length === 0) unmapped.push(file);
+  if (hits.length > 1) doubled.push(`${file} (${hits.map((h) => h.name).join(', ')})`);
+}
+assert.deepEqual(unmapped, [], `unmapped files:\n${unmapped.join('\n')}`);
+assert.deepEqual(doubled, [], `double-mapped files:\n${doubled.join('\n')}`);
+
+// Allowed edges: known names, downward only, core never imports optional.
+const edges = map.allowedEdges;
+assert.deepEqual(Object.keys(edges).sort(), [...NAMES].sort(), 'every module has an edge list');
+for (const [from, list] of Object.entries(edges)) {
+  for (const to of list) {
+    assert.ok(NAMES.includes(to), `${from} -> unknown ${to}`);
+    assert.notEqual(from, to, `${from} lists itself`);
+    assert.ok(rank(to) <= rank(from), `${from} (${modules[from].layer}) -> ${to} points up`);
+    if (isCore(from)) assert.ok(isCore(to), `core ${from} -> optional ${to}`);
+  }
+}
+
+// Acyclic: depth-first search over the edge table.
+const seen = new Map();
+function visit(name, trail) {
+  if (seen.get(name) === 'done') return;
+  assert.notEqual(seen.get(name), 'open', `cycle: ${[...trail, name].join(' -> ')}`);
+  seen.set(name, 'open');
+  for (const to of edges[name]) visit(to, [...trail, name]);
+  seen.set(name, 'done');
+}
+for (const name of NAMES) visit(name, []);
+
+// Single writers and undo owners.
+const STATE_FILES = [
+  '.ai/master_plan.json', '.ai/escalation.json', '.ai/db_schema.json', '.ai/api_contracts.json',
+  '.ai/plan_changes.json', '.ai/learnings.json', '.ai/code_style.json', '.ai/review_digest.json',
+  '.nativ/config.json', '.nativ/telemetry.json', '.claude/settings.json',
+];
+assert.deepEqual(Object.keys(map.stateOwners).sort(), [...STATE_FILES].sort(), 'state owner files');
+for (const [file, owner] of Object.entries(map.stateOwners)) {
+  assert.ok(NAMES.includes(owner), `${file}: owner ${owner} is not a module`);
+}
+const KINDS = ['lesson', 'plan_change', 'style', 'escalation', 'task_add'];
+assert.deepEqual(Object.keys(map.undoOwners).sort(), [...KINDS].sort(), 'undo owner kinds');
+for (const [kind, owner] of Object.entries(map.undoOwners)) {
+  assert.ok(NAMES.includes(owner), `${kind}: undo owner ${owner} is not a module`);
+}
+
+console.log('module map ok');
