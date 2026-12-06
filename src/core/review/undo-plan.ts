@@ -1,7 +1,8 @@
 import { checkPlanChange, indexPlan } from '../plan-change-checks.js';
 import type { DigestEntry } from '../review-digest.js';
 import type { MasterPlan, MasterPlanTask } from '../../scanner/types.js';
-import { aiFile, backToProposed, editPlan, editRecords, type Json } from './undo.js';
+import { undoPlanChange } from '../plan-changes.js';
+import { backToProposed, type Json } from './undo.js';
 
 /** nativ · Undo of plan-change digest entries (design/agent-approvals.md#undo). */
 
@@ -112,15 +113,5 @@ function revertInPlan(plan: MasterPlan, rec: Json, before: Json): string | null 
 }
 
 export function planChange(root: string, entry: DigestEntry, before: Json): string | null {
-  return editRecords(aiFile(root, 'plan_changes.json'), 'changes', (records) => {
-    const rec = records.find((r) => r.id === entry.ref);
-    if (!rec) return `Plan change ${entry.ref} no longer exists.`;
-    if (rec.status !== entry.decision) return `${entry.ref} is ${rec.status} now, not ${entry.decision}.`;
-    if (rec.status === 'approved' || rec.status === 'applied') {
-      const refusal = editPlan(root, (plan) => revertInPlan(plan, rec, before));
-      if (refusal) return refusal;
-    }
-    backToProposed(rec);
-    return null;
-  });
+  return undoPlanChange(root, entry, before, { revertPlan: revertInPlan, reopen: backToProposed });
 }

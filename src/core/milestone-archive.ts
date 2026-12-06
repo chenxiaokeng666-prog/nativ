@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseJsonLoose } from './enforcement.js';
-import { loadPlan, savePlan, withFileLock, writeJsonAtomicSync } from './lock-manager.js';
+import { loadPlan, withFileLock, writeJsonAtomicSync } from './lock-manager.js';
+import { planStore } from '../modules/plan/index.js';
 import { isSettled } from './plan-status.js';
 import { resolveMainRoot } from './root-resolver.js';
 import { resolveState, statePath } from '../modules/state/index.js';
@@ -106,11 +107,13 @@ export function withArchivedAsDone(plan: MasterPlan): MasterPlan {
   return { ...plan, milestones: [...plan.milestones, done] };
 }
 
-const planPathOf = (targetDir: string) => statePath(resolveState(targetDir), 'plan');
+const planPathOf = (targetDir: string) => planStore.planStorePath(targetDir);
 const archiveFile = (targetDir: string, id: string) =>
   path.join(statePath(resolveState(targetDir), 'archiveDir'), `${id}.json`);
-const configFile = (targetDir: string) =>
-  statePath(resolveState(targetDir), 'config');
+const configFile = (targetDir: string) => settingsWrite.projectConfigPath(targetDir);
+// The default plan save goes through the plan owner; tests swap it through deps.save.
+const ownerSave = (targetDir: string) =>
+  (_planPath: string, plan: MasterPlan) => planStore.saveHeld(targetDir, plan);
 
 function assertSafeId(id: string): void {
   if (!/^[\w-][\w.-]*$/.test(id)) {
@@ -119,20 +122,17 @@ function assertSafeId(id: string): void {
 }
 
 function readConfig(targetDir: string): Record<string, any> {
-  let raw: string;
+  const file = configFile(targetDir);
+  let size: number;
   try {
-    raw = fs.readFileSync(configFile(targetDir), 'utf8');
+    size = fs.statSync(file).size;
   } catch (err: any) {
     if (err?.code === 'ENOENT') return {};
     throw new ArchiveRefusal(`.nativ/config.json cannot be read (${err?.message}).`);
   }
-  if (!raw.trim()) return {};
-  try {
-    const parsed = parseJsonLoose<Record<string, any>>(raw);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
-  } catch {
-    // Reported below, same as valid JSON of the wrong shape.
-  }
+  if (size === 0) return {};
+  const parsed = settingsWrite.readProjectConfig(targetDir);
+  if (parsed && !Array.isArray(parsed)) return parsed as Record<string, any>;
   throw new ArchiveRefusal('.nativ/config.json is not a valid JSON object. Fix it first.');
 }
 
@@ -319,7 +319,7 @@ function commitArchive(
       archived.push({ id, file: stub.archived!.file, taskCount: stub.archived!.taskCount });
     }
     moveActiveOffArchived(plan);
-    if (!(deps.save ?? savePlan)(planPathOf(targetDir), plan)) {
+    if (!(deps.save ?? ownerSave(targetDir))(planPathOf(targetDir), plan)) {
       throw new Error('the plan could not be saved');
     }
   } catch (err: any) {
@@ -428,7 +428,7 @@ export async function restoreMilestone(
     if (!info) throw new ArchiveRefusal(`Milestone ${id} is not archived.`);
     const saved = readArchive(targetDir, id, info);
     plan.milestones[index] = saved;
-    if (!(deps.save ?? savePlan)(planPath, plan)) {
+    if (!(deps.save ?? ownerSave(targetDir))(planPath, plan)) {
       throw new ArchiveRefusal(`The plan could not be saved. The archive file of ${id} is kept.`);
     }
     const warnings: string[] = [];

@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import { resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
-import { withFileLockSync, withPlanLockSync, writeJsonAtomicSync } from './lock-manager.js';
+import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
+import { planStore } from '../modules/plan/index.js';
 import { parseJsonLoose } from './json-loose.js';
 import { HIDDEN_AND_NEWLINE } from './hidden-chars.js';
 import { resolvePerson } from './identity.js';
@@ -15,6 +16,7 @@ import { isSettled } from './plan-status.js';
 import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
 import type { MasterPlan } from '../scanner/types.js';
+import type { DigestEntry } from './review-digest.js';
 
 /** nativ · Proposed plan changes in the plan-changes record; only a human decides them.
  * Approval re-checks the live plan under the plan lock before applying. */
@@ -129,7 +131,7 @@ export function planChangesPath(root: string): string {
   return statePath(resolveState(root), 'planChanges');
 }
 
-export const planPath = (root: string): string => statePath(resolveState(root), 'plan');
+export const planPath = (root: string): string => planStore.planStorePath(root);
 
 // Hidden characters become a space; notes keep newlines and drop other hidden ones.
 function hiddenReplacement(c: string, keepNewlines: boolean): string {
@@ -275,10 +277,8 @@ export const unreadablePlan = (): PlanChangeRefusal =>
   refuse('PLAN_UNREADABLE', 'The plan (.ai/master_plan.json) cannot be read.');
 
 export function readPlan(root: string): MasterPlan | PlanChangeRefusal {
-  try {
-    const plan = parseJsonLoose<MasterPlan>(fs.readFileSync(planPath(root), 'utf8'));
-    if (plan && Array.isArray(plan.milestones)) return plan;
-  } catch { /* reported below */ }
+  const plan = planStore.readPlan(root);
+  if (plan && Array.isArray(plan.milestones)) return plan;
   return unreadablePlan();
 }
 
@@ -319,7 +319,7 @@ function agentRefusal(root: string, r: PlanChange, decider?: Decider): PlanChang
 }
 
 function approveInPlan(root: string, r: PlanChange): PlanChangeRefusal | null {
-  const out = withPlanLockSync(planPath(root), (plan, ctx) => {
+  const out = planStore.editSync(root, (plan, ctx) => {
     const task = indexPlan(plan).live.get(r.taskId);
     if (inEffect(task, r)) {
       ctx.abort();
@@ -357,4 +357,32 @@ function afterApprove(root: string, r: PlanChange): void {
   if (r.change.release && r.decider?.kind === 'person') resetAttempts(root, r.taskId);
   if (r.change.drop) closeEscalationsForTask(root, r.taskId, `Closed: task dropped by ${r.id}`);
   if (r.change.release) closeEscalationsForTask(root, r.taskId, `Closed: task released by ${r.id}`);
+}
+
+type Json = Record<string, any>;
+
+export interface PlanChangeUndo {
+  revertPlan: (plan: MasterPlan, rec: Json, before: Json) => string | null;
+  reopen: (rec: Json) => void;
+}
+
+/** Review undo of a decided change: reverts the plan through its owner, then reopens the record. */
+export function undoPlanChange(
+  root: string, entry: DigestEntry, before: Json, how: PlanChangeUndo,
+): string | null {
+  const file = planChangesPath(root);
+  return withFileLockSync(file, () => {
+    const { doc, records, corrupt } = readRaw(root);
+    if (corrupt || !fs.existsSync(file)) return `${path.basename(file)} cannot be read, so nothing was changed.`;
+    const rec = (records as Json[]).find((r) => r && r.id === entry.ref);
+    if (!rec) return `Plan change ${entry.ref} no longer exists.`;
+    if (rec.status !== entry.decision) return `${entry.ref} is ${rec.status} now, not ${entry.decision}.`;
+    if (rec.status === 'approved' || rec.status === 'applied') {
+      const refusal = planStore.undo(root, (plan) => how.revertPlan(plan, rec, before));
+      if (refusal) return refusal;
+    }
+    how.reopen(rec);
+    writeJsonAtomicSync(file, { ...doc, updatedAt: new Date().toISOString() });
+    return null;
+  });
 }
