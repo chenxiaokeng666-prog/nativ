@@ -1,4 +1,4 @@
-import { MASK } from '../db/env-parser.js';
+import { MASK, loadEnvFiles } from '../db/env-parser.js';
 
 const SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, MASK],
@@ -28,4 +28,39 @@ export function redactSecrets(text: string, extraSecrets: string[] = []): string
   }
   for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement);
   return out;
+}
+
+// Same list as the env parser's example files; kept here so guards need no db import.
+const EXAMPLE_ENV = new Set(['.env.example', '.env.sample', '.env.template', '.env.dist', '.env.defaults']);
+
+export function isSecretPath(relPath: string): boolean {
+  const lower = relPath.toLowerCase();
+  const base = lower.split('/').pop() ?? lower;
+  if (base === '.env' || (base.startsWith('.env.') && !EXAMPLE_ENV.has(base))) return true;
+  if (/^\.(nativ|agentj)\/[^/]*\.local\.json$/.test(lower)) return true;
+  return base.endsWith('.pem') || base.endsWith('.key');
+}
+
+const GENERIC_NAMES = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY'];
+// Same names as the resolver's environment lookup.
+const NATIV_NAMES = ['NATIV_ANTHROPIC_API_KEY', 'NATIV_OPENAI_API_KEY', 'NATIV_GEMINI_API_KEY'];
+
+function valuesOf(names: string[], lookup: (n: string) => string | undefined): string[] {
+  const keys: string[] = [];
+  for (const name of names) {
+    const value = (lookup(name) || '').trim();
+    if (value) keys.push(value);
+  }
+  return keys;
+}
+
+// For local logs: never opens the credential store.
+export function localSecretsToRedact(
+  root: string,
+  env: Record<string, string | undefined> = process.env,
+): string[] {
+  const files = loadEnvFiles(root);
+  const nativ = valuesOf(NATIV_NAMES, (n) => env[n]);
+  const generic = valuesOf(GENERIC_NAMES, (n) => files[n] || env[n]);
+  return [...new Set([...nativ, ...generic])];
 }

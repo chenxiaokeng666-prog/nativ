@@ -1,15 +1,24 @@
 import type { MasterPlan, EscalationRecord } from '../../scanner/types.js';
-import type { ReviewReason, ReviewState } from '../decider.js';
+import type { DecidedVia, Decider, ReviewReason, ReviewState } from '../decider.js';
 import type { Learning } from '../learnings.js';
 import { checkPlanChange, type PlanChange } from '../plan-changes.js';
-import type { StyleDecision } from '../style/style-types.js';
 import { humanOnlyRelease } from '../attempts.js';
-import { isSecretPath } from '../enforcement.js';
-import { redactSecrets } from '../redact.js';
+import { isSecretPath, redactSecrets } from '../redact.js';
 import { loadEscalationFile } from '../../governor/store.js';
 import path from 'node:path';
 
 /** Deterministic rules run before any model call (design/agent-approvals.md#hard-rules). */
+
+// The style fields the hard rules read; the full decision type lives in style-types.
+export interface StyleRecordLite {
+  rule: string;
+  status: string;
+  evidence: { count: number; files: string[] };
+  decidedAt: string | null;
+  decidedBy?: string;
+  decidedVia?: DecidedVia;
+  decider?: Decider;
+}
 
 export type EscalationReview = EscalationRecord & {
   review?: ReviewState;
@@ -22,7 +31,7 @@ export type EscalationReview = EscalationRecord & {
 export type ReviewRecord =
   | { kind: 'lesson'; record: Learning }
   | { kind: 'plan_change'; record: PlanChange }
-  | { kind: 'style'; record: StyleDecision & { review?: ReviewState } }
+  | { kind: 'style'; record: StyleRecordLite & { review?: ReviewState } }
   | { kind: 'escalation'; record: EscalationReview };
 
 export type HardRuleResult =

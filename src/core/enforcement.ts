@@ -12,6 +12,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { isSecretPath } from './redact.js';
 import { parseJsonLoose } from './json-loose.js';
 import { matchesTarget, normalizeSlashes } from './path-match.js';
 import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
@@ -22,7 +23,7 @@ export {
   type HookCheck,
 } from './enforcement-roles.js';
 
-export { parseJsonLoose, matchesTarget, normalizeSlashes };
+export { parseJsonLoose, matchesTarget, normalizeSlashes, isSecretPath };
 
 export type EnforcementMode = 'off' | 'warn' | 'block';
 export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
@@ -135,17 +136,6 @@ export function worktreeTaskFromPath(p: string): string | null {
 }
 
 // ─── Rules ─────────────────────────────────────────────────────────────────────────────────────────
-
-// Same list as the env parser's example files; kept here so guards need no db import.
-const EXAMPLE_ENV = new Set(['.env.example', '.env.sample', '.env.template', '.env.dist', '.env.defaults']);
-
-export function isSecretPath(relPath: string): boolean {
-  const lower = relPath.toLowerCase();
-  const base = lower.split('/').pop() ?? lower;
-  if (base === '.env' || (base.startsWith('.env.') && !EXAMPLE_ENV.has(base))) return true;
-  if (/^\.(nativ|agentj)\/[^/]*\.local\.json$/.test(lower)) return true;
-  return base.endsWith('.pem') || base.endsWith('.key');
-}
 
 export function isNativSettingsPath(relPath: string): boolean {
   return relPath === '.nativ' || relPath.toLowerCase().startsWith('.nativ/');
