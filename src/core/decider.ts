@@ -1,4 +1,4 @@
-import { HIDDEN_AND_NEWLINE } from './learnings.js';
+import { HIDDEN_AND_NEWLINE } from './hidden-chars.js';
 
 /** nativ · Who decided a proposal and who proposed it (design/agent-approvals.md#records). */
 
