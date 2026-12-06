@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { resolveState, statePath } from '../modules/state/index.js';
 import { apiKeySource, type ApiKeyDeps, type ApiKeySource, type ApiProvider } from './api-key.js';
 import { defaultSpawn, findOnPath } from './spawn.js';
 import type { CurrentProviderId, ProviderDeps } from './types.js';
@@ -161,7 +162,7 @@ async function probe(root: string, id: CurrentProviderId, deps: AccessDeps, now:
 }
 
 function cachePath(root: string): string {
-  return path.join(root, '.nativ', 'provider-state.json');
+  return statePath(resolveState(root), 'providerState');
 }
 
 function readCache(root: string): Record<string, AccessResult> {

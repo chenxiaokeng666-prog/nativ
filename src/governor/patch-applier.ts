@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath, STATE_NAMES } from '../modules/state/index.js';
 import crypto from 'node:crypto';
 import { AuditLogEntry, ContractPatch } from './types.js';
 import { writeJsonAtomicSync } from '../core/lock-manager.js';
@@ -15,7 +16,7 @@ export function getContractHash(filePath: string): string | null {
 }
 
 export function appendAuditLog(targetDir: string, entry: AuditLogEntry): void {
-  const auditPath = path.join(targetDir, '.ai', 'audit_log.jsonl');
+  const auditPath = statePath(resolveState(targetDir), 'auditLog');
   try {
     fs.mkdirSync(path.dirname(auditPath), { recursive: true });
     fs.appendFileSync(auditPath, JSON.stringify(entry) + '\n', 'utf8');
@@ -176,7 +177,7 @@ export function atomicWriteJson(filePath: string, data: any): boolean {
 }
 
 export function contractFileFor(target: ContractPatch['target']): string {
-  return target === 'db_schema' ? 'db_schema.json' : 'api_contracts.json';
+  return STATE_NAMES[target === 'db_schema' ? 'dbSchema' : 'apiContracts'].rel;
 }
 
 export function applyPatch(contract: any, patch: ContractPatch): any {

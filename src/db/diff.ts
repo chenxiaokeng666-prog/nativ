@@ -440,7 +440,7 @@ export function generateMigrationScript(
 
 // ─── Contract source ──────────────────────────────────────────────────────────
 
-export const CONTRACT_SCHEMA_PATH = path.join('.ai', 'db_schema.json');
+export const CONTRACT_SCHEMA_PATH = path.join('.ai', 'db_schema.json'); // nativ-allow-state-literal
 
 /** Engine declared in .ai/db_schema.json, if valid. */
 export function loadContractEngine(cwd: string = process.cwd()): DatabaseEngine | null {

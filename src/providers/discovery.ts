@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath } from '../modules/state/index.js';
 import { loadModelPrices, resolveModelEfforts, resolveModelTier } from '../core/prices.js';
 import { checkAccess, type AccessDeps, type AccessResult } from './access.js';
 import { listAntigravityModels } from './antigravity-cli.js';
@@ -50,7 +51,7 @@ interface CacheEntry {
 type Cache = Partial<Record<CurrentProviderId, CacheEntry>>;
 
 function cachePath(root: string): string {
-  return path.join(root, '.nativ', 'models-cache.json');
+  return statePath(resolveState(root), 'modelsCache');
 }
 
 function readCache(root: string): Cache {

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath } from '../modules/state/index.js';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { parseJsonLoose } from './json-loose.js';
 import { redactSecrets } from './redact.js';
@@ -48,7 +49,7 @@ const MAX_SUMMARY = 200;
 const MAX_NOTE = 300;
 
 export function digestPath(root: string): string {
-  return path.join(root, '.ai', 'review_digest.json');
+  return statePath(resolveState(root), 'reviewDigest');
 }
 
 function unreadable(root: string): DigestResult<never> {
