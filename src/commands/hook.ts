@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -265,7 +266,7 @@ export function getHookStatus(targetDirArg?: string): HookStatus {
   try {
     const plan = parseJsonLoose<{
       milestones?: Array<{ tasks?: Array<{ id?: string; status?: string; targetFiles?: string[] }> }>;
-    }>(fs.readFileSync(path.join(root, '.ai', 'master_plan.json'), 'utf8'));
+    }>(fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8'));
     for (const milestone of plan.milestones ?? []) {
       for (const task of milestone.tasks ?? []) {
         if (task.status === 'in_progress' && typeof task.id === 'string') {

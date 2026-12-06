@@ -10,6 +10,7 @@
  * cannot understand is allowed.
  */
 
+import { resolveState, statePath } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isSecretPath } from './redact.js';
@@ -45,7 +46,6 @@ export const ROLE_ENV = 'NATIV_ROLE';
  */
 export const ARCHITECT_ROLES: ReadonlySet<string> = new Set([ARCHITECT_ROLE, `nativ:${ARCHITECT_ROLE}`]);
 
-const CONFIG_FILE = path.join('.nativ', 'config.json');
 
 export interface WriteCheckInput {
   /** Path the tool wants to write, absolute or relative to `cwd`. */
@@ -82,7 +82,7 @@ export interface PlanTaskLite {
 
 export function loadEnforcementMode(root: string): EnforcementMode {
   try {
-    const text = fs.readFileSync(path.join(root, CONFIG_FILE), 'utf8');
+    const text = fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8');
     const raw = parseJsonLoose<{ enforcement?: unknown; profile?: unknown }>(text);
     const mode = raw.enforcement;
     if (mode === 'off' || mode === 'warn' || mode === 'block') return mode;
@@ -96,7 +96,7 @@ export function loadEnforcementMode(root: string): EnforcementMode {
 
 export function loadSafePeripherals(root: string): string[] {
   try {
-    const raw = parseJsonLoose<{ safePeripherals?: unknown }>(fs.readFileSync(path.join(root, CONFIG_FILE), 'utf8'));
+    const raw = parseJsonLoose<{ safePeripherals?: unknown }>(fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8'));
     if (Array.isArray(raw.safePeripherals)) {
       return raw.safePeripherals.filter((p): p is string => typeof p === 'string' && Boolean(p.trim()));
     }
@@ -141,7 +141,7 @@ function loadPlanTasks(root: string): PlanTaskLite[] {
   try {
     const plan = parseJsonLoose<{
       milestones?: Array<{ tasks?: Array<{ id?: unknown; status?: unknown; targetFiles?: unknown }> }>;
-    }>(fs.readFileSync(path.join(root, '.ai', 'master_plan.json'), 'utf8'));
+    }>(fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8'));
     const tasks: PlanTaskLite[] = [];
     for (const milestone of plan.milestones ?? []) {
       for (const task of milestone.tasks ?? []) {
