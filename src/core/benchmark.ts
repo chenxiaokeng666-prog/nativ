@@ -80,13 +80,6 @@ function getTemplatesDir(): string {
  */
 export function createBenchmarkSandbox(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-bench-'));
-  const context = [
-    '# Benchmark Project',
-    'Architecture: Node.js / TypeScript microservices with SQLite / PostgreSQL.',
-    '',
-  ].join('\n');
-  seedContext(getTemplatesDir(), dir, () => context, true);
-
   const initialPlan: MasterPlan = {
     version: '1.0.0',
     projectName: 'benchmark-sandbox',
@@ -151,7 +144,15 @@ export function createBenchmarkSandbox(): string {
     ],
   };
 
+  // The plan seed creates the state folder the context needs.
   planStore.seedPlan(dir, JSON.stringify(initialPlan, null, 2), { overwrite: true });
+
+  const context = [
+    '# Benchmark Project',
+    'Architecture: Node.js / TypeScript microservices with SQLite / PostgreSQL.',
+    '',
+  ].join('\n');
+  seedContext(getTemplatesDir(), dir, () => context, true);
 
   const dbSchema = {
     version: '1.0.0',
