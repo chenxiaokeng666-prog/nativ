@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { statePath, resolveState } from '../modules/state/index.js';
 import { loadPlan } from '../core/lock-manager.js';
 import { appendDigest, type NewDigestEntry } from '../core/review-digest.js';
 import { archiveMilestones, type ArchiveRequest, type ArchiveResult } from '../core/milestone-archive.js';
@@ -118,7 +119,7 @@ export async function archiveAndAdvance(
 export function defaultFinishDeps(notify: (message: string) => void): FinishDeps {
   return {
     tasks: (root, milestoneId) => {
-      const plan = loadPlan(path.join(root, '.ai', 'master_plan.json'), { silent: true });
+      const plan = loadPlan(statePath(resolveState(root), 'plan'), { silent: true });
       const m = plan?.milestones.find((x: { id: string }) => x.id === milestoneId);
       return m?.tasks ?? [];
     },
