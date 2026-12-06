@@ -67,7 +67,7 @@ const NODE_SUITES = [
   'owner-pause-step-wiring', 'owner-pause-step', 'review-bulk', 'runner-inbox',
   'supervisor-launch', 'transcript-capture', 'providers-key-source',
   'attention-move-provider', 'studio-refresh-provider', 'studio-route-gaps', 'studio-worktree-guard',
-  'transcript-check-status', 'transcript-writers', 'verify-full-suite-timeout', 'module-map',
+  'transcript-check-status', 'transcript-writers', 'verify-full-suite-timeout', 'module-map', 'module-entries',
   'known-failures',
 ];
 const TSX_SUITES = [
