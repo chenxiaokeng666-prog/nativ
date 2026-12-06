@@ -51,6 +51,7 @@ import { runDesignCheck } from './commands/design-check.js';
 import { runCheckDocs } from './commands/check.js';
 import { registerMilestoneCommands } from './commands/milestone.js';
 import { packageVersion } from './core/version.js';
+import { registerContractUndo } from './modules/contracts/index.js';
 
 function parsePositiveInt(value: string): number {
   const count = Number(value);
@@ -917,6 +918,7 @@ export function createProgram(): Command {
 }
 
 export async function run() {
+  registerContractUndo();
   const program = createProgram();
   await program.parseAsync(process.argv);
 }

@@ -3,7 +3,8 @@ import path from 'node:path';
 import { resolveState, statePath, STATE_NAMES } from '../modules/state/index.js';
 import crypto from 'node:crypto';
 import { AuditLogEntry, ContractPatch } from './types.js';
-import { writeJsonAtomicSync } from '../core/lock-manager.js';
+import { withFileLockSync, writeJsonAtomicSync } from '../core/lock-manager.js';
+import { childOf, readDoc } from '../modules/governance/index.js';
 
 export function getContractHash(filePath: string): string | null {
   if (!fs.existsSync(filePath)) return null;
@@ -231,4 +232,44 @@ export function restoreContractPath(root: string, name: ContractName, previous: 
     return;
   }
   writeContractText(filePath, previous);
+}
+
+type Json = Record<string, any>;
+
+function getPath(obj: Json, keys: string[]): unknown {
+  return keys.reduce<any>((o, k) => childOf(o, k), obj);
+}
+
+function setPath(obj: Json, keys: string[], value: unknown, remove: boolean): void {
+  const parent = keys.slice(0, -1).reduce<any>((o, k) => {
+    if (!Array.isArray(o)) return (o[k] ??= {});
+    return childOf(o, k);
+  }, obj);
+  const last = keys[keys.length - 1];
+  if (!Array.isArray(parent)) {
+    if (remove) delete parent[last];
+    else parent[last] = value;
+    return;
+  }
+  const at = parent.findIndex((i) => [i?.name, i?.path, i?.id].includes(last));
+  if (remove) {
+    if (at >= 0) parent.splice(at, 1);
+  } else if (at >= 0) parent[at] = value;
+  else parent.push(value);
+}
+
+/** Puts back the value a patch replaced; refuses when the value changed since. */
+export function restorePatchedValue(root: string, before: Json): string | null {
+  const file = contractPath(root, before.target);
+  const keys = String(before.path).split('.');
+  return withFileLockSync(file, () => {
+    const doc = readDoc(file);
+    if (!doc) return `${before.target}.json cannot be read, so nothing was changed.`;
+    const now = getPath(doc, keys);
+    const drifted = 'applied' in before && JSON.stringify(now) !== JSON.stringify(before.applied);
+    if (drifted) return `${before.path} in ${before.target} changed since the patch was applied.`;
+    setPath(doc, keys, before.value, !('value' in before));
+    writeJsonAtomicSync(file, doc);
+    return null;
+  });
 }

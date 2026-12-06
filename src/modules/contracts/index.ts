@@ -3,6 +3,7 @@ export * from '../../governor/circuit-breaker.js';
 export * from '../../governor/evaluator.js';
 export * from '../../governor/index.js';
 export * from '../../governor/patch-applier.js';
+export * from '../../governor/undo-handlers.js';
 export * from '../../governor/rules/api-rules.js';
 export * from '../../governor/rules/db-rules.js';
 export * from '../../governor/types.js';

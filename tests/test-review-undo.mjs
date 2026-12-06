@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { undoDigestEntry } from '../dist/core/review/undo.js';
 import { appendDigest, getDigestEntry } from '../dist/core/review-digest.js';
+(await import('../dist/modules/contracts/index.js')).registerContractUndo();
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-undo-'));
 const ai = (n) => path.join(root, '.ai', n);

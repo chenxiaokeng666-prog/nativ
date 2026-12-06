@@ -4,7 +4,6 @@ import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { planStore } from '../../modules/plan/index.js';
 import { undoLesson } from '../../modules/learning/index.js';
-import { statePath } from '../../modules/state/index.js';
 import { undoEscalation } from '../../modules/governance/escalation-store.js';
 import { parseJsonLoose } from '../json-loose.js';
 import { resolvePerson } from '../identity.js';
@@ -74,16 +73,13 @@ function lesson(root: string, entry: DigestEntry): string | null {
 }
 
 function style(root: string, entry: DigestEntry, before: Json): string | null {
-  return editRecords(statePath(resolveState(root), 'codeStyle'), 'decisions', (records) => {
-    const rec = records.find((r) => r.rule === entry.ref);
-    if (!rec) return `No style decision for ${entry.ref}.`;
-    if (before.applied && rec.status !== before.applied) return `${entry.ref} was settled again since.`;
+  const reset = (rec: Json): void => {
     rec.status = 'pending';
     rec.decidedAt = null;
     for (const k of ['decidedBy', 'decider']) delete rec[k];
     rec.review = heldReview(rec.review);
-    return null;
-  });
+  };
+  return registry.style!(root, entry.ref, before.applied, reset);
 }
 
 /** Child of a contract node by key, or by name/path/id inside an array. */
@@ -91,43 +87,6 @@ export function childOf(node: any, key: string): any {
   if (Array.isArray(node)) return node.find((i) => [i?.name, i?.path, i?.id].includes(key));
   if (node && typeof node === 'object') return node[key];
   return undefined;
-}
-
-function getPath(obj: Json, keys: string[]): unknown {
-  return keys.reduce<any>((o, k) => childOf(o, k), obj);
-}
-
-function setPath(obj: Json, keys: string[], value: unknown, remove: boolean): void {
-  const parent = keys.slice(0, -1).reduce<any>((o, k) => {
-    if (!Array.isArray(o)) return (o[k] ??= {});
-    return childOf(o, k);
-  }, obj);
-  const last = keys[keys.length - 1];
-  if (!Array.isArray(parent)) {
-    if (remove) delete parent[last];
-    else parent[last] = value;
-    return;
-  }
-  const at = parent.findIndex((i) => [i?.name, i?.path, i?.id].includes(last));
-  if (remove) {
-    if (at >= 0) parent.splice(at, 1);
-  } else if (at >= 0) parent[at] = value;
-  else parent.push(value);
-}
-
-function restoreContract(root: string, before: Json): string | null {
-  const file = aiFile(root, `${before.target}.json`);
-  const keys = String(before.path).split('.');
-  return withFileLockSync(file, () => {
-    const doc = readDoc(file);
-    if (!doc) return `${before.target}.json cannot be read, so nothing was changed.`;
-    const now = getPath(doc, keys);
-    const drifted = 'applied' in before && JSON.stringify(now) !== JSON.stringify(before.applied);
-    if (drifted) return `${before.path} in ${before.target} changed since the patch was applied.`;
-    setPath(doc, keys, before.value, !('value' in before));
-    writeJsonAtomicSync(file, doc);
-    return null;
-  });
 }
 
 function blockTask(root: string, taskId: string | undefined): string | null {
@@ -156,7 +115,7 @@ function escalation(root: string, entry: DigestEntry, before: Json): string | nu
   return undoEscalation(root, entry.ref, (rec) => {
     const busy = taskBusy(root, rec.taskId);
     if (busy) return busy;
-    const refusal = plain ? null : restoreContract(root, before);
+    const refusal = plain ? null : registry.contract!(root, before);
     if (refusal) return refusal;
     rec.status = 'pending_review';
     for (const k of ['resolutionNotes', 'resolvedAt']) delete rec[k];
@@ -175,6 +134,26 @@ function taskAdd(root: string, entry: DigestEntry): string | null {
     if (m.status !== 'completed' && m.tasks.every(isSettled)) settleMilestone(plan, m);
     return null;
   });
+}
+
+export type StyleUndoer = (
+  root: string, rule: string, applied: string | undefined, reset: (rec: Json) => void,
+) => string | null;
+export type ContractUndoer = (root: string, before: Json) => string | null;
+interface Registry { style?: StyleUndoer; contract?: ContractUndoer }
+
+// The contracts part registers these, so core never imports it.
+const registry: Registry = {};
+
+export function registerUndoer<K extends keyof Registry>(kind: K, fn: NonNullable<Registry[K]>): void {
+  registry[kind] = fn;
+}
+
+function neededUndoer(entry: DigestEntry, before: Json): keyof Registry | null {
+  if (entry.kind === 'style') return 'style';
+  const plain = before.target === undefined && before.path === undefined;
+  if (entry.kind === 'escalation' && !plain) return 'contract';
+  return null;
 }
 
 const UNDOERS: Record<DigestEntry['kind'], Undoer> = {
@@ -207,6 +186,10 @@ export function undoDigestEntry(root: string, id: string, by?: string): DigestRe
   if (entry.undo.status === 'undone') return fail('UNDO_DONE', `${id} was already undone.`);
   if (entry.undo.status !== 'available') return fail('UNDO_UNAVAILABLE', `${id} can no longer be undone.`);
   const before = (entry.undo.before ?? {}) as Json;
+  const needed = neededUndoer(entry, before);
+  if (needed && !registry[needed]) {
+    return fail('UNDO_UNAVAILABLE', `${id} needs the contracts part to be undone.`);
+  }
   const refusal = UNDOERS[entry.kind](root, entry, before);
   if (refusal) return fail('UNDO_REFUSED', refusal);
   const marked = markUndone(root, id, by ?? resolvePerson(root));
