@@ -53,13 +53,8 @@
       "part": "core",
       "owns": [
         "src/core/plan-status.ts",
-        "src/core/plan-edit.ts",
-        "src/core/plan-changes.ts",
-        "src/core/plan-change-checks.ts",
-        "src/core/plan-check.ts",
         "src/core/task-claims.ts",
         "src/core/task-ledger.ts",
-        "src/core/milestone-archive.ts",
         "src/modules/plan/**"
       ]
     },
@@ -73,7 +68,14 @@
       "part": "core",
       "optionalParts": { "evals": ["src/golden/**"] },
       "owns": [
-        "src/core/activity/**",
+        "src/core/activity/attempt-facts.ts",
+        "src/core/activity/event-log.ts",
+        "src/core/activity/event-types.ts",
+        "src/core/activity/git-changes.ts",
+        "src/core/activity/lane-text.ts",
+        "src/core/activity/lanes.ts",
+        "src/core/activity/nativ-roles.ts",
+        "src/core/activity/normalize.ts",
         "src/core/scorecard/**",
         "src/core/telemetry.ts",
         "src/golden/**",
@@ -88,6 +90,10 @@
         "src/core/review-digest.ts",
         "src/core/review/**",
         "src/core/architect-edits.ts",
+        "src/core/plan-edit.ts",
+        "src/core/plan-changes.ts",
+        "src/core/plan-change-checks.ts",
+        "src/core/attempts.ts",
         "src/core/inbox.ts",
         "src/core/attention.ts",
         "src/governor/store.ts",
@@ -134,10 +140,9 @@
         "src/core/verifier.ts",
         "src/core/verifier/**",
         "src/core/checks/**",
-        "src/core/attempts.ts",
         "src/core/human-gate.ts",
         "src/core/verify-timeout.ts",
-        "src/governor/test-integrity.ts",
+        "src/core/milestone-archive.ts",
         "src/modules/gate/**"
       ]
     },
@@ -156,6 +161,8 @@
         "src/governor/patch-applier.ts",
         "src/governor/rules/**",
         "src/core/spec-slices.ts",
+        "src/core/plan-check.ts",
+        "src/governor/test-integrity.ts",
         "src/core/design-rules.ts",
         "src/core/style/**",
         "src/core/test-generator.ts",
@@ -171,6 +178,7 @@
         "src/providers/**",
         "src/core/worktree-merge.ts",
         "src/core/stop-flag.ts",
+        "src/core/activity/transcript-capture.ts",
         "src/modules/execution/**"
       ]
     },
@@ -251,7 +259,7 @@
     ".ai/escalation.json": "governance",
     ".ai/db_schema.json": "contracts",
     ".ai/api_contracts.json": "contracts",
-    ".ai/plan_changes.json": "plan",
+    ".ai/plan_changes.json": "governance",
     ".ai/learnings.json": "learning",
     ".ai/code_style.json": "contracts",
     ".ai/review_digest.json": "governance",
@@ -261,7 +269,7 @@
   },
   "undoOwners": {
     "lesson": "learning",
-    "plan_change": "plan",
+    "plan_change": "governance",
     "style": "contracts",
     "escalation": "governance",
     "task_add": "plan"

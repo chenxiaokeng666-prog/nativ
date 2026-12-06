@@ -7,7 +7,6 @@ export * from '../../core/activity/lane-text.js';
 export * from '../../core/activity/lanes.js';
 export * from '../../core/activity/nativ-roles.js';
 export * from '../../core/activity/normalize.js';
-export * from '../../core/activity/transcript-capture.js';
 export * from '../../core/scorecard/attribution.js';
 export * from '../../core/scorecard/benchmarks.js';
 export * from '../../core/scorecard/fold.js';
