@@ -119,6 +119,8 @@ const STORES: Record<StoredKind, { file: (root: string) => string; key: string; 
 function stampReview(root: string, kind: ReviewKind, ref: string, review: Json): void {
   if (kind === 'lesson') return stampLearningReview(root, ref, review);
   if (kind === 'escalation') {
+    // Read first so a missing or broken file throws, as the direct write did.
+    parseJsonLoose(fs.readFileSync(escalationStore.escalationPath(root), 'utf8'));
     escalationStore.undoEscalation(root, ref, (rec) => {
       rec.review = review;
       return null;
