@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { writeJsonAtomicSync } from './lock-manager.js';
-import { withoutNativKeys } from '../runner/agent-env.js';
+import { withoutNativKeys } from './agent-env.js';
 import { redactSecrets } from './redact.js';
 import { secretsToRedact } from '../providers/redact-keys.js';
 

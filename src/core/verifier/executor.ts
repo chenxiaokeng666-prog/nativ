@@ -1,5 +1,5 @@
 import { spawn, execFile } from 'node:child_process';
-import { withoutNativKeys } from '../../runner/agent-env.js';
+import { withoutNativKeys } from '../agent-env.js';
 import type { VerificationResult } from './types.js';
 
 const MAX_OUTPUT = 10 * 1024 * 1024;

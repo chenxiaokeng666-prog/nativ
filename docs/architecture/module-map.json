@@ -17,6 +17,7 @@
         "src/core/root-resolver.ts",
         "src/core/doc-paths.ts",
         "src/core/redact.ts",
+        "src/core/agent-env.ts",
         "src/scanner/**",
         "src/modules/state/**"
       ]
