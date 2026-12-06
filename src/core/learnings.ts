@@ -302,3 +302,45 @@ export function learningsForTask(
     .slice(0, MAX_TASK_LEARNINGS)
     .map((s) => s.item);
 }
+
+type Doc = Record<string, any>;
+
+// Missing or unparseable file reads as null; byte-order marks are tolerated by parseJsonLoose.
+function readDocLoose(file: string): Doc | null {
+  try {
+    const doc = parseJsonLoose<Doc>(fs.readFileSync(file, 'utf8'));
+    return doc && typeof doc === 'object' ? doc : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Puts a review state on one lesson under the lock; the rest of the file stays as stored. */
+export function stampLearningReview(root: string, id: string, review: unknown): void {
+  const file = learningsPath(root);
+  withFileLockSync(file, () => {
+    const doc = parseJsonLoose<Doc>(fs.readFileSync(file, 'utf8'));
+    const rec = doc?.learnings?.find?.((x: Doc) => x?.id === id);
+    if (!rec) return;
+    rec.review = review;
+    writeJsonAtomicSync(file, doc);
+  });
+}
+
+/**
+ * Review undo of a decided lesson: refuses unless it is still `decision`, then `reset` puts it
+ * back. Returns a refusal sentence, or null when written.
+ */
+export function undoLesson(root: string, id: string, decision: string, reset: (rec: Doc) => void): string | null {
+  const file = learningsPath(root);
+  return withFileLockSync(file, () => {
+    const doc = readDocLoose(file);
+    if (!doc || !Array.isArray(doc.learnings)) return `${path.basename(file)} cannot be read, so nothing was changed.`;
+    const rec = doc.learnings.find((r: Doc) => r?.id === id);
+    if (!rec) return `Lesson ${id} no longer exists.`;
+    if (rec.status !== decision) return `${id} is ${rec.status} now, not ${decision}.`;
+    reset(rec);
+    writeJsonAtomicSync(file, { ...doc, updatedAt: new Date().toISOString() });
+    return null;
+  });
+}

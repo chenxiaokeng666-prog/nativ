@@ -84,3 +84,39 @@ export function decideStyleRule(root: string, rule: string, follow: string, deci
     return file;
   });
 }
+
+type Doc = Record<string, any>;
+
+function readDocLoose(file: string): Doc | null {
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    // Windows editors may write a byte-order mark.
+    const doc = JSON.parse(text.replace(/^﻿/, '')) as Doc;
+    return doc && typeof doc === 'object' ? doc : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Review undo of a style decision: refuses when it was settled again since `applied`, then
+ * `reset` puts it back to pending. Returns a refusal sentence, or null when written.
+ */
+export function undoStyle(
+  root: string,
+  rule: string,
+  applied: string | undefined,
+  reset: (rec: Doc) => void,
+): string | null {
+  const file = codeStylePath(root);
+  return withFileLockSync(file, () => {
+    const doc = readDocLoose(file);
+    if (!doc || !Array.isArray(doc.decisions)) return `${path.basename(file)} cannot be read, so nothing was changed.`;
+    const rec = doc.decisions.find((r: Doc) => r?.rule === rule);
+    if (!rec) return `No style decision for ${rule}.`;
+    if (applied && rec.status !== applied) return `${rule} was settled again since.`;
+    reset(rec);
+    writeJsonAtomicSync(file, { ...doc, updatedAt: new Date().toISOString() });
+    return null;
+  });
+}
