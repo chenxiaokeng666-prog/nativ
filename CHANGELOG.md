@@ -67,9 +67,15 @@
 - **Agents get no provider keys.** Agents and provider CLIs started by nativ get no provider key variables, including the generic names, and `NATIV_RUNNER_PASS_ENV` cannot pass them. Check commands and the notify command run without nativ's own keys but keep the app's own keys.
 - **Claude API client address is fixed.** nativ's Claude API client always calls Anthropic's own address and ignores SDK environment settings that would redirect it or add credentials.
 - **Notifications and telemetry mask secrets.** A notification sends a fixed list of fields (`event`, `taskId`, `escalationId`, `summary`, `question`, `options`, `project`, `nextStep`, `at`, `text` and `content`), and each text is masked first. Telemetry masks secrets in the free text it saves.
+- **One state resolver and one writer per state file.** Every state file and folder name comes from one catalogue, and one resolver finds their paths. Each state file has one owning module, and only that module writes it. A task worktree uses the main checkout's `.ai/` and `.nativ/`, so all agents share one state. Behaviour is unchanged.
+- **Undo goes through the owner of each change.** A review undo of a style or contract change needs the contracts part. Without it, undo refuses with `UNDO_UNAVAILABLE` instead of skipping. A contract that changed since the edit is refused with a drift message before the undo runs.
+- **State checks in `npm test`.** One check fails when `src` hard-codes a state path. Another fails when a state file has a second writer; its baseline must stay empty. A third checks that each undo kind has its owner.
 
 ### Fixed
 
+- Plan and project config reads accept a leading byte-order mark, which some Windows editors add.
+- A plan read retries briefly while a concurrent write finishes, then reports no plan if the file still cannot be read.
+- A project folder that does not exist lists no transcripts instead of failing.
 - The project manager playbook stops only for the owner's cases. A held review blocks only its own task, and the loop keeps running the rest.
 - Dispatched workers in a task worktree now get the enforcement hook even when the worktree has no project settings of its own.
 - The Studio can approve escalations only from your own terminal: it holds a session key, and a Studio started by an agent shows the command to copy instead. The same key now guards escalation approvals, which closes a gap where a local agent could approve its own escalation.

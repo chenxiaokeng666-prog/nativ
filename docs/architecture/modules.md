@@ -56,6 +56,17 @@ A module may import only modules named for it in the map's allowed edges, and th
 modules in a lower layer or the same layer. Imports never go upward. The edge table has no
 cycles. Core modules never import optional parts.
 
+## State names and the resolver
+
+The state module, `src/modules/state/`, holds two files. `src/modules/state/state-names.ts` is the
+one catalogue of state file and folder names, with each name's kind and folder. It also holds the
+legacy folder names (`.ai`, `.nativ`, `.worktrees`). `src/modules/state/state-paths.ts` is the one resolver: it turns a
+project root into the state paths and says whether a given path is a state file. Nothing else
+spells out a state path in `src`.
+
+A task worktree resolves to the main project root, so every worktree reads and writes the same
+state. The resolver returns the legacy layout only.
+
 ## One writer per state file
 
 Each state file has one owning module, and only that module writes it. The map lists the
@@ -63,6 +74,10 @@ owners. For example, the plan module owns the master plan file and the plan chan
 governance module owns escalations and the review digest, and the contracts module owns the
 database schema, API contracts and code style files. Other modules ask the owner to make a
 change.
+
+The writers are `src/modules/plan/plan-store.ts` (the master plan),
+`src/modules/governance/escalation-store.ts` (escalations) and `src/modules/settings/settings-write.ts`
+(the project config).
 
 The single-writer baseline only shrinks, with one exception: a write that already existed in a file and first shows up because its path now comes from `statePath` may be added, listed in the task report, until the name gets its owner.
 

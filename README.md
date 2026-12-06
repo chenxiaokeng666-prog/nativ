@@ -870,7 +870,7 @@ nativ db sync --yes                  # write
 
 #### `nativ worktree`
 
-Run independent tasks in parallel, each in its own git worktree with the `.ai/` contracts mounted.
+Run independent tasks in parallel, each in its own git worktree. A worktree uses the main checkout's `.ai/` and `.nativ/` folders, so every agent works from one shared state.
 
 ```bash
 nativ worktree create <taskId> [--json]
