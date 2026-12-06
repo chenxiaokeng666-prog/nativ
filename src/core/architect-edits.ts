@@ -92,7 +92,10 @@ export function resolveEscalation(root: string, input: ResolveEscalationInput): 
   const rec = out.escalation;
   if (input.release) {
     const note = rec.resolutionNotes;
-    const edit = editPlanDirect(root, { taskId: rec.taskId, release: true, notes: note, reason: note });
+    const old = readPlan(root) ? indexPlan(readPlan(root)!).live.get(rec.taskId)?.notes : undefined;
+    const line = `Resolved ${rec.id}: ${note}`;
+    const notes = old?.trim() ? `${old}\n${line}` : line;
+    const edit = editPlanDirect(root, { taskId: rec.taskId, release: true, notes, reason: note });
     if (isRefusal(edit)) {
       fs.writeFileSync(saved.file, saved.raw);
       return refuse(`Not resolved: the release was refused. ${edit.message}`);
