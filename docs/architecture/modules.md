@@ -81,14 +81,15 @@ The gate reports style drift when a task completes, and the gate is core. So the
 checks drift, and everything it reads, belongs to the guards module, not to the style part of
 contracts. These files move to guards (they stay in `src/core/style/`):
 
-- `style-drift.ts` (the drift check), `aggregate.ts`, `measure-js.ts`, `measure-python.ts`,
-  `style-git.ts`, `style-types.ts`,
-- a new `style-read.ts` holding the read side of `.ai/code_style.json`: `codeStylePath`,
-  `validateCodeStyle`, `loadCodeStyle` and `langOf`.
+- `src/core/style/style-drift.ts` (the drift check), `src/core/style/aggregate.ts`,
+  `src/core/style/measure-js.ts`, `src/core/style/measure-python.ts`,
+  `src/core/style/style-git.ts`, `src/core/style/style-types.ts`,
+- a new `src/core/style/style-read.ts` holding the read side of `.ai/code_style.json`:
+  `codeStylePath`, `validateCodeStyle`, `loadCodeStyle` and `langOf`.
 
 The style part of contracts keeps what records and decides style: scanning, conflicts,
-formatters, sources, the style slice, and `style-store.ts`, which stays the only writer of
-`.ai/code_style.json`. It re-exports the read functions so its callers do not change, and it
+formatters, sources, the style slice, and `src/core/style/style-store.ts`, which stays the only
+writer of `.ai/code_style.json`. It re-exports the read functions so its callers do not change, and it
 reaches the moved files through the guards entry file. Without `.ai/code_style.json` the drift
 check finds nothing, so an install without the style part loses nothing.
 
