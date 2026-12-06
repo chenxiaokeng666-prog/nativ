@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath } from './../modules/state/index.js';
 import { resolveMainRoot } from './root-resolver.js';
 import { parseJsonLoose } from './enforcement.js';
 import { loadSettings } from './settings/load.js';
@@ -25,7 +26,7 @@ function inRange(ms: unknown): ms is number {
 
 function configTimeout(root: string): number | undefined {
   try {
-    const file = path.join(resolveMainRoot(root), '.nativ', 'config.json');
+    const file = statePath(resolveState(root), 'config');
     const ms = parseJsonLoose<{ verify?: { timeoutMs?: number } }>(fs.readFileSync(file, 'utf8'))
       ?.verify?.timeoutMs;
     return inRange(ms) ? ms : undefined;
@@ -35,7 +36,7 @@ function configTimeout(root: string): number | undefined {
 }
 
 function isBlankConfig(root: string): boolean {
-  const file = path.join(root, '.nativ', 'config.json');
+  const file = statePath(resolveState(root), 'config');
   if (!fs.existsSync(file)) return false;
   try {
     return !fs.readFileSync(file, 'utf8').trim();

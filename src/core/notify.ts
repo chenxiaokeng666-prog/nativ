@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath } from '../modules/state/index.js';
 import { spawn } from 'node:child_process';
 import { writeJsonAtomicSync } from './lock-manager.js';
 import { withoutNativKeys } from './agent-env.js';
@@ -53,7 +54,7 @@ export interface NotifyDeps {
 
 const WEBHOOK_TIMEOUT_MS = 5_000;
 const COMMAND_TIMEOUT_MS = 10_000;
-const stateFile = (root: string) => path.join(root, '.nativ', 'notify-state.json');
+const stateFile = (root: string) => path.join(resolveState(root).settingsDir, 'notify-state.json');
 
 /** Plain http would send the payload, and often a token in the URL, in the clear; it is allowed only to this machine. */
 export function isAllowedWebhook(url: string): boolean {
@@ -68,7 +69,7 @@ export function isAllowedWebhook(url: string): boolean {
 export function loadNotifyConfig(root: string, env: NodeJS.ProcessEnv = process.env): NotifyConfig | null {
   let file: Record<string, unknown> = {};
   try {
-    const parsed = JSON.parse(fs.readFileSync(path.join(root, '.nativ', 'config.json'), 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8'));
     if (parsed && typeof parsed.notify === 'object' && parsed.notify) file = parsed.notify;
   } catch {
     // No config file, or an unreadable one: notifications stay off unless the environment sets them.

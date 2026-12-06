@@ -1,6 +1,7 @@
 // Per-task scorecard rollup in .nativ/scorecard.json; see design/scorecard.md#storage.
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import { listSegments, readEvents } from '../activity/event-log.js';
 import type { ActivityEvent } from '../activity/event-types.js';
 import { resolveMainRoot } from '../root-resolver.js';
@@ -19,7 +20,7 @@ export interface Rollup {
 }
 
 function nativDir(root: string): string {
-  return path.join(resolveMainRoot(root), '.nativ');
+  return resolveState(root).settingsDir;
 }
 
 function emptyRollup(): Rollup {
@@ -122,7 +123,7 @@ export function refreshRollup(root: string, tasks: ScoreTask[]): boolean {
   const lock = path.join(dir, 'scorecard.lock');
   if (!acquire(lock)) return false;
   try {
-    const names = listSegments(path.join(dir, 'events'));
+    const names = listSegments(statePath(resolveState(root), 'eventsDir'));
     const through = names.length ? names[names.length - 1] : null;
     const { events } = readEvents(root);
     const next = mergeRollup(readRollup(root) ?? emptyRollup(), events, tasks, through);
