@@ -42,6 +42,26 @@ for (const [name, file] of Object.entries(stateFiles)) {
 assert.equal(statePath(loc, 'grants'), path.join(loc.settingsDir, 'grants'));
 assert.equal(isStatePath(loc, path.join(loc.settingsDir, 'grants', 'n.json')), 'record');
 
+const newNames = {
+  stop: ['settings', 'stop.json', 'record'],
+  conversations: ['settings', 'conversations.json', 'record'],
+  notifyState: ['settings', 'notify-state.json', 'record'],
+  modelPrices: ['settings', 'model-prices.json', 'settings'],
+  scorecardLock: ['settings', 'scorecard.lock', 'record'],
+  reviewLock: ['settings', 'review.lock', 'record'],
+  queueLock: ['settings', 'queue.lock', 'record'],
+  queueLog: ['settings', 'queue.log', 'record'],
+  transcriptsDir: ['settings', 'runs/transcripts', 'record'],
+  tasteDir: ['state', 'design/taste', 'contract'],
+};
+for (const [name, [rootKey, rel, kind]] of Object.entries(newNames)) {
+  const base = rootKey === 'state' ? loc.stateDir : loc.settingsDir;
+  assert.equal(statePath(loc, name), path.join(base, ...rel.split('/')));
+  assert.equal(isStatePath(loc, statePath(loc, name)), kind);
+}
+assert.equal(isStatePath(loc, path.join(loc.settingsDir, 'runs', 'transcripts', 'a.log')), 'record');
+assert.equal(isStatePath(loc, path.join(loc.stateDir, 'design', 'taste', 'a.md')), 'contract');
+
 const kinds =new Set(['contract', 'plan', 'record', 'settings', 'secret']);
 for (const entry of Object.values(STATE_NAMES)) assert.ok(kinds.has(entry.kind));
 
