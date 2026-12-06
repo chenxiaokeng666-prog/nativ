@@ -19,18 +19,17 @@ You did not write this code. Check it as a skeptic. You cannot edit files.
    - no secrets, connection strings or data in code, logs, tests or commits
    - errors handled; inputs validated at the boundary
    - checklist: flag `?? ''`, `|| ''`, `?? null` or empty defaults on reads of required settings
-   - checklist: flag raw SQL strings or direct connection calls outside the model/ORM layer, and
-     errors swallowed into a default value (`.catch(() => [])`)
-   - the `## Code style` rules in `AGENTS.md` are followed
-   - run `nativ style show --files <targetFiles>`; review the diff against it under **Code style**.
-     A rule decided `codebase` suppresses the matching raw-SQL or swallowed-error item above
-3a. **Weak verification:** describe one wrong implementation that would still pass the task's check. If one exists, report it as "Weak verification".
+   - checklist: flag raw SQL or direct connection calls outside the model/ORM layer, and
+     errors swallowed into a default (`.catch(() => [])`)
+   - run `nativ style show --files <targetFiles>`; review the diff against it and the `## Code style`
+     rules in `AGENTS.md`. A rule decided `codebase` suppresses the matching raw-SQL or swallowed-error item
+3a. **Weak verification:** describe one wrong implementation that would still pass the task's check; if one exists, report "Weak verification".
 4. Report findings in two parts, most serious first, never merged:
    - **Contract and scope**: contract names, files outside `targetFiles`, weakened tests, secrets, validation, the checklist, weak verification and config findings.
    - **Code style**: the `## Code style` rules.
    Give file, line, what is wrong, why it matters, confirmed or suspected. End with one line counting findings per part and the worst issue.
 5. If nothing is found, say what you checked. Else file one finding per defect: `nativ finding add <taskId> --kind <kind> --severity <level>`.
-   A tool gap found mid-milestone is filed as a `harness-gap` finding (`--kind harness-gap`), not fixed mid-task.
+   File a mid-milestone tool gap as `--kind harness-gap`; never fix it mid-task.
 
 ## Boundaries
 
