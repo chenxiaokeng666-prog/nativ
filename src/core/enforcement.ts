@@ -53,7 +53,7 @@ export interface WriteCheckInput {
   toolName: string;
   /** Working directory of the agent; decides the project root and, in a worktree, which task it belongs to. */
   cwd: string;
-  /** `architect` may edit `.ai/` contracts; everything else may not. Defaults to NATIV_ROLE. */
+  /** `architect` may edit contract files; everything else may not. Defaults to NATIV_ROLE. */
   role?: string;
   /** Overrides the configured mode (tests and `nativ hook check --mode`). */
   mode?: EnforcementMode;
@@ -124,13 +124,20 @@ export function worktreeTaskFromPath(p: string): string | null {
 
 // ─── Rules ─────────────────────────────────────────────────────────────────────────────────────────
 
-export function isNativSettingsPath(relPath: string): boolean {
-  return relPath === '.nativ' || relPath.toLowerCase().startsWith('.nativ/');
+function underDir(relPath: string, dirRel: string): boolean {
+  const lower = relPath.toLowerCase();
+  return lower === dirRel.toLowerCase() || lower.startsWith(`${dirRel.toLowerCase()}/`);
 }
 
-/** Everything under `.ai/` is written by nativ commands or the architect, never by a worker's file tools. */
-export function isProtectedContractPath(relPath: string): boolean {
-  return relPath === '.ai' || relPath.toLowerCase().startsWith('.ai/');
+export function isNativSettingsPath(relPath: string, root: string = process.cwd()): boolean {
+  const loc = resolveState(root);
+  return underDir(relPath, normalizeSlashes(path.relative(loc.projectRoot, loc.settingsDir)));
+}
+
+/** Everything in the contract folder is written by nativ commands or the architect, never by a worker's file tools. */
+export function isProtectedContractPath(relPath: string, root: string = process.cwd()): boolean {
+  const loc = resolveState(root);
+  return underDir(relPath, normalizeSlashes(path.relative(loc.projectRoot, loc.stateDir)));
 }
 
 export function loadInProgressTasks(root: string): PlanTaskLite[] {
@@ -182,7 +189,7 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
   if (relPath === null && mainRoot !== root) {
     // A worktree session can reach the main checkout through ../..; judge those paths as its own.
     const mainRel = toProjectRelative(mainRoot, input.filePath, input.cwd);
-    const guarded = (p: string) => isSecretPath(p) || isNativSettingsPath(p) || isProtectedContractPath(p);
+    const guarded = (p: string) => isSecretPath(p) || isNativSettingsPath(p, root) || isProtectedContractPath(p, root);
     if (mainRel !== null && guarded(mainRel)) {
       relPath = mainRel;
     }
@@ -210,12 +217,12 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
   const isArchitect = ARCHITECT_ROLES.has(role);
 
   // The settings decide what the gate runs and how strict the hook is, so no agent edits them.
-  if (isNativSettingsPath(relPath)) {
+  if (isNativSettingsPath(relPath, root)) {
     const reason = `${relPath} holds nativ settings, which only the operator changes. Ask the human to edit it.`;
     return verdict(mode, root, relPath, [], 'protected_path', reason);
   }
 
-  if (isProtectedContractPath(relPath)) {
+  if (isProtectedContractPath(relPath, root)) {
     if (isArchitect) return allow;
     return verdict(
       mode,

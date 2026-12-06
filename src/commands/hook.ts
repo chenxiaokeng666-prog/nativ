@@ -141,7 +141,7 @@ async function scopeAnswer(payload: Raw, fallbackCwd: string, options: HookCheck
 async function scopeOne(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
   const { output, result } = evaluateHookPayload(payload, { mode: options.mode, role: options.role, fallbackCwd });
   const open = result && result.decision !== 'allow' && result.rule && result.relPath;
-  if (result && result.rule && result.relPath && open && fs.existsSync(path.join(result.root, '.ai'))) {
+  if (result && result.rule && result.relPath && open && fs.existsSync(resolveState(result.root).stateDir)) {
     const mode = result.mode === 'block' ? 'block' : 'warn';
     const tool = String(payload.tool_name ?? 'unknown');
     await recordRoleViolation(result.root, {
@@ -187,7 +187,7 @@ function webReason(p: Raw, fallbackCwd: string): string | null {
   const root = rootOf(p, fallbackCwd);
   const verdict = checkWebCall(root, tool, p.tool_input);
   if (verdict.allow) return null;
-  if (fs.existsSync(path.join(root, '.ai'))) {
+  if (fs.existsSync(resolveState(root).stateDir)) {
     emitViolationEvent(root, p, { rule: 'web_leak', mode: 'deny', tool, path: verdict.check });
   }
   return verdict.message;
@@ -202,7 +202,7 @@ function secretReason(p: Raw, fallbackCwd: string): string | null {
   const reason = credentialReadReason(command);
   if (!reason) return null;
   const root = rootOf(p, fallbackCwd);
-  if (fs.existsSync(path.join(root, '.ai'))) {
+  if (fs.existsSync(resolveState(root).stateDir)) {
     emitViolationEvent(root, p, { rule: 'credential_read', mode: 'deny', tool, path: 'credential-store' });
   }
   return reason;
