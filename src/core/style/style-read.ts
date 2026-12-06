@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseJsonLoose } from '../enforcement.js';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import {
   DECISION_STATUSES,
   MAX_PATTERN_TEXT,
@@ -17,7 +18,7 @@ export function langOf(file: string): StyleLanguage | null {
 }
 
 export function codeStylePath(root: string): string {
-  return path.join(root, '.ai', 'code_style.json');
+  return statePath(resolveState(root), 'codeStyle');
 }
 
 const isObject = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);

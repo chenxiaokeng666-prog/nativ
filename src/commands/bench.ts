@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
 import { runBenchmarks, formatBenchmarkReport, BenchmarkOptions, BenchmarkReport } from '../core/benchmark.js';
+import { resolveState, statePath } from '../modules/state/index.js';
 
 export interface BenchCommandOptions extends BenchmarkOptions {
   output?: string;
@@ -35,9 +36,9 @@ export async function runBench(targetDirArg?: string, options: BenchCommandOptio
     // Write to output file if requested or if inside an existing .ai project
     let outputPath = options.output;
     if (!outputPath) {
-      const aiDir = path.join(targetDir, '.ai');
-      if (fs.existsSync(aiDir)) {
-        outputPath = path.join(aiDir, 'benchmark_report.json');
+      const loc = resolveState(targetDir);
+      if (fs.existsSync(loc.stateDir)) {
+        outputPath = statePath(loc, 'benchmarkReport');
       }
     }
 
