@@ -58,8 +58,6 @@
     "src/governor/patch-applier.ts writes dbSchema",
     "src/providers/access.ts writes providerState",
     "src/providers/discovery.ts writes modelsCache",
-    "src/providers/registry.ts writes config",
-    "src/providers/registry.ts writes providerState",
     "src/runner/agent-supervisor.ts writes plan",
     "src/runner/agent-supervisor.ts writes runsDir",
     "src/runner/orchestrator.ts writes queue",

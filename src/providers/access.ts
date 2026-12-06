@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveState, statePath } from '../modules/state/index.js';
+import { mutateJsonFileSync, resolveState, statePath } from '../modules/state/index.js';
 import { apiKeySource, type ApiKeyDeps, type ApiKeySource, type ApiProvider } from './api-key.js';
 import { defaultSpawn, findOnPath } from './spawn.js';
 import type { CurrentProviderId, ProviderDeps } from './types.js';
@@ -174,8 +174,18 @@ function readCache(root: string): Record<string, AccessResult> {
 }
 
 function writeCache(root: string, cache: Record<string, AccessResult>): void {
-  fs.mkdirSync(path.dirname(cachePath(root)), { recursive: true });
-  fs.writeFileSync(cachePath(root), JSON.stringify(cache, null, 2));
+  updateProviderState(root, (state) => Object.assign(state, cache));
+}
+
+/** The whole provider state file as an object; empty when missing or unreadable. */
+export function readProviderState(root: string): Record<string, unknown> {
+  const raw: unknown = readCache(root);
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+}
+
+/** Reads, changes and writes the provider state under the file lock, keeping every other key. */
+export function updateProviderState(root: string, change: (state: Record<string, unknown>) => void): void {
+  mutateJsonFileSync<Record<string, unknown>>(cachePath(root), change);
 }
 
 /** Reports whether a provider can be used from presence signals only; no secret is read out. */

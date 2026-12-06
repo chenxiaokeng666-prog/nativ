@@ -1,7 +1,6 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import { statePath, resolveState } from '../modules/state/index.js';
-import { writeJsonAtomicSync } from '../core/lock-manager.js';
+import { settingsWrite } from '../modules/settings/index.js';
+import { readProviderState, updateProviderState } from './access.js';
 import { cooldownMsFor } from '../runner/limit.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { loadSettings } from '../core/settings/load.js';
@@ -77,36 +76,23 @@ function findProvider(all: Partial<Record<ProviderId, Provider>>, id: CurrentPro
 }
 
 export function loadProviderConfig(root: string): ProviderConfig {
-  try {
-    const raw = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8')) as ProviderConfig;
-    return raw && typeof raw === 'object' ? raw : {};
-  } catch {
-    return {};
-  }
+  return (settingsWrite.readProjectConfig(root) ?? {}) as ProviderConfig;
 }
 
 // ─── Cooldown: a provider that reported a limit is skipped until its reset ─────────────────────────
 
 type CooldownState = Partial<Record<ProviderId, number>>;
 
-function readStateFile(root: string): Record<string, unknown> {
-  try {
-    const raw = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'providerState'), 'utf8')) as unknown;
-    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
 function readCooldowns(root: string): CooldownState {
-  const until = readStateFile(root).cooldownUntil;
+  const until = readProviderState(root).cooldownUntil;
   return until && typeof until === 'object' ? { ...(until as CooldownState) } : {};
 }
 
 function writeCooldowns(root: string, cooldownUntil: CooldownState): void {
   try {
-    // Keep the other keys: access.ts stores its results in the same file.
-    writeJsonAtomicSync(statePath(resolveState(root), 'providerState'), { ...readStateFile(root), cooldownUntil });
+    updateProviderState(root, (state) => {
+      state.cooldownUntil = cooldownUntil;
+    });
   } catch {
     // Cooldown is an optimisation; failing to persist it must never fail the call.
   }
