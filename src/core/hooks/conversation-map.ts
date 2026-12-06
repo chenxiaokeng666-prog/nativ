@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseJsonLoose, worktreeTaskId } from '../enforcement.js';
+import { resolveState, statePath } from '../../modules/state/index.js';
 
 type ConversationMap = Record<string, string>;
 
 function mapFile(root: string): string {
-  return path.join(root, '.nativ', 'conversations.json');
+  return path.join(resolveState(root).settingsDir, 'conversations.json');
 }
 
 function readMap(root: string): ConversationMap {
@@ -21,7 +22,7 @@ function heldTaskId(root: string, agentId: string): string | null {
   if (!agentId) return null;
   try {
     const plan = parseJsonLoose<{ milestones?: Array<{ tasks?: Array<Record<string, unknown>> }> }>(
-      fs.readFileSync(path.join(root, '.ai', 'master_plan.json'), 'utf8'),
+      fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8'),
     );
     const tasks = (plan.milestones ?? []).flatMap((m) => m.tasks ?? []);
     const held = tasks.find((t) => t.status === 'in_progress' && t.claimedBy === agentId);

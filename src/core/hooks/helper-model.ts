@@ -7,6 +7,7 @@ import { recordRoleViolation } from '../telemetry.js';
 import { appendEvent } from '../activity/event-log.js';
 import { agentTypeFields, cleanPath, cleanText, spawnFacts } from '../activity/normalize.js';
 import type { EventLane } from '../activity/event-types.js';
+import { resolveState } from '../../modules/state/index.js';
 
 export interface HelperSpawn {
   root: string;
@@ -107,7 +108,7 @@ export function emitSpawnEvent(payload: unknown, fallbackCwd: string): void {
     if (!facts) return;
     const cwd = text((payload as { cwd?: unknown }).cwd) ?? fallbackCwd;
     const root = resolveProjectRoot(cwd);
-    if (!fs.existsSync(path.join(root, '.ai'))) return;
+    if (!fs.existsSync(resolveState(root).stateDir)) return;
     appendEvent(root, {
       v: 1,
       at: new Date().toISOString(),
@@ -146,7 +147,7 @@ export function readStdin(stream: NodeJS.ReadableStream): Promise<string> {
 
 /** A helper-model violation goes to telemetry and the activity log, in warn and block mode. */
 export async function recordHelperViolation(root: string, payload: unknown, mode: string): Promise<void> {
-  if (!fs.existsSync(path.join(root, '.ai'))) return;
+  if (!fs.existsSync(resolveState(root).stateDir)) return;
   const logged = mode === 'block' ? 'block' : 'warn';
   await recordRoleViolation(root, { rule: 'helper_model', mode: logged, tool: 'Agent', path: '', taskIds: [] });
   emitViolationEvent(root, payload, { rule: 'helper_model', mode: logged, tool: 'Agent', path: '' });
