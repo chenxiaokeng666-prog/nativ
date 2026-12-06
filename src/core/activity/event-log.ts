@@ -3,6 +3,9 @@ import path from 'node:path';
 import { resolveMainRoot } from '../root-resolver.js';
 import { loadSettings } from '../settings/load.js';
 import { EVENT_LOG_VERSION, type ActivityEvent, type EventKind } from './event-types.js';
+import { resolveState, statePath } from '../../modules/state/index.js';
+
+const EVENTS_DIR = 'eventsDir' as const;
 
 export const MAX_LINE_BYTES = 2048;
 export const PART_MAX_BYTES = 8 * 1024 * 1024;
@@ -27,7 +30,7 @@ const REQUIRED_DATA: Record<EventKind, string[]> = {
 };
 
 export function eventsDir(root: string): string {
-  return path.join(resolveMainRoot(root), '.nativ', 'events');
+  return statePath(resolveState(root), EVENTS_DIR);
 }
 
 export function segmentName(date: Date, part: number): string {
@@ -77,11 +80,12 @@ export function fitLine(event: ActivityEvent): string | null {
 export function appendEvent(root: string, event: ActivityEvent): boolean {
   try {
     const main = resolveMainRoot(root);
-    const hasState = ['.ai', '.nativ'].some((d) => fs.existsSync(path.join(main, d)));
+    const loc = resolveState(main);
+    const hasState = [loc.stateDir, loc.settingsDir].some((d) => fs.existsSync(d));
     if (!hasState) return false;
     const line = fitLine(event);
     if (line === null) return false;
-    const dir = path.join(main, '.nativ', 'events');
+    const dir = statePath(loc, EVENTS_DIR);
     fs.mkdirSync(dir, { recursive: true });
     fs.appendFileSync(path.join(dir, currentSegment(dir)), line);
     return true;

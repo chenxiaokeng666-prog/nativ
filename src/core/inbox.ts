@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { appendEvent } from './activity/event-log.js';
 import { EVENT_LOG_VERSION } from './activity/event-types.js';
+import { resolveState, statePath } from '../modules/state/index.js';
 
 export const MAX_INBOX_TEXT = 2000;
 export type InboxVia = 'runner' | 'hook' | 'mcp' | 'task-cli';
@@ -31,7 +32,7 @@ function sanitize(agentKey: string): string {
 
 // The hash keeps keys apart when their sanitized names collide.
 function inboxFile(root: string, agentKey: string): string {
-  const dir = path.join(root, '.nativ', 'inbox');
+  const dir = statePath(resolveState(root), 'inboxDir');
   const hash = crypto.createHash('sha256').update(agentKey).digest('hex').slice(0, 8);
   return path.join(dir, `${sanitize(agentKey)}-${hash}.json`);
 }
@@ -187,7 +188,7 @@ function laneAgent(key: string): string | null {
 
 // Inbox keys of sub-agent lanes (s:<session>/a:<agent>) that name this agent.
 export function laneKeysForAgent(root: string, agent: string): string[] {
-  const dir = path.join(root, '.nativ', 'inbox');
+  const dir = statePath(resolveState(root), 'inboxDir');
   if (!fs.existsSync(dir)) return [];
   const keys: string[] = [];
   for (const name of fs.readdirSync(dir)) {

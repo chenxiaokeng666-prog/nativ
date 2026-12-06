@@ -5,6 +5,7 @@ import { withFileLock } from './lock-manager.js';
 import { MasterPlanTask } from '../scanner/types.js';
 import { findModelPricing, loadModelPrices, type ModelPricing } from './prices.js';
 import { redactSecrets, localSecretsToRedact } from './redact.js';
+import { resolveState, statePath } from '../modules/state/index.js';
 
 // The verification fields telemetry reads.
 type VerificationResult = {
@@ -386,7 +387,7 @@ export async function recordTaskStart(
   targetDir: string,
   task: MasterPlanTask
 ): Promise<void> {
-  const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+  const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
   await withFileLock(telemetryPath, () => {
     const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
     const existing = telemetry.tasks.find((t) => t.taskId === task.id);
@@ -417,7 +418,7 @@ export async function recordTaskComplete(
   verificationResult?: VerificationResult | null,
   notes?: string
 ): Promise<TaskTelemetryRecord | null> {
-  const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+  const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
   return withFileLock(telemetryPath, () => {
     const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
     let record = telemetry.tasks.find((t) => t.taskId === task.id);
@@ -468,7 +469,7 @@ export async function recordTaskComplete(
 
 /** Counts a failed verification run, so the pass rate moves on failures too. */
 export async function recordVerificationFailure(targetDir: string): Promise<void> {
-  const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+  const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
   await withFileLock(telemetryPath, () => {
     const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
     telemetry.summary.totalVerificationsRun++;
@@ -486,7 +487,7 @@ export async function recordRunnerUsage(
   task: Pick<MasterPlanTask, 'id' | 'title' | 'assignedSubagent'>,
   usage: ActualTokenUsage,
 ): Promise<TaskTelemetryRecord> {
-  const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+  const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
   return withFileLock(telemetryPath, () => {
     const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
     let record = telemetry.tasks.find((t) => t.taskId === task.id);
@@ -517,7 +518,7 @@ export async function recordRunnerUsage(
  */
 export async function recordRoleViolation(targetDir: string, violation: Omit<RoleViolationRecord, 'at'>): Promise<void> {
   try {
-    const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+    const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
     await withFileLock(telemetryPath, () => {
       const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
       const violations = telemetry.violations ?? [];
@@ -539,7 +540,7 @@ export async function recordRoleViolation(targetDir: string, violation: Omit<Rol
  * Increments circuit breaker trips counter in telemetry.
  */
 export async function recordCircuitBreakerTrip(targetDir: string, taskId: string): Promise<void> {
-  const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+  const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
   await withFileLock(telemetryPath, () => {
     const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
     telemetry.summary.circuitBreakerTrips++;
