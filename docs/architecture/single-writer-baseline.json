@@ -11,7 +11,6 @@
     "src/commands/init.ts writes subagentsDir",
     "src/commands/init.ts writes tasteDir",
     "src/commands/init.ts writes uiSpecs",
-    "src/commands/triage/triage-store.ts writes escalations",
     "src/commands/update.ts writes apiContracts",
     "src/commands/update.ts writes codeStyle",
     "src/commands/update.ts writes dbSchema",
@@ -19,8 +18,6 @@
     "src/commands/update.ts writes tasteDir",
     "src/commands/update.ts writes uiSpecs",
     "src/core/activity/event-log.ts writes eventsDir",
-    "src/core/architect-edits.ts writes escalations",
-    "src/core/architect-edits.ts writes plan",
     "src/core/attention.ts writes attention",
     "src/core/benchmark.ts writes apiContracts",
     "src/core/benchmark.ts writes context",
@@ -60,8 +57,6 @@
     "src/runner/orchestrator.ts writes queue",
     "src/runner/orchestrator.ts writes queueLock",
     "src/runner/transcript.ts writes transcriptsDir",
-    "src/server/routes/db-routes.ts writes prodAudit",
-    "src/server/routes/triage-routes.ts writes escalations",
-    "src/server/routes/triage-routes.ts writes plan"
+    "src/server/routes/db-routes.ts writes prodAudit"
   ]
 }

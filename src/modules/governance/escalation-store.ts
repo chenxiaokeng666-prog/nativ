@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { resolveState, statePath, withFileLockSync, writeJsonAtomicSync } from '../state/index.js';
+import { resolveState, statePath, withFileLock, withFileLockSync, writeJsonAtomicSync } from '../state/index.js';
 import type { EscalationFile, EscalationRecord } from '../state/index.js';
 
 /**
@@ -173,4 +173,74 @@ function readLoose(file: string): Record<string, any> | null {
   } catch {
     return null;
   }
+}
+
+/** Text of the escalation file, or null when it cannot be read. */
+export function readEscalationText(targetDir: string): string | null {
+  try {
+    return fs.readFileSync(escalationPath(targetDir), 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** Runs an async step holding the escalation lock, so one resolution runs at a time. */
+export function withEscalationLock<T>(targetDir: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(escalationPath(targetDir), fn);
+}
+
+/** Replaces the whole file atomically; the caller holds the lock. */
+export function writeEscalationDoc(targetDir: string, data: unknown): void {
+  writeJsonAtomicSync(escalationPath(targetDir), data);
+}
+
+export interface EscalationDecision<R> {
+  refusal?: string;
+  value?: R;
+  saved?: string;
+}
+
+/**
+ * Resolves one record under the lock. `decide` gets the record and may refuse or change it; on
+ * success the file is written and the previous bytes come back, for `restoreEscalationText`.
+ */
+export function resolveRecord<R>(
+  targetDir: string,
+  id: string,
+  decide: (record: Record<string, any> | undefined) => { refusal: string } | { value: R },
+): EscalationDecision<R> {
+  const file = escalationPath(targetDir);
+  if (!fs.existsSync(file)) return { refusal: 'No escalation file.' };
+  return withFileLockSync(file, () => {
+    const text = fs.readFileSync(file, 'utf8');
+    const doc = JSON.parse(text.replace(/^\uFEFF/, ''));
+    const record = doc?.escalations?.find((e: Record<string, any>) => e.id === id);
+    const outcome = decide(record);
+    if ('refusal' in outcome) return { refusal: outcome.refusal };
+    writeJsonAtomicSync(file, { ...doc, lastUpdated: record?.resolvedAt ?? new Date().toISOString() });
+    return { value: outcome.value, saved: text };
+  });
+}
+
+/** Puts back bytes saved by `resolveRecord`, when a later step refused. */
+export function restoreEscalationText(targetDir: string, text: string): void {
+  fs.writeFileSync(escalationPath(targetDir), text);
+}
+
+/** Changes one record under the lock. False when the record does not exist. */
+export function mutateRecord<T extends EscalationRecord>(
+  targetDir: string,
+  id: string,
+  mutate: (record: T) => void,
+): boolean {
+  const file = escalationPath(targetDir);
+  return withFileLockSync(file, () => {
+    const data = loadEscalationFile(targetDir, path.basename(targetDir));
+    const record = data.escalations.find((e) => e?.id === id) as T | undefined;
+    if (!record) return false;
+    mutate(record);
+    data.lastUpdated = new Date().toISOString();
+    writeJsonAtomicSync(file, data);
+    return true;
+  });
 }
