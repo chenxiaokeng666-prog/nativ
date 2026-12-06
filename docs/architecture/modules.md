@@ -75,6 +75,28 @@ be left out of an install. Inside a module, optional parts mark globs that can b
 as golden evals in insights and design rules and style in contracts. Core code must not depend
 on an optional part.
 
+## Allowed edges
+
+Each row is a module and the modules it may import. This table is copied from the map. The JSON
+file stays the source of truth; if the two differ, the JSON is right.
+
+| Module | May import |
+| :--- | :--- |
+| state | none |
+| settings | state |
+| db | state |
+| release | state |
+| plan | state, settings |
+| learning | state, settings |
+| insights | state, settings, plan |
+| governance | state, settings, plan, learning, insights |
+| setup | state, settings, release |
+| guards | state, settings, plan, governance, insights |
+| gate | state, settings, plan, governance, insights, guards |
+| contracts | state, settings, plan, governance, insights, guards |
+| execution | state, settings, plan, learning, insights, governance, setup, guards, gate, contracts |
+| studio | state, settings, db, release, plan, learning, insights, governance, setup, guards, gate, contracts, execution |
+
 ## How interfaces call modules
 
 The CLI, hooks, MCP server and Studio routes call a module through its entry file. They do not
@@ -95,3 +117,37 @@ The module map test reads the map and checks that:
 The test checks the map and the file ownership. It does not yet read import statements in the
 source, so an upward import in code is not caught by it. Entry files and an import-level check
 are the next step.
+
+## Owner decisions of 2026-12-06
+
+- The architecture comes before the new features.
+- nativ is built as a modular monolith.
+- The layer stack and the dependency test are approved.
+- Design rules win: contracts and UI specs override task text.
+- The Studio and autonomous-office work is postponed until the architecture phases are done.
+
+## Phase rule
+
+The architecture phases do not change behaviour. Each phase closes with the full test suite
+green and no existing test changed; only new tests may be added.
+
+## How the gate is protected during this work
+
+The global nativ is a frozen install of the development build, taken before the refactor
+started. The owner chose this over the last published release, which lacks commands the plan
+uses. Because it is frozen, refactoring the working copy cannot break the gate that checks the
+work. The link from the global nativ to the working copy comes back after the parts work is done.
+
+## Blueprint questions
+
+Settled:
+
+- A plan check may refuse to start a task, with an override only a person can use.
+- The hook may block shell edits to source files.
+
+Still open, and not needed for the architecture phases:
+
+- the target user,
+- the main surface,
+- which launchers are first class,
+- the number of profiles.
