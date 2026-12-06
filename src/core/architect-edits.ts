@@ -1,8 +1,5 @@
-import fs from 'node:fs';
-import { resolveState, statePath } from '../modules/state/index.js';
-import path from 'node:path';
-import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
-import { parseJsonLoose } from './json-loose.js';
+import { planStore } from '../modules/plan/index.js';
+import * as escalationStore from '../modules/governance/escalation-store.js';
 import { humanOnlyRelease } from './attempts.js';
 import { editPlanDirect, isRefusal, ownerHeld } from './plan-changes.js';
 import { ownerHoldsTask } from './review/hard-rules.js';
@@ -30,12 +27,8 @@ const ARCHITECT_DECIDER = {
 const refuse = (message: string): ResolveRefusal => ({ ok: false, message });
 
 function readPlan(root: string): MasterPlan | null {
-  try {
-    const plan = parseJsonLoose<MasterPlan>(fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8'));
-    return plan && Array.isArray(plan.milestones) ? plan : null;
-  } catch {
-    return null;
-  }
+  const plan = planStore.readPlan(root);
+  return plan && Array.isArray(plan.milestones) ? plan : null;
 }
 
 function releaseGuard(root: string, taskId: string): string | null {
@@ -64,27 +57,25 @@ function taskStatus(root: string, taskId: string): string | undefined {
 }
 
 /** Resolves under the escalation lock; returns what undo restores. */
-interface Saved { before: object; raw: string; file: string }
+interface Saved { before: object; raw: string }
 
 function markResolved(root: string, input: ResolveEscalationInput): [ResolveDone | ResolveRefusal, Saved] {
-  const file = statePath(resolveState(root), 'escalations');
-  if (!fs.existsSync(file)) return [refuse('No escalation file.'), {} as Saved];
-  return withFileLockSync(file, () => {
-    const doc = parseJsonLoose<{ escalations?: EscalationRecord[] }>(fs.readFileSync(file, 'utf8'));
-    const rec = doc?.escalations?.find((e) => e.id === input.escalationId);
+  let before: object = {};
+  const out = escalationStore.resolveRecord<EscalationRecord>(root, input.escalationId, (found) => {
+    const rec = found as EscalationRecord | undefined;
     const blocked = guard(root, input, rec);
-    if (blocked || !rec) return [refuse(blocked ?? 'No escalation.'), {} as Saved];
-    const raw = fs.readFileSync(file, 'utf8');
-    const before = {
+    if (blocked || !rec) return { refusal: blocked ?? 'No escalation.' };
+    before = {
       status: rec.status, ...(rec.resolutionNotes !== undefined ? { resolutionNotes: rec.resolutionNotes } : {}),
       taskStatus: taskStatus(root, rec.taskId),
     };
     rec.status = 'resolved';
     rec.resolutionNotes = input.notes!.trim();
     rec.resolvedAt = new Date().toISOString();
-    writeJsonAtomicSync(file, { ...doc, lastUpdated: rec.resolvedAt });
-    return [{ ok: true, escalation: rec, released: false }, { before, raw, file }];
+    return { value: rec };
   });
+  if (out.refusal !== undefined) return [refuse(out.refusal), {} as Saved];
+  return [{ ok: true, escalation: out.value!, released: false }, { before, raw: out.saved! }];
 }
 
 export function resolveEscalation(root: string, input: ResolveEscalationInput): ResolveDone | ResolveRefusal {
@@ -98,7 +89,7 @@ export function resolveEscalation(root: string, input: ResolveEscalationInput): 
     const notes = old?.trim() ? `${old}\n${line}` : line;
     const edit = editPlanDirect(root, { taskId: rec.taskId, release: true, notes, reason: note });
     if (isRefusal(edit)) {
-      fs.writeFileSync(saved.file, saved.raw);
+      escalationStore.restoreEscalationText(root, saved.raw);
       return refuse(`Not resolved: the release was refused. ${edit.message}`);
     }
     out.released = true;

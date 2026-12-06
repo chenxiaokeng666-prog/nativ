@@ -1,7 +1,8 @@
 import fs from 'node:fs';
-import { resolveState, statePath } from '../../modules/state/index.js';
 import path from 'node:path';
-import { withFileLock, withPlanLock, writeJsonAtomicSync } from '../../core/lock-manager.js';
+import { writeJsonAtomicSync } from '../../modules/state/index.js';
+import { escalationStore } from '../../modules/governance/index.js';
+import { planStore } from '../../modules/plan/index.js';
 import {
   CircuitBreaker,
   applySelfHealingProposal,
@@ -30,17 +31,13 @@ export interface ResolvedEscalationRecord extends SelfHealingEscalationRecord {
 }
 
 export function escalationFilePath(root: string): string {
-  return statePath(resolveState(root), 'escalations');
+  return escalationStore.escalationPath(root);
 }
 
 /** Null when no escalation has ever been filed. */
 export function readEscalationFile(root: string): EscalationFile | null {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(escalationFilePath(root), 'utf8');
-  } catch {
-    return null;
-  }
+  const raw = escalationStore.readEscalationText(root);
+  if (raw === null) return null;
   // Older versions left an empty file behind when they first took its lock.
   if (!raw.trim()) return null;
   try {
@@ -59,19 +56,15 @@ export function writeJsonAtomic(file: string, data: unknown): void {
 
 /** Moves a blocked task back to pending so it can be dispatched again. False when it was not blocked. */
 export async function unblockTask(root: string, taskId: string, note: string): Promise<boolean> {
-  const planPath = statePath(resolveState(root), 'plan');
-  if (!fs.existsSync(planPath)) return false;
-  const result = await withPlanLock(planPath, (plan, ctx) => {
+  if (!planStore.readPlan(root)) return false;
+  const result = await planStore.edit(root, (plan) => {
     const task = findTask(plan, taskId);
-    if (!task || task.status !== 'blocked') {
-      ctx.abort();
-      return false;
-    }
+    if (!task || task.status !== 'blocked') return 'not blocked';
     task.status = 'pending';
     task.notes = note;
-    return true;
+    return null;
   });
-  return result === true;
+  return result.ok;
 }
 
 /** Test restorations run where the task's files live: its agent worktree if one exists, else the project. */
@@ -120,11 +113,10 @@ export async function handleEscalationResolve(root: string, body: Record<string,
     throw new HttpError(400, 'VALIDATION_ERROR', `"notes" must be at most ${MAX_REASON_LENGTH} characters`);
   }
 
-  const file = escalationFilePath(root);
   if (!readEscalationFile(root)) throw new HttpError(400, 'ESCALATION_NOT_FOUND', `Escalation "${escalationId}" not found`);
 
   // One resolution at a time per project: a double-click must not apply a proposal twice.
-  return withFileLock(file, async () => {
+  return escalationStore.withEscalationLock(root, async () => {
     const data = readEscalationFile(root);
     const record = data?.escalations.find((e) => e?.id === escalationId) as ResolvedEscalationRecord | undefined;
     if (!data || !record) throw new HttpError(400, 'ESCALATION_NOT_FOUND', `Escalation "${escalationId}" not found`);
@@ -170,7 +162,7 @@ export async function handleEscalationResolve(root: string, body: Record<string,
       unblockedTaskId,
     };
     data.lastUpdated = now;
-    writeJsonAtomic(file, data);
+    escalationStore.writeEscalationDoc(root, data);
     return { ok: true, message, unblockedTaskId };
   });
 }
