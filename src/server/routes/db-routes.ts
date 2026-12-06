@@ -36,7 +36,7 @@ import { fetchData, insertRecord, updateRecord, deleteRecord } from '../../db/da
 import { generateContractTests, TestGenError } from '../../core/test-generator.js';
 import { isTestFramework, TEST_FRAMEWORKS, type TestGenResult } from '../../core/test-generator-types.js';
 import { HttpError, parseEnv } from '../http-utils.js';
-import { readContract, replaceContract } from '../../governor/patch-applier.js';
+import { readContract, replaceContract } from '../../modules/contracts/index.js';
 
 export const CACHE_TTL_MS = 5000;
 export const ENVS: DatabaseEnv[] = ['dev', 'prod'];
