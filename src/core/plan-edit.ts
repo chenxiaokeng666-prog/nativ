@@ -4,7 +4,7 @@ import { ownerHoldsTask } from './review/hard-rules.js';
 import type { Decider, Proposer } from './decider.js';
 import { indexPlan } from './plan-change-checks.js';
 import { appendDigest } from './review-digest.js';
-import { CircuitBreaker } from '../governor/circuit-breaker.js';
+import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
 import { isSettled, settleMilestone } from './plan-status.js';
 import type { MasterPlan, MasterPlanTask } from '../scanner/types.js';
@@ -200,7 +200,7 @@ export function editPlanDirect(root: string, raw: EditPlanInput): PlanChange | P
     return [item, true];
   });
   if (isRefusal(result)) return result;
-  if (change.release) CircuitBreaker.recordSuccess(root, taskId);
+  if (change.release) recordLedgerSuccess(root, taskId);
   if (change.release) closeEscalationsForTask(root, taskId, `Closed: task released by ${result.id}`);
   appendDigest(root, {
     kind: 'plan_change', ref: result.id, taskId, decision: 'applied', decider: ARCHITECT_DECIDER,

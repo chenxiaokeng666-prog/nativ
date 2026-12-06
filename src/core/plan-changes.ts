@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLockSync, withPlanLockSync, writeJsonAtomicSync } from './lock-manager.js';
-import { parseJsonLoose } from './enforcement.js';
-import { HIDDEN_AND_NEWLINE } from './learnings.js';
+import { parseJsonLoose } from './json-loose.js';
+import { HIDDEN_AND_NEWLINE } from './hidden-chars.js';
 import { resolvePerson } from './identity.js';
 import { humanOnlyRelease, resetAttempts } from './attempts.js';
 import {
@@ -11,7 +11,7 @@ import {
 } from './decider.js';
 import { checkPlanChange as checkBase, indexPlan } from './plan-change-checks.js';
 import { isSettled } from './plan-status.js';
-import { CircuitBreaker } from '../governor/circuit-breaker.js';
+import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
 import type { MasterPlan } from '../scanner/types.js';
 
@@ -351,7 +351,7 @@ function stamp(root: string, r: PlanChange, decision: PlanChangeDecision, opts: 
 
 /** Side effects outside the plan, run after both locks are released. */
 function afterApprove(root: string, r: PlanChange): void {
-  if (r.change.release) CircuitBreaker.recordSuccess(root, r.taskId);
+  if (r.change.release) recordLedgerSuccess(root, r.taskId);
   // Only a person's release clears the gate attempts; an agent release keeps the count.
   if (r.change.release && r.decider?.kind === 'person') resetAttempts(root, r.taskId);
   if (r.change.drop) closeEscalationsForTask(root, r.taskId, `Closed: task dropped by ${r.id}`);
