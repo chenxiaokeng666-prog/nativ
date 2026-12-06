@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
 import { withFileLockSync, withPlanLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { parseJsonLoose } from './json-loose.js';
@@ -15,7 +16,7 @@ import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
 import type { MasterPlan } from '../scanner/types.js';
 
-/** nativ · Proposed plan changes in `.ai/plan_changes.json`; only a human decides them.
+/** nativ · Proposed plan changes in the plan-changes record; only a human decides them.
  * Approval re-checks the live plan under the plan lock before applying. */
 
 
@@ -125,10 +126,10 @@ export const MAX_PATH = 260;
 export const MAX_COMMAND = 2000;
 const MAX_PENDING = 50;
 export function planChangesPath(root: string): string {
-  return path.join(root, '.ai', 'plan_changes.json');
+  return statePath(resolveState(root), 'planChanges');
 }
 
-export const planPath = (root: string): string => path.join(root, '.ai', 'master_plan.json');
+export const planPath = (root: string): string => statePath(resolveState(root), 'plan');
 
 // Hidden characters become a space; notes keep newlines and drop other hidden ones.
 function hiddenReplacement(c: string, keepNewlines: boolean): string {

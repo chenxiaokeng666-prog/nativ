@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -57,7 +58,7 @@ const STOP_CODES = new Set(['NO_CREDENTIALS', 'RATE_LIMITED']);
 class StopRun extends Error {}
 
 function lockDir(root: string): string {
-  return path.join(root, '.nativ', 'review.lock');
+  return path.join(resolveState(root).settingsDir, 'review.lock');
 }
 
 /** mkdir is atomic, so only one run gets the lock; an old lock left by a crash is taken over. */
@@ -186,7 +187,7 @@ async function fileFromEscalation(ctx: Ctx, r: EscalationItem, v: Verdict, revie
 }
 
 function planFile(root: string): string {
-  return path.join(root, '.ai', 'master_plan.json');
+  return statePath(resolveState(root), 'plan');
 }
 
 async function reviewOne(ctx: Ctx, r: ReviewRecord, forced?: ReviewerRole): Promise<void> {

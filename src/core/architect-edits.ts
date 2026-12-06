@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { parseJsonLoose } from './json-loose.js';
@@ -30,7 +31,7 @@ const refuse = (message: string): ResolveRefusal => ({ ok: false, message });
 
 function readPlan(root: string): MasterPlan | null {
   try {
-    const plan = parseJsonLoose<MasterPlan>(fs.readFileSync(path.join(root, '.ai', 'master_plan.json'), 'utf8'));
+    const plan = parseJsonLoose<MasterPlan>(fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8'));
     return plan && Array.isArray(plan.milestones) ? plan : null;
   } catch {
     return null;
@@ -66,7 +67,7 @@ function taskStatus(root: string, taskId: string): string | undefined {
 interface Saved { before: object; raw: string; file: string }
 
 function markResolved(root: string, input: ResolveEscalationInput): [ResolveDone | ResolveRefusal, Saved] {
-  const file = path.join(root, '.ai', 'escalation.json');
+  const file = statePath(resolveState(root), 'escalations');
   if (!fs.existsSync(file)) return [refuse('No escalation file.'), {} as Saved];
   return withFileLockSync(file, () => {
     const doc = parseJsonLoose<{ escalations?: EscalationRecord[] }>(fs.readFileSync(file, 'utf8'));

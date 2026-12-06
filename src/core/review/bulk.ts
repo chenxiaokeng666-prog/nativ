@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { parseJsonLoose } from '../json-loose.js';
@@ -45,7 +46,7 @@ export function lowRiskItems(root: string): { lessons: Learning[]; changes: Plan
   };
 }
 
-const bulkFile = (root: string): string => path.join(root, '.ai', 'review_bulk.json');
+const bulkFile = (root: string): string => statePath(resolveState(root), 'reviewBulk');
 
 function readBatches(file: string): BulkBatch[] {
   if (!fs.existsSync(file)) return [];
@@ -97,7 +98,7 @@ function approveLesson(root: string, l: Learning, d: Decider): BulkItem | string
 
 /** What undo restores for a plan change; read before the change is applied. */
 function planBefore(root: string, c: PlanChange): Json {
-  const raw = fs.readFileSync(path.join(root, '.ai', 'master_plan.json'), 'utf8');
+  const raw = fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8');
   const plan = parseJsonLoose<Json>(raw);
   const task = plan?.milestones?.flatMap((m: Json) => m.tasks).find((t: Json) => t.id === c.taskId);
   if (!task) return {};
