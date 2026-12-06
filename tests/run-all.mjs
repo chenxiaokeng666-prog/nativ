@@ -87,7 +87,12 @@ const TSX_SUITES = [
   'validate-strict', 'plan-check-refusal', 'module-boundaries', 'state-paths',
 ];
 
-export const SUITE_NAMES = [...NODE_SUITES, ...TSX_SUITES];
+// Suites that need arguments. Widen the lint to all of src once the routing tasks are done.
+const SCOPED_SUITES = [
+  { name: 'no-state-literals', args: ['src/modules/state'] },
+];
+
+export const SUITE_NAMES = [...NODE_SUITES, ...TSX_SUITES, ...SCOPED_SUITES.map((s) => s.name)];
 
 // Decide what one suite result means. Known failures are frozen; the list only shrinks.
 export function judgeSuite(name, passed, known) {
@@ -109,6 +114,9 @@ function main() {
   const suites = [
     ...NODE_SUITES.map((name) => ({ name, cmd: process.execPath, args: [`tests/test-${name}.mjs`] })),
     ...TSX_SUITES.map((name) => ({ name, cmd: 'npx', args: ['tsx', `tests/test-${name}.mjs`] })),
+    ...SCOPED_SUITES.map((s) => ({
+      name: s.name, cmd: 'npx', args: ['tsx', `tests/test-${s.name}.mjs`, ...s.args],
+    })),
   ].filter((s) => !filter || s.name.includes(filter));
 
   // Strip the override, CI and host session variables so each suite sees a plain headless agent.
