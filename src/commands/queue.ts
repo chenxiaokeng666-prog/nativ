@@ -65,7 +65,7 @@ function text(key: string, value: unknown): string {
   return value as string;
 }
 
-/** `.nativ/config.json` `queue` with defaults; a value out of range fails naming its key. */
+/** the `queue` setting with defaults; a value out of range fails naming its key. */
 export function loadQueueConfig(root: string, overrides: QueueStartOptions = {}): QueueConfig {
   // Validate every setting before a caller takes the queue lock; a bad one must not strand it.
   loadSettings(resolveMainRoot(root));
