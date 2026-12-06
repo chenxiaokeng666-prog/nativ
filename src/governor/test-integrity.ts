@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { resolveGitHead } from '../core/git-head.js';
 import { RuleEvaluationResult } from './types.js';
 import {
   CircuitBreaker,
@@ -70,6 +71,8 @@ export function measureTestSuite(source: string): TestSuiteMetrics {
   };
 }
 
+export { resolveGitHead };
+
 function git(targetDir: string, args: string[]): { ok: boolean; stdout: string } {
   const res = spawnSync('git', args, {
     cwd: targetDir,
@@ -78,12 +81,6 @@ function git(targetDir: string, args: string[]): { ok: boolean; stdout: string }
     maxBuffer: 64 * 1024 * 1024,
   });
   return { ok: res.status === 0, stdout: res.stdout ?? '' };
-}
-
-/** Current commit of the checkout at `targetDir`, or null outside git / before the first commit. */
-export function resolveGitHead(targetDir: string): string | null {
-  const res = git(targetDir, ['rev-parse', '--verify', 'HEAD']);
-  return res.ok ? res.stdout.trim() || null : null;
 }
 
 /** Current branch of the main checkout when `targetDir` is a linked worktree, else null. */

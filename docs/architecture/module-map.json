@@ -17,6 +17,7 @@
         "src/core/hidden-chars.ts",
         "src/core/root-resolver.ts",
         "src/core/json-loose.ts",
+        "src/core/git-head.ts",
         "src/core/path-match.ts",
         "src/core/doc-paths.ts",
         "src/core/redact.ts",

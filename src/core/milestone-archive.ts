@@ -14,7 +14,7 @@ import { pruneEvents } from './activity/event-log.js';
 import { readCoveredThrough, refreshRollup } from './scorecard/rollup.js';
 import type { ScoreTask } from './scorecard/types.js';
 import { loadEscalationFile } from '../governor/store.js';
-import { resolveGitHead } from '../governor/test-integrity.js';
+import { resolveGitHead } from './git-head.js';
 import {
   CHECK_OVERRIDE_NAMES,
   type MasterPlan,
