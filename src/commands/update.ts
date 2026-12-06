@@ -1,67 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import pc from 'picocolors';
 import { detectProject } from '../scanner/detector.js';
 import { applySetup, getTemplatesDir, planTemplateFile, type AssetChange } from '../core/setup-assets.js';
 import { resolveSetupClis } from '../core/setup/types.js';
 import { printSetupResult } from './setup.js';
 import { runValidate } from './validate.js';
-import { resolveState, statePath, type StateLocation, type StateName } from '../modules/state/index.js';
-
-// Template file that mirrors a state name.
-function templateFor(templatesDir: string, loc: StateLocation, name: StateName): string {
-  return path.join(templatesDir, 'dot-ai', path.basename(statePath(loc, name)));
-}
-
-// Forward-slash path of a state location, relative to the project, for display.
-function shownPath(root: string, abs: string): string {
-  return path.relative(root, abs).split(path.sep).join('/');
-}
-
-const noCr = (text: string) => text.replace(/\r/g, '');
-
-function walkFiles(dir: string): string[] {
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir, { withFileTypes: true })
-    .flatMap((e) => (e.isDirectory() ? walkFiles(path.join(dir, e.name)) : [path.join(dir, e.name)]));
-}
-
-// Plain copies (no stamp) so doctor can compare them; edited files are kept unless forced.
-function syncTasteBundle(templatesDir: string, loc: StateLocation, force?: boolean): number {
-  const tasteDir = statePath(loc, 'tasteDir');
-  const tasteRel = path.relative(loc.projectRoot, tasteDir).split(path.sep).join('/');
-  const src = path.join(templatesDir, 'design', 'taste');
-  let kept = 0;
-  const manifestPath = path.join(tasteDir, '.manifest.json');
-  let manifest: Record<string, string> = {};
-  try {
-    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  } catch { /* installed before manifests */ }
-  const hash = (t: string) => createHash('sha256').update(noCr(t)).digest('hex');
-  for (const file of walkFiles(src)) {
-    const rel = path.relative(src, file).split(path.sep).join('/');
-    const dest = path.join(tasteDir, ...rel.split('/'));
-    const text = fs.readFileSync(file, 'utf8');
-    const existing = fs.existsSync(dest) ? fs.readFileSync(dest, 'utf8') : null;
-    const shown = `${tasteRel}/${rel}`;
-    if (existing !== null && noCr(existing) === noCr(text)) {
-      printChange({ path: shown, action: 'unchanged' });
-      manifest[rel] ??= hash(text);
-    } else if (existing !== null && !force && manifest[rel] !== hash(existing)) {
-      kept++;
-      printChange({ path: shown, action: 'skipped', detail: 'differs from the template' });
-    } else {
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, text, 'utf8');
-      manifest[rel] = hash(text);
-      printChange({ path: shown, action: existing === null ? 'created' : 'updated' });
-    }
-  }
-  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
-  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-  return kept;
-}
+import { resolveState } from '../modules/state/index.js';
+import { codeStylePath, seedContract } from '../modules/contracts/index.js';
+import {
+  readStateTemplate, seedUiSpecs, subagentGuideTargets, syncTasteBundle, writeSubagentGuide,
+} from '../core/setup/project-seed.js';
 
 export interface UpdateOptions {
   /** Also replace directive and role-guide files that were edited by hand. */
@@ -110,18 +59,14 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
   const timestamp = new Date().toISOString();
 
   // 1. Directives and role guides: refresh what nativ wrote, keep what a person edited
-  const derived: Array<{ rel: string; template: string; dest: string; key: string }> = [
+  type Derived = { rel: string; template: string; dest: string; key: string; write?: (c: string) => void };
+  const derived: Derived[] = [
     { rel: 'CLAUDE.md', template: path.join(templatesDir, 'CLAUDE.md'), dest: path.join(targetDir, 'CLAUDE.md'), key: 'CLAUDE.md' },
     { rel: 'GEMINI.md', template: path.join(templatesDir, 'GEMINI.md'), dest: path.join(targetDir, 'GEMINI.md'), key: 'GEMINI.md' },
   ];
-  const templatesSubagentDir = path.join(templatesDir, 'dot-ai', 'subagents');
-  if (fs.existsSync(templatesSubagentDir)) {
-    for (const file of fs.readdirSync(templatesSubagentDir).sort()) {
-      const src = path.join(templatesSubagentDir, file);
-      if (fs.statSync(src).isFile()) {
-        derived.push({ rel: shownPath(targetDir, path.join(statePath(loc, 'subagentsDir'), file)), template: src, dest: path.join(statePath(loc, 'subagentsDir'), file), key: `subagents/${file}` });
-      }
-    }
+  for (const g of subagentGuideTargets(templatesDir, targetDir)) {
+    const write = (content: string) => writeSubagentGuide(targetDir, g.file, content);
+    derived.push({ rel: g.rel, template: g.template, dest: g.dest, key: `subagents/${g.file}`, write });
   }
 
   console.log(pc.bold('Directives and role guides'));
@@ -130,7 +75,9 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
     if (!fs.existsSync(item.template)) continue;
     const existing = fs.existsSync(item.dest) ? fs.readFileSync(item.dest, 'utf8') : null;
     const plan = planTemplateFile(existing, fs.readFileSync(item.template, 'utf8'), item.key, options.force === true);
-    if (plan.content !== undefined) {
+    if (plan.content !== undefined && item.write) {
+      item.write(plan.content);
+    } else if (plan.content !== undefined) {
       fs.mkdirSync(path.dirname(item.dest), { recursive: true });
       fs.writeFileSync(item.dest, plan.content, 'utf8');
     }
@@ -139,7 +86,7 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
   }
 
   console.log(pc.bold('\nDesign bundle'));
-  kept += syncTasteBundle(templatesDir, loc, options.force);
+  kept += syncTasteBundle(templatesDir, targetDir, printChange, options.force);
 
   // 2. Everything `nativ setup` manages: AGENTS.md, .claude/agents/, settings, MCP server
   console.log(pc.bold('\nClaude Code configuration'));
@@ -148,35 +95,27 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
 
   // 3. Backfill missing core contracts safely (NEVER overwrite existing project state)
   console.log(pc.bold('\nContracts'));
-  const apiContractsPath = statePath(loc, 'apiContracts');
-  if (!fs.existsSync(apiContractsPath)) {
-    const apiTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'apiContracts'), 'utf8');
-    const apiContent = apiTemplate
-      .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
-      .replace(/\{\{TIMESTAMP\}\}/g, timestamp);
-    fs.writeFileSync(apiContractsPath, apiContent, 'utf8');
+  const apiContent = readStateTemplate(templatesDir, targetDir, 'apiContracts')
+    .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
+    .replace(/\{\{TIMESTAMP\}\}/g, timestamp);
+  if (seedContract(targetDir, 'api_contracts', apiContent)) {
     console.log(pc.green('✔ Added missing contract: .ai/api_contracts.json'));
   } else {
     console.log(pc.dim('  • Preserved existing .ai/api_contracts.json'));
   }
 
-  const dbPath = statePath(loc, 'dbSchema');
-  if (!fs.existsSync(dbPath)) {
-    const dbTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'dbSchema'), 'utf8');
-    const dbContent = dbTemplate
-      .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
-      .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
-      .replace(/\{\{DETECTED_DATABASE_ENGINE\}\}/g, projectInfo.databaseOrm !== 'None detected' ? projectInfo.databaseOrm : 'PostgreSQL');
-    fs.writeFileSync(dbPath, dbContent, 'utf8');
+  const engine = projectInfo.databaseOrm !== 'None detected' ? projectInfo.databaseOrm : 'PostgreSQL';
+  const dbContent = readStateTemplate(templatesDir, targetDir, 'dbSchema')
+    .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
+    .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
+    .replace(/\{\{DETECTED_DATABASE_ENGINE\}\}/g, engine);
+  if (seedContract(targetDir, 'db_schema', dbContent)) {
     console.log(pc.green('✔ Added missing contract: .ai/db_schema.json'));
   } else {
     console.log(pc.dim('  • Preserved existing .ai/db_schema.json'));
   }
 
-  const uiPath = statePath(loc, 'uiSpecs');
-  if (!fs.existsSync(uiPath)) {
-    const uiTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'uiSpecs'), 'utf8');
-    fs.writeFileSync(uiPath, uiTemplate, 'utf8');
+  if (seedUiSpecs(templatesDir, targetDir)) {
     console.log(pc.green('✔ Added missing spec: .ai/ui_specs.md'));
   } else {
     console.log(pc.dim('  • Preserved existing .ai/ui_specs.md'));
@@ -185,7 +124,7 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
   console.log(pc.dim('  • Preserved existing .ai/master_plan.json (active milestones intact)'));
   console.log(pc.dim('  • Preserved existing .ai/context.md (project context intact)'));
 
-  if (!fs.existsSync(statePath(loc, 'codeStyle'))) {
+  if (!fs.existsSync(codeStylePath(targetDir))) {
     console.log(pc.dim("  • Run nativ style scan to record this project's code style."));
   }
 

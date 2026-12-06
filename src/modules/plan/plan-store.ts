@@ -1,5 +1,6 @@
 // The one writer of the master plan: every change runs as a named operation under the plan lock.
 import fs from 'node:fs';
+import path from 'node:path';
 import { settleMilestone, isSettled } from '../../core/plan-status.js';
 import {
   resolveState, savePlan, statePath, withPlanLock, withPlanLockSync,
@@ -20,6 +21,15 @@ export interface TaskHit {
 
 export function planStorePath(root: string): string {
   return statePath(resolveState(root), 'plan');
+}
+
+/** Seeds the plan file from text; keeps an existing plan unless overwrite. True when written. */
+export function seedPlan(root: string, content: string, opts: { overwrite?: boolean } = {}): boolean {
+  const file = planStorePath(root);
+  if (fs.existsSync(file) && !opts.overwrite) return false;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, 'utf8');
+  return true;
 }
 
 // Reads the plan without the lock; null when it is missing or unreadable.

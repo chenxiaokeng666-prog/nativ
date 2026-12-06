@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash } from 'node:crypto';
 import pc from 'picocolors';
 import { detectProject } from '../scanner/detector.js';
 import { buildContextContent } from '../scanner/context-builder.js';
@@ -13,7 +12,12 @@ import { DESIGN_PROFILES } from '../core/design-rules.js';
 import { scanStyle } from '../core/style/style-scan.js';
 import { isCodebase, listStyleSources } from '../core/style/style-sources.js';
 import { mixedTraits } from './style.js';
-import { resolveState, statePath, type StateLocation, type StateName } from '../modules/state/index.js';
+import { planStore } from '../modules/plan/index.js';
+import { seedContract } from '../modules/contracts/index.js';
+import {
+  ensureSubagentsDir, installTasteBundle, readStateTemplate, seedContext, seedSubagentGuides,
+  seedUiSpecs,
+} from '../core/setup/project-seed.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,57 +28,6 @@ function getTemplatesDir(): string {
   if (fs.existsSync(candidate)) return candidate;
   // Fallback for direct development: src/../templates
   return path.resolve(__dirname, '../templates');
-}
-
-// Template file that mirrors a state name.
-function templateFor(templatesDir: string, loc: StateLocation, name: StateName): string {
-  return path.join(templatesDir, 'dot-ai', path.basename(statePath(loc, name)));
-}
-
-// Forward-slash path of a state location, relative to the project, for display.
-function shownPath(root: string, abs: string): string {
-  return path.relative(root, abs).split(path.sep).join('/');
-}
-
-// Sets the Profile line, and the Digest line for taste profiles, in the ui_specs template.
-function applyDesignProfile(spec: string, profile: string, tasteRel: string): string {
-  let out = spec.replace(/^(- \*\*Profile:\*\*).*$/m, `$1 ${profile}`);
-  if (profile.startsWith('taste-')) {
-    const digest = `${tasteRel}/${profile.slice('taste-'.length)}/DIGEST.md`;
-    out = out.replace(/^(- \*\*Digest:\*\*).*$/m, `$1 ${digest}`);
-  }
-  return out;
-}
-
-function listBundle(dir: string, base = dir, out: string[] = []): string[] {
-  if (!fs.existsSync(dir)) return out;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) listBundle(full, base, out);
-    else out.push(path.relative(base, full));
-  }
-  return out;
-}
-
-function installTasteBundle(templatesDir: string, loc: StateLocation, force?: boolean) {
-  const tasteDir = statePath(loc, 'tasteDir');
-  const src = path.join(templatesDir, 'design', 'taste');
-  const manifestPath = path.join(tasteDir, '.manifest.json');
-  let manifest: Record<string, string> = {};
-  try {
-    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  } catch { /* none yet */ }
-  for (const rel of listBundle(src)) {
-    const dest = path.join(tasteDir, rel);
-    if (fs.existsSync(dest) && !force) continue;
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(path.join(src, rel), dest);
-    const text = fs.readFileSync(dest, 'utf8').replace(/\r/g, '');
-    manifest[rel.split(path.sep).join('/')] = createHash('sha256').update(text).digest('hex');
-  }
-  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
-  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-  console.log(pc.green(`✔ Installed design bundle ${shownPath(loc.projectRoot, tasteDir)}/`));
 }
 
 // Scans an existing git codebase; returns the rules still pending. Never throws.
@@ -141,79 +94,55 @@ export async function runInit(
   console.log();
 
   // 2. Prepare directories
-  const loc = resolveState(targetDir);
-  const subagentsDir = statePath(loc, 'subagentsDir');
-  fs.mkdirSync(subagentsDir, { recursive: true });
+  ensureSubagentsDir(targetDir);
 
   const timestamp = new Date().toISOString();
 
   // 3. Write .ai/context.md
-  const contextTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'context'), 'utf8');
-  const contextContent = buildContextContent(contextTemplate, projectInfo);
-  const contextPath = statePath(loc, 'context');
-  if (!fs.existsSync(contextPath) || options.force) {
-    fs.writeFileSync(contextPath, contextContent, 'utf8');
+  const build = (template: string) => buildContextContent(template, projectInfo);
+  if (seedContext(templatesDir, targetDir, build, options.force)) {
     console.log(pc.green('✔ Created .ai/context.md'));
   } else {
     console.log(pc.dim('- Skipped existing .ai/context.md'));
   }
 
   // 4. Write .ai/db_schema.json
-  const dbTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'dbSchema'), 'utf8');
-  const dbContent = dbTemplate
+  const engine = projectInfo.databaseOrm !== 'None detected' ? projectInfo.databaseOrm : 'PostgreSQL';
+  const dbContent = readStateTemplate(templatesDir, targetDir, 'dbSchema')
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
-    .replace(/\{\{DETECTED_DATABASE_ENGINE\}\}/g, projectInfo.databaseOrm !== 'None detected' ? projectInfo.databaseOrm : 'PostgreSQL');
-  const dbPath = statePath(loc, 'dbSchema');
-  if (!fs.existsSync(dbPath) || options.force) {
-    fs.writeFileSync(dbPath, dbContent, 'utf8');
+    .replace(/\{\{DETECTED_DATABASE_ENGINE\}\}/g, engine);
+  if (seedContract(targetDir, 'db_schema', dbContent, { overwrite: options.force })) {
     console.log(pc.green('✔ Created .ai/db_schema.json'));
   }
 
   // 5. Write .ai/api_contracts.json
-  const apiTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'apiContracts'), 'utf8');
-  const apiContent = apiTemplate
+  const apiContent = readStateTemplate(templatesDir, targetDir, 'apiContracts')
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp);
-  const apiPath = statePath(loc, 'apiContracts');
-  if (!fs.existsSync(apiPath) || options.force) {
-    fs.writeFileSync(apiPath, apiContent, 'utf8');
+  if (seedContract(targetDir, 'api_contracts', apiContent, { overwrite: options.force })) {
     console.log(pc.green('✔ Created .ai/api_contracts.json'));
   }
 
   // 6. Write .ai/ui_specs.md
-  const uiTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'uiSpecs'), 'utf8');
-  const uiPath = statePath(loc, 'uiSpecs');
-  if (!fs.existsSync(uiPath) || options.force) {
-    const uiContent = options.design ? applyDesignProfile(uiTemplate, options.design, shownPath(targetDir, statePath(loc, 'tasteDir'))) : uiTemplate;
-    fs.writeFileSync(uiPath, uiContent, 'utf8');
+  if (seedUiSpecs(templatesDir, targetDir, { design: options.design, overwrite: options.force })) {
     console.log(pc.green('✔ Created .ai/ui_specs.md'));
   }
-  installTasteBundle(templatesDir, loc, options.force);
+  const tasteShown = installTasteBundle(templatesDir, targetDir, options.force);
+  console.log(pc.green(`✔ Installed design bundle ${tasteShown}/`));
 
   // 7. Write .ai/master_plan.json
-  const planTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'plan'), 'utf8');
-  const planContent = planTemplate
+  const planContent = readStateTemplate(templatesDir, targetDir, 'plan')
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
     .replace(/\{\{VERIFICATION_COMMAND\}\}/g, projectInfo.verificationCommand);
-  const planPath = statePath(loc, 'plan');
-  if (!fs.existsSync(planPath) || options.force) {
-    fs.writeFileSync(planPath, planContent, 'utf8');
+  if (planStore.seedPlan(targetDir, planContent, { overwrite: options.force })) {
     console.log(pc.green('✔ Created .ai/master_plan.json'));
   }
 
   // 7. Write Sub-agent specifications
-  const guidesDir = path.join(templatesDir, 'dot-ai/subagents');
-  const subagentFiles = fs.existsSync(guidesDir) ? fs.readdirSync(guidesDir).filter((f) => f.endsWith('.md')).sort() : [];
-  for (const file of subagentFiles) {
-    const src = path.join(templatesDir, 'dot-ai/subagents', file);
-    const dest = path.join(subagentsDir, file);
-    if (fs.existsSync(src) && (!fs.existsSync(dest) || options.force)) {
-      // Stamped so a later `nativ update` can tell an untouched guide from one a person edited.
-      fs.writeFileSync(dest, stampManaged(fs.readFileSync(src, 'utf8')), 'utf8');
-      console.log(pc.green(`✔ Created .ai/subagents/${file}`));
-    }
+  for (const file of seedSubagentGuides(templatesDir, targetDir, options.force)) {
+    console.log(pc.green(`✔ Created .ai/subagents/${file}`));
   }
 
   // 8. Write root CLAUDE.md
