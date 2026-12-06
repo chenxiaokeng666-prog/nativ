@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath } from '../modules/state/index.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { createPinnedAnthropicClient } from '../providers/claude-api.js';
 import { loadMasterPlan } from '../core/verifier.js';
@@ -187,7 +188,7 @@ export class AgentSupervisor extends EventEmitter {
   constructor(options: SupervisorOptions = {}) {
     super();
     this.rootDir = resolveProjectRoot(options.cwd);
-    this.runsDir = path.join(this.rootDir, '.nativ', 'runs');
+    this.runsDir = statePath(resolveState(this.rootDir), 'runsDir');
     this.defaultRunnerCommand =
       options.defaultRunnerCommand ?? process.env.NATIV_RUNNER_COMMAND ?? DEFAULT_RUNNER_COMMAND;
     this.defaultTimeoutSeconds = options.defaultTimeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS;

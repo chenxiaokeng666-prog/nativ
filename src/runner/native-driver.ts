@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath } from '../modules/state/index.js';
 import Anthropic from '@anthropic-ai/sdk';
 import type { MasterPlanTask } from '../scanner/types.js';
 import {
@@ -50,7 +51,7 @@ export interface NativeDriverContext {
 export function readRoleGuide(rootDir: string, task: MasterPlanTask): string | null {
   if (!/^[\w-]+$/.test(task.assignedSubagent || '')) return null;
   try {
-    const text = fs.readFileSync(path.join(rootDir, '.ai', 'subagents', `${task.assignedSubagent}.md`), 'utf8');
+    const text = fs.readFileSync(path.join(statePath(resolveState(rootDir), 'subagentsDir'), `${task.assignedSubagent}.md`), 'utf8');
     return text.length > ROLE_GUIDE_LIMIT ? `${text.slice(0, ROLE_GUIDE_LIMIT)}\n[... truncated ...]` : text;
   } catch {
     return null;

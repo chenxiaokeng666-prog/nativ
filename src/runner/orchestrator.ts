@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath, type StateName } from '../modules/state/index.js';
 import { writeJsonAtomicSync } from '../core/lock-manager.js';
 
 export const STALE_AFTER_MS = 2 * 60_000;
@@ -31,11 +32,12 @@ export interface QueueState {
 
 export type AcquireResult = { ok: true; state: QueueState } | { ok: false; reason: string };
 
-const lockPath = (root: string) => path.join(root, '.nativ', 'queue.lock');
-const statePath = (root: string) => path.join(root, '.nativ', 'queue.json');
+const sp = (root: string, name: StateName) => statePath(resolveState(root), name);
+const lockPath = (root: string) => sp(root, 'queueLock');
+const queueFile = (root: string) => sp(root, 'queue');
 
 export function readQueueState(root: string): QueueState | null {
-  const file = statePath(root);
+  const file = queueFile(root);
   if (!fs.existsSync(file)) return null;
   return JSON.parse(fs.readFileSync(file, 'utf8')) as QueueState;
 }
@@ -83,7 +85,7 @@ export function acquireOrchestrator(
   init: Partial<QueueState> = {},
   now = Date.now(),
 ): AcquireResult {
-  fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
+  fs.mkdirSync(path.dirname(queueFile(root)), { recursive: true });
   let takeover: QueueState['takeover'];
   if (!takeLock(root)) {
     const old = readQueueState(root);
@@ -99,7 +101,7 @@ export function acquireOrchestrator(
     stopRequested: false, stopNow: false, ...init,
   };
   if (takeover) state.takeover = takeover;
-  writeJsonAtomicSync(statePath(root), state);
+  writeJsonAtomicSync(queueFile(root), state);
   return { ok: true, state };
 }
 
@@ -108,14 +110,14 @@ export function heartbeat(root: string, patch: Partial<QueueState> = {}, now = D
   const state = readQueueState(root);
   if (!state) throw new Error('Cannot heartbeat: .nativ/queue.json does not exist.');
   const next = { ...state, ...patch, heartbeatAt: new Date(now).toISOString() };
-  writeJsonAtomicSync(statePath(root), next);
+  writeJsonAtomicSync(queueFile(root), next);
   return next;
 }
 
 export function releaseOrchestrator(root: string, now = Date.now()): void {
   const state = readQueueState(root);
   const stopped = { ...state, state: 'stopped', heartbeatAt: new Date(now).toISOString() };
-  if (state) writeJsonAtomicSync(statePath(root), stopped);
+  if (state) writeJsonAtomicSync(queueFile(root), stopped);
   fs.rmSync(lockPath(root), { recursive: true, force: true });
 }
 
@@ -123,7 +125,7 @@ export function requestStop(root: string, opts: { now?: number; stopNow?: boolea
   const state = readQueueState(root);
   if (!state) throw new Error('The queue is not running.');
   const next = { ...state, stopRequested: true, stopNow: opts.stopNow ?? state.stopNow };
-  writeJsonAtomicSync(statePath(root), next);
+  writeJsonAtomicSync(queueFile(root), next);
   return next;
 }
 

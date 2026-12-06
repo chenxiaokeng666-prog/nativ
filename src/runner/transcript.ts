@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath } from '../modules/state/index.js';
 import { MASK } from '../db/env-parser.js';
 import { redactSecrets } from '../core/redact.js';
 
@@ -29,14 +30,14 @@ export type TranscriptPart = [TranscriptType, TranscriptFields];
 export type V2Part = [TranscriptKind, TranscriptFields];
 export type TranscriptEvent = TranscriptFields & { v: number; seq: number; at: string; step: number; kind: string };
 
-export const transcriptDir = (root: string): string => path.join(root, '.nativ', 'runs', 'transcripts');
+export const transcriptDir = (root: string): string => statePath(resolveState(root), 'transcriptsDir');
 export const transcriptFile = (root: string, runId: string): string =>
   path.join(transcriptDir(root), `${runId}.jsonl`);
 
 /** On unless .nativ/config.json says `"transcripts": false`; an unreadable file keeps it on. */
 export function transcriptsEnabled(root: string): boolean {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(root, '.nativ', 'config.json'), 'utf8'));
+    const raw = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8'));
     return raw?.transcripts !== false;
   } catch {
     return true;
