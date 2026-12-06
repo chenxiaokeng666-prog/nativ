@@ -6,6 +6,7 @@ import { loadCodeStyle, codeStylePath } from '../core/style/style-store.js';
 import { isDocPath } from '../core/doc-paths.js';
 import { checkTask } from '../core/plan-check.js';
 import { isSettled } from '../core/plan-status.js';
+import { resolveState, statePath, type StateName } from '../modules/state/index.js';
 
 // Task ids live in each milestone's tasks and in the archived stub list.
 function taskIdsOf(m: any): Array<[string, string]> {
@@ -70,6 +71,10 @@ export async function runValidate(targetDirArg?: string, options: { strict?: boo
   console.log(pc.bold(pc.cyan(`\n🔍 Validating AI Agent Workflow Contracts in: ${targetDir}\n`)));
 
   let hasErrors = false;
+  const loc = resolveState(targetDir);
+  // Project-relative path of a state name, with forward slashes for display.
+  const rel = (name: StateName, ...more: string[]) =>
+    path.relative(targetDir, path.join(statePath(loc, name), ...more)).split(path.sep).join('/');
 
   function checkFile(relPath: string, isJson = false) {
     const fullPath = path.join(targetDir, relPath);
@@ -99,20 +104,20 @@ export async function runValidate(targetDirArg?: string, options: { strict?: boo
   }
 
   function checkArchive(m: any): boolean {
-    const rel = `.ai/archive/${m.id}.json`;
+    const archiveRel = rel('archiveDir', `${m.id}.json`);
     let saved: any;
     try {
-      saved = JSON.parse(fs.readFileSync(path.join(targetDir, rel), 'utf8'));
+      saved = JSON.parse(fs.readFileSync(path.join(targetDir, archiveRel), 'utf8'));
     } catch (err: any) {
-      console.log(pc.red(`  ✖ Archive file of ${m.id} is missing or unreadable: ${rel} (${err.message})`));
+      console.log(pc.red(`  ✖ Archive file of ${m.id} is missing or unreadable: ${archiveRel} (${err.message})`));
       return false;
     }
     const ids = Array.isArray(saved?.tasks) ? saved.tasks.map((t: any) => t.id) : null;
     if (saved?.id !== m.id || JSON.stringify(ids) !== JSON.stringify(m.archived.taskIds)) {
-      console.log(pc.red(`  ✖ ${rel} does not match the archived stub of ${m.id}`));
+      console.log(pc.red(`  ✖ ${archiveRel} does not match the archived stub of ${m.id}`));
       return false;
     }
-    console.log(pc.green(`  ✔ Archive matches: ${rel}`));
+    console.log(pc.green(`  ✔ Archive matches: ${archiveRel}`));
     return true;
   }
 
@@ -125,15 +130,15 @@ export async function runValidate(targetDirArg?: string, options: { strict?: boo
   }
 
   console.log(pc.bold('\n2. Core Specification Contracts:'));
-  checkFile('.ai/context.md');
-  checkFile('.ai/db_schema.json', true);
-  checkFile('.ai/api_contracts.json', true);
-  checkFile('.ai/ui_specs.md');
-  const plan = checkFile('.ai/master_plan.json', true);
+  checkFile(rel('context'));
+  checkFile(rel('dbSchema'), true);
+  checkFile(rel('apiContracts'), true);
+  checkFile(rel('uiSpecs'));
+  const plan = checkFile(rel('plan'), true);
 
   if (plan) {
     if (!Array.isArray(plan.milestones)) {
-      console.log(pc.red('  ✖ .ai/master_plan.json missing `milestones` array'));
+      console.log(pc.red(`  ✖ ${rel('plan')} missing \`milestones\` array`));
       hasErrors = true;
     }
   }
@@ -163,28 +168,28 @@ export async function runValidate(targetDirArg?: string, options: { strict?: boo
     else console.log(pc.green('  ✔ No plan check findings'));
   }
 
-  const escalationPath =path.join(targetDir, '.ai/escalation.json');
+  const escalationPath = statePath(loc, 'escalations');
   if (fs.existsSync(escalationPath)) {
-    const escData = checkFile('.ai/escalation.json', true);
+    const escData = checkFile(rel('escalations'), true);
     if (escData && !Array.isArray(escData.escalations)) {
-      console.log(pc.red('  ✖ .ai/escalation.json missing `escalations` array'));
+      console.log(pc.red(`  ✖ ${rel('escalations')} missing \`escalations\` array`));
       hasErrors = true;
     }
   }
 
   if (fs.existsSync(codeStylePath(targetDir))) {
     const { problems } = loadCodeStyle(targetDir);
-    if (!problems.length) console.log(pc.green('  ✔ Valid code style: .ai/code_style.json'));
-    for (const p of problems) console.log(pc.red(`  ✖ .ai/code_style.json: ${p}`));
+    if (!problems.length) console.log(pc.green(`  ✔ Valid code style: ${rel('codeStyle')}`));
+    for (const p of problems) console.log(pc.red(`  ✖ ${rel('codeStyle')}: ${p}`));
     if (problems.length) hasErrors = true;
   }
 
   console.log(pc.bold('\n3. Sub-agent Profiles:'));
   console.log(pc.dim('  Core Units:'));
-  checkFile('.ai/subagents/database.md');
-  checkFile('.ai/subagents/backend.md');
-  checkFile('.ai/subagents/frontend.md');
-  checkFile('.ai/subagents/qa-tester.md');
+  checkFile(rel('subagentsDir', 'database.md'));
+  checkFile(rel('subagentsDir', 'backend.md'));
+  checkFile(rel('subagentsDir', 'frontend.md'));
+  checkFile(rel('subagentsDir', 'qa-tester.md'));
 
   console.log(pc.dim('  Specialized Units:'));
   const specializedProfiles = [
@@ -195,9 +200,9 @@ export async function runValidate(targetDirArg?: string, options: { strict?: boo
     'db-migration.md',
   ];
   for (const profile of specializedProfiles) {
-    const rel = `.ai/subagents/${profile}`;
-    if (fs.existsSync(path.join(targetDir, rel))) {
-      checkFile(rel);
+    const profileRel = rel('subagentsDir', profile);
+    if (fs.existsSync(path.join(targetDir, profileRel))) {
+      checkFile(profileRel);
     }
   }
 

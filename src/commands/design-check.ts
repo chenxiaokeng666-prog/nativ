@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { resolveState, statePath } from '../modules/state/index.js';
 import {
   DESIGN_PROFILES,
   SCAN_EXTENSIONS,
@@ -9,7 +10,7 @@ import {
   type DesignProfile,
 } from '../core/design-rules.js';
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.next', '.ai']);
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.next', path.basename(resolveState().stateDir)]);
 
 let jsonMode = false;
 
@@ -43,7 +44,7 @@ function resolveProfile(opt: string | undefined, cwd: string): DesignProfile {
     }
     return opt as DesignProfile;
   }
-  const specs = path.join(cwd, '.ai', 'ui_specs.md');
+  const specs = statePath(resolveState(cwd), 'uiSpecs');
   const found = fs.existsSync(specs) ? readProfile(fs.readFileSync(specs, 'utf8')) : null;
   if (found) return found;
   return fail(
