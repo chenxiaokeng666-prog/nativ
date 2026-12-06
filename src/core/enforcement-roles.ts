@@ -3,6 +3,7 @@
  * researcher and documenter scope, and the PreToolUse payload reader.
  */
 
+import { resolveState, statePath } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveProjectRoot } from './root-resolver.js';
@@ -14,7 +15,6 @@ import {
   type EnforcementMode, type WriteCheckInput, type WriteCheckResult,
 } from './enforcement.js';
 
-const UNLOCK_FILE = path.join('.nativ', 'unlocks.json');
 
 // ─── Unlocks ───
 
@@ -31,7 +31,7 @@ interface UnlockFile {
 
 function readUnlocks(root: string): UnlockFile {
   try {
-    const raw = parseJsonLoose<UnlockFile>(fs.readFileSync(path.join(root, UNLOCK_FILE), 'utf8'));
+    const raw = parseJsonLoose<UnlockFile>(fs.readFileSync(statePath(resolveState(root), 'unlocks'), 'utf8'));
     if (raw && Array.isArray(raw.unlocks)) return raw;
   } catch {
     // Fall through to empty.
@@ -42,7 +42,7 @@ function readUnlocks(root: string): UnlockFile {
 /** Applies `change` to the unlock list under its lock; returns whether anything changed. */
 function mutateUnlocks(root: string, change: (unlocks: UnlockEntry[]) => UnlockEntry[] | null): boolean {
   let changed = false;
-  mutateJsonFileSync<Record<string, unknown>>(path.join(root, UNLOCK_FILE), (file) => {
+  mutateJsonFileSync<Record<string, unknown>>(statePath(resolveState(root), 'unlocks'), (file) => {
     const current = Array.isArray(file.unlocks) ? (file.unlocks as UnlockEntry[]) : [];
     const next = change(current);
     if (next) {
