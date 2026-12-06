@@ -89,7 +89,7 @@ export const databaseDriftScript = String.raw`  // ─── Database Studio: dr
   }
 
   function generateMongo(d) {
-    var target = state.diffTargetUsed === 'contract' ? '.ai/db_schema.json' : 'Prod';
+    var target = state.diffTargetUsed === 'contract' ? 'the db schema contract' : 'Prod';
     var coll = function (name) { return 'db.getCollection(' + JSON.stringify(name) + ')'; };
     var keySpec = function (i) {
       return '{ ' + i.columns.map(function (c) { return JSON.stringify(c) + ': 1'; }).join(', ') + ' }';
@@ -141,7 +141,7 @@ export const databaseDriftScript = String.raw`  // ─── Database Studio: dr
 
   /** Firestore: deployable index definitions (firestore.indexes.json shape) plus a list of data-migration steps. */
   function generateFirestore(d) {
-    var target = state.diffTargetUsed === 'contract' ? '.ai/db_schema.json' : 'Prod';
+    var target = state.diffTargetUsed === 'contract' ? 'the db schema contract' : 'Prod';
     var indexes = [], fieldOverrides = [], steps = [], warnings = [];
     var addIndex = function (collection, i) {
       if (i.unique) warnings.push('Firestore has no unique indexes: enforce uniqueness of ' + collection + '.' + i.columns.join('+') + ' (' + i.name + ') in application code or security rules.');
@@ -192,7 +192,7 @@ export const databaseDriftScript = String.raw`  // ─── Database Studio: dr
     var fkDef = function (f) { return 'CONSTRAINT ' + q(f.name) + ' FOREIGN KEY (' + q(f.column) + ') REFERENCES ' + q(f.referencedTable) + ' (' + q(f.referencedColumn) + ')' + (f.onDelete ? ' ON DELETE ' + f.onDelete : ''); };
     var idxDef = function (t, i) { return 'CREATE ' + (i.unique ? 'UNIQUE ' : '') + 'INDEX ' + q(i.name) + ' ON ' + q(t) + ' (' + i.columns.map(q).join(', ') + ');'; };
     var dropIdx = function (t, i) { return dialect === 'mysql' ? 'DROP INDEX ' + q(i.name) + ' ON ' + q(t) + ';' : 'DROP INDEX ' + q(i.name) + ';'; };
-    var target = state.diffTargetUsed === 'contract' ? '.ai/db_schema.json' : 'Prod';
+    var target = state.diffTargetUsed === 'contract' ? 'the db schema contract' : 'Prod';
     var out = [
       '-- Nativ migration preview: Dev → ' + target + ' (' + (ENGINE_LABEL[dialect] || dialect) + ' dialect)',
       '-- Generated from structural metadata only. Review carefully; nothing is executed automatically.',
