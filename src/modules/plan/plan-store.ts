@@ -20,6 +20,18 @@ export function planStorePath(root: string): string {
   return statePath(resolveState(root), 'plan');
 }
 
+// Reads the plan without the lock; null when it is missing or unreadable.
+export function readPlan(root: string): MasterPlan | null {
+  const file = planStorePath(root);
+  if (!fs.existsSync(file)) return null;
+  try {
+    // A leading byte-order mark is common from Windows editors.
+    return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')) as MasterPlan;
+  } catch {
+    return null;
+  }
+}
+
 export function findTask(plan: MasterPlan, taskId: string): TaskHit | null {
   for (const milestone of plan.milestones) {
     const task = milestone.tasks.find((t) => t.id === taskId);

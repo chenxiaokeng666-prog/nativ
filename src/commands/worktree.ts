@@ -10,7 +10,7 @@ import {
   linkWorktreeNodeModules,
   safeUnlinkWorktreeNodeModules,
 } from '../core/root-resolver.js';
-import { resolveState, statePath } from '../modules/state/index.js';
+import { planStore } from '../modules/plan/index.js';
 import { CircuitBreaker } from '../governor/index.js';
 import { mergeAgentWorktree, WorktreeMergeError } from '../core/worktree-merge.js';
 
@@ -24,13 +24,7 @@ function isGitRepo(targetDir: string): boolean {
 }
 
 function loadPlan(rootDir: string): MasterPlan | null {
-  const planPath = statePath(resolveState(rootDir), 'plan');
-  if (!fs.existsSync(planPath)) return null;
-  try {
-    return JSON.parse(fs.readFileSync(planPath, 'utf8'));
-  } catch {
-    return null;
-  }
+  return planStore.readPlan(rootDir);
 }
 
 export interface WorktreeCreateOptions {
