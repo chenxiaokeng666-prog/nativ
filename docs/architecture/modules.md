@@ -66,6 +66,38 @@ change.
 
 The single-writer baseline only shrinks, with one exception: a write that already existed in a file and first shows up because its path now comes from `statePath` may be added, listed in the task report, until the name gets its owner.
 
+### How the last writers reach their owner
+
+These rules close the single-writer baseline and the state-path lint over all of `src`.
+
+- **No exemption category.** Seeding a new project, refreshing it with `nativ update` and the
+  benchmark sandbox all write through the owners. An owner takes a project root, and a sandbox
+  is just another root, so the owners serve it unchanged. The test has no seed or sandbox list.
+- **Readers ask the owner too.** A file that only reads a state file reads it through the
+  owner's read function (`readPlan` in the plan store, `readProjectConfig` in settings), not
+  through `statePath`. The test cannot tell a read from a write in the same file, so this keeps
+  it exact.
+- **Owners of the contracts.** `src/governor/patch-applier.ts` is the only writer of the
+  database schema and API contracts, with seed, replace and restore operations next to patch
+  apply. Self-healing, the test generator, the Studio database routes and review undo use them.
+- **Project seed.** A new `src/core/setup/project-seed.ts` in the setup module is the only
+  writer of the UI specs, the subagent guides, the taste folder and the context template. Init
+  and update call it, the plan store's seed and the contract seed.
+- **Lessons, style and plan changes.** `src/core/learnings.ts`, `src/core/style/style-store.ts`
+  and `src/core/plan-changes.ts` gain the decide and undo operations that review and review undo
+  need; review no longer edits those files itself.
+- **Provider state.** `src/providers/access.ts` is the only writer of the provider state file;
+  the cooldown in the registry goes through it under one lock.
+- **Settings.** `writeSettings` writes through `mutateProjectConfig`, and setup writes the
+  config file through it as well.
+- **Folder names.** The legacy folder names (`.ai`, `.nativ`, `.worktrees`) are constants in the
+  state catalogue. The root resolver, the gitignore block and the native tools build their paths
+  and patterns from them. The allow marker stays only for user-facing text.
+- **One-writer names.** A name with exactly one writer gets that file as its owner in the test,
+  as the baseline rule above allows.
+- **Text is not a reference.** The single-writer test, like the lint, ignores quoted text with
+  spaces, so an error message that names a file does not count as a write.
+
 Undo works the same way. Each kind of undoable change (lesson, plan change, style, escalation,
 task add) has an owner module, and undo goes through that owner. It does not edit the file
 directly.
