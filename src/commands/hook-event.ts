@@ -8,6 +8,7 @@ import { fromDialectPayload } from '../core/activity/normalize.js';
 import { detectDialect } from '../core/hooks/dialect.js';
 import { readCoveredThrough } from '../core/scorecard/watermark.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
+import { resolveState, statePath } from '../modules/state/index.js';
 
 export const STDIN_CAP = 1024 * 1024;
 export const TRANSCRIPT_CAP = 50 * 1024 * 1024;
@@ -88,7 +89,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 // At most one prune a day; it honours the rollup watermark and reads nothing else.
 function pruneDaily(main: string): void {
-  const stamp = path.join(main, '.nativ', 'events-prune.stamp');
+  const stamp = statePath(resolveState(main), 'eventsPruneStamp');
   try {
     if (Date.now() - fs.statSync(stamp).mtimeMs < DAY_MS) return;
   } catch {

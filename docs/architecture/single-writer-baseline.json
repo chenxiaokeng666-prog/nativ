@@ -3,6 +3,7 @@
   "writers": [
     "src/commands/bench.ts writes benchmarkReport",
     "src/commands/hook-event.ts writes eventsPruneStamp",
+    "src/commands/hook-event.ts writes stop",
     "src/commands/init.ts writes apiContracts",
     "src/commands/init.ts writes context",
     "src/commands/init.ts writes dbSchema",

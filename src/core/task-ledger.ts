@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { withFileLockSync, writeJsonAtomicSync } from '../modules/state/index.js';
+import { resolveState, statePath, withFileLockSync, writeJsonAtomicSync } from '../modules/state/index.js';
 
 /**
  * The task ledger `.ai/.governor_ledger.json`: per-task failure counts and start commits.
@@ -26,7 +26,7 @@ export interface LedgerEntry {
 export type TaskFailureLedger = Record<string, LedgerEntry>;
 
 export function ledgerPath(targetDir: string): string {
-  return path.join(targetDir, '.ai', '.governor_ledger.json');
+  return statePath(resolveState(targetDir), 'ledger');
 }
 
 function readLedgerFile(file: string): TaskFailureLedger {
