@@ -6,12 +6,13 @@ import { parseJsonLoose } from './json-loose.js';
 import { HIDDEN, HIDDEN_AND_NEWLINE } from './hidden-chars.js';
 export { HIDDEN_AND_NEWLINE };
 import { SUBAGENT_TYPES } from '../scanner/types.js';
+import { resolveState, statePath } from '../modules/state/index.js';
 import {
   deciderLabel, deciderVia, personFromBy, proposerFromEnv,
   type DecidedVia, type Decider, type Proposer, type ReviewState,
 } from './decider.js';
 
-/** nativ · Project learnings in `.ai/learnings.json`. Agents propose; only a human approves. */
+/** nativ · Project learnings in the learnings state file. Agents propose; only a human approves. */
 
 export const LEARNING_STATUSES = ['proposed', 'approved', 'rejected'] as const;
 export type LearningStatus = (typeof LEARNING_STATUSES)[number];
@@ -54,7 +55,7 @@ const MAX_FILE_PATTERN = 200;
 const MAX_PENDING = 100;
 
 export function learningsPath(root: string): string {
-  return path.join(root, '.ai', 'learnings.json');
+  return statePath(resolveState(root), 'learnings');
 }
 
 function isLearning(l: unknown): l is Learning {
