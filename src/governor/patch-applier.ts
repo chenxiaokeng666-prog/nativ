@@ -183,3 +183,52 @@ export function contractFileFor(target: ContractPatch['target']): string {
 export function applyPatch(contract: any, patch: ContractPatch): any {
   return patch.target === 'db_schema' ? applyDbPatch(contract, patch) : applyApiPatch(contract, patch);
 }
+
+export type ContractName = ContractPatch['target'];
+
+/** Absolute path of a contract file under a project root (a sandbox root works too). */
+export function contractPath(root: string, name: ContractName): string {
+  return statePath(resolveState(root), name === 'db_schema' ? 'dbSchema' : 'apiContracts');
+}
+
+/** Parsed contract, or null when the file is missing. Throws on unreadable or invalid JSON. */
+export function readContract<T = any>(root: string, name: ContractName): T | null {
+  const filePath = contractPath(root, name);
+  if (!fs.existsSync(filePath)) return null;
+  return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
+}
+
+function writeContractText(filePath: string, content: string): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, content, 'utf8');
+}
+
+/** Seeds a contract; keeps an existing file unless overwrite is set. Returns true when written. */
+export function seedContract(
+  root: string,
+  name: ContractName,
+  content: string,
+  opts: { overwrite?: boolean } = {},
+): boolean {
+  const filePath = contractPath(root, name);
+  if (fs.existsSync(filePath) && !opts.overwrite) return false;
+  writeContractText(filePath, content);
+  return true;
+}
+
+/** Replaces a whole contract with pretty JSON and returns its path. */
+export function replaceContract(root: string, name: ContractName, data: unknown): string {
+  const filePath = contractPath(root, name);
+  writeContractText(filePath, `${JSON.stringify(data, null, 2)}\n`);
+  return filePath;
+}
+
+/** Restores a contract to earlier text, or removes it when it did not exist before. */
+export function restoreContractPath(root: string, name: ContractName, previous: string | null): void {
+  const filePath = contractPath(root, name);
+  if (previous === null) {
+    fs.rmSync(filePath, { force: true });
+    return;
+  }
+  writeContractText(filePath, previous);
+}

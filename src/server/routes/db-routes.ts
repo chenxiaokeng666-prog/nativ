@@ -36,6 +36,7 @@ import { fetchData, insertRecord, updateRecord, deleteRecord } from '../../db/da
 import { generateContractTests, TestGenError } from '../../core/test-generator.js';
 import { isTestFramework, TEST_FRAMEWORKS, type TestGenResult } from '../../core/test-generator-types.js';
 import { HttpError, parseEnv } from '../http-utils.js';
+import { readContract, replaceContract } from '../../modules/contracts/index.js';
 
 export const CACHE_TTL_MS = 5000;
 export const ENVS: DatabaseEnv[] = ['dev', 'prod'];
@@ -298,10 +299,9 @@ export async function handleConnect(session: StudioSession, body: Record<string,
 
 /** Writes structure-only table metadata into the db schema contract, preserving other contract fields. */
 export function writeContractSchema(cwd: string, status: DatabaseStatus, tables: TableSchema[]): string {
-  const filePath = statePath(resolveState(cwd), 'dbSchema');
   let existing: Record<string, unknown> = {};
   try {
-    existing = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Record<string, unknown>;
+    existing = readContract<Record<string, unknown>>(cwd, 'db_schema') ?? {};
   } catch {
     // Missing or unreadable contract — start fresh.
   }
@@ -349,9 +349,7 @@ export function writeContractSchema(cwd: string, status: DatabaseStatus, tables:
     migrations: existing.migrations ?? [],
   };
 
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(contract, null, 2)}\n`, 'utf8');
-  return filePath;
+  return replaceContract(cwd, 'db_schema', contract);
 }
 
 export async function handleExportContract(session: StudioSession, cwd: string, body: Record<string, unknown>): Promise<ExportContractResponse> {
