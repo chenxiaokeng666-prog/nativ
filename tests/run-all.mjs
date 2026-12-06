@@ -84,6 +84,7 @@ const TSX_SUITES = [
   'studio-models', 'studio-plan-decide', 'studio-review-bulk-api', 'studio-right-panel', 'studio-settings-api',
   'studio-tiles', 'studio-transcript-api', 'studio-transcript',
   'studio-bento-responsive', 'studio-home-queue', 'plan-check',
+  'validate-strict',
 ];
 
 export const SUITE_NAMES = [...NODE_SUITES, ...TSX_SUITES];

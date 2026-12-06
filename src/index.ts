@@ -170,8 +170,9 @@ export function createProgram(): Command {
   program
     .command('validate [targetDir]')
     .description('Verify integrity of all .ai contracts, schemas, and agent profiles')
-    .action(async (targetDir) => {
-      await runValidate(targetDir);
+    .option('--strict', 'Also run the plan check on every open task and exit 1 on a finding')
+    .action(async (targetDir, options) => {
+      await runValidate(targetDir, options);
     });
 
   program

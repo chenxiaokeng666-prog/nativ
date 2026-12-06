@@ -4,6 +4,8 @@ import pc from 'picocolors';
 import { resolveSpecSlices } from '../core/spec-slices.js';
 import { loadCodeStyle, codeStylePath } from '../core/style/style-store.js';
 import { isDocPath } from '../core/doc-paths.js';
+import { checkTask } from '../core/plan-check.js';
+import { isSettled } from '../core/plan-status.js';
 
 // Task ids live in each milestone's tasks and in the archived stub list.
 function taskIdsOf(m: any): Array<[string, string]> {
@@ -48,7 +50,22 @@ function checkDuplicateIds(milestones: any[]): boolean {
   return taskDup || milestoneDup;
 }
 
-export async function runValidate(targetDirArg?: string) {
+// Strict mode: lists every plan check finding per open task; true if any.
+function reportPlanCheck(plan: any, root: string): boolean {
+  let found = false;
+  for (const m of plan.milestones) {
+    for (const t of Array.isArray(m?.tasks) ? m.tasks : []) {
+      if (isSettled(t)) continue;
+      for (const f of checkTask(plan, t, root)) {
+        console.log(pc.red(`  ✖ ${f.taskId} [${f.rule}] ${f.message}`));
+        found = true;
+      }
+    }
+  }
+  return found;
+}
+
+export async function runValidate(targetDirArg?: string, options: { strict?: boolean } = {}) {
   const targetDir = path.resolve(targetDirArg || process.cwd());
   console.log(pc.bold(pc.cyan(`\n🔍 Validating AI Agent Workflow Contracts in: ${targetDir}\n`)));
 
@@ -138,6 +155,12 @@ export async function runValidate(targetDirArg?: string) {
     for (const m of plan.milestones) {
       if (m?.archived && !checkArchive(m)) hasErrors = true;
     }
+  }
+
+  if (options.strict && plan && Array.isArray(plan.milestones)) {
+    console.log(pc.bold('\nPlan check (strict):'));
+    if (reportPlanCheck(plan, targetDir)) hasErrors = true;
+    else console.log(pc.green('  ✔ No plan check findings'));
   }
 
   const escalationPath =path.join(targetDir, '.ai/escalation.json');
