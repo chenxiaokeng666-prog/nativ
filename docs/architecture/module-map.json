@@ -49,6 +49,7 @@
         "src/core/plan-edit.ts",
         "src/core/plan-changes.ts",
         "src/core/plan-change-checks.ts",
+        "src/core/plan-check.ts",
         "src/core/task-claims.ts",
         "src/core/milestone-archive.ts"
       ]
@@ -103,6 +104,7 @@
         "src/core/env-reads.ts",
         "src/core/generic-key-check.ts",
         "src/core/web-guard.ts",
+        "src/core/shell-edit-guard.ts",
         "src/core/identity.ts",
         "src/core/harness-integrity.ts",
         "src/core/code-shape.ts",
