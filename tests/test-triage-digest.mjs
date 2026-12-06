@@ -6,6 +6,8 @@ import { Tier1Liaison } from '../dist/core/tier1-liaison.js';
 import { undoDigestEntry } from '../dist/core/review/undo.js';
 import { finalizeTriage } from '../dist/commands/triage/triage-store.js';
 
+(await import('../dist/modules/contracts/index.js')).registerContractUndo();
+
 // Keep triage offline so the deterministic rule decider is used.
 delete process.env.GEMINI_API_KEY;
 delete process.env.GOOGLE_API_KEY;

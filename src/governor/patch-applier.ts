@@ -4,7 +4,7 @@ import { resolveState, statePath, STATE_NAMES } from '../modules/state/index.js'
 import crypto from 'node:crypto';
 import { AuditLogEntry, ContractPatch } from './types.js';
 import { withFileLockSync, writeJsonAtomicSync } from '../core/lock-manager.js';
-import { childOf, readDoc } from '../modules/governance/index.js';
+import { childOf, contractDrift, readDoc } from '../modules/governance/index.js';
 
 export function getContractHash(filePath: string): string | null {
   if (!fs.existsSync(filePath)) return null;
@@ -236,10 +236,6 @@ export function restoreContractPath(root: string, name: ContractName, previous: 
 
 type Json = Record<string, any>;
 
-function getPath(obj: Json, keys: string[]): unknown {
-  return keys.reduce<any>((o, k) => childOf(o, k), obj);
-}
-
 function setPath(obj: Json, keys: string[], value: unknown, remove: boolean): void {
   const parent = keys.slice(0, -1).reduce<any>((o, k) => {
     if (!Array.isArray(o)) return (o[k] ??= {});
@@ -265,9 +261,9 @@ export function restorePatchedValue(root: string, before: Json): string | null {
   return withFileLockSync(file, () => {
     const doc = readDoc(file);
     if (!doc) return `${before.target}.json cannot be read, so nothing was changed.`;
-    const now = getPath(doc, keys);
-    const drifted = 'applied' in before && JSON.stringify(now) !== JSON.stringify(before.applied);
-    if (drifted) return `${before.path} in ${before.target} changed since the patch was applied.`;
+    // Re-checked under the lock: the value may change after the dispatcher's read.
+    const drift = contractDrift(root, before);
+    if (drift) return drift;
     setPath(doc, keys, before.value, !('value' in before));
     writeJsonAtomicSync(file, doc);
     return null;

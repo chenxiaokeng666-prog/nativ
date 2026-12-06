@@ -8,7 +8,7 @@ export * from '../../core/review/hard-rules.js';
 export * from '../../core/review/rubric.js';
 export * from '../../core/review/undo-plan.js';
 export {
-  planFile, aiFile, readDoc, editRecords, editPlan, backToProposed, childOf, undoDigestEntry,
+  planFile, aiFile, readDoc, editRecords, editPlan, backToProposed, childOf, contractDrift, undoDigestEntry,
   registerUndoer, type StyleUndoer, type ContractUndoer,
 } from '../../core/review/undo.js';
 export * from '../../governor/store.js';
