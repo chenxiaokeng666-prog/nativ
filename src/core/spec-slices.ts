@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState } from '../modules/state/index.js';
 import path from 'node:path';
 
 export interface SpecSlice {
@@ -258,7 +259,7 @@ export function resolveSpecSlices(root: string, specRefs: string[] | undefined, 
   const warnings: string[] = [];
   const maxChars = options.maxChars ?? DEFAULT_SLICE_CHARS;
   const maxTotal = options.maxTotalChars ?? maxChars * 4;
-  const aiDir = path.resolve(root, '.ai');
+  const aiDir = resolveState(root).stateDir;
   let total = 0;
 
   for (const ref of specRefs ?? []) {

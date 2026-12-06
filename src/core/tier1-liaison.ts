@@ -5,6 +5,8 @@
  * src/providers/, falling back to the deterministic rules engine when no provider answers.
  */
 
+import { resolveState, statePath, type StateName } from '../modules/state/index.js';
+import { settingsWrite } from '../modules/settings/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { escalationPath, loadEscalationFile } from '../governor/store.js';
@@ -13,7 +15,6 @@ import { notifyHuman } from './notify.js';
 import { humanOnlyRelease } from './attempts.js';
 import { redactSecrets } from './redact.js';
 import { loadSettings } from './settings/load.js';
-import { mutateJsonFileSync } from './lock-manager.js';
 import { childOf } from './review/undo.js';
 import { appendDigest } from './review-digest.js';
 import type { Decider } from './decider.js';
@@ -158,9 +159,9 @@ interface ContractRead {
 
 /** Reads the live contract value at a patch path; value is undefined only when the path is absent. */
 function readContractValue(root: string, candidate: CandidatePatch): ContractRead {
-  const file = candidate.target === 'db_schema' ? 'db_schema.json' : 'api_contracts.json';
+  const name = candidate.target === 'db_schema' ? 'dbSchema' : 'apiContracts';
   try {
-    let node: unknown = JSON.parse(fs.readFileSync(path.join(root, '.ai', file), 'utf8'));
+    let node: unknown = JSON.parse(fs.readFileSync(statePath(resolveState(root), name), 'utf8'));
     for (const key of candidate.path.split('.')) node = childOf(node, key);
     return { value: node };
   } catch (err) {
@@ -203,8 +204,8 @@ interface ContractSet {
 }
 
 function loadContracts(root: string): ContractSet {
-  const read = (name: string): string | null => {
-    const p = path.join(root, '.ai', name);
+  const read = (name: StateName): string | null => {
+    const p = statePath(resolveState(root), name);
     try {
       return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
     } catch {
@@ -212,7 +213,7 @@ function loadContracts(root: string): ContractSet {
     }
   };
 
-  const readJson = (name: string): Record<string, unknown> | undefined => {
+  const readJson = (name: StateName): Record<string, unknown> | undefined => {
     const raw = read(name);
     if (!raw) return undefined;
     try {
@@ -223,11 +224,11 @@ function loadContracts(root: string): ContractSet {
   };
 
   return {
-    context: read('context.md') ?? undefined,
-    masterPlan: readJson('master_plan.json'),
-    dbSchema: readJson('db_schema.json'),
-    apiContracts: readJson('api_contracts.json'),
-    uiSpecs: read('ui_specs.md') ?? undefined,
+    context: read('context') ?? undefined,
+    masterPlan: readJson('plan'),
+    dbSchema: readJson('dbSchema'),
+    apiContracts: readJson('apiContracts'),
+    uiSpecs: read('uiSpecs') ?? undefined,
   };
 }
 
@@ -241,7 +242,7 @@ interface NativConfigFile {
 }
 
 export function loadTriageConfig(root: string): Partial<TriageConfig> {
-  const configFile = path.join(root, '.nativ', 'config.json');
+  const configFile = statePath(resolveState(root), 'config');
   try {
     if (!fs.existsSync(configFile)) return {};
     const parsed = JSON.parse(fs.readFileSync(configFile, 'utf8')) as NativConfigFile;
@@ -266,7 +267,7 @@ export function loadTriageConfig(root: string): Partial<TriageConfig> {
 
 /** Merges triage settings into `.nativ/config.json` under its lock. Throws when the file cannot be written. */
 export function saveTriageConfig(root: string, update: Partial<TriageConfig>): void {
-  mutateJsonFileSync(path.join(root, '.nativ', 'config.json'), (config) => {
+  settingsWrite.mutateProjectConfig(root, (config) => {
     const triage = config.triage && typeof config.triage === 'object' ? (config.triage as Record<string, unknown>) : {};
     if (typeof update.autoTriageEnabled === 'boolean') triage.autoTriageEnabled = update.autoTriageEnabled;
     if (update.riskThreshold) triage.riskThreshold = update.riskThreshold;

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
+import { resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
 import { parseJsonLoose } from './enforcement.js';
-import { resolveMainRoot } from './root-resolver.js';
 import { scanEnvReads } from './env-reads.js';
 import { checkStyleDrift } from './style/style-drift.js';
 
@@ -47,7 +47,7 @@ const MAX_SHOWN = 10;
 export function loadCodeShapeSettings(targetDir: string): CodeShapeSettings {
   const settings = { ...DEFAULTS };
   try {
-    const raw = fs.readFileSync(path.join(resolveMainRoot(targetDir), '.nativ', 'config.json'), 'utf8');
+    const raw = fs.readFileSync(statePath(resolveState(targetDir), 'config'), 'utf8');
     const style = parseJsonLoose<{ codeStyle?: any }>(raw)?.codeStyle;
     if (!style || typeof style !== 'object') return settings;
     if (['warn', 'block', 'off'].includes(style.mode)) settings.mode = style.mode;

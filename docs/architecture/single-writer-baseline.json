@@ -23,8 +23,6 @@
     "src/core/settings/load.ts writes config",
     "src/core/setup/setup-planner.ts writes config",
     "src/core/task-ledger.ts writes ledger",
-    "src/core/test-generator.ts writes apiContracts",
-    "src/core/test-generator.ts writes dbSchema",
     "src/governor/patch-applier.ts writes apiContracts",
     "src/governor/patch-applier.ts writes auditLog",
     "src/governor/patch-applier.ts writes dbSchema",

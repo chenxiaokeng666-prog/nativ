@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState, STATE_NAMES } from '../../modules/state/index.js';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -31,9 +32,17 @@ const SETTING = /^(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z][A-Z0-9_]*(?==))/;
 const SETTING_USE = /^(?:([A-Z][A-Z0-9_]*)=|\$\{?([A-Z][A-Z0-9_]*)\}?$)/;
 const SCOPED = /^@[\w.-]+\/[\w.-]+$/;
 // Created by nativ in the user's project, so absent here is fine.
-const RUNTIME_DIRS = ['.ai', '.nativ', '.worktrees', '.claude', 'tests/contract'];
+const RUNTIME_LOC = resolveState(process.cwd());
+const RUNTIME_DIRS = [
+  path.basename(RUNTIME_LOC.stateDir),
+  path.basename(RUNTIME_LOC.settingsDir),
+  path.basename(RUNTIME_LOC.worktreesDir),
+  '.claude',
+  'tests/contract',
+];
 const RUNTIME_FILES = new Set([
-  'db_schema.json', 'api_contracts.json', 'master_plan.json', 'ui_specs.md', 'context.md', '.env.example',
+  STATE_NAMES.dbSchema.rel, STATE_NAMES.apiContracts.rel, STATE_NAMES.plan.rel,
+  STATE_NAMES.uiSpecs.rel, STATE_NAMES.context.rel, '.env.example',
   'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.mcp.json', 'SKILL.md', 'DIGEST.md',
 ]);
 const CODE_EXTS = /\.(?:ts|js|mjs|cjs|py|sh)$/;
