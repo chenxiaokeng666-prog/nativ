@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -28,8 +29,8 @@ const MAX_TASK_PATCH_BUDGET = 3;
 export class ContractGovernor {
   static evaluate(targetDir: string, patch: ContractPatch): GovernorVerdict {
     const heal = (result: RuleEvaluationResult) => () => generateSelfHealingProposal(targetDir, patch, result);
-    const contractFileName = patch.target === 'db_schema' ? 'db_schema.json' : 'api_contracts.json';
-    const contractPath = path.join(targetDir, '.ai', contractFileName);
+    const contractPath = statePath(resolveState(targetDir), patch.target === 'db_schema' ? 'dbSchema' : 'apiContracts');
+    const contractRel = path.relative(targetDir, contractPath).split(path.sep).join('/');
 
     // 1. Edge Case 2: Check concurrent hash if baseHash is provided
     if (patch.baseHash && fs.existsSync(contractPath)) {
@@ -39,7 +40,7 @@ export class ContractGovernor {
           approved: false,
           blastRadius: 'HIGH_DESTRUCTIVE',
           ruleId: 'CONCURRENT_MODIFICATION_DETECTED',
-          message: `Contract .ai/${contractFileName} was modified by another task or agent. Rebase worktree and retry.`,
+          message: `Contract ${contractRel} was modified by another task or agent. Rebase worktree and retry.`,
           violations: ['CONCURRENT_MODIFICATION_DETECTED'],
         };
         const { state, diagnosticBundle } = CircuitBreaker.recordFailure(targetDir, patch.taskId, patch, failureResult, heal(failureResult));
@@ -109,7 +110,7 @@ export class ContractGovernor {
         approved: false,
         blastRadius: 'HIGH_DESTRUCTIVE',
         ruleId: 'CONTRACT_JSON_CORRUPT',
-        message: `Failed to parse .ai/${contractFileName}: ${err.message}`,
+        message: `Failed to parse ${contractRel}: ${err.message}`,
         violations: ['CONTRACT_JSON_CORRUPT'],
       };
       const { state, diagnosticBundle } = CircuitBreaker.recordFailure(targetDir, patch.taskId, patch, parseResult, heal(parseResult));
@@ -134,7 +135,7 @@ export class ContractGovernor {
     // Check governor mode: auto_adopt allows non-destructive or prototype changes without blocking
     let isAutoAdopt = false;
     try {
-      const cfgPath = path.join(targetDir, '.nativ', 'config.json');
+      const cfgPath = statePath(resolveState(targetDir), 'config');
       if (fs.existsSync(cfgPath)) {
         const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
         if (raw.governorMode === 'auto_adopt' || raw.profile === 'prototype') {
