@@ -17,7 +17,8 @@
         "src/core/root-resolver.ts",
         "src/core/doc-paths.ts",
         "src/core/redact.ts",
-        "src/scanner/**"
+        "src/scanner/**",
+        "src/modules/state/**"
       ]
     },
     "settings": {
@@ -28,18 +29,19 @@
         "src/core/profiles.ts",
         "src/core/tier1-liaison.ts",
         "src/core/model-routing.ts",
-        "src/core/prices.ts"
+        "src/core/prices.ts",
+        "src/modules/settings/**"
       ]
     },
     "db": {
       "layer": "L0",
       "part": "db",
-      "owns": ["src/db/**"]
+      "owns": ["src/db/**", "src/modules/db/**"]
     },
     "release": {
       "layer": "L1",
       "part": "core",
-      "owns": ["src/core/version.ts"]
+      "owns": ["src/core/version.ts", "src/modules/release/**"]
     },
     "plan": {
       "layer": "L1",
@@ -51,13 +53,14 @@
         "src/core/plan-change-checks.ts",
         "src/core/plan-check.ts",
         "src/core/task-claims.ts",
-        "src/core/milestone-archive.ts"
+        "src/core/milestone-archive.ts",
+        "src/modules/plan/**"
       ]
     },
     "learning": {
       "layer": "L1",
       "part": "core",
-      "owns": ["src/core/learnings.ts"]
+      "owns": ["src/core/learnings.ts", "src/modules/learning/**"]
     },
     "insights": {
       "layer": "L1",
@@ -67,7 +70,8 @@
         "src/core/activity/**",
         "src/core/scorecard/**",
         "src/core/telemetry.ts",
-        "src/golden/**"
+        "src/golden/**",
+        "src/modules/insights/**"
       ]
     },
     "governance": {
@@ -81,7 +85,8 @@
         "src/core/inbox.ts",
         "src/core/attention.ts",
         "src/governor/store.ts",
-        "src/governor/self-healing.ts"
+        "src/governor/self-healing.ts",
+        "src/modules/governance/**"
       ]
     },
     "setup": {
@@ -90,7 +95,8 @@
       "owns": [
         "src/core/setup/**",
         "src/core/setup-assets.ts",
-        "src/core/legacy-templates.ts"
+        "src/core/legacy-templates.ts",
+        "src/modules/setup/**"
       ]
     },
     "guards": {
@@ -108,7 +114,8 @@
         "src/core/identity.ts",
         "src/core/harness-integrity.ts",
         "src/core/code-shape.ts",
-        "src/core/hooks/**"
+        "src/core/hooks/**",
+        "src/modules/guards/**"
       ]
     },
     "gate": {
@@ -121,7 +128,8 @@
         "src/core/attempts.ts",
         "src/core/human-gate.ts",
         "src/core/verify-timeout.ts",
-        "src/governor/test-integrity.ts"
+        "src/governor/test-integrity.ts",
+        "src/modules/gate/**"
       ]
     },
     "contracts": {
@@ -142,7 +150,8 @@
         "src/core/design-rules.ts",
         "src/core/style/**",
         "src/core/test-generator.ts",
-        "src/core/test-generator-types.ts"
+        "src/core/test-generator-types.ts",
+        "src/modules/contracts/**"
       ]
     },
     "execution": {
@@ -153,7 +162,8 @@
         "src/providers/**",
         "src/core/worktree-merge.ts",
         "src/core/notify.ts",
-        "src/core/stop-flag.ts"
+        "src/core/stop-flag.ts",
+        "src/modules/execution/**"
       ]
     },
     "studio": {
@@ -165,7 +175,8 @@
         "src/server/event-hub.ts",
         "src/server/http-utils.ts",
         "src/server/plan-utils.ts",
-        "src/server/studio-session.ts"
+        "src/server/studio-session.ts",
+        "src/modules/studio/**"
       ]
     }
   },
