@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseJsonLoose, type EnforcementMode } from './enforcement.js';
+import { parseJsonLoose } from './json-loose.js';
 import { mutateJsonFileSync } from './lock-manager.js';
+
+export type EnforcementMode = 'off' | 'warn' | 'block';
 
 export type NativProfile = 'prototype' | 'solo' | 'enterprise';
 

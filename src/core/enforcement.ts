@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isSecretPath } from './redact.js';
 import { parseJsonLoose } from './json-loose.js';
+import type { EnforcementMode } from './profiles.js';
 import { matchesTarget, normalizeSlashes, toProjectRelative } from './path-match.js';
 import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
 import { checkWorktreeEscape, isTaskUnlocked } from './enforcement-roles.js';
@@ -25,7 +26,7 @@ export {
 
 export { parseJsonLoose, matchesTarget, normalizeSlashes, isSecretPath, toProjectRelative };
 
-export type EnforcementMode = 'off' | 'warn' | 'block';
+export type { EnforcementMode };
 export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
   | 'worktree_escape'
   | 'helper_model';
