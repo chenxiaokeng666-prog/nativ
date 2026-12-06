@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveState, statePath } from '../modules/state/index.js';
+import { resolveState } from '../modules/state/index.js';
+import { settingsWrite } from '../modules/settings/index.js';
 import { spawn } from 'node:child_process';
 import { writeJsonAtomicSync } from './lock-manager.js';
 import { withoutNativKeys } from './agent-env.js';
@@ -68,12 +69,9 @@ export function isAllowedWebhook(url: string): boolean {
 
 export function loadNotifyConfig(root: string, env: NodeJS.ProcessEnv = process.env): NotifyConfig | null {
   let file: Record<string, unknown> = {};
-  try {
-    const parsed = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8'));
-    if (parsed && typeof parsed.notify === 'object' && parsed.notify) file = parsed.notify;
-  } catch {
-    // No config file, or an unreadable one: notifications stay off unless the environment sets them.
-  }
+  // No config file, or an unreadable one: notifications stay off unless the environment sets them.
+  const parsed = settingsWrite.readProjectConfig(root);
+  if (parsed && typeof parsed.notify === 'object' && parsed.notify) file = parsed.notify as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
   const webhook = str(env.NATIV_NOTIFY_WEBHOOK) ?? str(file.webhook);
   const command = str(env.NATIV_NOTIFY_COMMAND) ?? str(file.command);

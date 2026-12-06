@@ -28,6 +28,7 @@ import { applyBlock, listGeneratedPaths, trackedNativPaths } from './gitignore-b
 import type { GitVisibility } from './gitignore-block.js';
 import { loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
 import { loadSettings } from '../settings/load.js';
+import { settingsWrite } from '../../modules/settings/index.js';
 import { renderAgentTemplate } from './template-planner.js';
 import type { SettingsRole } from '../settings/schema.js';
 
@@ -273,6 +274,15 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
   return { root, invocation, changes, warnings, writes, gitRmCommand: gitRmCommand || undefined };
 }
 
+/** Writes the planned config through its owner, with the same content. */
+function writeConfig(root: string, content: string): void {
+  const planned = JSON.parse(content) as Record<string, unknown>;
+  settingsWrite.mutateProjectConfig(root, (config) => {
+    for (const key of Object.keys(config)) delete config[key];
+    Object.assign(config, planned);
+  });
+}
+
 /** Writes the planned differences. Idempotent: applying twice changes nothing the second time. */
 export function applySetup(
   rootArg: string,
@@ -281,6 +291,10 @@ export function applySetup(
   const plan = planSetup(rootArg, options);
   if (!options.dryRun) {
     for (const [rel, content] of plan.writes) {
+      if (rel === '.nativ/config.json') { /* nativ-allow-state-literal */
+        writeConfig(plan.root, content);
+        continue;
+      }
       const file = path.join(plan.root, rel);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const tmp = `${file}.${process.pid}.tmp`;
