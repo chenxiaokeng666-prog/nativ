@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import { resolveState, statePath } from '../../modules/state/index.js';
 import path from 'node:path';
-import { withFileLockSync, withPlanLockSync, writeJsonAtomicSync } from '../lock-manager.js';
+import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
+import { planStore } from '../../modules/plan/index.js';
+import { undoEscalation } from '../../modules/governance/escalation-store.js';
 import { parseJsonLoose } from '../json-loose.js';
 import { resolvePerson } from '../identity.js';
 import { isSettled, settleMilestone } from '../plan-status.js';
@@ -54,13 +56,9 @@ export function editRecords(file: string, key: string, fn: (records: Json[]) => 
   });
 }
 
+// The plan owner applies the revert under its lock.
 export function editPlan(root: string, fn: (plan: MasterPlan) => string | null): string | null {
-  const out = withPlanLockSync(planFile(root), (plan, ctx) => {
-    const refusal = fn(plan);
-    if (refusal) ctx.abort();
-    return refusal;
-  });
-  return out === null && !fs.existsSync(planFile(root)) ? 'The plan cannot be read.' : out;
+  return planStore.undo(root, fn);
 }
 
 export function backToProposed(rec: Json): void {
@@ -159,9 +157,7 @@ function escalation(root: string, entry: DigestEntry, before: Json): string | nu
     return 'This entry does not say which contract value to restore.';
   }
   if (before.op === 'RENAME') return 'A renamed contract value cannot be undone here.';
-  return editRecords(statePath(resolveState(root), 'escalations'), 'escalations', (records) => {
-    const rec = records.find((r) => r.id === entry.ref);
-    if (!rec) return `Escalation ${entry.ref} no longer exists.`;
+  return undoEscalation(root, entry.ref, (rec) => {
     const busy = taskBusy(root, rec.taskId);
     if (busy) return busy;
     const refusal = plain ? null : restoreContract(root, before);

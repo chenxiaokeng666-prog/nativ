@@ -143,3 +143,34 @@ export function closeEscalationsForTask(targetDir: string, taskId: string, note:
     return closed;
   });
 }
+
+// Sync so the review undo can nest the plan lock inside; a refusal from revert writes nothing.
+export function undoEscalation(
+  targetDir: string,
+  id: string,
+  revert: (record: Record<string, any>) => string | null,
+): string | null {
+  const file = escalationPath(targetDir);
+  return withFileLockSync(file, () => {
+    const doc = readLoose(file);
+    if (!doc || !Array.isArray(doc.escalations)) {
+      return `${path.basename(file)} cannot be read, so nothing was changed.`;
+    }
+    const rec = doc.escalations.find((r: Record<string, any>) => r.id === id);
+    if (!rec) return `Escalation ${id} no longer exists.`;
+    const refusal = revert(rec);
+    if (refusal) return refusal;
+    writeJsonAtomicSync(file, { ...doc, updatedAt: new Date().toISOString() });
+    return null;
+  });
+}
+
+function readLoose(file: string): Record<string, any> | null {
+  try {
+    // Windows editors may write a byte-order mark.
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    return doc && typeof doc === 'object' ? doc : null;
+  } catch {
+    return null;
+  }
+}
