@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState, statePath, STATE_NAMES } from '../modules/state/index.js';
 import path from 'node:path';
 import { isNoSqlEngine, type DatabaseEngine, type TableSchema } from '../db/types.js';
 import { loadContractEngine, loadContractTables } from '../db/diff.js';
@@ -77,8 +78,9 @@ export function resolveTestGenOptions(options: TestGenOptions): ResolvedTestGenO
   return { targetDir, outputDir, framework, baseUrl, dryRun: options.dryRun === true };
 }
 
-function readContractJson<T>(targetDir: string, file: string): T | null {
-  const filePath = path.join(targetDir, '.ai', file);
+function readContractJson<T>(targetDir: string, name: 'apiContracts' | 'dbSchema'): T | null {
+  const filePath = statePath(resolveState(targetDir), name);
+  const file = STATE_NAMES[name].rel;
   if (!fs.existsSync(filePath)) return null;
   try {
     return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
@@ -88,7 +90,7 @@ function readContractJson<T>(targetDir: string, file: string): T | null {
 }
 
 export function loadApiContracts(targetDir: string): ApiContractsDocument | null {
-  const doc = readContractJson<ApiContractsDocument>(targetDir, 'api_contracts.json');
+  const doc = readContractJson<ApiContractsDocument>(targetDir, 'apiContracts');
   if (!doc) return null;
   if (!Array.isArray(doc.endpoints)) {
     throw new TestGenError('INVALID_CONTRACT', '.ai/api_contracts.json must contain an "endpoints" array');
@@ -98,7 +100,7 @@ export function loadApiContracts(targetDir: string): ApiContractsDocument | null
 
 /** .ai/db_schema.json with tables normalized the same way `nativ db diff --target contract` reads them. */
 export function loadDbSchemaContract(targetDir: string): DbSchemaDocument | null {
-  const doc = readContractJson<Partial<DbSchemaDocument>>(targetDir, 'db_schema.json');
+  const doc = readContractJson<Partial<DbSchemaDocument>>(targetDir, 'dbSchema');
   if (!doc) return null;
   if (doc.tables !== undefined && !Array.isArray(doc.tables)) {
     throw new TestGenError('INVALID_CONTRACT', '.ai/db_schema.json "tables" must be an array');
