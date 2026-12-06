@@ -5,6 +5,11 @@
 ### Added
 
 - **Hooks on every CLI.** Hooks for Gemini CLI, Codex CLI and Antigravity sit beside Claude Code's: `nativ hook check|context|event|inbox` take `--cli claude|gemini|codex|antigravity`, otherwise the CLI is read from the payload. `nativ init` and `nativ update` install them for each CLI found on PATH or named with a repeatable `--cli`, writing only nativ's own entries to each CLI's settings file. The same scope, stop, web and credential rules run on every CLI. The permission deny list stays in Claude Code's settings. A broken payload fails open.
+- **Plan check.** Five rules run on a task before it starts: tests a check runs are in the task's scope or created by a dependency; checks that run `dist/` build first; cited spec anchors exist; protected spec sections (marked `<!-- nativ:protected -->`, with `- Forbidden: <phrase>` lines) are not contradicted; and `Allow:` lines cite an existing anchor. `nativ validate --strict` reports the findings. `nativ task add` and `nativ task start` refuse a task the check rejects; a person at a terminal can override with `--skip-plan-check`.
+- **Shell-write guard.** The hook blocks worker shell commands that write into git-tracked files: `sed -i`, `perl -i`, inline `node` or `python` writes, and redirects or `tee` into tracked files. Formatters and builds are allowed. It follows the enforcement mode.
+- **UTF-8 gate.** `task complete` fails a task when a changed target file is not valid UTF-8.
+- **`harness-gap` finding kind.** The verifier can file gaps in nativ itself, found mid-milestone, as a separate kind of finding.
+- **Known test failures.** The test runner reads `tests/known-failures.json`: listed suites may fail, any new failure fails the run, and a listed suite that passes must be removed from the list.
 - **Owner inbox.** Messages waiting for an agent are delivered between steps through the hooks (Claude Code, Gemini, Codex and Antigravity), with the `nativ_inbox` MCP tool and printing on `nativ task start` and `nativ task complete` as fallbacks. Each message is delivered once.
 - **Doctor checks each CLI's hooks.** `nativ doctor` checks the hooks of each installed CLI and gives plain-word fixes (`nativ update --cli <name>`), the Codex trust step, and a note that it cannot confirm Gemini runs its hooks.
 - **Queue runner.** `nativ queue start [--detach] [--concurrency <n>] [--engine <engine>]` runs the plan in the background: parallel workers, each finished task merged into a milestone branch `nativ/<milestoneId>`, then the milestone check, the documenter and the archive, then the next milestone. `nativ queue stop [--now]` and `nativ queue status [--json]` control it. You merge a milestone branch yourself with `git merge`. A usage-limit pause resumes at the reset time and is not a failed attempt. `nativ stop [--task <id>] [--clear]` asks chat agents to stop; queue workers ignore it. Settings live under `queue` in `.nativ/config.json`. See `docs/queue.md`.
@@ -44,6 +49,7 @@
 
 ### Changed
 
+- **Release keeps task notes.** Resolving an escalation with release appends the resolution to the task's notes instead of replacing them.
 - **Update refreshes earlier templates.** `nativ update` refreshes directive files that match any template version nativ shipped, not only the current one.
 - **Credential guard names its rule.** Each block says which rule fired. A heredoc fed to node, python or another interpreter no longer trips the guard for shell words.
 - **Scorecard counts only started work.** A task that never started is left out of every group. Finished tasks with no recorded agent appear in a "Not recorded" line, in the command output and on the Studio Scorecard page, instead of an "unknown" group. A missing model reads "model not recorded".
