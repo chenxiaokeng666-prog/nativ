@@ -1,7 +1,7 @@
 // Benchmarks summary: a pure fold over task scores and settings.
 import type { ModelPricing } from '../prices.js';
 import { findModelPricing } from '../prices.js';
-import { PROVIDER_FAMILIES, PROVIDER_FAMILY_OF, type ProviderFamily } from '../../providers/types.js';
+import { PROVIDER_FAMILIES, PROVIDER_FAMILY_OF, type ProviderFamily } from '../settings/provider-ids.js';
 import type { TaskScore } from './types.js';
 
 export type Verdict = 'On track' | 'Worth a look' | 'Not enough data';

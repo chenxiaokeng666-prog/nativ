@@ -11,16 +11,8 @@ import { providerFamily, ProviderError, type CurrentProviderId } from './types.j
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 
-export type ModelSource = 'cli' | 'api' | 'cache' | 'prices';
-
-export interface DiscoveredModel {
-  id: string;
-  label: string;
-  /** Effort levels the model supports, or null when it takes none. */
-  efforts: string[] | null;
-  tier: number | null;
-  locked?: boolean;
-}
+import type { DiscoveredModel, ModelSource } from '../core/settings/provider-ids.js';
+export type { DiscoveredModel, ModelSource } from '../core/settings/provider-ids.js';
 
 export interface ModelList {
   models: DiscoveredModel[];

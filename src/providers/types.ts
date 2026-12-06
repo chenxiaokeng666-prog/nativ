@@ -5,45 +5,14 @@
  * file in this directory and one entry in registry.ts; nothing outside src/providers/ changes.
  */
 
-export const PROVIDER_FAMILIES = ['claude', 'openai', 'gemini', 'antigravity'] as const;
-export type ProviderFamily = (typeof PROVIDER_FAMILIES)[number];
-
-export const PROVIDER_IDS = [
-  'claude-cli', 'claude-api', 'codex-cli', 'openai-api', 'gemini-cli', 'gemini-api',
-  'antigravity-cli',
-] as const;
-export type CurrentProviderId = (typeof PROVIDER_IDS)[number];
-
-/** Old id still found in config files and callers; read as gemini-api. */
-export type LegacyProviderId = 'gemini';
-export type ProviderId = CurrentProviderId | LegacyProviderId;
-
-export const PROVIDER_FAMILY_OF: Record<ProviderId, ProviderFamily> = {
-  gemini: 'gemini',
-  'claude-cli': 'claude',
-  'claude-api': 'claude',
-  'codex-cli': 'openai',
-  'openai-api': 'openai',
-  'gemini-cli': 'gemini',
-  'gemini-api': 'gemini',
-  'antigravity-cli': 'antigravity',
-};
-
-export function providerFamily(id: ProviderId): ProviderFamily {
-  return PROVIDER_FAMILY_OF[id];
-}
-
-/** Maps a configured id (including the legacy 'gemini') to a current id, or null when unknown. */
-export function normalizeProviderId(value: unknown): CurrentProviderId | null {
-  if (value === 'gemini') return 'gemini-api';
-  return PROVIDER_IDS.find((id) => id === value) ?? null;
-}
-
-/** Roles a provider can be assigned to; the same list as the settings roles. */
-export const PROVIDER_ROLES = [
-  'architect', 'pm', 'worker', 'verifier', 'explorer', 'documenter', 'researcher', 'triage',
-] as const;
-export type ProviderRole = (typeof PROVIDER_ROLES)[number];
+import type { ProviderId } from '../core/settings/provider-ids.js';
+export {
+  PROVIDER_FAMILIES, PROVIDER_IDS, PROVIDER_FAMILY_OF, PROVIDER_ROLES, providerFamily,
+  normalizeProviderId,
+} from '../core/settings/provider-ids.js';
+export type {
+  ProviderFamily, CurrentProviderId, LegacyProviderId, ProviderId, ProviderRole,
+} from '../core/settings/provider-ids.js';
 
 /** TRANSIENT: a network failure or a 5xx answer, worth retrying on the same provider after a short wait. */
 export type ProviderErrorCode = 'NO_CREDENTIALS' | 'TIMEOUT' | 'RATE_LIMITED' | 'TRANSIENT' | 'BAD_RESPONSE' | 'NO_MODEL';
