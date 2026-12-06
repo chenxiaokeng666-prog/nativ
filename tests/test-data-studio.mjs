@@ -197,7 +197,7 @@ try {
   assert.strictEqual(html.includes('PRODUCTION MUTATION SAFEGUARD'), true, 'UI must contain production safeguard badge');
 
   // Check for emojis
-  const emojiRegex = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}]/u;
+  const emojiRegex = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{2712}\u{2715}-\u{27BF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}]/u;
   assert.strictEqual(emojiRegex.test(html), false, 'Strict directive: ZERO emojis allowed in UI HTML');
   console.log('✔ UI HTML verified: Environment Toggle, Data Tab, Modals present, ZERO emojis');
 

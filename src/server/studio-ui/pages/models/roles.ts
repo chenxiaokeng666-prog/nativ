@@ -23,7 +23,7 @@ export const modelsRolesScript = String.raw`  var EFFORTS = ['low', 'medium', 'h
     return { provider: pick('provider') || 'claude-cli', model: pick('model') || '', effort: pick('effort') || '' };
   }
 
-  // "claude · opus-5-5": the family word, then the model id without its family prefix.
+  // "<family> · <model id without the family prefix>": the family word, then the rest of the id.
   function modelName(providerId, modelId) {
     var family = Studio.names.provider(providerId).toLowerCase();
     return family + ' · ' + String(modelId).replace(new RegExp('^' + family + '-'), '');

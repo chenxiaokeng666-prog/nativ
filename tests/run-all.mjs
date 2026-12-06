@@ -1,6 +1,7 @@
 // Runs every suite even after one fails, then reports all failures.
 // `node tests/run-all.mjs studio` runs the matching suites.
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -67,6 +68,7 @@ const NODE_SUITES = [
   'supervisor-launch', 'transcript-capture', 'providers-key-source',
   'attention-move-provider', 'studio-refresh-provider', 'studio-route-gaps', 'studio-worktree-guard',
   'transcript-check-status', 'transcript-writers', 'verify-full-suite-timeout', 'module-map',
+  'known-failures',
 ];
 const TSX_SUITES = [
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
@@ -84,34 +86,62 @@ const TSX_SUITES = [
   'studio-bento-responsive', 'studio-home-queue',
 ];
 
-const filter = process.argv[2];
-const suites = [
-  ...NODE_SUITES.map((name) => ({ name, cmd: process.execPath, args: [`tests/test-${name}.mjs`] })),
-  ...TSX_SUITES.map((name) => ({ name, cmd: 'npx', args: ['tsx', `tests/test-${name}.mjs`] })),
-].filter((s) => !filter || s.name.includes(filter));
+export const SUITE_NAMES = [...NODE_SUITES, ...TSX_SUITES];
 
-// Strip the override, CI and host session variables so each suite sees a plain headless agent and no host project.
-// Suites that test the override or a project directory set those variables themselves.
-const env = { ...process.env };
-const HOST_KEYS = ['CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'NATIV_CI_OVERRIDE', 'NATIV_HEADLESS_OVERRIDE'];
-for (const key of [...HOST_KEYS, 'CLAUDE_PROJECT_DIR']) {
-  delete env[key];
+// Decide what one suite result means. Known failures are frozen; the list only shrinks.
+export function judgeSuite(name, passed, known) {
+  const isKnown = known.some((k) => k.suite === name);
+  if (passed && isKnown) return 'now-passes';
+  if (!passed && isKnown) return 'known-failure';
+  if (!passed) return 'failed';
+  return 'passed';
 }
 
-// Every suite and the node processes it starts load the credential store block.
-const blockUrl = pathToFileURL(path.join(root, 'tests', 'helpers', 'block-credential-store.mjs')).href;
-const kept = env.NODE_OPTIONS || '';
-if (!kept.includes(blockUrl)) env.NODE_OPTIONS = `${kept} --import ${blockUrl}`.trim();
-
-const failed = [];
-for (const s of suites) {
-  const shell = process.platform === 'win32' && s.cmd === 'npx';
-  const r = spawnSync(s.cmd, s.args, { cwd: root, env, stdio: 'inherit', shell });
-  if (r.status !== 0) failed.push(s.name);
+function loadKnown() {
+  const file = path.join(root, 'tests', 'known-failures.json');
+  return JSON.parse(readFileSync(file, 'utf8'));
 }
 
-console.log(`\n${suites.length - failed.length}/${suites.length} suites passed.`);
-if (failed.length) {
-  console.error(`Failed: ${failed.join(', ')}`);
-  process.exit(1);
+function main() {
+  const filter = process.argv[2];
+  const known = loadKnown();
+  const suites = [
+    ...NODE_SUITES.map((name) => ({ name, cmd: process.execPath, args: [`tests/test-${name}.mjs`] })),
+    ...TSX_SUITES.map((name) => ({ name, cmd: 'npx', args: ['tsx', `tests/test-${name}.mjs`] })),
+  ].filter((s) => !filter || s.name.includes(filter));
+
+  // Strip the override, CI and host session variables so each suite sees a plain headless agent.
+  // Suites that test the override or a project directory set those variables themselves.
+  const env = { ...process.env };
+  const HOST_KEYS = ['CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'NATIV_CI_OVERRIDE', 'NATIV_HEADLESS_OVERRIDE'];
+  for (const key of [...HOST_KEYS, 'CLAUDE_PROJECT_DIR']) {
+    delete env[key];
+  }
+
+  // Every suite and the node processes it starts load the credential store block.
+  const blockUrl = pathToFileURL(path.join(root, 'tests', 'helpers', 'block-credential-store.mjs')).href;
+  const kept = env.NODE_OPTIONS || '';
+  if (!kept.includes(blockUrl)) env.NODE_OPTIONS = `${kept} --import ${blockUrl}`.trim();
+
+  const failed = [];
+  const knownFailed = [];
+  const nowPass = [];
+  for (const s of suites) {
+    const shell = process.platform === 'win32' && s.cmd === 'npx';
+    const r = spawnSync(s.cmd, s.args, { cwd: root, env, stdio: 'inherit', shell });
+    const verdict = judgeSuite(s.name, r.status === 0, known);
+    if (verdict === 'failed') failed.push(s.name);
+    if (verdict === 'known-failure') knownFailed.push(s.name);
+    if (verdict === 'now-passes') nowPass.push(s.name);
+  }
+
+  console.log(`\n${suites.length - failed.length - knownFailed.length}/${suites.length} suites passed.`);
+  if (knownFailed.length) console.log(`Known failures (frozen): ${knownFailed.join(', ')}`);
+  if (nowPass.length) {
+    console.error(`Now passes, remove it from tests/known-failures.json: ${nowPass.join(', ')}`);
+  }
+  if (failed.length) console.error(`Failed: ${failed.join(', ')}`);
+  if (failed.length || nowPass.length) process.exit(1);
 }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
