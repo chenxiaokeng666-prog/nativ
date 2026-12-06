@@ -12,7 +12,7 @@ import {
   appendEscalation,
 } from '../../governor/index.js';
 import { withPlanLock } from '../../core/lock-manager.js';
-import { getPlanPath, ProposePatchOptions } from './task-common.js';
+import { getPlanPath, stateRel, ProposePatchOptions } from './task-common.js';
 import { emitTaskEvent } from './task-lifecycle.js';
 import { droppedRefusal } from '../../core/task-claims.js';
 
@@ -62,7 +62,7 @@ export async function runTaskEscalate(
 
     const affectedContracts = options.affected
       ? options.affected.split(',').map((s) => s.trim())
-      : ['.ai/db_schema.json', '.ai/api_contracts.json'];
+      : [stateRel('dbSchema'), stateRel('apiContracts')];
 
     const summary = options.details || `Task ${taskId} blocked by ${escType}`;
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
+import { resolveState, statePath } from '../modules/state/index.js';
 import { countedTasks } from '../core/plan-status.js';
 import { MasterPlan } from '../scanner/types.js';
 import { loadCodeStyle, styleStaleness } from '../core/style/style-store.js';
@@ -16,8 +17,9 @@ export interface StatusOptions {
 
 export async function runStatus(targetDirArg?: string, options: StatusOptions = {}) {
   const targetDir = path.resolve(targetDirArg || process.cwd());
-  const planPath = path.join(targetDir, '.ai', 'master_plan.json');
-  const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+  const state = resolveState(targetDir);
+  const planPath = statePath(state, 'plan');
+  const telemetryPath = statePath(state, 'telemetry');
 
   if (!fs.existsSync(planPath)) {
     console.error(pc.red(`\n✖ No .ai/master_plan.json found in: ${targetDir}`));

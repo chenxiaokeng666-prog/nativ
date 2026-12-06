@@ -2,11 +2,18 @@ import path from 'node:path';
 import type {
   SubagentType, TaskComplexity, MasterPlan, MasterPlanTask, MasterPlanMilestone,
 } from '../../scanner/types.js';
+import { resolveState, statePath, type StateName } from '../../modules/state/index.js';
 import { checkTask, type PlanCheckFinding } from '../../core/plan-check.js';
+
+// Project-relative state path with forward slashes, for prompts and messages.
+export function stateRel(name: StateName, root?: string): string {
+  const loc = resolveState(root);
+  return path.relative(loc.projectRoot, statePath(loc, name)).split(path.sep).join('/');
+}
 
 export function getPlanPath(targetDirArg?: string): { targetDir: string; planPath: string } {
   const targetDir = path.resolve(targetDirArg || process.cwd());
-  const planPath = path.join(targetDir, '.ai', 'master_plan.json');
+  const planPath = statePath(resolveState(targetDir), 'plan');
   return { targetDir, planPath };
 }
 
@@ -28,7 +35,7 @@ export function getRoleGuide(assignedSubagent: SubagentType): string {
   };
 
   const filename = fileMap[assignedSubagent] || fileMap[normalized] || `${normalized}.md`;
-  return `.ai/subagents/${filename}`;
+  return `${stateRel('subagentsDir')}/${filename}`;
 }
 
 export function getRecommendedContractSlice(assignedSubagent: SubagentType): string {
@@ -40,10 +47,10 @@ export function getRecommendedContractSlice(assignedSubagent: SubagentType): str
     return '.ai/api_contracts.json + .ai/db_schema.json';
   }
   if (sub.includes('database') || sub.includes('db-migration')) {
-    return '.ai/db_schema.json';
+    return stateRel('dbSchema');
   }
   if (sub.includes('devops')) {
-    return '.ai/context.md';
+    return stateRel('context');
   }
   if (sub.includes('security')) {
     return 'targetFiles + dependency manifests + .ai/context.md';
@@ -54,7 +61,7 @@ export function getRecommendedContractSlice(assignedSubagent: SubagentType): str
   if (sub.includes('documenter')) {
     return "the milestone's tasks (`nativ task show`) and the docs in your target files";
   }
-  return '.ai/context.md';
+  return stateRel('context');
 }
 
 export interface TaskUnlockOptions {
