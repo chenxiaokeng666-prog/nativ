@@ -1,7 +1,9 @@
 // The one writer of the master plan: every change runs as a named operation under the plan lock.
 import fs from 'node:fs';
 import { settleMilestone, isSettled } from '../../core/plan-status.js';
-import { resolveState, statePath, withPlanLock, withPlanLockSync } from '../state/index.js';
+import {
+  resolveState, savePlan, statePath, withPlanLock, withPlanLockSync,
+} from '../state/index.js';
 import type {
   MasterPlan,
   MasterPlanMilestone,
@@ -141,6 +143,19 @@ export function archive(root: string, milestoneId: string, info: MilestoneArchiv
     milestone.tasks = [];
     return done(milestone);
   });
+}
+
+// Synchronous edit; null when the plan cannot be read. The callback aborts to write nothing.
+export function editSync<T>(
+  root: string,
+  fn: (plan: MasterPlan, ctx: { abort(): void }) => T,
+): T | null {
+  return withPlanLockSync(planStorePath(root), fn);
+}
+
+// Writes a whole plan for a caller that already holds the plan lock (archive and restore).
+export function saveHeld(root: string, plan: MasterPlan): boolean {
+  return savePlan(planStorePath(root), plan);
 }
 
 // Synchronous, like the review undo: revert returns a refusal reason, or null to write.
