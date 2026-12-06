@@ -137,6 +137,13 @@
         "src/core/code-shape.ts",
         "src/core/hooks/conversation-map.ts",
         "src/core/hooks/helper-model.ts",
+        "src/core/style/style-drift.ts",
+        "src/core/style/aggregate.ts",
+        "src/core/style/measure-js.ts",
+        "src/core/style/measure-python.ts",
+        "src/core/style/style-git.ts",
+        "src/core/style/style-types.ts",
+        "src/core/style/style-read.ts",
         "src/modules/guards/**"
       ]
     },
@@ -158,7 +165,14 @@
       "part": "contracts",
       "optionalParts": {
         "design": ["src/core/design-rules.ts"],
-        "style": ["src/core/style/**"]
+        "style": [
+          "src/core/style/conflicts.ts",
+          "src/core/style/formatters.ts",
+          "src/core/style/style-scan.ts",
+          "src/core/style/style-slice.ts",
+          "src/core/style/style-sources.ts",
+          "src/core/style/style-store.ts"
+        ]
       },
       "owns": [
         "src/governor/index.ts",
@@ -172,7 +186,12 @@
         "src/governor/test-integrity.ts",
         "src/governor/self-healing.ts",
         "src/core/design-rules.ts",
-        "src/core/style/**",
+        "src/core/style/conflicts.ts",
+        "src/core/style/formatters.ts",
+        "src/core/style/style-scan.ts",
+        "src/core/style/style-slice.ts",
+        "src/core/style/style-sources.ts",
+        "src/core/style/style-store.ts",
         "src/core/test-generator.ts",
         "src/core/test-generator-types.ts",
         "src/modules/contracts/**"

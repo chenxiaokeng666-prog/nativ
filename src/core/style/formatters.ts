@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { StyleFormatter, StyleLanguage } from './style-types.js';
+import type { StyleFormatter, StyleLanguage } from '../../modules/guards/index.js';
 
 const JS_OWNS = ['indent', 'quotes', 'semicolons', 'trailingCommas'];
 const PY_OWNS = ['indent', 'quotes'];

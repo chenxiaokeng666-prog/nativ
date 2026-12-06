@@ -6,8 +6,7 @@ import { resolveExpected } from './aggregate.js';
 import { measureJs } from './measure-js.js';
 import { measurePython } from './measure-python.js';
 import { gitOutput } from './style-git.js';
-import { langOf } from './style-scan.js';
-import { loadCodeStyle } from './style-store.js';
+import { langOf, loadCodeStyle } from './style-read.js';
 import type { CodeShapeIssue } from '../code-shape.js';
 import type { CodeStyleFile, StyleLanguage } from './style-types.js';
 

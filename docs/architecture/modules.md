@@ -75,6 +75,27 @@ be left out of an install. Inside a module, optional parts mark globs that can b
 as golden evals in insights and design rules and style in contracts. Core code must not depend
 on an optional part.
 
+### Style: the drift check is core, recording style is optional
+
+The gate reports style drift when a task completes, and the gate is core. So the code that
+checks drift, and everything it reads, belongs to the guards module, not to the style part of
+contracts. These files move to guards (they stay in `src/core/style/`):
+
+- `style-drift.ts` (the drift check), `aggregate.ts`, `measure-js.ts`, `measure-python.ts`,
+  `style-git.ts`, `style-types.ts`,
+- a new `style-read.ts` holding the read side of `.ai/code_style.json`: `codeStylePath`,
+  `validateCodeStyle`, `loadCodeStyle` and `langOf`.
+
+The style part of contracts keeps what records and decides style: scanning, conflicts,
+formatters, sources, the style slice, and `style-store.ts`, which stays the only writer of
+`.ai/code_style.json`. It re-exports the read functions so its callers do not change, and it
+reaches the moved files through the guards entry file. Without `.ai/code_style.json` the drift
+check finds nothing, so an install without the style part loses nothing.
+
+Two other ways were rejected. Passing the drift check in from the runner needs a test change,
+which the phase rule forbids, and makes the gate depend on contracts. A registration hook leaves
+drift silently off when nothing registers it.
+
 ## Allowed edges
 
 Each row is a module and the modules it may import. This table is copied from the map. The JSON

@@ -2,10 +2,13 @@
 
 import path from 'node:path';
 import { matchesTarget } from '../enforcement.js';
-import { resolveExpected } from './aggregate.js';
 import { loadCodeStyle, styleStaleness } from './style-store.js';
-import { langOf } from './style-scan.js';
-import { STYLE_RULES, type CodeStyleFile } from './style-types.js';
+import {
+  langOf,
+  resolveExpected,
+  STYLE_RULES,
+  type CodeStyleFile,
+} from '../../modules/guards/index.js';
 
 export const MAX_SLICE_CHARS = 600;
 const FORMAT_TRAITS = ['indent', 'quotes', 'semicolons', 'trailingCommas'];
