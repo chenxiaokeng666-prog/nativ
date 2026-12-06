@@ -45,7 +45,7 @@ assert.ok(entries.length > 30, 'state catalogue parsed');
 function referencedNames(text) {
   const found = [];
   // A quoted name anywhere in a statePath file counts, so constants are caught too.
-  const usesStatePath = /statePath\(/.test(text);
+  const usesStatePath = /statePath[(]/.test(text);
   for (const e of entries) {
     const viaName = usesStatePath
       && new RegExp(`[\x27"\x60]${e.name}[\x27"\x60]`).test(text);
