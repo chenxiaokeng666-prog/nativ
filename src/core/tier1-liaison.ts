@@ -97,7 +97,7 @@ export interface Tier1LiaisonOptions {
   apiKey?: string;
   /** Provider id(s) to use instead of the configured chain. */
   provider?: ProviderId | ProviderId[];
-  /** Inline provider config instead of `.nativ/config.json`. */
+  /** Inline provider config instead of the project config file. */
   providerConfig?: ProviderConfig;
   /** Injectable spawn, fetch, SDK client and clock for tests. */
   deps?: ProviderDeps;
@@ -265,7 +265,7 @@ export function loadTriageConfig(root: string): Partial<TriageConfig> {
   return {};
 }
 
-/** Merges triage settings into `.nativ/config.json` under its lock. Throws when the file cannot be written. */
+/** Merges triage settings into the project config under its lock. Throws when the file cannot be written. */
 export function saveTriageConfig(root: string, update: Partial<TriageConfig>): void {
   settingsWrite.mutateProjectConfig(root, (config) => {
     const triage = config.triage && typeof config.triage === 'object' ? (config.triage as Record<string, unknown>) : {};
