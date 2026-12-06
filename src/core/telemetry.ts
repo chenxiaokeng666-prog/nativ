@@ -326,6 +326,16 @@ export function saveTelemetry(telemetryPath: string, telemetry: ProjectTelemetry
   }
 }
 
+/** Loads the telemetry of the project at root. */
+export function loadProjectTelemetry(root: string, projectName: string = 'project'): ProjectTelemetry {
+  return loadTelemetry(statePath(resolveState(root), 'telemetry'), projectName);
+}
+
+/** Saves the telemetry of the project at root. */
+export function saveProjectTelemetry(root: string, telemetry: ProjectTelemetry): boolean {
+  return saveTelemetry(statePath(resolveState(root), 'telemetry'), telemetry);
+}
+
 /**
  * Recomputes aggregate summary metrics across all recorded tasks.
  */
