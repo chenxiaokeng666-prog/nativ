@@ -417,7 +417,6 @@
     "deep: src/core/verifier/isolation.ts -> src/core/root-resolver.ts",
     "deep: src/core/verifier/isolation.ts -> src/scanner/types.ts",
     "deep: src/core/verifier/phases.ts -> src/core/enforcement.ts",
-    "deep: src/core/verifier/phases.ts -> src/core/root-resolver.ts",
     "deep: src/core/verifier/skip-policy.ts -> src/scanner/types.ts",
     "deep: src/core/verifier/task-verifier.ts -> src/core/code-shape.ts",
     "deep: src/core/verifier/task-verifier.ts -> src/core/profiles.ts",

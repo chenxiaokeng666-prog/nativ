@@ -5,6 +5,8 @@ import { parseJsonLoose } from './enforcement.js';
 import { loadPlan, savePlan, withFileLock, writeJsonAtomicSync } from './lock-manager.js';
 import { isSettled } from './plan-status.js';
 import { resolveMainRoot } from './root-resolver.js';
+import { resolveState, statePath } from '../modules/state/index.js';
+import { settingsWrite } from '../modules/settings/index.js';
 import { loadSettings } from './settings/load.js';
 import { SETTINGS_DEFAULTS } from './settings/schema.js';
 import { resolveVerifyTimeout, isTimeout, type VerifyTimeout } from './verify-timeout.js';
@@ -104,11 +106,11 @@ export function withArchivedAsDone(plan: MasterPlan): MasterPlan {
   return { ...plan, milestones: [...plan.milestones, done] };
 }
 
-const planPathOf = (targetDir: string) => path.join(targetDir, '.ai', 'master_plan.json');
+const planPathOf = (targetDir: string) => statePath(resolveState(targetDir), 'plan');
 const archiveFile = (targetDir: string, id: string) =>
-  path.join(targetDir, '.ai', 'archive', `${id}.json`);
+  path.join(statePath(resolveState(targetDir), 'archiveDir'), `${id}.json`);
 const configFile = (targetDir: string) =>
-  path.join(resolveMainRoot(targetDir), '.nativ', 'config.json');
+  statePath(resolveState(targetDir), 'config');
 
 function assertSafeId(id: string): void {
   if (!/^[\w-][\w.-]*$/.test(id)) {
@@ -281,7 +283,7 @@ function toStub(
     taskCount: milestone.tasks.length,
     taskIds: milestone.tasks.map((t) => t.id),
     ...(dropped.length ? { droppedTaskIds: dropped } : {}),
-    file: `.ai/archive/${milestone.id}.json`,
+    file: `.ai/archive/${milestone.id}.json`, // nativ-allow-state-literal: display text
   };
   return { ...milestone, status: 'completed', tasks: [], archived };
 }
@@ -343,7 +345,7 @@ function commitArchive(
 function saveSuite(targetDir: string, command: string): string[] {
   try {
     const config = { ...readConfig(targetDir), regressionCommand: command };
-    writeJsonAtomicSync(configFile(targetDir), config);
+    settingsWrite.mutateProjectConfig(resolveMainRoot(targetDir), (c) => Object.assign(c, config));
     return [];
   } catch (err: any) {
     return [`The archive is done, but --check was not saved: ${err?.message}`];

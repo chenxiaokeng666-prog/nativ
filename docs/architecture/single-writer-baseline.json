@@ -28,8 +28,6 @@
     "src/core/hooks/conversation-map.ts writes plan",
     "src/core/inbox.ts writes inboxDir",
     "src/core/learnings.ts writes learnings",
-    "src/core/milestone-archive.ts writes config",
-    "src/core/milestone-archive.ts writes plan",
     "src/core/notify.ts writes config",
     "src/core/notify.ts writes notifyState",
     "src/core/plan-changes.ts writes plan",
