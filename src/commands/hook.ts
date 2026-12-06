@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
@@ -17,7 +18,8 @@ import { resolveProjectRoot } from '../core/root-resolver.js';
 import { denyMessage, stopDenies } from '../core/stop-flag.js';
 import { checkWebCall } from '../core/web-guard.js';
 import { credentialReadReason } from '../core/credential-read-guard.js';
-import { recordRoleViolation } from '../core/telemetry.js';
+import { isWorkerRole, shellEditReason } from '../core/shell-edit-guard.js';
+import { recordRoleViolation }from '../core/telemetry.js';
 import {
   detectDialect, formatHookAnswer, isDialect, normalizeHookInput,
   type HookAnswer, type NormalizedHookInput,
@@ -114,6 +116,8 @@ async function decide(payload: Raw, fallbackCwd: string, options: HookCheckOptio
   if (early) return deny(early);
   const helper = await helperAnswer(payload, fallbackCwd, options);
   if (helper) return helper;
+  const shellEdit = shellEditAnswer(payload, fallbackCwd, options);
+  if (shellEdit) return shellEdit;
   const scope = await scopeAnswer(payload, fallbackCwd, options);
   emitSpawnEvent(payload, fallbackCwd);
   return scope;
@@ -201,6 +205,32 @@ function secretReason(p: Raw, fallbackCwd: string): string | null {
     emitViolationEvent(root, p, { rule: 'credential_read', mode: 'deny', tool, path: 'credential-store' });
   }
   return reason;
+}
+
+// Asks git whether a path is tracked; file contents are never read.
+function trackedIn(cwd: string): (p: string) => boolean {
+  return (p) => {
+    const r = spawnSync('git', ['ls-files', '--error-unmatch', '--', p], { cwd, stdio: 'ignore' });
+    return r.status === 0;
+  };
+}
+
+/** A worker's shell write into source files: flagged in warn mode, denied in block mode. */
+function shellEditAnswer(p: Raw, fallbackCwd: string, options: HookCheckOptions): HookAnswer | null {
+  const tool = p.tool_name;
+  if (tool !== 'Bash' && tool !== 'PowerShell') return null;
+  const command = asRaw(p.tool_input).command;
+  if (typeof command !== 'string') return null;
+  const agentType = typeof p.agent_type === 'string' ? p.agent_type : '';
+  if (!isWorkerRole(options.role ?? (agentType || process.env[ROLE_ENV]))) return null;
+  const root = rootOf(p, fallbackCwd);
+  const mode = options.mode ?? loadEnforcementMode(root);
+  if (mode === 'off') return null;
+  const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : fallbackCwd;
+  const reason = shellEditReason(command, trackedIn(cwd));
+  if (!reason) return null;
+  if (mode === 'block') return deny(reason);
+  return { kind: 'context', text: `${reason} (warning only; enforcement is in warn mode)`, event: 'pre-tool' };
 }
 
 /** A worker's helper on another model: recorded in warn mode, denied in block mode. */
