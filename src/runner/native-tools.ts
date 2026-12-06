@@ -4,6 +4,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { NATIVE_TOOL_OUTPUT_LIMIT } from './types.js';
 import { SECRET_ENV_PATTERN } from './cli-config.js';
 import { agentEnv } from './agent-env.js';
+import { LEGACY_DIRS } from '../modules/state/index.js';
 import { credentialReadReason } from '../core/credential-read-guard.js';
 
 /** Rejection returned to the model as an `is_error` tool result so it can adjust. */
@@ -137,13 +138,13 @@ export function resolveEditorPath(workspace: string, projectRoot: string, raw: u
     throw new ToolInputError('Secret files (.env, *.pem, *.key, .nativ/*.local.json) are off-limits; only .env.example may be read.');
   }
   const top = rel.split(/[\\/]/)[0];
-  if (mode === 'write' && ['.ai', '.nativ', 'node_modules', '.git'].includes(top.toLowerCase())) {
+  if (mode === 'write' && [LEGACY_DIRS.state, LEGACY_DIRS.settings, 'node_modules', '.git'].includes(top.toLowerCase())) {
     throw new ToolInputError(`'${top}/' is read-only; contract changes go through \`nativ task escalate\`.`);
   }
 
   const allowedRoots = [canonicalize(root)];
   if (mode === 'read') {
-    allowedRoots.push(canonicalize(path.join(projectRoot, '.ai')), canonicalize(path.join(projectRoot, 'node_modules')));
+    allowedRoots.push(canonicalize(path.join(projectRoot, LEGACY_DIRS.state)), canonicalize(path.join(projectRoot, 'node_modules')));
   }
   if (!allowedRoots.some((r) => isWithin(r, canonicalize(target)))) {
     throw new ToolInputError(`Path '${raw}' resolves outside the workspace.`);

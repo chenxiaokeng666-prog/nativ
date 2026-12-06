@@ -21,6 +21,7 @@
     "src/core/activity/event-log.ts writes eventsDir",
     "src/core/architect-edits.ts writes escalations",
     "src/core/architect-edits.ts writes plan",
+    "src/core/attention.ts writes attention",
     "src/core/benchmark.ts writes apiContracts",
     "src/core/benchmark.ts writes context",
     "src/core/benchmark.ts writes dbSchema",

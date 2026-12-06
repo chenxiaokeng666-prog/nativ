@@ -5,6 +5,7 @@ import { buildDesiredConfig, isObject, nativHookGroups, WantedHook } from './con
 import type { DesiredClaudeConfig, Json } from './config-merger.js';
 import { codexHookGroups } from './codex-hooks.js';
 import { ANTIGRAVITY_HOOK_KEY, onlyNativAntigravity } from './antigravity-hooks.js';
+import { LEGACY_DIRS, legacyRelPath } from '../../modules/state/index.js';
 import { AGENT_FILES, MCP_SERVER_NAME, managedState } from './types.js';
 
 export const BLOCK_START = '# >>> nativ (managed) >>>';
@@ -14,14 +15,14 @@ export type GitVisibility = 'hidden' | 'shared';
 
 /** Secret and machine-local paths: ignored even when the team shares nativ's files. */
 export const SHARED_PATHS = [
-  '/.nativ/*.local.json',
-  '/.nativ/logs/',
-  '/.nativ/*.log',
-  '/.nativ/notify-state.json',
-  '/.nativ/runs/',
-  '/.nativ/events/',
-  '/.nativ/scorecard.json',
-  '/.worktrees/',
+  `/${legacyRelPath('localSettings')}`,
+  `/${legacyRelPath('logsDir')}/`,
+  `/${LEGACY_DIRS.settings}/*.log`,
+  `/${legacyRelPath('notifyState')}`,
+  `/${legacyRelPath('runsDir')}/`,
+  `/${legacyRelPath('eventsDir')}/`,
+  `/${legacyRelPath('scorecard')}`,
+  `/${LEGACY_DIRS.worktrees}/`,
 ] as const;
 
 const read = (root: string, rel: string): string | null => {
@@ -185,7 +186,7 @@ function onlyNativAgentsHooks(root: string): boolean {
 /** Root-anchored paths nativ generated in this project, per the git-visibility choice. */
 export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hidden'): string[] {
   if (visibility === 'shared') return [...SHARED_PATHS];
-  const paths = ['/.ai/', '/.nativ/', '/.worktrees/'];
+  const paths = [LEGACY_DIRS.state, LEGACY_DIRS.settings, LEGACY_DIRS.worktrees].map((d) => `/${d}/`);
   for (const file of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']) {
     if (isNativOwnedFile(read(root, file), true)) paths.push(`/${file}`);
   }

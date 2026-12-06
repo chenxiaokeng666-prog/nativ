@@ -72,7 +72,17 @@ export const STATE_NAMES = {
   transcriptsDir: settings('record', 'runs/transcripts', true),
   tasteDir: state('contract', 'design/taste', true),
   prodAudit: settings('record', 'prod_audit.log'),
+  attention: settings('record', 'attention.json'),
   localSettings: settings('secret', '*.local.json'),
 } as const satisfies Record<string, StateEntry>;
 
 export type StateName = keyof typeof STATE_NAMES;
+
+// Folder names of the legacy layout, kept here so no other file spells them out.
+export const LEGACY_DIRS = { state: '.ai', settings: '.nativ', worktrees: '.worktrees' } as const;
+
+// Project-relative legacy path of a catalogue entry, with forward slashes (e.g. '.nativ/logs').
+export function legacyRelPath(name: StateName): string {
+  const entry: StateEntry = STATE_NAMES[name];
+  return `${LEGACY_DIRS[entry.root]}/${entry.rel}`;
+}

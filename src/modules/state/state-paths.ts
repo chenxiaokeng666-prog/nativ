@@ -1,7 +1,7 @@
 // One resolver for state locations. Legacy mode only: .ai/, .nativ/ and .worktrees.
 import path from 'node:path';
 import { resolveMainRoot } from '../../core/root-resolver.js';
-import { STATE_NAMES, type StateKind, type StateName } from './state-names.js';
+import { LEGACY_DIRS, STATE_NAMES, type StateKind, type StateName } from './state-names.js';
 
 export interface StateLocation {
   mode: 'legacy' | 'external';
@@ -18,9 +18,9 @@ export function resolveState(startDir?: string): StateLocation {
     mode: 'legacy',
     projectRoot,
     projectId: null,
-    stateDir: path.join(projectRoot, '.ai'),
-    settingsDir: path.join(projectRoot, '.nativ'),
-    worktreesDir: path.join(projectRoot, '.worktrees'),
+    stateDir: path.join(projectRoot, LEGACY_DIRS.state),
+    settingsDir: path.join(projectRoot, LEGACY_DIRS.settings),
+    worktreesDir: path.join(projectRoot, LEGACY_DIRS.worktrees),
   };
 }
 
