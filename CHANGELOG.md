@@ -49,6 +49,9 @@
 
 ### Changed
 
+- **Module layout.** Every source file belongs to exactly one of 14 modules, each with a public entry at `src/modules/<name>/index.ts`. Behaviour is unchanged and old import paths still work.
+- **Boundary test.** `tests/test-module-boundaries.mjs` fails when a new deep import, forbidden module edge, core-to-optional import or module cycle appears. Existing violations are listed in `docs/architecture/boundary-baseline.json`, which may only shrink. Module cycles went from 7 to 0, and baseline entries from 861 to 726.
+- **Style drift check in guards.** The read-only style drift check now lives in the guards module, because the gate depends on it. Recording the style stays in the optional contracts part.
 - **Release keeps task notes.** Resolving an escalation with release appends the resolution to the task's notes instead of replacing them.
 - **Update refreshes earlier templates.** `nativ update` refreshes directive files that match any template version nativ shipped, not only the current one.
 - **Credential guard names its rule.** Each block says which rule fired. A heredoc fed to node, python or another interpreter no longer trips the guard for shell words.

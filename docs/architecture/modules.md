@@ -17,7 +17,7 @@ a tool.
 
 Modules are logical first. No file moves because of the map. Each module is meant to get a small
 entry file at src/modules/<name>/index.ts that re-exports the files it owns. Other code imports
-through that entry. Those entry files are not part of the map and may not exist yet.
+through that entry. Those entry files are not part of the map. Each module has one.
 
 ## The modules
 
@@ -135,9 +135,9 @@ The module map test reads the map and checks that:
 - core modules do not list optional parts as dependencies,
 - each state file and undo kind has the single owner the map names.
 
-The test checks the map and the file ownership. It does not yet read import statements in the
-source, so an upward import in code is not caught by it. Entry files and an import-level check
-are the next step.
+The test checks the map and the file ownership. `tests/test-module-boundaries.mjs` also reads the
+import statements in the source and fails on deep imports, forbidden edges, core-to-optional
+imports and module cycles that are not in `docs/architecture/boundary-baseline.json`.
 
 ## Owner decisions of 2026-12-06
 
