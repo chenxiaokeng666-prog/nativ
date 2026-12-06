@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
 import pc from 'picocolors';
 import { readEvents } from '../core/activity/event-log.js';
@@ -38,7 +39,7 @@ export function buildScorecard(root: string, options: ScorecardOptions = {}): Sc
   const by = (options.by ?? 'both') as ScorecardBy;
   if (!BY_VALUES.includes(by)) return { error: `--by must be one of: ${BY_VALUES.join(', ')}` };
   if (options.since && !DAY.test(options.since)) return { error: '--since must be YYYY-MM-DD' };
-  const plan = loadPlan(path.join(root, '.ai', 'master_plan.json'));
+  const plan = loadPlan(statePath(resolveState(root), 'plan'));
   if (!plan) return { error: 'No master plan found' };
   if (options.milestone && !plan.milestones.some((m) => m.id === options.milestone)) {
     return { error: `Milestone [${options.milestone}] not found` };

@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
 import type { ActivityEvent } from '../core/activity/event-types.js';
 import { readEvents } from '../core/activity/event-log.js';
@@ -44,7 +45,7 @@ export async function runWatch(targetDirArg?: string, options: WatchOptions = {}
     return;
   }
   const loadFresh = (): MasterPlan | null =>
-    loadPlan(path.join(root, '.ai', 'master_plan.json'), { silent: true });
+    loadPlan(statePath(resolveState(root), 'plan'), { silent: true });
   let plan = loadFresh() ?? ({ milestones: [] } as unknown as MasterPlan);
   let planAt = Date.now();
   const currentPlan = (): MasterPlan => {
