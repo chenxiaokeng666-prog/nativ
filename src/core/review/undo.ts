@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLockSync, withPlanLockSync, writeJsonAtomicSync } from '../lock-manager.js';
-import { parseJsonLoose } from '../enforcement.js';
+import { parseJsonLoose } from '../json-loose.js';
 import { resolvePerson } from '../identity.js';
 import { isSettled, settleMilestone } from '../plan-status.js';
 import { indexPlan } from '../plan-change-checks.js';

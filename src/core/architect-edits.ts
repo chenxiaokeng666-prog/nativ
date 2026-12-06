@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
-import { parseJsonLoose } from './enforcement.js';
+import { parseJsonLoose } from './json-loose.js';
 import { humanOnlyRelease } from './attempts.js';
 import { editPlanDirect, isRefusal, ownerHeld } from './plan-changes.js';
 import { ownerHoldsTask } from './review/hard-rules.js';

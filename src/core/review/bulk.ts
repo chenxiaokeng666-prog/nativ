@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
-import { parseJsonLoose } from '../enforcement.js';
+import { parseJsonLoose } from '../json-loose.js';
 import { resolvePerson } from '../identity.js';
 import { decideLearning, listLearnings, type Learning } from '../learnings.js';
 import { decidePlanChange, isRefusal, listPlanChanges, type PlanChange } from '../plan-changes.js';

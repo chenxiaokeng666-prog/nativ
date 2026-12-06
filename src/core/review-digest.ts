@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
-import { parseJsonLoose } from './enforcement.js';
+import { parseJsonLoose } from './json-loose.js';
 import { redactSecrets } from './redact.js';
 import type { Decider } from './decider.js';
 
