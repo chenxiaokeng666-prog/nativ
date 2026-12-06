@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import path from 'node:path';
 import { withFileLockSync, withPlanLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { parseJsonLoose } from '../json-loose.js';
@@ -22,8 +23,8 @@ type Undoer = (root: string, entry: DigestEntry, before: Json) => string | null;
 
 const OWNER_NOTE = 'Undone by the owner from the review digest';
 
-export const planFile = (root: string): string => path.join(root, '.ai', 'master_plan.json');
-export const aiFile = (root: string, name: string): string => path.join(root, '.ai', name);
+export const planFile = (root: string): string => statePath(resolveState(root), 'plan');
+export const aiFile = (root: string, name: string): string => path.join(resolveState(root).stateDir, name);
 
 function heldReview(prev?: ReviewState): ReviewState {
   const at = new Date().toISOString();
@@ -69,7 +70,7 @@ export function backToProposed(rec: Json): void {
 }
 
 function lesson(root: string, entry: DigestEntry): string | null {
-  return editRecords(aiFile(root, 'learnings.json'), 'learnings', (records) => {
+  return editRecords(statePath(resolveState(root), 'learnings'), 'learnings', (records) => {
     const rec = records.find((r) => r.id === entry.ref);
     if (!rec) return `Lesson ${entry.ref} no longer exists.`;
     if (rec.status !== entry.decision) return `${entry.ref} is ${rec.status} now, not ${entry.decision}.`;
@@ -79,7 +80,7 @@ function lesson(root: string, entry: DigestEntry): string | null {
 }
 
 function style(root: string, entry: DigestEntry, before: Json): string | null {
-  return editRecords(aiFile(root, 'code_style.json'), 'decisions', (records) => {
+  return editRecords(statePath(resolveState(root), 'codeStyle'), 'decisions', (records) => {
     const rec = records.find((r) => r.rule === entry.ref);
     if (!rec) return `No style decision for ${entry.ref}.`;
     if (before.applied && rec.status !== before.applied) return `${entry.ref} was settled again since.`;
@@ -158,7 +159,7 @@ function escalation(root: string, entry: DigestEntry, before: Json): string | nu
     return 'This entry does not say which contract value to restore.';
   }
   if (before.op === 'RENAME') return 'A renamed contract value cannot be undone here.';
-  return editRecords(aiFile(root, 'escalation.json'), 'escalations', (records) => {
+  return editRecords(statePath(resolveState(root), 'escalations'), 'escalations', (records) => {
     const rec = records.find((r) => r.id === entry.ref);
     if (!rec) return `Escalation ${entry.ref} no longer exists.`;
     const busy = taskBusy(root, rec.taskId);
