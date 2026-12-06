@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -133,7 +134,7 @@ function normalizePath(file: string): string {
 /** Test files the task names in retiresTests; empty when the plan or task cannot be read. */
 function readRetiredTests(targetDir: string, taskId: string): Set<string> {
   try {
-    const raw = fs.readFileSync(path.join(targetDir, '.ai', 'master_plan.json'), 'utf8');
+    const raw = fs.readFileSync(statePath(resolveState(targetDir), 'plan'), 'utf8');
     const plan = JSON.parse(raw);
     const tasks: Array<{ id?: string; retiresTests?: unknown }> = (plan.milestones ?? []).flatMap(
       (m: { tasks?: unknown[] }) => m.tasks ?? [],
@@ -170,7 +171,7 @@ export class TestIntegrityGuard {
     });
 
     try {
-      const cfgPath = path.join(targetDir, '.nativ', 'config.json');
+      const cfgPath = statePath(resolveState(targetDir), 'config');
       if (fs.existsSync(cfgPath)) {
         const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
         if (raw.testIntegrity === 'off' || raw.profile === 'prototype') {

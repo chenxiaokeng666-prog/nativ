@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
 import {
   BlastRadius,
@@ -84,7 +85,7 @@ export interface TestRestorationProposal extends ProposalBase {
 
 export type SelfHealingProposal = ContractPatchProposal | TestRestorationProposal;
 
-/** `.ai/escalation.json` record carrying the optional self-healing proposal. */
+/** Escalation record carrying the optional self-healing proposal. */
 export interface SelfHealingEscalationRecord extends EscalationRecord {
   proposedPatch?: SelfHealingProposal;
 }
@@ -117,7 +118,7 @@ function describeProposal(proposal: SelfHealingProposal): string {
 
 /** Reads the task's assigned role from the plan without writing the plan back. */
 function readAssignedRole(targetDir: string, taskId: string): string | undefined {
-  const planPath = path.join(targetDir, '.ai', 'master_plan.json');
+  const planPath = statePath(resolveState(targetDir), 'plan');
   try {
     return withPlanLockSync(planPath, (plan, ctx) => {
       ctx.abort();
@@ -324,11 +325,11 @@ export class CircuitBreaker {
     failures: number,
     proposalFactory?: ProposalFactory,
   ): EscalationDiagnosticBundle & { selfHealingProposal?: SelfHealingProposal | null } {
-    const contractFileName = patch.target === 'db_schema' ? 'db_schema.json' : 'api_contracts.json';
+    const contractRel = path.relative(targetDir, statePath(resolveState(targetDir), patch.target === 'db_schema' ? 'dbSchema' : 'apiContracts')).split(path.sep).join('/');
     const proposal = buildProposal(proposalFactory);
 
     const recommendedActions = [
-      `Review contract at .ai/${contractFileName} and either adjust schema or approve migration.`,
+      `Review contract at ${contractRel} and either adjust schema or approve migration.`,
       `If the operation is required, have the architect apply the change and unblock ${taskId}.`,
       `If the operation is invalid, instruct the agent to use an alternative backward-compatible approach.`,
     ];
@@ -345,7 +346,7 @@ export class CircuitBreaker {
         timestamp: new Date().toISOString(),
         summary: `Circuit Breaker Tripped (${failures}/${MAX_FAILURE_THRESHOLD}): ${ruleResult.ruleId} on ${patch.path}`,
         details: `Autonomous agent failed ${failures} times attempting ${patch.operation} on ${patch.path}: ${ruleResult.message}`,
-        affectedContracts: [`.ai/${contractFileName}`],
+        affectedContracts: [`${contractRel}`],
         recommendedAction: recommendedActions[0],
         status: 'pending_review',
         ...(proposal ? { proposedPatch: proposal } : {}),
@@ -377,7 +378,7 @@ export class CircuitBreaker {
   }
 
   private static blockTask(targetDir: string, taskId: string, note: string): void {
-    const planPath = path.join(targetDir, '.ai', 'master_plan.json');
+    const planPath = statePath(resolveState(targetDir), 'plan');
     try {
       withPlanLockSync(planPath, (plan) => {
         for (const milestone of plan.milestones) {
