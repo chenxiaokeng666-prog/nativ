@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { settingsWrite } from '../modules/settings/index.js';
 import { resolveState, statePath } from '../modules/state/index.js';
 import { MASK } from '../db/env-parser.js';
 import { redactSecrets } from '../core/redact.js';
@@ -36,12 +37,7 @@ export const transcriptFile = (root: string, runId: string): string =>
 
 /** On unless .nativ/config.json says `"transcripts": false`; an unreadable file keeps it on. */
 export function transcriptsEnabled(root: string): boolean {
-  try {
-    const raw = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8'));
-    return raw?.transcripts !== false;
-  } catch {
-    return true;
-  }
+  return settingsWrite.readProjectConfig(root)?.transcripts !== false;
 }
 
 /** Keeps the start and the end of long text: errors and results usually sit at the end. */

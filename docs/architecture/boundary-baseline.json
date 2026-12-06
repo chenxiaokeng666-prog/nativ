@@ -483,7 +483,6 @@
     "deep: src/runner/limit.ts -> src/core/root-resolver.ts",
     "deep: src/runner/limit.ts -> src/core/settings/load.ts",
     "deep: src/runner/limit.ts -> src/core/settings/schema.ts",
-    "deep: src/runner/milestone-branch.ts -> src/core/lock-manager.ts",
     "deep: src/runner/milestone-branch.ts -> src/core/root-resolver.ts",
     "deep: src/runner/milestone-check.ts -> src/core/activity/event-log.ts",
     "deep: src/runner/milestone-check.ts -> src/core/activity/event-types.ts",

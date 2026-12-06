@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { statePath, resolveState } from '../modules/state/index.js';
 import { spawnSync } from 'node:child_process';
-import { loadPlan } from '../core/lock-manager.js';
+import { settingsWrite } from '../modules/settings/index.js';
+import { planStore } from '../modules/plan/index.js';
 import { linkWorktreeAiDirectory, linkWorktreeNodeModules } from '../core/root-resolver.js';
 import type { QueueState } from './orchestrator.js';
 
@@ -19,10 +19,8 @@ function git(cwd: string, args: string[]): { ok: boolean; out: string } {
 }
 
 function branchPrefix(root: string): string {
-  const file = statePath(resolveState(root), 'config');
-  if (!fs.existsSync(file)) return 'nativ/';
-  const config = JSON.parse(fs.readFileSync(file, 'utf8'));
-  return config?.queue?.branchPrefix ?? 'nativ/';
+  const config = settingsWrite.readProjectConfig(root);
+  return (config?.queue as { branchPrefix?: string } | undefined)?.branchPrefix ?? 'nativ/';
 }
 
 function branchExists(root: string, branch: string): boolean {
@@ -30,7 +28,7 @@ function branchExists(root: string, branch: string): boolean {
 }
 
 function previousMilestoneId(root: string, milestoneId: string): string | null {
-  const plan = loadPlan(statePath(resolveState(root), 'plan'), { silent: true });
+  const plan = planStore.readPlan(root);
   const ids = (plan?.milestones ?? []).map((m: { id: string }) => m.id);
   const index = ids.indexOf(milestoneId);
   return index > 0 ? ids[index - 1] : null;
