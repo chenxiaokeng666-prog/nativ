@@ -8,6 +8,7 @@ import { DEFAULT_STUDIO_PORT, startStudioServer, writeContractSchema } from '../
 import { renderStudioHtml } from '../server/studio-ui.js';
 import { isInteractive, refuseHeadless } from '../core/human-gate.js';
 import { createStudioSession } from '../server/studio-session.js';
+import { resolveState, statePath } from '../modules/state/index.js';
 import { resolveConnections } from '../db/env-parser.js';
 import { introspectEnv, keyFamily } from './db/db-introspect.js';
 import { printStatusLine, printDiff, printInspectTables } from './db/db-formatter.js';
@@ -112,7 +113,7 @@ export async function runDbDiff(
   let targetLabel: string;
   if (target === 'contract') {
     targetTables = loadContractTables(targetDir);
-    targetLabel = '.ai/db_schema.json';
+    targetLabel = contractLabel(targetDir);
   } else {
     const prod = await introspectEnv(targetDir, 'prod');
     if (!prod.status.connected) {
@@ -131,6 +132,12 @@ export async function runDbDiff(
 
   const s = diff.summary;
   if (options.exitCode && s.addedTablesCount + s.alteredTablesCount + s.droppedTablesCount > 0) process.exitCode = 1;
+}
+
+// Project-relative display name of the contract schema file.
+function contractLabel(targetDir: string): string {
+  const file = statePath(resolveState(targetDir), 'dbSchema');
+  return path.relative(targetDir, file).split(path.sep).join('/');
 }
 
 /** Exports a live schema into .ai/db_schema.json. Previews unless --yes is passed. */
@@ -155,7 +162,7 @@ export async function runDbSync(targetDirArg?: string, options: { source?: strin
     console.log(pc.green('✔ Contract already matches the live schema. Nothing to write.\n'));
     return;
   }
-  printDiff(diff, '.ai/db_schema.json');
+  printDiff(diff, contractLabel(targetDir));
 
   if (!options.yes) {
     console.log(pc.yellow('Dry run: no files were changed. Re-run with --yes to write .ai/db_schema.json.\n'));

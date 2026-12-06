@@ -13,6 +13,7 @@ import { DESIGN_PROFILES } from '../core/design-rules.js';
 import { scanStyle } from '../core/style/style-scan.js';
 import { isCodebase, listStyleSources } from '../core/style/style-sources.js';
 import { mixedTraits } from './style.js';
+import { resolveState, statePath, type StateLocation, type StateName } from '../modules/state/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,11 +26,21 @@ function getTemplatesDir(): string {
   return path.resolve(__dirname, '../templates');
 }
 
+// Template file that mirrors a state name.
+function templateFor(templatesDir: string, loc: StateLocation, name: StateName): string {
+  return path.join(templatesDir, 'dot-ai', path.basename(statePath(loc, name)));
+}
+
+// Forward-slash path of a state location, relative to the project, for display.
+function shownPath(root: string, abs: string): string {
+  return path.relative(root, abs).split(path.sep).join('/');
+}
+
 // Sets the Profile line, and the Digest line for taste profiles, in the ui_specs template.
-function applyDesignProfile(spec: string, profile: string): string {
+function applyDesignProfile(spec: string, profile: string, tasteRel: string): string {
   let out = spec.replace(/^(- \*\*Profile:\*\*).*$/m, `$1 ${profile}`);
   if (profile.startsWith('taste-')) {
-    const digest = `.ai/design/taste/${profile.slice('taste-'.length)}/DIGEST.md`;
+    const digest = `${tasteRel}/${profile.slice('taste-'.length)}/DIGEST.md`;
     out = out.replace(/^(- \*\*Digest:\*\*).*$/m, `$1 ${digest}`);
   }
   return out;
@@ -45,15 +56,16 @@ function listBundle(dir: string, base = dir, out: string[] = []): string[] {
   return out;
 }
 
-function installTasteBundle(templatesDir: string, aiDir: string, force?: boolean) {
+function installTasteBundle(templatesDir: string, loc: StateLocation, force?: boolean) {
+  const tasteDir = statePath(loc, 'tasteDir');
   const src = path.join(templatesDir, 'design', 'taste');
-  const manifestPath = path.join(aiDir, 'design', 'taste', '.manifest.json');
+  const manifestPath = path.join(tasteDir, '.manifest.json');
   let manifest: Record<string, string> = {};
   try {
     manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   } catch { /* none yet */ }
   for (const rel of listBundle(src)) {
-    const dest = path.join(aiDir, 'design', 'taste', rel);
+    const dest = path.join(tasteDir, rel);
     if (fs.existsSync(dest) && !force) continue;
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(src, rel), dest);
@@ -62,7 +74,7 @@ function installTasteBundle(templatesDir: string, aiDir: string, force?: boolean
   }
   fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-  console.log(pc.green('✔ Installed design bundle .ai/design/taste/'));
+  console.log(pc.green(`✔ Installed design bundle ${shownPath(loc.projectRoot, tasteDir)}/`));
 }
 
 // Scans an existing git codebase; returns the rules still pending. Never throws.
@@ -129,16 +141,16 @@ export async function runInit(
   console.log();
 
   // 2. Prepare directories
-  const aiDir = path.join(targetDir, '.ai');
-  const subagentsDir = path.join(aiDir, 'subagents');
+  const loc = resolveState(targetDir);
+  const subagentsDir = statePath(loc, 'subagentsDir');
   fs.mkdirSync(subagentsDir, { recursive: true });
 
   const timestamp = new Date().toISOString();
 
   // 3. Write .ai/context.md
-  const contextTemplate = fs.readFileSync(path.join(templatesDir, 'dot-ai/context.md'), 'utf8');
+  const contextTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'context'), 'utf8');
   const contextContent = buildContextContent(contextTemplate, projectInfo);
-  const contextPath = path.join(aiDir, 'context.md');
+  const contextPath = statePath(loc, 'context');
   if (!fs.existsSync(contextPath) || options.force) {
     fs.writeFileSync(contextPath, contextContent, 'utf8');
     console.log(pc.green('✔ Created .ai/context.md'));
@@ -147,45 +159,45 @@ export async function runInit(
   }
 
   // 4. Write .ai/db_schema.json
-  const dbTemplate = fs.readFileSync(path.join(templatesDir, 'dot-ai/db_schema.json'), 'utf8');
+  const dbTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'dbSchema'), 'utf8');
   const dbContent = dbTemplate
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
     .replace(/\{\{DETECTED_DATABASE_ENGINE\}\}/g, projectInfo.databaseOrm !== 'None detected' ? projectInfo.databaseOrm : 'PostgreSQL');
-  const dbPath = path.join(aiDir, 'db_schema.json');
+  const dbPath = statePath(loc, 'dbSchema');
   if (!fs.existsSync(dbPath) || options.force) {
     fs.writeFileSync(dbPath, dbContent, 'utf8');
     console.log(pc.green('✔ Created .ai/db_schema.json'));
   }
 
   // 5. Write .ai/api_contracts.json
-  const apiTemplate = fs.readFileSync(path.join(templatesDir, 'dot-ai/api_contracts.json'), 'utf8');
+  const apiTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'apiContracts'), 'utf8');
   const apiContent = apiTemplate
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp);
-  const apiPath = path.join(aiDir, 'api_contracts.json');
+  const apiPath = statePath(loc, 'apiContracts');
   if (!fs.existsSync(apiPath) || options.force) {
     fs.writeFileSync(apiPath, apiContent, 'utf8');
     console.log(pc.green('✔ Created .ai/api_contracts.json'));
   }
 
   // 6. Write .ai/ui_specs.md
-  const uiTemplate = fs.readFileSync(path.join(templatesDir, 'dot-ai/ui_specs.md'), 'utf8');
-  const uiPath = path.join(aiDir, 'ui_specs.md');
+  const uiTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'uiSpecs'), 'utf8');
+  const uiPath = statePath(loc, 'uiSpecs');
   if (!fs.existsSync(uiPath) || options.force) {
-    const uiContent = options.design ? applyDesignProfile(uiTemplate, options.design) : uiTemplate;
+    const uiContent = options.design ? applyDesignProfile(uiTemplate, options.design, shownPath(targetDir, statePath(loc, 'tasteDir'))) : uiTemplate;
     fs.writeFileSync(uiPath, uiContent, 'utf8');
     console.log(pc.green('✔ Created .ai/ui_specs.md'));
   }
-  installTasteBundle(templatesDir, aiDir, options.force);
+  installTasteBundle(templatesDir, loc, options.force);
 
   // 7. Write .ai/master_plan.json
-  const planTemplate = fs.readFileSync(path.join(templatesDir, 'dot-ai/master_plan.json'), 'utf8');
+  const planTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'plan'), 'utf8');
   const planContent = planTemplate
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
     .replace(/\{\{VERIFICATION_COMMAND\}\}/g, projectInfo.verificationCommand);
-  const planPath = path.join(aiDir, 'master_plan.json');
+  const planPath = statePath(loc, 'plan');
   if (!fs.existsSync(planPath) || options.force) {
     fs.writeFileSync(planPath, planContent, 'utf8');
     console.log(pc.green('✔ Created .ai/master_plan.json'));

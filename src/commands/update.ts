@@ -7,6 +7,17 @@ import { applySetup, getTemplatesDir, planTemplateFile, type AssetChange } from 
 import { resolveSetupClis } from '../core/setup/types.js';
 import { printSetupResult } from './setup.js';
 import { runValidate } from './validate.js';
+import { resolveState, statePath, type StateLocation, type StateName } from '../modules/state/index.js';
+
+// Template file that mirrors a state name.
+function templateFor(templatesDir: string, loc: StateLocation, name: StateName): string {
+  return path.join(templatesDir, 'dot-ai', path.basename(statePath(loc, name)));
+}
+
+// Forward-slash path of a state location, relative to the project, for display.
+function shownPath(root: string, abs: string): string {
+  return path.relative(root, abs).split(path.sep).join('/');
+}
 
 const noCr = (text: string) => text.replace(/\r/g, '');
 
@@ -17,10 +28,12 @@ function walkFiles(dir: string): string[] {
 }
 
 // Plain copies (no stamp) so doctor can compare them; edited files are kept unless forced.
-function syncTasteBundle(templatesDir: string, aiDir: string, force?: boolean): number {
+function syncTasteBundle(templatesDir: string, loc: StateLocation, force?: boolean): number {
+  const tasteDir = statePath(loc, 'tasteDir');
+  const tasteRel = path.relative(loc.projectRoot, tasteDir).split(path.sep).join('/');
   const src = path.join(templatesDir, 'design', 'taste');
   let kept = 0;
-  const manifestPath = path.join(aiDir, 'design', 'taste', '.manifest.json');
+  const manifestPath = path.join(tasteDir, '.manifest.json');
   let manifest: Record<string, string> = {};
   try {
     manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -28,10 +41,10 @@ function syncTasteBundle(templatesDir: string, aiDir: string, force?: boolean): 
   const hash = (t: string) => createHash('sha256').update(noCr(t)).digest('hex');
   for (const file of walkFiles(src)) {
     const rel = path.relative(src, file).split(path.sep).join('/');
-    const dest = path.join(aiDir, 'design', 'taste', ...rel.split('/'));
+    const dest = path.join(tasteDir, ...rel.split('/'));
     const text = fs.readFileSync(file, 'utf8');
     const existing = fs.existsSync(dest) ? fs.readFileSync(dest, 'utf8') : null;
-    const shown = `.ai/design/taste/${rel}`;
+    const shown = `${tasteRel}/${rel}`;
     if (existing !== null && noCr(existing) === noCr(text)) {
       printChange({ path: shown, action: 'unchanged' });
       manifest[rel] ??= hash(text);
@@ -80,7 +93,8 @@ function printChange(change: AssetChange): void {
 export async function runUpdate(targetDirArg?: string, options: UpdateOptions = {}) {
   const targetDir = path.resolve(targetDirArg || process.cwd());
   const templatesDir = getTemplatesDir();
-  const aiDir = path.join(targetDir, '.ai');
+  const loc = resolveState(targetDir);
+  const aiDir = loc.stateDir;
 
   console.log(pc.bold(pc.cyan(`\nnativ update: synchronizing directives and agents in ${targetDir}\n`)));
 
@@ -105,7 +119,7 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
     for (const file of fs.readdirSync(templatesSubagentDir).sort()) {
       const src = path.join(templatesSubagentDir, file);
       if (fs.statSync(src).isFile()) {
-        derived.push({ rel: `.ai/subagents/${file}`, template: src, dest: path.join(aiDir, 'subagents', file), key: `subagents/${file}` });
+        derived.push({ rel: shownPath(targetDir, path.join(statePath(loc, 'subagentsDir'), file)), template: src, dest: path.join(statePath(loc, 'subagentsDir'), file), key: `subagents/${file}` });
       }
     }
   }
@@ -125,7 +139,7 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
   }
 
   console.log(pc.bold('\nDesign bundle'));
-  kept += syncTasteBundle(templatesDir, aiDir, options.force);
+  kept += syncTasteBundle(templatesDir, loc, options.force);
 
   // 2. Everything `nativ setup` manages: AGENTS.md, .claude/agents/, settings, MCP server
   console.log(pc.bold('\nClaude Code configuration'));
@@ -134,9 +148,9 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
 
   // 3. Backfill missing core contracts safely (NEVER overwrite existing project state)
   console.log(pc.bold('\nContracts'));
-  const apiContractsPath = path.join(aiDir, 'api_contracts.json');
+  const apiContractsPath = statePath(loc, 'apiContracts');
   if (!fs.existsSync(apiContractsPath)) {
-    const apiTemplate = fs.readFileSync(path.join(templatesDir, 'dot-ai/api_contracts.json'), 'utf8');
+    const apiTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'apiContracts'), 'utf8');
     const apiContent = apiTemplate
       .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
       .replace(/\{\{TIMESTAMP\}\}/g, timestamp);
@@ -146,9 +160,9 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
     console.log(pc.dim('  • Preserved existing .ai/api_contracts.json'));
   }
 
-  const dbPath = path.join(aiDir, 'db_schema.json');
+  const dbPath = statePath(loc, 'dbSchema');
   if (!fs.existsSync(dbPath)) {
-    const dbTemplate = fs.readFileSync(path.join(templatesDir, 'dot-ai/db_schema.json'), 'utf8');
+    const dbTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'dbSchema'), 'utf8');
     const dbContent = dbTemplate
       .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
       .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
@@ -159,9 +173,9 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
     console.log(pc.dim('  • Preserved existing .ai/db_schema.json'));
   }
 
-  const uiPath = path.join(aiDir, 'ui_specs.md');
+  const uiPath = statePath(loc, 'uiSpecs');
   if (!fs.existsSync(uiPath)) {
-    const uiTemplate = fs.readFileSync(path.join(templatesDir, 'dot-ai/ui_specs.md'), 'utf8');
+    const uiTemplate = fs.readFileSync(templateFor(templatesDir, loc, 'uiSpecs'), 'utf8');
     fs.writeFileSync(uiPath, uiTemplate, 'utf8');
     console.log(pc.green('✔ Added missing spec: .ai/ui_specs.md'));
   } else {
@@ -171,7 +185,7 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
   console.log(pc.dim('  • Preserved existing .ai/master_plan.json (active milestones intact)'));
   console.log(pc.dim('  • Preserved existing .ai/context.md (project context intact)'));
 
-  if (!fs.existsSync(path.join(aiDir, 'code_style.json'))) {
+  if (!fs.existsSync(statePath(loc, 'codeStyle'))) {
     console.log(pc.dim("  • Run nativ style scan to record this project's code style."));
   }
 
