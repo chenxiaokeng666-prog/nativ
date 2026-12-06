@@ -452,7 +452,6 @@
     "deep: src/providers/discovery.ts -> src/core/settings/provider-ids.ts",
     "deep: src/providers/login.ts -> src/core/human-gate.ts",
     "deep: src/providers/redact-keys.ts -> src/core/redact-keys.ts",
-    "deep: src/providers/registry.ts -> src/core/lock-manager.ts",
     "deep: src/providers/registry.ts -> src/core/root-resolver.ts",
     "deep: src/providers/registry.ts -> src/core/settings/load.ts",
     "deep: src/providers/registry.ts -> src/core/settings/schema.ts",
