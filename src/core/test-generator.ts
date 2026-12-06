@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import { resolveState, statePath, STATE_NAMES } from '../modules/state/index.js';
+import { STATE_NAMES } from '../modules/state/index.js';
+import { contractPath } from '../governor/patch-applier.js';
 import path from 'node:path';
 import { isNoSqlEngine, type DatabaseEngine, type TableSchema } from '../db/types.js';
 import { loadContractEngine, loadContractTables } from '../db/diff.js';
@@ -79,7 +80,7 @@ export function resolveTestGenOptions(options: TestGenOptions): ResolvedTestGenO
 }
 
 function readContractJson<T>(targetDir: string, name: 'apiContracts' | 'dbSchema'): T | null {
-  const filePath = statePath(resolveState(targetDir), name);
+  const filePath = contractPath(targetDir, name === 'dbSchema' ? 'db_schema' : 'api_contracts');
   const file = STATE_NAMES[name].rel;
   if (!fs.existsSync(filePath)) return null;
   try {

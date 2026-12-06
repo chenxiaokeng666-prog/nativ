@@ -1,4 +1,3 @@
-import { resolveState, statePath } from '../modules/state/index.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,6 +24,7 @@ import {
   atomicWriteJson,
   contractFileFor,
   applyPatch,
+  contractPath,
 } from './patch-applier.js';
 
 function runRules(patch: ContractPatch, contract: any): RuleEvaluationResult {
@@ -236,7 +236,7 @@ function buildCandidates(
 export function verifyCandidateInSandbox(targetDir: string, taskId: string, candidate: CandidatePatch): VerificationProof {
   const started = Date.now();
   const fileName = contractFileFor(candidate.target);
-  const livePath = statePath(resolveState(targetDir), candidate.target === 'db_schema' ? 'dbSchema' : 'apiContracts');
+  const livePath = contractPath(targetDir, candidate.target);
   const liveHashBefore = getContractHash(livePath);
   const checks: ProofCheck[] = [];
   let candidateHash: string | null = null;
@@ -314,7 +314,7 @@ export function generateSelfHealingProposal(
   patch: ContractPatch,
   rule: RuleEvaluationResult,
 ): ContractPatchProposal | null {
-  const livePath = statePath(resolveState(targetDir), patch.target === 'db_schema' ? 'dbSchema' : 'apiContracts');
+  const livePath = contractPath(targetDir, patch.target);
   let contract: any;
   try {
     contract = JSON.parse(fs.readFileSync(livePath, 'utf8'));
@@ -375,7 +375,7 @@ export function applySelfHealingProposal(
 
   const candidate = proposal.candidate;
   const fileName = contractFileFor(candidate.target);
-  const livePath = statePath(resolveState(targetDir), candidate.target === 'db_schema' ? 'dbSchema' : 'apiContracts');
+  const livePath = contractPath(targetDir, candidate.target);
   const liveHash = getContractHash(livePath);
   const provenAgainst = proposal.verificationProof.baseContractHash;
   if (provenAgainst && liveHash !== provenAgainst) {
