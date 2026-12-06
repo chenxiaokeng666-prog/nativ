@@ -8,6 +8,7 @@ import { decideLearning, listLearnings, type Learning } from '../learnings.js';
 import { decidePlanChange, isRefusal, listPlanChanges, type PlanChange } from '../plan-changes.js';
 import { appendDigest, listDigest, markSeen, type DigestResult } from '../review-digest.js';
 import { undoDigestEntry } from './undo.js';
+import { planStore } from '../../modules/plan/index.js';
 import type { Decider } from '../decider.js';
 
 /**
@@ -98,8 +99,8 @@ function approveLesson(root: string, l: Learning, d: Decider): BulkItem | string
 
 /** What undo restores for a plan change; read before the change is applied. */
 function planBefore(root: string, c: PlanChange): Json {
-  const raw = fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8');
-  const plan = parseJsonLoose<Json>(raw);
+  const plan = planStore.readPlan(root) as Json;
+  if (!plan) throw new Error('The plan cannot be read.');
   const task = plan?.milestones?.flatMap((m: Json) => m.tasks).find((t: Json) => t.id === c.taskId);
   if (!task) return {};
   const before: Json = {
