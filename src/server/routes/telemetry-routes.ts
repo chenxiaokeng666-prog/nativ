@@ -13,6 +13,7 @@ import type { BenchmarkReport } from '../../core/benchmark.js';
 import { runBench } from '../../commands/bench.js';
 import type { AgentSupervisor, RunnerRecord } from '../../runner/agent-supervisor.js';
 import { HttpError } from '../http-utils.js';
+import { STATE_NAMES, resolveState, statePath } from '../../modules/state/index.js';
 import { AI_DIR, planMilestones, readPlan } from '../plan-utils.js';
 import { runCaptured, truncateOutput } from '../cli-runner.js';
 
@@ -100,7 +101,7 @@ export function createBenchmarkRunner(root: string): () => Promise<BenchmarkRepo
  * estimate with API-reported usage and lists the task's runs (engine, model, per-run usage).
  */
 export function handleTelemetryDetailed(root: string, supervisor: AgentSupervisor) {
-  const telemetry = loadTelemetry(path.join(root, AI_DIR, 'telemetry.json'));
+  const telemetry = loadTelemetry(statePath(resolveState(root), 'telemetry'));
   const records = telemetry.tasks.filter((t): t is TaskTelemetryRecord => Boolean(t) && typeof t.taskId === 'string');
   const planTasks = new Map(planMilestones(readPlan(root)).flatMap((m) => m.tasks).map((t) => [t.id, t] as const));
 

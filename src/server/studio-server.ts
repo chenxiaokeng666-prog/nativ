@@ -22,6 +22,7 @@ import {
   sendPipelineError,
 } from './http-utils.js';
 import { AI_DIR } from './plan-utils.js';
+import { STATE_NAMES } from '../modules/state/index.js';
 import { DEFAULT_HEARTBEAT_MS, PipelineEventHub, type PipelineEventName } from './event-hub.js';
 import {
   StudioSession,
@@ -217,11 +218,12 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
   };
 
   const scheduleAutoReview = createAutoReview(root);
-  const REVIEW_TRIGGERS = ['plan_changes.json', 'learnings.json', 'escalation.json', 'code_style.json'];
+  const REVIEW_TRIGGERS = (['planChanges', 'learnings', 'escalations', 'codeStyle'] as const)
+    .map((name) => path.basename(STATE_NAMES[name].rel));
 
   const heartbeatMs = options.heartbeatMs && options.heartbeatMs > 0 ? options.heartbeatMs : DEFAULT_HEARTBEAT_MS;
   const events = new PipelineEventHub(path.join(root, AI_DIR), heartbeatMs, (file) => {
-    if (file === 'escalation.json') {
+    if (file === path.basename(STATE_NAMES.escalations.rel)) {
       scheduleAutoTriage();
     }
     if (REVIEW_TRIGGERS.includes(file) && !queueOwnsLoop(root)) scheduleAutoReview();

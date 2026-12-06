@@ -14,6 +14,7 @@ import { usageWindow } from '../../core/scorecard/usage-window.js';
 import { HttpError } from '../http-utils.js';
 import { AI_DIR, readPlan } from '../plan-utils.js';
 import path from 'node:path';
+import { STATE_NAMES, resolveState, statePath } from '../../modules/state/index.js';
 
 const BY_VALUES = ['role', 'model', 'both'];
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -98,7 +99,7 @@ export function handleBenchmarksSummary(root: string, params: URLSearchParams) {
   const ids = plan.milestones.map((m) => m.id);
   const milestoneId = plan.activeMilestoneId ?? null;
   const lastMilestoneId = lastClosedMilestone(plan.milestones, milestoneId, scores);
-  const telemetry = loadTelemetry(path.join(root, AI_DIR, 'telemetry.json'));
+  const telemetry = loadTelemetry(statePath(resolveState(root), 'telemetry'));
   const { minRate, targets } = loadSettings(root).benchmarks;
   const summary = summarizeBenchmarks({
     scores, milestoneId, lastMilestoneId, settings: { minRate, targets }, by, prices: priceMap(root),
