@@ -6,3 +6,5 @@ export * from '../../core/redact.js';
 export * from '../../scanner/context-builder.js';
 export * from '../../scanner/detector.js';
 export * from '../../scanner/types.js';
+export * from './state-names.js';
+export * from './state-paths.js';

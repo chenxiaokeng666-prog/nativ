@@ -1,0 +1,59 @@
+// Catalogue of every state file and folder by logical name, with its kind.
+export type StateKind = 'contract' | 'plan' | 'record' | 'settings' | 'secret';
+export type StateRoot = 'state' | 'settings';
+
+export interface StateEntry {
+  kind: StateKind;
+  root: StateRoot;
+  rel: string;
+  isDir?: boolean;
+}
+
+const state = (kind: StateKind, rel: string, isDir = false): StateEntry => ({
+  kind,
+  root: 'state',
+  rel,
+  isDir,
+});
+const settings = (kind: StateKind, rel: string, isDir = false): StateEntry => ({
+  kind,
+  root: 'settings',
+  rel,
+  isDir,
+});
+
+export const STATE_NAMES = {
+  plan: state('plan', 'master_plan.json'),
+  dbSchema: state('contract', 'db_schema.json'),
+  apiContracts: state('contract', 'api_contracts.json'),
+  uiSpecs: state('contract', 'ui_specs.md'),
+  context: state('record', 'context.md'),
+  codebaseMap: state('record', 'codebase_map.md'),
+  codeStyle: state('record', 'code_style.json'),
+  learnings: state('record', 'learnings.json'),
+  escalations: state('record', 'escalation.json'),
+  telemetry: state('record', 'telemetry.json'),
+  auditLog: state('record', 'audit_log.jsonl'),
+  reviewDigest: state('record', 'review_digest.json'),
+  reviewBulk: state('record', 'review_bulk.json'),
+  planChanges: state('record', 'plan_changes.json'),
+  benchmarkReport: state('record', 'benchmark_report.json'),
+  archiveDir: state('record', 'archive', true),
+  designDir: state('contract', 'design', true),
+  subagentsDir: state('contract', 'subagents', true),
+  config: settings('settings', 'config.json'),
+  unlocks: settings('record', 'unlocks.json'),
+  eventsDir: settings('record', 'events', true),
+  eventsPruneStamp: settings('record', 'events-prune.stamp'),
+  inboxDir: settings('record', 'inbox', true),
+  runsDir: settings('record', 'runs', true),
+  logsDir: settings('record', 'logs', true),
+  queue: settings('record', 'queue.json'),
+  scorecard: settings('record', 'scorecard.json'),
+  providerState: settings('record', 'provider-state.json'),
+  modelsCache: settings('record', 'models-cache.json'),
+  prodAudit: settings('record', 'prod_audit.log'),
+  localSettings: settings('secret', '*.local.json'),
+} as const satisfies Record<string, StateEntry>;
+
+export type StateName = keyof typeof STATE_NAMES;
