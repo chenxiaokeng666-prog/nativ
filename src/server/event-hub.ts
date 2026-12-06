@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type http from 'node:http';
+import { STATE_NAMES, resolveState, statePath, type StateName } from '../modules/state/index.js';
 import { readQueueState } from '../runner/orchestrator.js';
 import { sendPipelineError } from './http-utils.js';
 
@@ -13,20 +14,22 @@ export type PipelineEventName =
   | 'transcript_event' | 'inbox_change' | 'attention_change' | 'provider_change' | 'settings_change';
 
 /** Files in .ai/ that drive /api/events, mapped to the event a change emits. Anything else (tmp/lock files) is ignored. */
+const rel = (name: StateName): string => STATE_NAMES[name].rel;
+
 export const WATCHED_FILES = new Map<string, PipelineEventName>([
-  ['master_plan.json', 'plan_change'],
-  ['escalation.json', 'plan_change'],
-  ['plan_changes.json', 'plan_change'],
-  ['.governor_ledger.json', 'plan_change'],
-  ['context.md', 'plan_change'],
-  ['db_schema.json', 'plan_change'],
-  ['api_contracts.json', 'plan_change'],
-  ['ui_specs.md', 'plan_change'],
-  ['review_digest.json', 'plan_change'],
-  ['learnings.json', 'plan_change'],
-  ['code_style.json', 'plan_change'],
-  ['telemetry.json', 'telemetry_change'],
-  ['benchmark_report.json', 'telemetry_change'],
+  [rel('plan'), 'plan_change'],
+  [rel('escalations'), 'plan_change'],
+  [rel('planChanges'), 'plan_change'],
+  [rel('ledger'), 'plan_change'],
+  [rel('context'), 'plan_change'],
+  [rel('dbSchema'), 'plan_change'],
+  [rel('apiContracts'), 'plan_change'],
+  [rel('uiSpecs'), 'plan_change'],
+  [rel('reviewDigest'), 'plan_change'],
+  [rel('learnings'), 'plan_change'],
+  [rel('codeStyle'), 'plan_change'],
+  [rel('telemetry'), 'telemetry_change'],
+  [rel('benchmarkReport'), 'telemetry_change'],
 ]);
 
 /**
@@ -98,7 +101,7 @@ export class PipelineEventHub {
     this.broadcast(name, data);
   }
 
-  publishPlanChange(files: string[] = ['escalation.json']): void {
+  publishPlanChange(files: string[] = [rel('escalations')]): void {
     if (this.closed || this.clients.size === 0) return;
     this.broadcast('plan_change', { files, at: new Date().toISOString() });
   }
@@ -134,7 +137,7 @@ export class PipelineEventHub {
   /** queue.json lives in .nativ/ next to .ai/; poll it while the hub is open. */
   private watchQueue(): void {
     if (this.queueFile) return;
-    const file = path.join(this.aiDir, '..', '.nativ', 'queue.json');
+    const file = statePath(resolveState(path.join(this.aiDir, '..')), 'queue');
     this.queueFile = file;
     fs.watchFile(file, { interval: 500, persistent: false }, (curr, prev) => {
       if (curr.mtimeMs === prev.mtimeMs) return;

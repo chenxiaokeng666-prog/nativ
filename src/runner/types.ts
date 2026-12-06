@@ -160,7 +160,7 @@ export interface ListRunsQuery {
 }
 
 export interface AgentSupervisorOptions {
-  /** Directory used to resolve the project root holding `.ai/`. Defaults to `process.cwd()`. */
+  /** Directory used to resolve the project root holding the project state. Defaults to `process.cwd()`. */
   cwd?: string;
   defaultRunnerCommand?: string;
   defaultTimeoutSeconds?: number;
@@ -194,7 +194,7 @@ export interface AgentSupervisorOptions {
    * Defaults to NATIV_BASH_PATH, then Git Bash on Windows, then /bin/bash.
    */
   nativeShell?: string | boolean;
-  /** Record each run under `.nativ/runs/transcripts/`. Defaults to the `transcripts` setting, which is on. */
+  /** Record each run in the transcripts folder. Defaults to the `transcripts` setting, which is on. */
   transcripts?: boolean;
   /** Test seams for choosing the launcher: access lookup, selection and trust. */
   launch?: LaunchDeps;

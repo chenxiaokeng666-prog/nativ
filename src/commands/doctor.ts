@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
+import { resolveState, statePath } from '../modules/state/index.js';
 import { spawnSync } from 'node:child_process';
 import { loadEnforcementMode, parseJsonLoose } from '../core/enforcement.js';
 import { resolveProjectRoot } from '../core/root-resolver.js';
@@ -181,7 +182,7 @@ const LEGACY_KEYS = [
 ];
 
 function readConfig(root: string): Record<string, unknown> | null {
-  const file = path.join(root, '.nativ', 'config.json');
+  const file = statePath(resolveState(root), 'config');
   if (!fs.existsSync(file)) return null;
   try {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -219,7 +220,7 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
   const hasBinary = options.hasBinary ?? defaultHasBinary;
   const runVersion = options.runVersion ?? defaultRunVersion;
 
-  const planFile = path.join(root, '.ai', 'master_plan.json');
+  const planFile = statePath(resolveState(root), 'plan');
   if (!fs.existsSync(planFile)) {
     add('project', 'fail', 'No .ai/master_plan.json. Run `nativ init` first.');
   } else {

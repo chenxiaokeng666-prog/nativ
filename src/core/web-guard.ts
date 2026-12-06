@@ -4,6 +4,7 @@
  * It cannot catch a paraphrase of project content; that stays a convention in the agent's guide.
  */
 
+import { resolveState, statePath } from '../modules/state/index.js';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,7 +54,7 @@ function readJson(file: string): JsonRead {
 
 /** An unreadable config uses the default (guard on, no extra terms) and says so in `defaulted`. */
 function loadConfig(root: string): WebGuardConfig {
-  const read = readJson(path.join(root, '.nativ', 'config.json'));
+  const read = readJson(statePath(resolveState(root), 'config'));
   if (!read.ok) return { off: false, extraTerms: [], allowTerms: [], defaulted: !read.missing };
   const raw = read.value.webGuard;
   if (raw === 'off') return { off: true, extraTerms: [], allowTerms: [], defaulted: false };

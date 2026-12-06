@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { statePath, resolveState } from '../modules/state/index.js';
 import { writeJsonAtomicSync } from '../core/lock-manager.js';
 import { cooldownMsFor } from '../runner/limit.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
@@ -26,8 +27,6 @@ import {
 /** The settings default for every role's provider (core/settings/schema). */
 const DEFAULT_ROLE_PROVIDER: CurrentProviderId = 'claude-cli';
 
-const CONFIG_FILE = path.join('.nativ', 'config.json');
-const STATE_FILE = path.join('.nativ', 'provider-state.json');
 
 export interface ProviderConfig {
   /** Legacy per-role provider ids (read by settings); here only providers.fallback is read. */
@@ -79,7 +78,7 @@ function findProvider(all: Partial<Record<ProviderId, Provider>>, id: CurrentPro
 
 export function loadProviderConfig(root: string): ProviderConfig {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(root, CONFIG_FILE), 'utf8')) as ProviderConfig;
+    const raw = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8')) as ProviderConfig;
     return raw && typeof raw === 'object' ? raw : {};
   } catch {
     return {};
@@ -92,7 +91,7 @@ type CooldownState = Partial<Record<ProviderId, number>>;
 
 function readStateFile(root: string): Record<string, unknown> {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(root, STATE_FILE), 'utf8')) as unknown;
+    const raw = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'providerState'), 'utf8')) as unknown;
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   } catch {
     return {};
@@ -107,7 +106,7 @@ function readCooldowns(root: string): CooldownState {
 function writeCooldowns(root: string, cooldownUntil: CooldownState): void {
   try {
     // Keep the other keys: access.ts stores its results in the same file.
-    writeJsonAtomicSync(path.join(root, STATE_FILE), { ...readStateFile(root), cooldownUntil });
+    writeJsonAtomicSync(statePath(resolveState(root), 'providerState'), { ...readStateFile(root), cooldownUntil });
   } catch {
     // Cooldown is an optimisation; failing to persist it must never fail the call.
   }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseJsonLoose } from '../enforcement.js';
-import { resolveMainRoot } from '../root-resolver.js';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import { executeVerification } from './executor.js';
 import type {
   PhaseResult,
@@ -27,7 +27,7 @@ function readConfigText(file: string): string | null {
 export function loadVerifyPhases(configDir: string): VerifyPhasesConfig {
   let raw: string | null;
   try {
-    raw = readConfigText(path.join(resolveMainRoot(configDir), '.nativ', 'config.json'));
+    raw = readConfigText(statePath(resolveState(configDir), 'config'));
   } catch (err: any) {
     return { phases: [], error: `.nativ/config.json cannot be read (${err?.message})` };
   }
@@ -52,7 +52,7 @@ export function loadVerifyPhases(configDir: string): VerifyPhasesConfig {
 
 function configFailure(message: string): VerificationResult {
   const error = `${message}, so the configured checks could not run. Fix it and verify again.`;
-  const command = '.nativ/config.json';
+  const command = '.nativ/config.json'; // nativ-allow-state-literal: display text
   return { success: false, exitCode: 1, command, stdout: '', stderr: error, durationMs: 0, error };
 }
 

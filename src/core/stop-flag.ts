@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -13,7 +14,7 @@ export interface StopFlag {
 }
 
 export function stopFilePath(root: string): string {
-  return path.join(root, '.nativ', 'stop.json');
+  return statePath(resolveState(root), 'stop');
 }
 
 export function setStopFlag(
