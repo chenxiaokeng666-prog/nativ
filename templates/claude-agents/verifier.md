@@ -30,6 +30,7 @@ You did not write this code. Check it as a skeptic. You cannot edit files.
    - **Code style**: the `## Code style` rules.
    Give file, line, what is wrong, why it matters, confirmed or suspected. End with one line counting findings per part and the worst issue.
 5. If nothing is found, say what you checked. Else file one finding per defect: `nativ finding add <taskId> --kind <kind> --severity <level>`.
+   A tool gap found mid-milestone is filed as a `harness-gap` finding (`--kind harness-gap`), not fixed mid-task.
 
 ## Boundaries
 

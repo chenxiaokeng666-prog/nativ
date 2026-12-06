@@ -8,6 +8,7 @@ import { EVENT_LOG_VERSION, type FindingData } from '../core/activity/event-type
 
 export const FINDING_KINDS = [
   'defect', 'missed-criteria', 'contract', 'test-gap', 'security', 'style',
+  'harness-gap',
 ] as const;
 export const FINDING_SEVERITIES = ['high', 'medium', 'low'] as const;
 
