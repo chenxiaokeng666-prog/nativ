@@ -1,11 +1,10 @@
 import fs from 'node:fs';
 import pc from 'picocolors';
-import { withPlanLock } from '../../core/lock-manager.js';
 import { refuseHeadless } from '../../core/human-gate.js';
 import { DEFAULT_STALE_HOURS, claimAgeHours } from '../../core/task-claims.js';
 import { resetAttempts } from '../../core/attempts.js';
 import { getPlanPath } from './task-common.js';
-import { emitTaskEvent, recordOverride } from './task-lifecycle.js';
+import { editPlan, emitTaskEvent, recordOverride } from './task-lifecycle.js';
 
 export interface TaskReclaimOptions {
   /** Claims at least this many hours old are abandoned (default 4). */
@@ -52,7 +51,7 @@ export async function runTaskReclaim(taskId?: string, targetDirArg?: string, opt
   let error = null as string | null;
   let planRead = false as boolean;
 
-  await withPlanLock(planPath, (plan, ctx) => {
+  await editPlan(targetDir, (plan, ctx) => {
     planRead = true;
     const now = Date.now();
     const inProgress = plan.milestones.flatMap((m) => m.tasks).filter((t) => t.status === 'in_progress');

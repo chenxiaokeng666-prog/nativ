@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { withFileLockSync, withPlanLock, writeJsonAtomicSync } from '../../core/lock-manager.js';
+import { withFileLockSync, writeJsonAtomicSync } from '../../core/lock-manager.js';
+import { planStore } from '../../modules/plan/index.js';
 import { escalationPath, loadEscalationFile } from '../../governor/store.js';
 import type { CandidatePatch, SelfHealingEscalationRecord } from '../../governor/circuit-breaker.js';
 import type {
@@ -66,19 +67,15 @@ export function mutateEscalation(root: string, escalationId: string, mutate: (re
 
 /** Moves a blocked task back to pending so it can be dispatched again. False when it was not blocked. */
 export async function unblockTask(root: string, taskId: string, note: string): Promise<boolean> {
-  const planPath = path.join(root, '.ai', 'master_plan.json');
-  if (!fs.existsSync(planPath)) return false;
-  const result = await withPlanLock(planPath, (plan, ctx) => {
+  if (!fs.existsSync(planStore.planStorePath(root))) return false;
+  const result = await planStore.edit(root, (plan) => {
     const task = plan.milestones.flatMap((m) => m.tasks ?? []).find((t) => t.id === taskId);
-    if (!task || task.status !== 'blocked') {
-      ctx.abort();
-      return false;
-    }
+    if (!task || task.status !== 'blocked') return 'not blocked';
     task.status = 'pending';
     task.notes = note;
-    return true;
+    return null;
   });
-  return result === true;
+  return result.ok;
 }
 
 /**

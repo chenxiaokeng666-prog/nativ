@@ -1,6 +1,7 @@
 import pc from 'picocolors';
 import path from 'node:path';
-import { loadPlan, withPlanLock } from '../../core/lock-manager.js';
+import { loadPlan } from '../../core/lock-manager.js';
+import { planStore } from '../../modules/plan/index.js';
 import { resolveSpecSlices } from '../../core/spec-slices.js';
 import { resolveTaskRole } from '../../runner/task-role.js';
 import { learningsForTask, type Learning } from '../../core/learnings.js';
@@ -172,7 +173,7 @@ function pickInProgress(tasks: MasterPlanTask[], agent: string | undefined, now:
 }
 
 export async function runTaskNext(targetDirArg?: string, options: { json?: boolean } = {}) {
-  const { planPath } = getPlanPath(targetDirArg);
+  const { targetDir, planPath } = getPlanPath(targetDirArg);
   const plan = loadPlan(planPath);
   if (!plan) {
     process.exitCode = 1;
@@ -223,8 +224,9 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
       activeMilestone = plan.milestones.find((m) => m.status !== 'completed');
       if (activeMilestone) {
         plan.activeMilestoneId = activeMilestone.id;
-        await withPlanLock(planPath, (p) => {
+        await planStore.edit(targetDir, (p) => {
           p.activeMilestoneId = activeMilestone.id;
+          return null;
         });
       }
     }

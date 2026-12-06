@@ -18,7 +18,9 @@ import {
   resolveGitHead,
   closeEscalationsForTask,
 } from '../../governor/index.js';
-import { loadPlan, withPlanLock } from '../../core/lock-manager.js';
+import { loadPlan } from '../../core/lock-manager.js';
+import type { MasterPlan } from '../../modules/state/index.js';
+import { planStore } from '../../modules/plan/index.js';
 import { recordTaskStart, recordTaskComplete, recordVerificationFailure } from '../../core/telemetry.js';
 import { addTaskUnlock, removeTaskUnlock } from '../../core/enforcement.js';
 import { appendEvent } from '../../core/activity/event-log.js';
@@ -60,8 +62,8 @@ export async function runTaskStart(taskId: string, targetDirArg?: string, option
     return;
   }
   const agent = resolveAgentId(options.agent);
-  let started = false;
-  await withPlanLock(planPath, async (plan, ctx) => {
+  let started: MasterPlanTask | null = null;
+  await editPlan(targetDir, (plan, ctx) => {
     let foundTask: MasterPlanTask | null = null;
     let foundMilestone: any = null;
 
@@ -126,16 +128,26 @@ export async function runTaskStart(taskId: string, targetDirArg?: string, option
     const baseline = resolveGitHead(startCheckout(targetDir, taskId));
     if (baseline) CircuitBreaker.recordBaseline(targetDir, taskId, baseline);
 
-    try {
-      await recordTaskStart(targetDir, foundTask);
-    } catch {
-      // Non-fatal
-    }
-    started = true;
-    console.log(pc.green(`\n✔ Task [${pc.bold(taskId)}] marked as `) + pc.yellow('▶ in_progress') + '\n');
+    started = foundTask;
   });
-  if (started) emitTaskEvent(targetDir, taskId, 'start', agent);
-  if (started) printInbox(targetDir, agent);
+  if (!started) return;
+  try {
+    await recordTaskStart(targetDir, started);
+  } catch {
+    // Non-fatal
+  }
+  console.log(pc.green(`\n✔ Task [${pc.bold(taskId)}] marked as `) + pc.yellow('▶ in_progress') + '\n');
+  emitTaskEvent(targetDir, taskId, 'start', agent);
+  printInbox(targetDir, agent);
+}
+
+/** Edits the plan through the plan store; ctx.abort() leaves it unwritten. */
+export function editPlan(root: string, fn: (plan: MasterPlan, ctx: { abort(): void }) => void) {
+  return planStore.edit(root, (plan) => {
+    let aborted = false;
+    fn(plan, { abort: () => { aborted = true; } });
+    return aborted ? 'aborted' : null;
+  });
 }
 
 /** Print owner messages not yet seen; each prints once. */
@@ -435,7 +447,7 @@ export async function runTaskComplete(
 
   let changed = false;
   let written = false;
-  await withPlanLock(planPath, (plan, ctx) => {
+  await editPlan(targetDir, (plan, ctx) => {
     let taskToComplete: MasterPlanTask | null = null;
     let milestoneToComplete: any = null;
 
@@ -535,7 +547,7 @@ export async function runTaskBlock(taskId: string, reason: string, targetDirArg?
 
   const { targetDir, planPath } = getPlanPath(targetDirArg);
   let blocked = false;
-  await withPlanLock(planPath, (plan, ctx) => {
+  await editPlan(targetDir, (plan, ctx) => {
     let foundTask: MasterPlanTask | null = null;
 
     for (const m of plan.milestones) {
