@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Command } from 'commander';
 import pc from 'picocolors';
 import { MasterPlanMilestone } from '../scanner/types.js';
-import { PlanMutationContext, withPlanLock } from '../core/lock-manager.js';
+import { planStore } from '../modules/plan/index.js';
 import { getPlanPath } from './task/task-common.js';
 import { formatDuration, type VerifyTimeout } from '../core/verify-timeout.js';
 import {
@@ -108,23 +108,24 @@ function closedReason(m: MasterPlanMilestone): string | null {
   return null;
 }
 
-function refuseActivate(ctx: PlanMutationContext, message: string): void {
-  ctx.abort();
+function refuseActivate(message: string): string {
   console.error(pc.red(`\n✖ ${message}\n`));
   process.exitCode = 1;
+  return message;
 }
 
 export async function runMilestoneActivate(id: string, targetDirArg?: string): Promise<void> {
   const wanted = id.trim();
-  const { planPath } = getPlanPath(targetDirArg);
-  await withPlanLock(planPath, (plan, ctx) => {
+  const { targetDir } = getPlanPath(targetDirArg);
+  await planStore.edit(targetDir, (plan) => {
     const target = plan.milestones.find((m) => m.id === wanted);
-    if (!target) return refuseActivate(ctx, `Milestone "${wanted}" was not found.`);
+    if (!target) return refuseActivate(`Milestone "${wanted}" was not found.`);
     const problem = closedReason(target);
-    if (problem) return refuseActivate(ctx, problem);
+    if (problem) return refuseActivate(problem);
     plan.activeMilestoneId = target.id;
     plan.overallStatus = 'in_progress';
     console.log(pc.green(`\n✔ Active milestone is now [${target.id}] ${target.name}\n`));
+    return null;
   });
 }
 

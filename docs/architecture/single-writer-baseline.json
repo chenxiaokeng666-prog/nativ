@@ -9,7 +9,6 @@
     "src/commands/init.ts writes plan",
     "src/commands/init.ts writes uiSpecs",
     "src/commands/triage/triage-store.ts writes escalations",
-    "src/commands/triage/triage-store.ts writes plan",
     "src/commands/update.ts writes apiContracts",
     "src/commands/update.ts writes codeStyle",
     "src/commands/update.ts writes dbSchema",
