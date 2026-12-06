@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { statePath, resolveState } from '../modules/state/index.js';
 import { spawn, spawnSync } from 'node:child_process';
 import pc from 'picocolors';
 import { appendEvent } from '../core/activity/event-log.js';
@@ -64,11 +65,11 @@ function text(key: string, value: unknown): string {
   return value as string;
 }
 
-/** `.nativ/config.json` `queue` with defaults; a value out of range fails naming its key. */
+/** the `queue` setting with defaults; a value out of range fails naming its key. */
 export function loadQueueConfig(root: string, overrides: QueueStartOptions = {}): QueueConfig {
   // Validate every setting before a caller takes the queue lock; a bad one must not strand it.
   loadSettings(resolveMainRoot(root));
-  const file = path.join(root, '.nativ', 'config.json');
+  const file = statePath(resolveState(root), 'config');
   const raw = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8'))?.queue ?? {} : {};
   const c: QueueConfig = { ...DEFAULTS };
   if (raw.concurrency !== undefined) c.concurrency = intIn('queue.concurrency', raw.concurrency, 1, 8);
@@ -103,7 +104,7 @@ function git(root: string, args: string[]): { ok: boolean; out: string } {
 }
 
 function readPlan(root: string) {
-  return loadPlan(path.join(root, '.ai', 'master_plan.json'), { silent: true });
+  return loadPlan(statePath(resolveState(root), 'plan'), { silent: true });
 }
 
 function activeMilestone(root: string): QueueMilestone | null {
@@ -141,7 +142,7 @@ async function claimTask(root: string, taskId: string, agent: string): Promise<v
 }
 
 async function editTask(root: string, taskId: string, edit: (t: any) => void): Promise<void> {
-  const planPath = path.join(root, '.ai', 'master_plan.json');
+  const planPath = statePath(resolveState(root), 'plan');
   await withPlanLock(planPath, (plan) => {
     const task = plan.milestones.flatMap((m) => m.tasks).find((t) => t.id === taskId);
     if (task) edit(task);
@@ -256,8 +257,8 @@ function detach(root: string, options: QueueStartOptions): void {
   const args = [process.argv[1], 'queue', 'start'];
   if (options.concurrency !== undefined) args.push('--concurrency', String(options.concurrency));
   if (options.engine) args.push('--engine', options.engine);
-  fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
-  const log = fs.openSync(path.join(root, '.nativ', 'queue.log'), 'a');
+  fs.mkdirSync(path.dirname(statePath(resolveState(root), 'queueLog')), { recursive: true });
+  const log = fs.openSync(statePath(resolveState(root), 'queueLog'), 'a');
   const child = spawn(process.execPath, args, {
     cwd: root, detached: true, stdio: ['ignore', log, log], windowsHide: true,
   });

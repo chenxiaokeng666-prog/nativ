@@ -52,7 +52,7 @@ export function lintPortability(cwd: string, targetFiles: string[]): string[] {
   for (const h of hits) {
     const key = h.lit.replace(/^\.\//, '');
     if (!ignored.has(key) && !ignored.has(`${key}/`)) continue;
-    const hint = key.startsWith('.ai/') ? `; ${AI_HINT}` : '';
+    const hint = key.startsWith('.ai/') ? `; ${AI_HINT}` : ''; // nativ-allow-state-literal: matches printed paths
     out.push(`${h.file}:${h.line} reads ${h.lit}, which is gitignored: this check cannot run in CI${hint}`);
   }
   return out;

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROLE_ENV, loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
 import { resolveProjectRoot } from '../root-resolver.js';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import { loadEscalationFile } from '../../governor/store.js';
 import { DEFAULT_STALE_HOURS, claimAgeHours, isStaleClaim } from '../task-claims.js';
 import { resolveRole } from '../model-routing.js';
@@ -23,7 +24,7 @@ interface PlanTask {
 function readPlanTasks(root: string): PlanTask[] {
   try {
     const plan = parseJsonLoose<{ milestones?: Array<{ tasks?: Array<Partial<PlanTask>> }> }>(
-      fs.readFileSync(path.join(root, '.ai', 'master_plan.json'), 'utf8'),
+      fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8'),
     );
     const tasks: PlanTask[] = [];
     for (const milestone of plan.milestones ?? []) {
@@ -86,7 +87,7 @@ function roleTable(root: string): string {
 /** A few lines of orientation for a new Claude Code session, or null when this is not a nativ project. */
 export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = process.env): string | null {
   const root = resolveProjectRoot(cwd);
-  if (!fs.existsSync(path.join(root, '.ai', 'master_plan.json'))) return null;
+  if (!fs.existsSync(statePath(resolveState(root), 'plan'))) return null;
 
   const tasks = readPlanTasks(root);
   const active = tasks.filter((t) => t.status === 'in_progress');

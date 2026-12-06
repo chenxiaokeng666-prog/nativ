@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseJsonLoose } from './enforcement.js';
+import { resolveState, statePath } from '../modules/state/index.js';
 import {
   buildDesiredConfig,
   getTemplatesDir,
@@ -47,8 +48,8 @@ const SECRET_SHAPES: Array<{ kind: string; pattern: RegExp; severity: 'fail' | '
 ];
 
 const SETTINGS_FILES = ['.claude/settings.json', '.claude/settings.local.json'];
-const AGENT_READ_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.mcp.json', '.nativ/config.json', ...SETTINGS_FILES];
-const AGENT_READ_DIRS = ['.claude/agents', '.ai'];
+const AGENT_READ_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.mcp.json', '.nativ/config.json', ...SETTINGS_FILES]; /* nativ-allow-state-literal */
+const AGENT_READ_DIRS = ['.claude/agents', '.ai']; /* nativ-allow-state-literal */
 const SCANNED_EXT = new Set(['.md', '.json', '.html', '.txt', '.yaml', '.yml']);
 const MAX_SCAN_BYTES = 1_000_000;
 
@@ -136,7 +137,7 @@ function checkSecrets(root: string): IntegrityFinding[] {
 function plannedRoles(root: string): string[] {
   try {
     const plan = parseJsonLoose<{ milestones?: Array<{ tasks?: Array<{ assignedSubagent?: unknown }> }> }>(
-      readText(path.join(root, '.ai', 'master_plan.json')) ?? '{}',
+      readText(statePath(resolveState(root), 'plan')) ?? '{}',
     );
     const roles = (plan.milestones ?? []).flatMap((m) => (Array.isArray(m?.tasks) ? m.tasks : []))
       .map((t) => t?.assignedSubagent)
@@ -148,7 +149,7 @@ function plannedRoles(root: string): string[] {
 }
 
 function checkMissingRoleGuides(root: string): IntegrityFinding[] {
-  const guidesDir = path.join(root, '.ai', 'subagents');
+  const guidesDir = statePath(resolveState(root), 'subagentsDir');
   const missing = plannedRoles(root).filter((role) => {
     const guide = canonicalRole(role) ?? role;
     return !/^[\w-]+$/.test(guide) || !fs.existsSync(path.join(guidesDir, `${guide}.md`));
@@ -167,7 +168,7 @@ function checkEditedRoleGuides(root: string, templatesDir: string): IntegrityFin
   const edited: string[] = [];
   for (const file of listFiles(path.join(templatesDir, 'dot-ai', 'subagents'))) {
     const name = path.basename(file);
-    const existing = readText(path.join(root, '.ai', 'subagents', name));
+    const existing = readText(path.join(statePath(resolveState(root), 'subagentsDir'), name));
     if (existing === null) continue;
     if (planTemplateFile(existing, readText(file) ?? '', `subagents/${name}`).action === 'skipped') edited.push(name);
   }
@@ -230,7 +231,7 @@ function checkDesignProfile(specs: string | null): IntegrityFinding[] {
 function checkTasteBundle(root: string, templatesDir: string): IntegrityFinding[] {
   const mk = (message: string): IntegrityFinding[] =>
     [{ id: 'design:taste-bundle', status: 'info', category: 'specs', message }];
-  const dir = path.join(root, '.ai', 'design', 'taste');
+  const dir = path.join(statePath(resolveState(root), 'designDir'), 'taste');
   if (!fs.existsSync(dir)) {
     return mk('The design bundle .ai/design/taste/ is missing. Run `nativ update` to install it.');
   }
@@ -245,7 +246,7 @@ function checkTasteBundle(root: string, templatesDir: string): IntegrityFinding[
 }
 
 function checkUiSpecs(root: string, templatesDir: string): IntegrityFinding[] {
-  const specs = readText(path.join(root, '.ai', 'ui_specs.md'));
+  const specs = readText(statePath(resolveState(root), 'uiSpecs'));
   return [...checkDesignProfile(specs), ...checkTasteBundle(root, templatesDir)];
 }
 

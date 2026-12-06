@@ -5,6 +5,7 @@ import { applyEncodingCheck } from './encoding-check.js';
 import { checkCodeShape, formatCodeShapeReport, modeForIssue } from '../code-shape.js';
 import { resolveActiveProfileSettings } from '../profiles.js';
 import { resolveMainRoot } from '../root-resolver.js';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import { resolveVerifyTimeout } from '../verify-timeout.js';
 import {
   NO_ISOLATION, needsRun, openIsolation, runPhasesIn, runInPlan, diagnose,
@@ -17,7 +18,7 @@ import type {
 } from './types.js';
 
 export function loadMasterPlan(targetDir: string): { planPath: string; plan: MasterPlan | null; error?: string } {
-  const planPath = path.join(targetDir, '.ai', 'master_plan.json');
+  const planPath = statePath(resolveState(targetDir), 'plan');
   if (!fs.existsSync(planPath)) {
     return { planPath, plan: null, error: `No .ai/master_plan.json found at: ${planPath}` };
   }
@@ -71,7 +72,7 @@ export function verifyLimitMs(task: MasterPlanTask, options: RunOptions): number
 /** A settings file that cannot be read fails the check with its reason. */
 function settingsFailure(message: string): VerificationResult {
   const error = `${message.replace(/\.$/, '')}, so the check could not run. Fix it and verify again.`;
-  const command = '.nativ/config.json';
+  const command = '.nativ/config.json'; // nativ-allow-state-literal: display text
   return { success: false, exitCode: 1, command, stdout: '', stderr: error, durationMs: 0, error };
 }
 

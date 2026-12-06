@@ -77,7 +77,7 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
   if (visibility === 'shared') return disk;
   const created = new Set(changes.filter((c) => c.action === 'created').map((c) => `/${c.path}`));
   const canonical = [
-    '/.ai/', '/.nativ/', '/.worktrees/', '/AGENTS.md', '/CLAUDE.md', '/GEMINI.md',
+    '/.ai/', '/.nativ/', '/.worktrees/', '/AGENTS.md', '/CLAUDE.md', '/GEMINI.md', /* nativ-allow-state-literal */
     ...AGENT_FILES.map((f) => `/.claude/agents/${f}`), '/.mcp.json', '/.claude/settings.json', '/.codex/hooks.json',
     '/.agents/hooks.json',
   ];
@@ -244,7 +244,7 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
   }
 
   // .nativ/config.json
-  const config = readJsonObject('.nativ/config.json');
+  const config = readJsonObject('.nativ/config.json'); /* nativ-allow-state-literal */
   if (config) {
     const next: Json = { ...config.value };
     let detail: string | undefined;
@@ -259,7 +259,7 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
       next.gitVisibility = options.gitVisibility;
       detail = [detail, `gitVisibility=${options.gitVisibility}`].filter(Boolean).join(', ');
     }
-    record('.nativ/config.json', config.text, detail || config.text === null ? serializeJson(next) : (config.text ?? ''), detail);
+    record('.nativ/config.json', config.text, detail || config.text === null ? serializeJson(next) : (config.text ?? ''), detail); /* nativ-allow-state-literal */
     visibility = options.gitVisibility ?? (next.gitVisibility === 'shared' ? 'shared' : 'hidden');
   }
 

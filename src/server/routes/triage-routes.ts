@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import path from 'node:path';
 import { withFileLock, withPlanLock, writeJsonAtomicSync } from '../../core/lock-manager.js';
 import {
@@ -29,7 +30,7 @@ export interface ResolvedEscalationRecord extends SelfHealingEscalationRecord {
 }
 
 export function escalationFilePath(root: string): string {
-  return path.join(root, AI_DIR, 'escalation.json');
+  return statePath(resolveState(root), 'escalations');
 }
 
 /** Null when no escalation has ever been filed. */
@@ -47,7 +48,7 @@ export function readEscalationFile(root: string): EscalationFile | null {
     if (!Array.isArray(parsed?.escalations)) parsed.escalations = [];
     return parsed;
   } catch {
-    throw new HttpError(500, 'ESCALATION_FILE_CORRUPT', '.ai/escalation.json is not valid JSON');
+    throw new HttpError(500, 'ESCALATION_FILE_CORRUPT', 'The escalation file is not valid JSON');
   }
 }
 
@@ -58,7 +59,7 @@ export function writeJsonAtomic(file: string, data: unknown): void {
 
 /** Moves a blocked task back to pending so it can be dispatched again. False when it was not blocked. */
 export async function unblockTask(root: string, taskId: string, note: string): Promise<boolean> {
-  const planPath = path.join(root, AI_DIR, 'master_plan.json');
+  const planPath = statePath(resolveState(root), 'plan');
   if (!fs.existsSync(planPath)) return false;
   const result = await withPlanLock(planPath, (plan, ctx) => {
     const task = findTask(plan, taskId);

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import path from 'node:path';
 import type http from 'node:http';
 import type {
@@ -160,7 +161,7 @@ export async function handleDiff(session: StudioSession, cwd: string, targetPara
 
   if (target === 'contract') {
     const engine = loadContractEngine(cwd) ?? dev.status.engine;
-    return toContractDiff(diffSchemas(dev.tables, loadContractTables(cwd)), engine, '.ai/db_schema.json');
+    return toContractDiff(diffSchemas(dev.tables, loadContractTables(cwd)), engine, CONTRACT_SCHEMA_PATH.split(path.sep).join('/'));
   }
 
   const prod = await session.introspect('prod', fresh);
@@ -295,9 +296,9 @@ export async function handleConnect(session: StudioSession, body: Record<string,
   };
 }
 
-/** Writes structure-only table metadata into .ai/db_schema.json, preserving other contract fields. */
+/** Writes structure-only table metadata into the db schema contract, preserving other contract fields. */
 export function writeContractSchema(cwd: string, status: DatabaseStatus, tables: TableSchema[]): string {
-  const filePath = path.join(cwd, CONTRACT_SCHEMA_PATH);
+  const filePath = statePath(resolveState(cwd), 'dbSchema');
   let existing: Record<string, unknown> = {};
   try {
     existing = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Record<string, unknown>;
@@ -425,9 +426,8 @@ export function logProdAudit(
       clientIp: req.socket.remoteAddress ?? '127.0.0.1',
       details,
     };
-    const dir = path.join(cwd, '.nativ');
-    fs.mkdirSync(dir, { recursive: true });
-    const logFile = path.join(dir, 'prod_audit.log');
+    const logFile = statePath(resolveState(cwd), 'prodAudit');
+    fs.mkdirSync(path.dirname(logFile), { recursive: true });
     fs.appendFileSync(logFile, `${JSON.stringify(entry)}\n`, 'utf8');
 
     const legacyDir = path.join(cwd, '.agentj');

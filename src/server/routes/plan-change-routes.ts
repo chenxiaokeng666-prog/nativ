@@ -22,7 +22,7 @@ function withCheck(change: PlanChange, plan: ReturnType<typeof readPlan>) {
   if (change.status !== 'proposed') return { ...change, seen };
   const verdict = plan
     ? checkPlanChange(plan, change.taskId, change.change)
-    : 'The plan (.ai/master_plan.json) cannot be read.';
+    : 'The plan cannot be read.';
   if (typeof verdict === 'string') {
     return { ...change, seen, check: { ok: false, reason: verdict }, effects: { rewired: [] } };
   }
@@ -38,7 +38,7 @@ export function handlePlanChanges(
     throw new HttpError(400, 'VALIDATION_ERROR', '"status" must be proposed or all');
   }
   const { changes, unreadable } = loadPlanChanges(root);
-  if (unreadable) throw new HttpError(500, 'PLAN_CHANGES_UNREADABLE', '.ai/plan_changes.json cannot be read');
+  if (unreadable) throw new HttpError(500, 'PLAN_CHANGES_UNREADABLE', 'The plan changes file cannot be read');
   const plan = readPlan(root);
   const shown = changes.filter((c) => status === 'all' || c.status === 'proposed').reverse();
   return { ok: true, changes: shown.map((c) => withCheck(c, plan)), human: hasHumanKey(req, human) };
