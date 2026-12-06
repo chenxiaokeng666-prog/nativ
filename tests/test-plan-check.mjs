@@ -98,6 +98,25 @@ test('rule 5: each allow-list reason names a real anchor', () => {
   assert.deepEqual(rulesOf(planOf(missing), missing, root), ['allow-reason-anchor']);
 });
 
+test('rule 5: only a line that starts with Allow: counts', () => {
+  const mid = task('t1', { notes: 'The colour is allowed: pure black because it looks good' });
+  assert.deepEqual(rulesOf(planOf(mid), mid, root), []);
+  const bullet = task('t1', { notes: '- Allow: pure black because it looks good' });
+  assert.deepEqual(rulesOf(planOf(bullet), bullet, root), ['allow-reason-anchor']);
+});
+
+test('rule 1: a test a dependency creates, directly or further back, passes', () => {
+  const cmd = 'node tests/test-dep.mjs';
+  const base = task('t1', { targetFiles: ['tests/test-dep.mjs'], status: 'completed' });
+  const mid = task('t2', { dependencies: ['t1'], status: 'completed' });
+  const direct = task('t3', { dependencies: ['t1'], verificationCommand: cmd });
+  assert.deepEqual(rulesOf(planOf(base, direct), direct, root), []);
+  const far = task('t3', { dependencies: ['t2'], verificationCommand: cmd });
+  assert.deepEqual(rulesOf(planOf(base, mid, far), far, root), []);
+  const none = task('t3', { verificationCommand: cmd });
+  assert.deepEqual(rulesOf(planOf(base, none), none, root), ['verify-test-scope']);
+});
+
 test('checkTask never writes', () => {
   const before = fs.readFileSync(path.join(root, '.ai/ui_specs.md'), 'utf8');
   const t = task('t1', { verificationCommand: 'node tests/test-missing.mjs', specRefs: ['ui_specs.md#x'] });

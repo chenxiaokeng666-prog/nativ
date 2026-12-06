@@ -52,10 +52,27 @@ function claimedByOther(plan: MasterPlan, task: MasterPlanTask, rel: string): st
   return null;
 }
 
+// Files that tasks the given task depends on, directly or not, create, change or retire.
+function dependencyFiles(plan: MasterPlan, task: MasterPlanTask): Set<string> {
+  const byId = new Map(plan.milestones.flatMap((m) => m.tasks).map((t) => [t.id, t]));
+  const files = new Set<string>();
+  const seen = new Set<string>();
+  const queue = [...(task.dependencies ?? [])];
+  while (queue.length) {
+    const dep = byId.get(queue.pop() as string);
+    if (!dep || seen.has(dep.id)) continue;
+    seen.add(dep.id);
+    for (const f of [...dep.targetFiles, ...(dep.retiresTests ?? [])]) files.add(f);
+    queue.push(...(dep.dependencies ?? []));
+  }
+  return files;
+}
+
 function checkTestScope(plan: MasterPlan, task: MasterPlanTask, root: string): PlanCheckFinding[] {
   const findings: PlanCheckFinding[] = [];
+  const fromDependencies = dependencyFiles(plan, task);
   for (const rel of verifyTestFiles(task.verificationCommand)) {
-    if (task.targetFiles.includes(rel)) continue;
+    if (task.targetFiles.includes(rel) || fromDependencies.has(rel)) continue;
     const add = (message: string) => findings.push({ rule: 'verify-test-scope', taskId: task.id, message });
     if (!isTracked(root, rel)) {
       add(`The verify command runs ${rel}, which is not in targetFiles and not tracked by git.`);
@@ -117,7 +134,7 @@ function checkAllowReasons(task: MasterPlanTask, root: string): PlanCheckFinding
   const add = (message: string) => findings.push({ rule: 'allow-reason-anchor', taskId: task.id, message });
   const lines = [task.description, task.notes ?? '', ...(task.acceptanceCriteria ?? [])]
     .flatMap((t) => t.split(/\r?\n/))
-    .filter((l) => /\ballow(?:-list|list|ed)?\s*:/i.test(l));
+    .filter((l) => /^\s*(?:[-*]\s+)?allow(?:ed|-list)?\s*:/i.test(l));
   for (const line of lines) {
     const refs = [...line.matchAll(SPEC_REF)].map((m) => `${m[1]}#${m[2]}`);
     if (!refs.length) {
