@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { MasterPlan, MasterPlanTask, MasterPlanMilestone } from '../../scanner/types.js';
+import { applyEncodingCheck } from './encoding-check.js';
 import { checkCodeShape, formatCodeShapeReport, modeForIssue } from '../code-shape.js';
 import { resolveActiveProfileSettings } from '../profiles.js';
 import { resolveMainRoot } from '../root-resolver.js';
@@ -100,7 +101,7 @@ export async function runTaskVerification(
     if (plan.mode === 'clean' && !result.success) {
       result = await diagnose(task, options, result, settings.verifyIsolationFailure);
     }
-    return applyCodeShape(result, options.cwd, task);
+    return applyEncodingCheck(applyCodeShape(result, options.cwd, task), options.cwd, task);
   } finally {
     if (owned) await plan.dispose?.();
   }
