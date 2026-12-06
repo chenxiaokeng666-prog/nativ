@@ -24,7 +24,6 @@
     "src/core/review-digest.ts writes reviewDigest",
     "src/core/review/bulk.ts writes reviewBulk",
     "src/core/review/review-run.ts writes reviewLock",
-    "src/core/review/undo.ts writes codeStyle",
     "src/core/scorecard/rollup.ts writes scorecardLock",
     "src/core/setup/project-seed.ts writes context",
     "src/core/setup/project-seed.ts writes subagentsDir",

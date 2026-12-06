@@ -9,6 +9,7 @@ export * from '../../core/review/rubric.js';
 export * from '../../core/review/undo-plan.js';
 export {
   planFile, aiFile, readDoc, editRecords, editPlan, backToProposed, childOf, undoDigestEntry,
+  registerUndoer, type StyleUndoer, type ContractUndoer,
 } from '../../core/review/undo.js';
 export * from '../../governor/store.js';
 export * as escalationStore from './escalation-store.js';

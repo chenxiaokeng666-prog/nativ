@@ -1,4 +1,4 @@
-import { registerUndoer } from '../core/review/undo.js';
+import { registerUndoer } from '../modules/governance/index.js';
 import { undoStyle } from '../core/style/style-store.js';
 import { restorePatchedValue } from './patch-applier.js';
 

@@ -180,6 +180,7 @@
         "src/governor/evaluator.ts",
         "src/governor/circuit-breaker.ts",
         "src/governor/patch-applier.ts",
+        "src/governor/undo-handlers.ts",
         "src/governor/rules/**",
         "src/core/spec-slices.ts",
         "src/core/plan-check.ts",
