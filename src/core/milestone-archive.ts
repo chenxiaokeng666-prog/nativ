@@ -283,7 +283,7 @@ function toStub(
     taskCount: milestone.tasks.length,
     taskIds: milestone.tasks.map((t) => t.id),
     ...(dropped.length ? { droppedTaskIds: dropped } : {}),
-    file: `.ai/archive/${milestone.id}.json`,
+    file: `.ai/archive/${milestone.id}.json`, // nativ-allow-state-literal: display text
   };
   return { ...milestone, status: 'completed', tasks: [], archived };
 }
