@@ -2,7 +2,7 @@ import pc from 'picocolors';
 import path from 'node:path';
 import { loadPlan, withPlanLock } from '../../core/lock-manager.js';
 import { resolveSpecSlices } from '../../core/spec-slices.js';
-import { resolveTaskRole } from '../../core/model-routing.js';
+import { resolveTaskRole } from '../../runner/task-role.js';
 import { learningsForTask, type Learning } from '../../core/learnings.js';
 import { taskEscalationHistory } from '../../governor/index.js';
 import { buildStyleSlice } from '../../core/style/style-slice.js';

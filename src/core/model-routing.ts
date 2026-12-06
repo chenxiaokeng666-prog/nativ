@@ -4,8 +4,7 @@
  */
 import { loadSettings } from './settings/load.js';
 import type { Effort, SettingsRole } from './settings/schema.js';
-import { listModels, type DiscoveredModel } from '../providers/discovery.js';
-import type { CurrentProviderId } from '../providers/types.js';
+import type { DiscoveredModel } from './settings/provider-ids.js';
 import type { MasterPlanTask } from '../scanner/types.js';
 
 export interface ResolvedRole {
@@ -16,7 +15,7 @@ export interface ResolvedRole {
   stronger: boolean;
 }
 
-type RoutedTask = Pick<MasterPlanTask, 'complexity'> & { assignedSubagent?: string };
+export type RoutedTask = Pick<MasterPlanTask, 'complexity'> & { assignedSubagent?: string };
 
 /** The role a task runs as: documenter tasks use the documenter, all others the worker. */
 export function roleForTask(task: RoutedTask): SettingsRole {
@@ -54,16 +53,6 @@ export function resolveRole(
   const top = strongestUnlocked(models);
   if (!top || top.tier === null || top.tier <= tierOf(models, model)) return resolved;
   return { ...resolved, model: top.id, stronger: true };
-}
-
-/** Same as resolveRole, loading the provider catalog first when a stronger model may apply. */
-export async function resolveTaskRole(root: string, task: RoutedTask): Promise<ResolvedRole> {
-  const role = roleForTask(task);
-  const first = resolveRole(root, role, task);
-  const wantsStronger = task.complexity === 'complex' && loadSettings(root).routing.allowStrongerModel;
-  if (!wantsStronger) return first;
-  const list = await listModels(root, first.provider as CurrentProviderId);
-  return resolveRole(root, role, task, list.models);
 }
 
 /** Helpers and sub-agents of a worker always run with the worker's own settings. */
