@@ -15,6 +15,8 @@
       "owns": [
         "src/core/lock-manager.ts",
         "src/core/root-resolver.ts",
+        "src/core/json-loose.ts",
+        "src/core/path-match.ts",
         "src/core/doc-paths.ts",
         "src/core/redact.ts",
         "src/core/agent-env.ts",

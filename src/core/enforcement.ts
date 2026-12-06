@@ -12,7 +12,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { EXAMPLE_ENV_FILES } from '../db/env-parser.js';
+import { parseJsonLoose } from './json-loose.js';
+import { matchesTarget, normalizeSlashes } from './path-match.js';
 import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
 import { checkWorktreeEscape, isTaskUnlocked } from './enforcement-roles.js';
 
@@ -20,6 +21,8 @@ export {
   addTaskUnlock, evaluateHookPayload, extractWritePath, isTaskUnlocked, removeTaskUnlock,
   type HookCheck,
 } from './enforcement-roles.js';
+
+export { parseJsonLoose, matchesTarget, normalizeSlashes };
 
 export type EnforcementMode = 'off' | 'warn' | 'block';
 export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
@@ -39,11 +42,6 @@ export const ROLE_ENV = 'NATIV_ROLE';
  * to any other plugin's `x:architect`.
  */
 export const ARCHITECT_ROLES: ReadonlySet<string> = new Set([ARCHITECT_ROLE, `nativ:${ARCHITECT_ROLE}`]);
-
-/** Parses JSON that may start with a byte-order mark, which Windows PowerShell and many editors write. */
-export function parseJsonLoose<T = unknown>(text: string): T {
-  return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text) as T;
-}
 
 const CONFIG_FILE = path.join('.nativ', 'config.json');
 
@@ -108,17 +106,6 @@ export function loadSafePeripherals(root: string): string[] {
 
 // ─── Path handling ─────────────────────────────────────────────────────────────────────────────────
 
-const CASE_INSENSITIVE = process.platform === 'win32' || process.platform === 'darwin';
-
-export function normalizeSlashes(p: string): string {
-  return p.replace(/\\/g, '/');
-}
-
-function comparable(p: string): string {
-  const n = normalizeSlashes(p);
-  return CASE_INSENSITIVE ? n.toLowerCase() : n;
-}
-
 /**
  * Path relative to the project root with forward slashes. A path inside `.worktrees/task-<id>/` maps
  * to the same relative path in the main tree, so a worktree agent is judged by the same target files.
@@ -147,37 +134,10 @@ export function worktreeTaskFromPath(p: string): string | null {
   return match ? match[1] : null;
 }
 
-function globToRegExp(glob: string): RegExp {
-  let out = '';
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
-    if (c === '*') {
-      if (glob[i + 1] === '*') {
-        out += '.*';
-        i++;
-        if (glob[i + 1] === '/') i++;
-      } else {
-        out += '[^/]*';
-      }
-    } else if (c === '?') out += '[^/]';
-    else out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp(`^${out}$`, CASE_INSENSITIVE ? 'i' : '');
-}
-
-/** A target entry matches an exact file, a directory prefix (`src/x` or `src/x/`), or a glob. */
-export function matchesTarget(relPath: string, target: string): boolean {
-  const entry = normalizeSlashes(target.trim()).replace(/^\.\//, '');
-  if (!entry) return false;
-  const file = comparable(relPath);
-  if (/[*?]/.test(entry)) return globToRegExp(entry).test(relPath);
-  const dir = comparable(entry.replace(/\/$/, ''));
-  return file === dir || (entry.endsWith('/') && file.startsWith(`${dir}/`));
-}
-
 // ─── Rules ─────────────────────────────────────────────────────────────────────────────────────────
 
-const EXAMPLE_ENV = new Set(EXAMPLE_ENV_FILES.map((f) => f.toLowerCase()));
+// Same list as the env parser's example files; kept here so guards need no db import.
+const EXAMPLE_ENV = new Set(['.env.example', '.env.sample', '.env.template', '.env.dist', '.env.defaults']);
 
 export function isSecretPath(relPath: string): boolean {
   const lower = relPath.toLowerCase();
