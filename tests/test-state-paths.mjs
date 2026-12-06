@@ -25,7 +25,24 @@ assert.equal(isStatePath(loc, path.join(loc.settingsDir, 'events', 'a.jsonl')), 
 assert.equal(isStatePath(loc, path.join(loc.settingsDir, 'keys.local.json')), 'secret');
 assert.equal(isStatePath(loc, path.join(loc.projectRoot, 'src', 'a.ts')), null);
 
-const kinds = new Set(['contract', 'plan', 'record', 'settings', 'secret']);
+const stateFiles = {
+  ledger: '.governor_ledger.json',
+  answers: 'answers.json',
+  lessonCandidates: 'lesson_candidates.json',
+  checkProofs: 'check_proofs.json',
+  skillMap: 'skill_map.json',
+  planAgreement: 'plan_agreement.json',
+  judgements: 'judgements.json',
+  ratings: 'ratings.json',
+};
+for (const [name, file] of Object.entries(stateFiles)) {
+  assert.equal(statePath(loc, name), path.join(loc.stateDir, file));
+  assert.equal(isStatePath(loc, statePath(loc, name)), 'record');
+}
+assert.equal(statePath(loc, 'grants'), path.join(loc.settingsDir, 'grants'));
+assert.equal(isStatePath(loc, path.join(loc.settingsDir, 'grants', 'n.json')), 'record');
+
+const kinds =new Set(['contract', 'plan', 'record', 'settings', 'secret']);
 for (const entry of Object.values(STATE_NAMES)) assert.ok(kinds.has(entry.kind));
 
 fs.rmSync(root, { recursive: true, force: true });
