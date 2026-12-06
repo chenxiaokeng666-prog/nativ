@@ -102,6 +102,29 @@ Undo works the same way. Each kind of undoable change (lesson, plan change, styl
 task add) has an owner module, and undo goes through that owner. It does not edit the file
 directly.
 
+### Undo for style and contract records registers itself
+
+Review undo lives in governance, which is core. Style decisions and contract values belong to
+the contracts module, an optional part that already depends on governance. Calling the style
+store or the patch applier from undo would be a core-to-optional import and a cycle. So the
+dependency is turned around:
+
+- `src/core/review/undo.ts` keeps a small registry: `registerUndoer(kind, fn)`. It handles
+  lesson, plan change, escalation and task add itself. It looks up `style`, and a `contract`
+  restore for an escalation that self-healing patched, in the registry.
+- A new `src/governor/undo-handlers.ts` in contracts exports `registerContractUndo()`, which
+  registers `style` (the style store's `undoStyle`) and `contract` (a path restore in the
+  patch applier, with the same drift refusal as today). Calling it twice is harmless.
+- The CLI's `run()` in `src/index.ts` calls it once at start. Studio starts only through the
+  CLI, so one call covers the review command, the digest routes and the bulk routes.
+- With no handler registered, undo refuses with `UNDO_UNAVAILABLE` and says the contracts part
+  is needed. That entry cannot exist without the contracts part, so nothing is silently skipped.
+
+Two other ways were rejected. A kind lookup from the dispatcher into contracts is the same
+forbidden edge. Moving undo above contracts makes digest undo optional and pulls bulk review
+with it. The cost: `tests/test-review-undo.mjs` gains one setup line that calls
+`registerContractUndo()`. Its assertions stay the same, but it is an exception to the phase rule.
+
 ## Core and optional parts
 
 Each module has a part. Core is always present. Other parts (db, contracts, queue, studio) can
