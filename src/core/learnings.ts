@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
-import { matchesTarget, parseJsonLoose } from './enforcement.js';
+import { matchesTarget } from './path-match.js';
+import { parseJsonLoose } from './json-loose.js';
 import { HIDDEN, HIDDEN_AND_NEWLINE } from './hidden-chars.js';
 export { HIDDEN_AND_NEWLINE };
 import { SUBAGENT_TYPES } from '../scanner/types.js';

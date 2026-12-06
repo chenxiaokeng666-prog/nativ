@@ -3,9 +3,19 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { withFileLock } from './lock-manager.js';
 import { MasterPlanTask } from '../scanner/types.js';
-import { VerificationResult } from './verifier.js';
 import { findModelPricing, loadModelPrices, type ModelPricing } from './prices.js';
 import { redactSecrets, localSecretsToRedact } from './redact.js';
+
+// The verification fields telemetry reads.
+type VerificationResult = {
+  success: boolean;
+  exitCode: number;
+  command: string;
+  durationMs: number;
+  skipped?: boolean;
+  stdout?: string; // unread; kept so callers can pass full results
+  stderr?: string;
+};
 
 export interface TokenEstimate {
   inputEstimated: number;
