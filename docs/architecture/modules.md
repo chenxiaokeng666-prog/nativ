@@ -64,6 +64,8 @@ governance module owns escalations and the review digest, and the contracts modu
 database schema, API contracts and code style files. Other modules ask the owner to make a
 change.
 
+The single-writer baseline only shrinks, with one exception: a write that already existed in a file and first shows up because its path now comes from `statePath` may be added, listed in the task report, until the name gets its owner.
+
 Undo works the same way. Each kind of undoable change (lesson, plan change, style, escalation,
 task add) has an owner module, and undo goes through that owner. It does not edit the file
 directly.
