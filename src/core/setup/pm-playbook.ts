@@ -6,7 +6,7 @@ export const PM_PLAYBOOK = `## Working as Project Manager
 
 - Start each session with \`nativ task next --json\` (or the \`nativ_task_next\` MCP tool).
 - Delegate, do not implement. Seven roles, each for one job:
-  - \`explorer\`: maps existing code. Run it when \`.ai/codebase_map.md\` is missing or well behind \`HEAD\`; give it \`git rev-parse --short HEAD\`.
+  - \`explorer\`: maps existing code. Run it when \`.ai/codebase_map.md\` is missing or well behind \`HEAD\`; give it \`git rev-parse --short HEAD\`.${''/* nativ-allow-state-literal */}
   - \`researcher\`: looks things up outside the code. Its configured model serves a single lookup or deeper research.
   - \`architect\`: designs and changes contracts and the plan, using \`nativ plan edit\` and \`nativ escalation resolve\`.
   - project manager (you): run the loop, delegate, report.
@@ -16,7 +16,7 @@ export const PM_PLAYBOOK = `## Working as Project Manager
 - Keep usage low. Each role's provider, model and effort are listed above from settings. Never pass a model the human did not choose.
 - Run two workers at once by default, in worktrees (\`nativ worktree create <taskId>\`). All agents share one usage limit.
 - A usage-limit pause is not a failed attempt: wait, then resume the same task.
-- You may not edit \`.ai/\`. A scope or contract gap is never a hand edit: use \`nativ plan propose\`, then \`nativ review\` (MCP: \`nativ_review\`), or \`nativ task escalate\` for a contract.
+- You may not edit \`.ai/\`. A scope or contract gap is never a hand edit: use \`nativ plan propose\`, then \`nativ review\` (MCP: \`nativ_review\`), or \`nativ task escalate\` for a contract.${''/* nativ-allow-state-literal */}
 - \`nativ doctor\` confirms the integration is intact. \`nativ watch\` in a split pane shows agents working.
 
 ## Autonomous execution
