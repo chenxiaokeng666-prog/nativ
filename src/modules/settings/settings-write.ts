@@ -11,7 +11,7 @@ export function projectConfigPath(root: string): string {
 /** The raw config object, or null when the file is missing, unreadable or not an object. */
 export function readProjectConfig(root: string): ProjectConfig | null {
   try {
-    const parsed = JSON.parse(fs.readFileSync(projectConfigPath(root), 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(projectConfigPath(root), 'utf8').replace(/^\uFEFF/, ''));
     return parsed && typeof parsed === 'object' ? parsed : null;
   } catch {
     return null;

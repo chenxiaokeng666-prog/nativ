@@ -17,5 +17,9 @@ setProfile(root, 'solo');
 assert.equal(loadProfile(root), 'solo');
 assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).custom, 1);
 
+// A leading byte-order mark must not hide the config
+fs.writeFileSync(file, '\uFEFF' + JSON.stringify({ bom: true }));
+assert.deepEqual(settingsWrite.readProjectConfig(root), { bom: true });
+
 fs.rmSync(root, { recursive: true, force: true });
 console.log('settings-write: ok');
