@@ -108,3 +108,9 @@ const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-store-none-'));
 assert.equal(planStore.undo(empty, () => null), 'The plan cannot be read.');
 
 console.log('plan-store: ok');
+
+// A byte-order-mark prefixed plan still reads.
+const bomRoot = project();
+const bomFile = planStore.planStorePath(bomRoot);
+fs.writeFileSync(bomFile, '\uFEFF' + fs.readFileSync(bomFile, 'utf8'));
+assert.equal(planStore.readPlan(bomRoot).projectName, 'p');

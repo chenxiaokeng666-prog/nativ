@@ -14,6 +14,8 @@ import type {
 
 export type PlanStoreResult<T> = { ok: true; value: T } | { ok: false; reason: string };
 
+const READ_ATTEMPTS = 10;
+
 export interface TaskHit {
   task: MasterPlanTask;
   milestone: MasterPlanMilestone;
@@ -32,16 +34,20 @@ export function seedPlan(root: string, content: string, opts: { overwrite?: bool
   return true;
 }
 
-// Reads the plan without the lock; null when it is missing or unreadable.
+// Reads the plan without the lock; null when it is missing or unreadable after retries.
 export function readPlan(root: string): MasterPlan | null {
   const file = planStorePath(root);
   if (!fs.existsSync(file)) return null;
-  try {
-    // A leading byte-order mark is common from Windows editors.
-    return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')) as MasterPlan;
-  } catch {
-    return null;
+  for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
+    try {
+      // A leading byte-order mark is common from Windows editors.
+      return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) as MasterPlan;
+    } catch {
+      // Brief pause so a concurrent atomic rename can finish.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
   }
+  return null;
 }
 
 export function findTask(plan: MasterPlan, taskId: string): TaskHit | null {

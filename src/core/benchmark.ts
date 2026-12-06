@@ -1,18 +1,22 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveState, statePath } from '../modules/state/index.js';
+import { fileURLToPath } from 'node:url';
+import { planStore } from '../modules/plan/index.js';
+import { escalationStore } from '../modules/governance/index.js';
+import { seedContract } from '../modules/contracts/index.js';
+import { seedContext } from '../modules/setup/index.js';
 import pc from 'picocolors';
 import { withPlanLock, loadPlan } from './lock-manager.js';
 import { ContractGovernor, ContractPatch } from '../governor/index.js';
 import { executeVerification } from './verifier.js';
 import {
-  loadTelemetry,
+  loadProjectTelemetry,
   recordTaskStart,
   recordTaskComplete,
   recordCircuitBreakerTrip,
   estimateTokens,
-  saveTelemetry,
+  saveProjectTelemetry,
   MODEL_PRICING,
 } from './telemetry.js';
 import { runTaskStart, runTaskComplete, runTaskAdd } from '../commands/task.js';
@@ -63,20 +67,19 @@ export interface BenchmarkOptions {
   verbose?: boolean;
 }
 
+const benchDir = path.dirname(fileURLToPath(import.meta.url));
+
+function getTemplatesDir(): string {
+  const candidate = path.resolve(benchDir, '../../templates');
+  if (fs.existsSync(candidate)) return candidate;
+  return path.resolve(benchDir, '../templates');
+}
+
 /**
  * Creates an isolated scratch workspace for benchmarking with valid .ai/ contracts.
  */
 export function createBenchmarkSandbox(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-bench-'));
-  const aiDir = resolveState(dir).stateDir;
-  fs.mkdirSync(aiDir, { recursive: true });
-
-  fs.writeFileSync(
-    statePath(resolveState(dir), 'context'),
-    '# Benchmark Project\nArchitecture: Node.js / TypeScript microservices with SQLite / PostgreSQL.\n',
-    'utf8'
-  );
-
   const initialPlan: MasterPlan = {
     version: '1.0.0',
     projectName: 'benchmark-sandbox',
@@ -141,7 +144,15 @@ export function createBenchmarkSandbox(): string {
     ],
   };
 
-  fs.writeFileSync(statePath(resolveState(dir), 'plan'), JSON.stringify(initialPlan, null, 2), 'utf8');
+  // The plan seed creates the state folder the context needs.
+  planStore.seedPlan(dir, JSON.stringify(initialPlan, null, 2), { overwrite: true });
+
+  const context = [
+    '# Benchmark Project',
+    'Architecture: Node.js / TypeScript microservices with SQLite / PostgreSQL.',
+    '',
+  ].join('\n');
+  seedContext(getTemplatesDir(), dir, () => context, true);
 
   const dbSchema = {
     version: '1.0.0',
@@ -157,7 +168,7 @@ export function createBenchmarkSandbox(): string {
       },
     ],
   };
-  fs.writeFileSync(statePath(resolveState(dir), 'dbSchema'), JSON.stringify(dbSchema, null, 2), 'utf8');
+  seedContract(dir, 'db_schema', JSON.stringify(dbSchema, null, 2), { overwrite: true });
 
   const apiContracts = {
     version: '1.0.0',
@@ -178,7 +189,7 @@ export function createBenchmarkSandbox(): string {
       },
     ],
   };
-  fs.writeFileSync(statePath(resolveState(dir), 'apiContracts'), JSON.stringify(apiContracts, null, 2), 'utf8');
+  seedContract(dir, 'api_contracts', JSON.stringify(apiContracts, null, 2), { overwrite: true });
 
   return dir;
 }
@@ -226,7 +237,7 @@ async function silent<T>(fn: () => Promise<T>): Promise<T> {
  */
 async function runConcurrencyScenario(concurrency: number = 6): Promise<BenchmarkScenarioResult> {
   const sandbox = createBenchmarkSandbox();
-  const planPath = statePath(resolveState(sandbox), 'plan');
+  const planPath = planStore.planStorePath(sandbox);
   const errors: string[] = [];
   let assertionsPassed = 0;
   let assertionsFailed = 0;
@@ -450,9 +461,9 @@ async function runGovernorScenario(): Promise<BenchmarkScenarioResult> {
       errors.push('Governor circuit breaker did not trip after 3 consecutive destructive violations.');
     }
 
-    const escalationPath = statePath(resolveState(sandbox), 'escalations');
-    if (fs.existsSync(escalationPath)) {
-      const esc = JSON.parse(fs.readFileSync(escalationPath, 'utf8'));
+    const escalationText = escalationStore.readEscalationText(sandbox);
+    if (escalationText !== null) {
+      const esc = JSON.parse(escalationText);
       if (esc.escalations.length > 0) {
         assertionsPassed++;
       } else {
@@ -578,8 +589,6 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
   let operations = 0;
 
   try {
-    const telemetryPath = statePath(resolveState(sandbox), 'telemetry');
-
     // Create synthetic target files for token weight calculation
     fs.writeFileSync(path.join(sandbox, 'service.ts'), 'export function execute() { return true; }\n'.repeat(40), 'utf8');
 
@@ -609,7 +618,7 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
     // 2. Record task start
     operations++;
     await recordTaskStart(sandbox, syntheticTask);
-    let tel = loadTelemetry(telemetryPath, 'bench-proj');
+    let tel = loadProjectTelemetry(sandbox, 'bench-proj');
     if (tel.tasks.length === 1 && tel.tasks[0].status === 'in_progress') {
       assertionsPassed++;
     } else {
@@ -619,7 +628,7 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
 
     // 3. Record task complete with verification; the summary prices by the default model
     tel.modelTierDefault = pricedModel;
-    saveTelemetry(telemetryPath, tel);
+    saveProjectTelemetry(sandbox, tel);
     operations++;
     await recordTaskComplete(sandbox, syntheticTask, {
       command: 'npm test',
@@ -631,7 +640,7 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
       success: true,
     });
 
-    tel = loadTelemetry(telemetryPath, 'bench-proj');
+    tel = loadProjectTelemetry(sandbox, 'bench-proj');
     if (
       tel.summary.totalTasksCompleted === 1 &&
       tel.summary.totalVerificationsRun === 1 &&
@@ -647,7 +656,7 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
     // 4. Circuit breaker trip recording
     operations++;
     await recordCircuitBreakerTrip(sandbox, 'telemetry-task-01');
-    tel = loadTelemetry(telemetryPath, 'bench-proj');
+    tel = loadProjectTelemetry(sandbox, 'bench-proj');
     if (tel.summary.circuitBreakerTrips === 1) {
       assertionsPassed++;
     } else {
@@ -692,7 +701,7 @@ async function runE2EPipelineScenario(): Promise<BenchmarkScenarioResult> {
   let operations = 0;
 
   try {
-    const planPath = statePath(resolveState(sandbox), 'plan');
+    const planPath = planStore.planStorePath(sandbox);
 
     // 1. Task 1 lifecycle
     operations++;
