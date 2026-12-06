@@ -30,7 +30,7 @@ const HOST_TEXT_FILES = {
   'src/commands/doctor.ts': 'install hint text',
   'src/commands/notify.ts': 'example webhook in help text',
   'src/core/telemetry.ts': 'json-schema $schema id',
-  'src/governor/store.ts': 'json-schema $schema id',
+  'src/modules/governance/escalation-store.ts': 'json-schema $schema id',
   'src/server/routes/db-routes.ts': 'json-schema $schema id',
   'src/index.ts': 'help text',
   'src/mcp/server.ts': 'help text',
