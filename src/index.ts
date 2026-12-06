@@ -265,6 +265,7 @@ export function createProgram(): Command {
     .option('--new-milestone <name>', 'Create the next milestone with this name and add the task to it')
     .option('--force', 'With --new-milestone, allow it while a planned milestone is still open')
     .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)
+    .option('--skip-plan-check', 'Person only: start or add the task even though the plan check refuses it')
     .option('--json', 'Output the created task as JSON')
     .action(async (title, targetDir, options) => {
       await runTaskAdd(title, targetDir, options);
@@ -291,8 +292,13 @@ export function createProgram(): Command {
     .description('Claim a pending task whose dependencies are done and mark it in_progress')
     .option('--agent <id>', 'Who claims the task (default: $NATIV_AGENT_ID)')
     .option('--force', 'Human override: start a blocked task or one with unfinished dependencies')
+    .option('--skip-plan-check', 'Person only: start or add the task even though the plan check refuses it')
     .action(async (taskId, targetDir, options) => {
-      await runTaskStart(taskId, targetDir, { agent: options.agent, force: options.force });
+      await runTaskStart(taskId, targetDir, {
+        agent: options.agent,
+        force: options.force,
+        skipPlanCheck: options.skipPlanCheck,
+      });
     });
 
   task
