@@ -309,7 +309,6 @@
     "deep: src/core/plan-edit.ts -> src/scanner/types.ts",
     "deep: src/core/plan-status.ts -> src/scanner/types.ts",
     "deep: src/core/profiles.ts -> src/core/json-loose.ts",
-    "deep: src/core/profiles.ts -> src/core/lock-manager.ts",
     "deep: src/core/redact-keys.ts -> src/core/redact.ts",
     "deep: src/core/redact.ts -> src/db/env-parser.ts",
     "deep: src/core/review-digest.ts -> src/core/decider.ts",

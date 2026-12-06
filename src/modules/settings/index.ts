@@ -4,3 +4,4 @@ export * from '../../core/settings/schema.js';
 export * from '../../core/profiles.js';
 export * from '../../core/model-routing.js';
 export * from '../../core/prices.js';
+export * as settingsWrite from './settings-write.js';

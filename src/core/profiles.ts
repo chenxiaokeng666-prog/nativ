@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseJsonLoose } from './json-loose.js';
-import { mutateJsonFileSync } from './lock-manager.js';
+import { mutateProjectConfig } from '../modules/settings/settings-write.js';
 
 export type EnforcementMode = 'off' | 'warn' | 'block';
 
@@ -112,7 +112,7 @@ export function resolveActiveProfileSettings(root: string): ProfileSettings {
 
 export function setProfile(root: string, profile: NativProfile): ProfileSettings {
   const profileSettings = PROFILE_DEFAULTS[profile];
-  mutateJsonFileSync(path.join(root, CONFIG_FILE), (config) => {
+  mutateProjectConfig(root, (config) => {
     config.profile = profile;
     config.enforcement = profileSettings.enforcement;
     config.governorMode = profileSettings.governorMode;
