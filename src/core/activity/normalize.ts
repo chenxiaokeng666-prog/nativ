@@ -1,6 +1,6 @@
 import { normalizeHookInput, type NormalizedHookInput } from '../hooks/dialect.js';
 import { isNativRole } from './nativ-roles.js';
-import { toProjectRelative } from '../enforcement.js';
+import { toProjectRelative } from '../path-match.js';
 import { redactSecrets } from '../redact.js';
 import { resolveMainRoot } from '../root-resolver.js';
 import {

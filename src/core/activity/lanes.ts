@@ -2,7 +2,7 @@
 import type { ActivityEvent, TokenCounts } from './event-types.js';
 import type { ChangedFile } from './git-changes.js';
 import type { MasterPlan, MasterPlanTask } from '../../scanner/types.js';
-import { matchesTarget } from '../enforcement.js';
+import { matchesTarget } from '../path-match.js';
 import { laneFiles, lastText } from './lane-text.js';
 
 export { eventText } from './lane-text.js';

@@ -5,8 +5,7 @@ import { withFileLock } from './lock-manager.js';
 import { MasterPlanTask } from '../scanner/types.js';
 import { VerificationResult } from './verifier.js';
 import { findModelPricing, loadModelPrices, type ModelPricing } from './prices.js';
-import { redactSecrets } from './redact.js';
-import { localSecretsToRedact } from '../providers/redact-keys.js';
+import { redactSecrets, localSecretsToRedact } from './redact.js';
 
 export interface TokenEstimate {
   inputEstimated: number;

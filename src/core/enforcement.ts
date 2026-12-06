@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isSecretPath } from './redact.js';
 import { parseJsonLoose } from './json-loose.js';
-import { matchesTarget, normalizeSlashes } from './path-match.js';
+import { matchesTarget, normalizeSlashes, toProjectRelative } from './path-match.js';
 import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
 import { checkWorktreeEscape, isTaskUnlocked } from './enforcement-roles.js';
 
@@ -23,7 +23,7 @@ export {
   type HookCheck,
 } from './enforcement-roles.js';
 
-export { parseJsonLoose, matchesTarget, normalizeSlashes, isSecretPath };
+export { parseJsonLoose, matchesTarget, normalizeSlashes, isSecretPath, toProjectRelative };
 
 export type EnforcementMode = 'off' | 'warn' | 'block';
 export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
@@ -106,20 +106,6 @@ export function loadSafePeripherals(root: string): string[] {
 }
 
 // ─── Path handling ─────────────────────────────────────────────────────────────────────────────────
-
-/**
- * Path relative to the project root with forward slashes. A path inside `.worktrees/task-<id>/` maps
- * to the same relative path in the main tree, so a worktree agent is judged by the same target files.
- * Returns null for paths outside the project.
- */
-export function toProjectRelative(root: string, filePath: string, cwd: string): string | null {
-  const absolute = path.resolve(cwd, filePath);
-  let rel = path.relative(path.resolve(root), absolute);
-  if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
-  rel = normalizeSlashes(rel);
-  const worktree = /^\.worktrees\/[^/]+\/(.+)$/.exec(rel);
-  return worktree ? worktree[1] : rel;
-}
 
 /** The task a working directory belongs to when it is inside `.worktrees/task-<id>`, else null. */
 export function worktreeTaskId(root: string, cwd: string): string | null {

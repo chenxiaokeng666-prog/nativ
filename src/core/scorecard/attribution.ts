@@ -1,7 +1,7 @@
 // Who did it (lane) and whose work it is (doer); see design/scorecard.md#attribution.
 import type { ActivityEvent } from '../activity/event-types.js';
 import { isNativRole } from '../activity/nativ-roles.js';
-import { matchesTarget } from '../enforcement.js';
+import { matchesTarget } from '../path-match.js';
 import type { Doer, ScoreTask } from './types.js';
 
 export interface LaneInfo {
