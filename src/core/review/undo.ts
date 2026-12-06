@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { resolveState } from '../../modules/state/index.js';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { planStore } from '../../modules/plan/index.js';
@@ -87,6 +87,17 @@ export function childOf(node: any, key: string): any {
   if (Array.isArray(node)) return node.find((i) => [i?.name, i?.path, i?.id].includes(key));
   if (node && typeof node === 'object') return node[key];
   return undefined;
+}
+
+/** Refusal when a patched contract value no longer matches what the patch applied. */
+export function contractDrift(root: string, before: Json): string | null {
+  if (!('applied' in before) || typeof before.path !== 'string') return null;
+  const name = before.target === 'db_schema' ? 'dbSchema' : 'apiContracts';
+  const doc = readDoc(statePath(resolveState(root), name));
+  if (!doc) return `${before.target}.json cannot be read, so nothing was changed.`;
+  const now = before.path.split('.').reduce<any>((o: any, k: string) => childOf(o, k), doc);
+  if (JSON.stringify(now) === JSON.stringify(before.applied)) return null;
+  return `${before.path} in ${before.target} changed since the patch was applied.`;
 }
 
 function blockTask(root: string, taskId: string | undefined): string | null {
@@ -187,6 +198,8 @@ export function undoDigestEntry(root: string, id: string, by?: string): DigestRe
   if (entry.undo.status !== 'available') return fail('UNDO_UNAVAILABLE', `${id} can no longer be undone.`);
   const before = (entry.undo.before ?? {}) as Json;
   const needed = neededUndoer(entry, before);
+  const drift = needed === 'contract' ? contractDrift(root, before) : null;
+  if (drift) return fail('UNDO_REFUSED', drift);
   if (needed && !registry[needed]) {
     return fail('UNDO_UNAVAILABLE', `${id} needs the contracts part to be undone.`);
   }
