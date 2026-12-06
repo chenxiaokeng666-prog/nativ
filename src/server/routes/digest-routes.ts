@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import path from 'node:path';
 import { listDigest, markSeen, type DigestKind, type DigestResult } from '../../core/review-digest.js';
 import { runReviews } from '../../core/review/review-run.js';
@@ -48,10 +49,10 @@ export function handleDigestSeen(root: string, body: Record<string, unknown>) {
   return { ok: true, marked: unwrap(markSeen(root, ids as string[] | 'all', resolvePerson(root))) };
 }
 
-/** True while a run holds .nativ/review.lock (a lock older than the stale limit is ignored). */
+/** True while a run holds the review lock (a lock older than the stale limit is ignored). */
 export function reviewBusy(root: string): boolean {
   try {
-    return Date.now() - fs.statSync(path.join(root, '.nativ', 'review.lock')).mtimeMs < LOCK_STALE_MS;
+    return Date.now() - fs.statSync(statePath(resolveState(root), 'reviewLock')).mtimeMs < LOCK_STALE_MS;
   } catch {
     return false;
   }
@@ -72,10 +73,10 @@ export function handleReviewRun(root: string, body: Record<string, unknown>) {
   return { ok: true, started: true };
 }
 
-/** review.auto in .nativ/config.json; on unless it is false. */
+/** review.auto in the settings config; on unless it is false. */
 export function autoReviewEnabled(root: string): boolean {
   try {
-    const cfg = JSON.parse(fs.readFileSync(path.join(root, '.nativ', 'config.json'), 'utf8'));
+    const cfg = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8'));
     return cfg?.review?.auto !== false;
   } catch {
     return true;

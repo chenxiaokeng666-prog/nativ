@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
 import { loadPlan } from '../core/lock-manager.js';
 import type { MasterPlan, MasterPlanMilestone, MasterPlanTask } from '../scanner/types.js';
@@ -8,7 +9,7 @@ export const AI_DIR = '.ai';
 export const TASK_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 export function readPlan(root: string): MasterPlan | null {
-  return loadPlan(path.join(root, AI_DIR, 'master_plan.json'), { silent: true, retries: 3 });
+  return loadPlan(statePath(resolveState(root), 'plan'), { silent: true, retries: 3 });
 }
 
 /** Milestones with a usable task list; tolerates hand-edited or half-written plans. */
