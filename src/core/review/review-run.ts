@@ -1,15 +1,17 @@
-import { resolveState, statePath } from '../../modules/state/index.js';
+import { resolveState } from '../../modules/state/index.js';
+import { planStore } from '../../modules/plan/index.js';
+import { escalationStore } from '../../modules/governance/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { loadPlan, withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
+import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { parseJsonLoose } from '../enforcement.js';
-import { canonicalRole, learningsPath, listLearnings } from '../learnings.js';
+import { canonicalRole, listLearnings, stampLearningReview } from '../learnings.js';
 import {
   isRefusal, listPlanChanges, planChangesPath, proposePlanChange,
 } from '../plan-changes.js';
 import { codeStylePath, loadCodeStyle } from '../style/style-store.js';
-import { escalationPath, loadEscalationFile } from '../../governor/store.js';
+import { loadEscalationFile } from '../../governor/store.js';
 import { completeWithChain } from '../../providers/registry.js';
 import { ProviderError, type CompleteRequest, type ProviderRole } from '../../providers/types.js';
 import { notifyHuman } from '../notify.js';
@@ -106,15 +108,25 @@ function reviewerRole(r: ReviewRecord): ReviewerRole {
   return proposer === 'architect' ? 'verifier' : 'architect';
 }
 
-const STORES: Record<ReviewKind, { file: (root: string) => string; key: string; id: string }> = {
-  lesson: { file: learningsPath, key: 'learnings', id: 'id' },
+type StoredKind = Exclude<ReviewKind, 'lesson' | 'escalation'>;
+
+const STORES: Record<StoredKind, { file: (root: string) => string; key: string; id: string }> = {
   plan_change: { file: planChangesPath, key: 'changes', id: 'id' },
   style: { file: codeStylePath, key: 'decisions', id: 'rule' },
-  escalation: { file: escalationPath, key: 'escalations', id: 'id' },
 };
 
-/** Writes the review state on the record under its store lock. */
+/** Writes the review state on the record; lessons and escalations go through their owners. */
 function stampReview(root: string, kind: ReviewKind, ref: string, review: Json): void {
+  if (kind === 'lesson') return stampLearningReview(root, ref, review);
+  if (kind === 'escalation') {
+    // Read first so a missing or broken file throws, as the direct write did.
+    parseJsonLoose(fs.readFileSync(escalationStore.escalationPath(root), 'utf8'));
+    escalationStore.undoEscalation(root, ref, (rec) => {
+      rec.review = review;
+      return null;
+    });
+    return;
+  }
   const store = STORES[kind];
   const file = store.file(root);
   withFileLockSync(file, () => {
@@ -182,12 +194,8 @@ async function fileFromEscalation(ctx: Ctx, r: EscalationItem, v: Verdict, revie
   stampReview(ctx.root, 'escalation', e.id, linked);
   ctx.out.push({ kind: 'escalation', ref: e.id, result: 'approved', reason: v.reason, reviewId: review.id });
   const next: ReviewRecord = { kind: 'plan_change', record: filed };
-  ctx.plan = loadPlan(planFile(ctx.root), { silent: true }) ?? ctx.plan;
+  ctx.plan = planStore.readPlan(ctx.root) ?? ctx.plan;
   await reviewOne(ctx, next, 'verifier');
-}
-
-function planFile(root: string): string {
-  return statePath(resolveState(root), 'plan');
 }
 
 async function reviewOne(ctx: Ctx, r: ReviewRecord, forced?: ReviewerRole): Promise<void> {
@@ -230,7 +238,7 @@ function pick(root: string, opts: ReviewOptions): ReviewRecord[] {
 /** Reviews waiting proposals; the caller chooses which records, never a verdict or a decider. */
 export async function runReviews(root: string, opts: ReviewOptions = {}): Promise<ReviewOutcome[]> {
   const deps: Required<ReviewDeps> = { complete: completeWithChain, log: () => {}, ...opts.deps };
-  const plan = loadPlan(planFile(root), { silent: true });
+  const plan = planStore.readPlan(root);
   if (!plan) {
     deps.log('The plan (.ai/master_plan.json) cannot be read. Nothing was reviewed.');
     return [];
@@ -250,7 +258,7 @@ export async function runReviews(root: string, opts: ReviewOptions = {}): Promis
   const ctx: Ctx = { root, plan, deps, out: [] };
   try {
     for (const r of records) {
-      ctx.plan = loadPlan(planFile(root), { silent: true }) ?? ctx.plan;
+      ctx.plan = planStore.readPlan(root) ?? ctx.plan;
       await reviewOne(ctx, r);
     }
   } catch (err) {

@@ -1,8 +1,10 @@
 import fs from 'node:fs';
-import { resolveState, statePath } from '../../modules/state/index.js';
+import { resolveState } from '../../modules/state/index.js';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { planStore } from '../../modules/plan/index.js';
+import { undoLesson } from '../../modules/learning/index.js';
+import { statePath } from '../../modules/state/index.js';
 import { undoEscalation } from '../../modules/governance/escalation-store.js';
 import { parseJsonLoose } from '../json-loose.js';
 import { resolvePerson } from '../identity.js';
@@ -25,7 +27,7 @@ type Undoer = (root: string, entry: DigestEntry, before: Json) => string | null;
 
 const OWNER_NOTE = 'Undone by the owner from the review digest';
 
-export const planFile = (root: string): string => statePath(resolveState(root), 'plan');
+export const planFile = (root: string): string => planStore.planStorePath(root);
 export const aiFile = (root: string, name: string): string => path.join(resolveState(root).stateDir, name);
 
 function heldReview(prev?: ReviewState): ReviewState {
@@ -68,13 +70,7 @@ export function backToProposed(rec: Json): void {
 }
 
 function lesson(root: string, entry: DigestEntry): string | null {
-  return editRecords(statePath(resolveState(root), 'learnings'), 'learnings', (records) => {
-    const rec = records.find((r) => r.id === entry.ref);
-    if (!rec) return `Lesson ${entry.ref} no longer exists.`;
-    if (rec.status !== entry.decision) return `${entry.ref} is ${rec.status} now, not ${entry.decision}.`;
-    backToProposed(rec);
-    return null;
-  });
+  return undoLesson(root, entry.ref, String(entry.decision), backToProposed);
 }
 
 function style(root: string, entry: DigestEntry, before: Json): string | null {
@@ -144,7 +140,7 @@ function blockTask(root: string, taskId: string | undefined): string | null {
 }
 
 function taskBusy(root: string, taskId: string | undefined): string | null {
-  const plan = taskId ? readDoc(planFile(root)) : null;
+  const plan: Json | null = taskId ? planStore.readPlan(root) : null;
   const tasks: MasterPlanTask[] = plan?.milestones?.flatMap((m: Json) => m.tasks) ?? [];
   const task = tasks.find((t) => t.id === taskId);
   if (task && ['in_progress', 'completed'].includes(task.status)) return `${taskId} is ${task.status}.`;
