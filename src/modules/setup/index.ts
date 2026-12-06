@@ -11,3 +11,4 @@ export * from '../../core/setup/template-planner.js';
 export * from '../../core/setup/types.js';
 export * from '../../core/setup-assets.js';
 export * from '../../core/legacy-templates.js';
+export * from '../../core/setup/project-seed.js';

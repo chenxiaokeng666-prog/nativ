@@ -17,7 +17,7 @@ import { seedContract } from '../modules/contracts/index.js';
 import {
   ensureSubagentsDir, installTasteBundle, readStateTemplate, seedContext, seedSubagentGuides,
   seedUiSpecs,
-} from '../core/setup/project-seed.js';
+} from '../modules/setup/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

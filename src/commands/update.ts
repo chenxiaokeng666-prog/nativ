@@ -10,7 +10,7 @@ import { resolveState } from '../modules/state/index.js';
 import { codeStylePath, seedContract } from '../modules/contracts/index.js';
 import {
   readStateTemplate, seedUiSpecs, subagentGuideTargets, syncTasteBundle, writeSubagentGuide,
-} from '../core/setup/project-seed.js';
+} from '../modules/setup/index.js';
 
 export interface UpdateOptions {
   /** Also replace directive and role-guide files that were edited by hand. */
