@@ -5,32 +5,13 @@ import { withFileLockSync, writeJsonAtomicSync } from '../core/lock-manager.js';
 import type { EscalationFile, EscalationRecord } from '../scanner/types.js';
 
 /**
- * Shared on-disk state of the governor: `.ai/.governor_ledger.json` and `.ai/escalation.json`.
+ * Shared on-disk state of the governor: `.ai/escalation.json` (the ledger lives in core/task-ledger).
  * Parallel agents in separate worktrees share one `.ai/`, so every read-modify-write here holds
  * a file lock and replaces the file atomically.
  */
 
-export interface LedgerEntry {
-  consecutiveFailures: number;
-  lastFailureTime: string;
-  lastRuleId?: string;
-  lastViolation?: string;
-  patchCount: number;
-  /** Consecutive failed gate runs; the gate blocks the task on the third. */
-  verifyFailures?: number;
-  /** Consecutive gate runs killed by the time limit; not counted as failures. */
-  verifyTimeouts?: number;
-  attemptsBlockedAt?: string;
-  /** Commit recorded at `nativ task start`; the test-integrity guard diffs against it. */
-  baselineRef?: string;
-  baselineRecordedAt?: string;
-}
-
-export type TaskFailureLedger = Record<string, LedgerEntry>;
-
-export function ledgerPath(targetDir: string): string {
-  return path.join(targetDir, '.ai', '.governor_ledger.json');
-}
+export type { LedgerEntry, TaskFailureLedger } from '../core/task-ledger.js';
+export { ledgerPath, loadLedger, mutateLedger } from '../core/task-ledger.js';
 
 export function escalationPath(targetDir: string): string {
   return path.join(targetDir, '.ai', 'escalation.json');
@@ -44,21 +25,6 @@ function readJson<T>(file: string, fallback: T): T {
   } catch {
     return fallback;
   }
-}
-
-export function loadLedger(targetDir: string): TaskFailureLedger {
-  return readJson<TaskFailureLedger>(ledgerPath(targetDir), {});
-}
-
-/** Locked read-modify-write of the ledger; the mutator's return value is passed through. */
-export function mutateLedger<T>(targetDir: string, mutator: (ledger: TaskFailureLedger) => T): T {
-  const file = ledgerPath(targetDir);
-  return withFileLockSync(file, () => {
-    const ledger = readJson<TaskFailureLedger>(file, {});
-    const result = mutator(ledger);
-    writeJsonAtomicSync(file, ledger);
-    return result;
-  });
 }
 
 export function loadEscalationFile(targetDir: string, projectName: string): EscalationFile {

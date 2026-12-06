@@ -1,7 +1,6 @@
 {
   "about": "Boundary violations known today. This list may only shrink.",
   "violations": [
-    "core-to-optional: src/core/activity/git-changes.ts -> src/governor/circuit-breaker.ts",
     "core-to-optional: src/core/activity/transcript-capture.ts -> src/runner/transcript.ts",
     "core-to-optional: src/core/code-shape.ts -> src/core/style/style-drift.ts",
     "core-to-optional: src/core/harness-integrity.ts -> src/core/style/style-store.ts",
@@ -259,7 +258,7 @@
     "deep: src/commands/worktree.ts -> src/scanner/types.ts",
     "deep: src/core/activity/event-log.ts -> src/core/root-resolver.ts",
     "deep: src/core/activity/event-log.ts -> src/core/settings/load.ts",
-    "deep: src/core/activity/git-changes.ts -> src/governor/circuit-breaker.ts",
+    "deep: src/core/activity/git-changes.ts -> src/core/task-ledger.ts",
     "deep: src/core/activity/lanes.ts -> src/core/path-match.ts",
     "deep: src/core/activity/lanes.ts -> src/scanner/types.ts",
     "deep: src/core/activity/normalize.ts -> src/core/hooks/dialect.ts",
@@ -488,6 +487,7 @@
     "deep: src/governor/self-healing.ts -> src/governor/rules/db-rules.ts",
     "deep: src/governor/self-healing.ts -> src/governor/types.ts",
     "deep: src/governor/store.ts -> src/core/lock-manager.ts",
+    "deep: src/governor/store.ts -> src/core/task-ledger.ts",
     "deep: src/governor/store.ts -> src/scanner/types.ts",
     "deep: src/governor/test-integrity.ts -> src/governor/circuit-breaker.ts",
     "deep: src/governor/test-integrity.ts -> src/governor/types.ts",
@@ -761,7 +761,6 @@
     "forbidden: guards -> setup (src/core/harness-integrity.ts -> src/core/setup/codex-hooks.ts)",
     "forbidden: guards -> setup (src/core/harness-integrity.ts -> src/core/setup/config-merger.ts)",
     "forbidden: guards -> setup (src/core/harness-integrity.ts -> src/core/setup/gemini-hooks.ts)",
-    "forbidden: insights -> contracts (src/core/activity/git-changes.ts -> src/governor/circuit-breaker.ts)",
     "forbidden: insights -> execution (src/core/activity/transcript-capture.ts -> src/runner/transcript.ts)",
     "forbidden: insights -> gate (src/core/telemetry.ts -> src/core/verifier.ts)",
     "forbidden: insights -> guards (src/core/activity/normalize.ts -> src/core/hooks/dialect.ts)",

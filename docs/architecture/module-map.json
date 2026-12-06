@@ -57,6 +57,7 @@
         "src/core/plan-change-checks.ts",
         "src/core/plan-check.ts",
         "src/core/task-claims.ts",
+        "src/core/task-ledger.ts",
         "src/core/milestone-archive.ts",
         "src/modules/plan/**"
       ]

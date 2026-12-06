@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
-import { CircuitBreaker } from '../../governor/circuit-breaker.js';
+import { ledgerBaseline } from '../task-ledger.js';
 
 const DIFF_LIMIT = 1024 * 1024;
 
@@ -139,7 +139,7 @@ async function resolveBase(root: string, taskId: string) {
     const base = (await git(wt, ['merge-base', 'HEAD', mainHead])).trim();
     return { scope: 'worktree' as const, cwd: wt, base };
   }
-  const base = CircuitBreaker.getBaseline(root, taskId);
+  const base = ledgerBaseline(root, taskId);
   if (!base) throw new GitChangesError('NO_BASELINE', `No start commit recorded for ${taskId}`);
   return { scope: 'main' as const, cwd: root, base };
 }
