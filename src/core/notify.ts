@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { writeJsonAtomicSync } from './lock-manager.js';
 import { withoutNativKeys } from './agent-env.js';
 import { redactSecrets } from './redact.js';
-import { secretsToRedact } from '../providers/redact-keys.js';
+import { secretsToRedact } from './redact-keys.js';
 
 /**
  * nativ · Tells a person when the workflow needs them, through a webhook (Slack, Discord, ntfy, any JSON

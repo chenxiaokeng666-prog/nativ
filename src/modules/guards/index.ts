@@ -14,3 +14,4 @@ export * from '../../core/hooks/conversation-map.js';
 export * from '../../core/hooks/dialect.js';
 export * from '../../core/hooks/helper-model.js';
 export * from '../../core/hooks/tool-names.js';
+export * from '../../core/notify.js';

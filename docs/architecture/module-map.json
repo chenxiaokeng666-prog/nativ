@@ -109,6 +109,7 @@
       "layer": "L2",
       "part": "core",
       "owns": [
+        "src/core/notify.ts",
         "src/core/enforcement.ts",
         "src/core/enforcement-roles.ts",
         "src/core/credential-read-guard.ts",
@@ -169,7 +170,6 @@
         "src/runner/**",
         "src/providers/**",
         "src/core/worktree-merge.ts",
-        "src/core/notify.ts",
         "src/core/stop-flag.ts",
         "src/modules/execution/**"
       ]

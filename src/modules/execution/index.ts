@@ -51,5 +51,4 @@ export * from '../../providers/registry.js';
 export { findOnPath } from '../../providers/spawn.js';
 export * from '../../providers/types.js';
 export * from '../../core/worktree-merge.js';
-export * from '../../core/notify.js';
 export * from '../../core/stop-flag.js';
