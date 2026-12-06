@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
 import pc from 'picocolors';
 import { verifyBatch, BatchVerificationResult } from '../core/verifier.js';
@@ -66,7 +67,7 @@ export async function runVerify(
   }
 
   const skipMode = resolveActiveProfileSettings(targetDir).skippedCheck;
-  const plan = loadPlan(path.join(targetDir, '.ai', 'master_plan.json'), { silent: true });
+  const plan = loadPlan(statePath(resolveState(targetDir), 'plan'), { silent: true });
   const planTasks = plan?.milestones.flatMap((m) => m.tasks) ?? [];
   for (const t of batch.tasks) {
     const elapsed = (t.result.durationMs / 1000).toFixed(2);

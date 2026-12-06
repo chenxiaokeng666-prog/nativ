@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
@@ -77,7 +78,7 @@ function changeLines(c: PlanChange): string[] {
 
 function readPlan(root: string): MasterPlan | null {
   try {
-    const plan = parseJsonLoose<MasterPlan>(fs.readFileSync(path.join(root, '.ai', 'master_plan.json'), 'utf8'));
+    const plan = parseJsonLoose<MasterPlan>(fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8'));
     return plan && Array.isArray(plan.milestones) ? plan : null;
   } catch {
     return null;

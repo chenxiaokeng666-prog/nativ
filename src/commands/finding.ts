@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import pc from 'picocolors';
@@ -33,7 +34,7 @@ function rootOf(targetDirArg?: string): string {
 }
 
 function taskExists(root: string, taskId: string): boolean {
-  const plan = loadPlan(path.join(root, '.ai', 'master_plan.json'));
+  const plan = loadPlan(statePath(resolveState(root), 'plan'));
   if (!plan) return false;
   return plan.milestones.some(
     (m) => m.tasks.some((t) => t.id === taskId) || m.archived?.taskIds.includes(taskId),
