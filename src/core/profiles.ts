@@ -1,7 +1,6 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import { parseJsonLoose } from './json-loose.js';
-import { mutateProjectConfig } from '../modules/settings/settings-write.js';
+import { mutateProjectConfig, projectConfigPath } from '../modules/settings/settings-write.js';
 
 export type EnforcementMode = 'off' | 'warn' | 'block';
 
@@ -59,11 +58,9 @@ export const PROFILE_DEFAULTS: Record<NativProfile, ProfileSettings> = {
   },
 };
 
-const CONFIG_FILE = path.join('.nativ', 'config.json');
-
 export function loadProfile(root: string): NativProfile {
   try {
-    const raw = parseJsonLoose<{ profile?: unknown }>(fs.readFileSync(path.join(root, CONFIG_FILE), 'utf8'));
+    const raw = parseJsonLoose<{ profile?: unknown }>(fs.readFileSync(projectConfigPath(root), 'utf8'));
     if (raw.profile === 'prototype' || raw.profile === 'solo' || raw.profile === 'enterprise') {
       return raw.profile;
     }
@@ -84,7 +81,7 @@ export function resolveActiveProfileSettings(root: string): ProfileSettings {
       verifyIsolation?: unknown;
       verifyIsolationFailure?: unknown;
       skippedCheck?: unknown;
-    }>(fs.readFileSync(path.join(root, CONFIG_FILE), 'utf8'));
+    }>(fs.readFileSync(projectConfigPath(root), 'utf8'));
 
     if (raw.enforcement === 'off' || raw.enforcement === 'warn' || raw.enforcement === 'block') {
       base.enforcement = raw.enforcement;
@@ -140,7 +137,7 @@ function stringList(value: unknown, fallback: string[]): string[] {
 export function loadVerifySettings(root: string): VerifySettings {
   let raw: { verifyEnv?: unknown; verifyLinks?: unknown } = {};
   try {
-    raw = parseJsonLoose(fs.readFileSync(path.join(root, CONFIG_FILE), 'utf8'));
+    raw = parseJsonLoose(fs.readFileSync(projectConfigPath(root), 'utf8'));
   } catch {
     // Missing config keeps defaults
   }
