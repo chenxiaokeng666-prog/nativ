@@ -18,6 +18,7 @@ import { STYLE_RULES } from '../../core/style/style-types.js';
 import { resolveWorkerModel, roleForTask } from '../../core/model-routing.js';
 import type { MasterPlanTask } from '../../scanner/types.js';
 import { HttpError } from '../http-utils.js';
+import { STATE_NAMES, resolveState, statePath } from '../../modules/state/index.js';
 import { assertQueueIdle } from './queue-routes.js';
 import { AI_DIR, findTask, parseTaskId, planMilestones, readPlan } from '../plan-utils.js';
 import { runCaptured, truncateOutput } from '../cli-runner.js';
@@ -31,11 +32,11 @@ import {
 } from './telemetry-routes.js';
 
 export const CONTRACT_FILES = {
-  masterPlanExists: 'master_plan.json',
-  contextExists: 'context.md',
-  dbSchemaExists: 'db_schema.json',
-  apiContractsExists: 'api_contracts.json',
-  uiSpecsExists: 'ui_specs.md',
+  masterPlanExists: path.basename(STATE_NAMES.plan.rel),
+  contextExists: path.basename(STATE_NAMES.context.rel),
+  dbSchemaExists: path.basename(STATE_NAMES.dbSchema.rel),
+  apiContractsExists: path.basename(STATE_NAMES.apiContracts.rel),
+  uiSpecsExists: path.basename(STATE_NAMES.uiSpecs.rel),
 } as const;
 
 export const TASK_ACTION_STATUS = { start: 'in_progress', complete: 'completed', block: 'blocked' } as const;
@@ -95,7 +96,7 @@ export function handlePipelineStatus(root: string) {
   const kept = archivedCount(milestones) - archivedDropped;
   const counted = countedTasks(tasks).length + kept;
   const completedTasks = count(tasks, 'completed') + kept;
-  const { summary, tasks: trackedTasks } = loadTelemetry(path.join(aiDir, 'telemetry.json'));
+  const { summary, tasks: trackedTasks } = loadTelemetry(statePath(resolveState(root), 'telemetry'));
   const actual = aggregateActualUsage(trackedTasks);
 
   return {
