@@ -1,11 +1,11 @@
 import fs from 'node:fs';
-import path from 'node:path';
+import { mutateProjectConfig, projectConfigPath } from '../../modules/settings/settings-write.js';
 import { isRecord, parseSettings, type Settings } from './schema.js';
 
 const cache = new Map<string, { text: string | null; settings: Settings }>();
 
 function configPath(root: string): string {
-  return path.join(root, '.nativ', 'config.json');
+  return projectConfigPath(root);
 }
 
 function readText(file: string): string | null {
@@ -56,10 +56,10 @@ export function writeSettings(root: string, patch: Record<string, unknown>): Set
   const raw = readRaw(file);
   const merged = merge(isRecord(raw) ? raw : {}, patch);
   const settings = parseSettings(merged);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(merged, null, 2) + '\n');
-  fs.renameSync(tmp, file);
+  mutateProjectConfig(root, (config) => {
+    for (const key of Object.keys(config)) delete config[key];
+    Object.assign(config, merged);
+  });
   cache.delete(file);
   return settings;
 }

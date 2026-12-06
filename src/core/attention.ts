@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath } from '../modules/state/index.js';
 
 export type AttentionKind = 'provider_auth' | 'locked_model';
 export type AttentionActionId = 'sign_in' | 'move_provider' | 'use_fallback';
@@ -32,7 +33,7 @@ export type RaiseInput = Omit<
   Partial<Pick<AttentionCard, 'provider' | 'model' | 'roles' | 'runIds' | 'taskIds'>>;
 
 function attentionFile(root: string): string {
-  return path.join(root, '.nativ', 'attention.json');
+  return statePath(resolveState(root), 'attention');
 }
 
 function readCards(root: string): AttentionCard[] {

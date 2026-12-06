@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveState, statePath } from '../../modules/state/index.js';
-import { listSegments, readEvents } from '../activity/event-log.js';
+import { eventsDir, listSegments, readEvents } from '../activity/event-log.js';
 import type { ActivityEvent } from '../activity/event-types.js';
 import { resolveMainRoot } from '../root-resolver.js';
 import { foldScorecard, type RecordedDoers } from './fold.js';
@@ -120,10 +120,10 @@ function writeAtomic(file: string, rollup: Rollup): void {
 export function refreshRollup(root: string, tasks: ScoreTask[]): boolean {
   const dir = nativDir(root);
   fs.mkdirSync(dir, { recursive: true });
-  const lock = path.join(dir, 'scorecard.lock');
+  const lock = statePath(resolveState(root), 'scorecardLock');
   if (!acquire(lock)) return false;
   try {
-    const names = listSegments(statePath(resolveState(root), 'eventsDir'));
+    const names = listSegments(eventsDir(root));
     const through = names.length ? names[names.length - 1] : null;
     const { events } = readEvents(root);
     const next = mergeRollup(readRollup(root) ?? emptyRollup(), events, tasks, through);
