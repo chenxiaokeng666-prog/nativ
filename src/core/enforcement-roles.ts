@@ -220,8 +220,15 @@ function checkArchitectVerbs(p: Record<string, unknown>): Record<string, unknown
   return denyOutput(reason);
 }
 
-const RESEARCHER_ROLES = new Set(['researcher', 'nativ:researcher']);
-const DOCUMENTER_ROLES = new Set(['documenter', 'nativ:documenter']);
+/** The role's table id and its plugin-prefixed name; throws when the table has no such row. */
+function roleNames(id: string): Set<string> {
+  const row = ROLE_TABLE.find((r) => r.id === id);
+  if (!row) throw new Error(`role table has no ${id} row`);
+  return new Set([row.id, `nativ:${row.id}`]);
+}
+
+const RESEARCHER_ROLES = roleNames('researcher');
+const DOCUMENTER_ROLES = roleNames('documenter');
 
 /** Researchers write nothing; documenters write only doc paths. Denied in every mode. */
 function checkRoleScope(role: string, filePath: string, cwd: string, toolName: string): WriteCheckResult | null {

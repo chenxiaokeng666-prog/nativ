@@ -1,4 +1,5 @@
 /** Provider ids, families, roles and model shapes, kept low so core can import them. */
+import { rolesOfKind } from '../../modules/state/index.js';
 
 export const PROVIDER_FAMILIES = ['claude', 'openai', 'gemini', 'antigravity'] as const;
 export type ProviderFamily = (typeof PROVIDER_FAMILIES)[number];
@@ -35,10 +36,9 @@ export function normalizeProviderId(value: unknown): CurrentProviderId | null {
 }
 
 /** Roles a provider can be assigned to; the same list as the settings roles. */
-export const PROVIDER_ROLES = [
-  'architect', 'pm', 'worker', 'verifier', 'explorer', 'documenter', 'researcher', 'triage',
-] as const;
-export type ProviderRole = (typeof PROVIDER_ROLES)[number];
+export type ProviderRole =
+  'architect' | 'pm' | 'worker' | 'verifier' | 'explorer' | 'documenter' | 'researcher' | 'triage';
+export const PROVIDER_ROLES = rolesOfKind('harness') as ProviderRole[];
 
 export type ModelSource = 'cli' | 'api' | 'cache' | 'prices';
 
