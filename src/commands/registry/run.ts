@@ -1,6 +1,6 @@
 // Records for the db, queue, runs and mcp commands. Loaders go through the lazy wrappers.
 import { InvalidArgumentError } from 'commander';
-import { assignableRoles } from '../../modules/state/index.js';
+import { assignableRoles, HUMAN_ONLY_COMMANDS, MCP_TOOLS } from '../../modules/state/index.js';
 import type { CommandHandler, CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 type Wrappers = typeof import('../registry.js');
@@ -21,12 +21,10 @@ interface Def {
   options?: OptionSpec[];
   aliases?: string[];
   fn: keyof Wrappers;
-  mcpTool?: string;
-  humanOnly?: boolean;
 }
 
 function record(def: Def): CommandRecord {
-  const humanOnly = def.humanOnly ?? false;
+  const humanOnly = HUMAN_ONLY_COMMANDS.includes(def.id.replace('.', ' '));
   return {
     id: def.id,
     cli: {
@@ -36,7 +34,7 @@ function record(def: Def): CommandRecord {
       aliases: def.aliases,
       options: def.options ?? [],
     },
-    mcpTool: def.mcpTool ?? null,
+    mcpTool: MCP_TOOLS[def.id] ?? null,
     humanOnly,
     roles: humanOnly ? [] : assignableRoles(),
     load: async () => (await import('../registry.js'))[def.fn] as CommandHandler,
@@ -68,7 +66,7 @@ export const QUEUE_RECORDS: CommandRecord[] = [
   }),
   record({
     id: 'queue.stop', path: ['queue', 'stop'], usage: 'stop [targetDir]', fn: 'runQueueStop',
-    mcpTool: 'queue_stop', description: 'Ask the running queue to stop',
+    description: 'Ask the running queue to stop',
     options: [{ flags: '--now', help: 'Abort the active runs instead of waiting' }],
   }),
   record({
@@ -82,7 +80,7 @@ export const QUEUE_RECORDS: CommandRecord[] = [
   }),
   record({
     id: 'queue.status', path: ['queue', 'status'], usage: 'status [targetDir]', fn: 'runQueueStatus',
-    mcpTool: 'queue_status', description: 'Show the running queue', options: [JSON_OPT],
+    description: 'Show the running queue', options: [JSON_OPT],
   }),
 ];
 
@@ -111,13 +109,11 @@ export const RUNS_RECORDS: CommandRecord[] = [
 export const DB_RECORDS: CommandRecord[] = [
   record({
     id: 'db.status', path: ['db', 'status'], usage: 'status [targetDir]', fn: 'runDbStatus',
-    mcpTool: 'db_status',
     description: 'Show Dev/Prod connection health, engine, ping latency, and table count (masked URLs only)',
     options: [{ flags: '--json', help: 'Output status as JSON' }],
   }),
   record({
     id: 'db.inspect', path: ['db', 'inspect'], usage: 'inspect [targetDir]', fn: 'runDbInspect',
-    mcpTool: 'db_inspect',
     description: 'Print introspected table structures (columns, types, keys, indexes)',
     options: [
       { flags: '-e, --env <env>', help: 'Environment to inspect (dev or prod)', default: 'dev' },
@@ -127,7 +123,6 @@ export const DB_RECORDS: CommandRecord[] = [
   }),
   record({
     id: 'db.diff', path: ['db', 'diff'], usage: 'diff [targetDir]', fn: 'runDbDiff',
-    mcpTool: 'db_diff',
     description: 'Compute schema drift from Dev to Prod (or to .ai/db_schema.json with --target contract)',
     options: [
       { flags: '--target <target>', help: 'Comparison target (prod or contract)', default: 'prod' },
@@ -136,7 +131,7 @@ export const DB_RECORDS: CommandRecord[] = [
     ],
   }),
   record({
-    id: 'db.sync', path: ['db', 'sync'], usage: 'sync [targetDir]', fn: 'runDbSync', humanOnly: true,
+    id: 'db.sync', path: ['db', 'sync'], usage: 'sync [targetDir]', fn: 'runDbSync',
     description: 'Export a live schema (structure only) into .ai/db_schema.json; previews unless --yes is given',
     options: [
       { flags: '-s, --source <env>', help: 'Source environment (dev or prod)', default: 'dev' },

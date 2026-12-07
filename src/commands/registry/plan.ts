@@ -1,5 +1,5 @@
 // Records for the plan, learn and style commands, plus the helpers the other record files share.
-import { assignableRoles, ROLE_TABLE } from '../../modules/state/index.js';
+import { assignableRoles, HUMAN_ONLY_COMMANDS, MCP_TOOLS, ROLE_TABLE } from '../../modules/state/index.js';
 import type { CommandHandler, CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 export type Fn = (...a: unknown[]) => unknown;
@@ -12,13 +12,11 @@ export interface Def {
   options?: OptionSpec[];
   isDefault?: boolean;
   load: () => Promise<Fn>;
-  mcpTool?: string;
-  humanOnly?: boolean;
   roles?: string[];
 }
 
 export function record(def: Def): CommandRecord {
-  const humanOnly = def.humanOnly ?? false;
+  const humanOnly = HUMAN_ONLY_COMMANDS.includes(def.id.replace('.', ' '));
   return {
     id: def.id,
     cli: {
@@ -28,7 +26,7 @@ export function record(def: Def): CommandRecord {
       isDefault: def.isDefault,
       options: def.options ?? [],
     },
-    mcpTool: def.mcpTool ?? null,
+    mcpTool: MCP_TOOLS[def.id] ?? null,
     humanOnly,
     roles: humanOnly ? [] : def.roles ?? assignableRoles(),
     load: async () => (await def.load()) as CommandHandler,
@@ -73,7 +71,6 @@ const styleMod = () => import('../style.js');
 export const LEARN_RECORDS: CommandRecord[] = [
   record({
     id: 'learn.propose', path: ['learn', 'propose'], usage: 'propose <insight> [targetDir]',
-    mcpTool: 'learn_propose',
     description: 'Propose a lesson for later workers (it waits for a human to approve it)',
     options: [
       { flags: '--role <role>', help: 'Only workers with this role see it' },
@@ -89,7 +86,7 @@ export const LEARN_RECORDS: CommandRecord[] = [
     load: async () => (await learnMod()).runLearnPropose as Fn,
   }),
   record({
-    id: 'learn.approve', path: ['learn', 'approve'], usage: 'approve <id> [targetDir]', humanOnly: true,
+    id: 'learn.approve', path: ['learn', 'approve'], usage: 'approve <id> [targetDir]',
     description: 'Approve a proposed lesson so matching tasks carry it (interactive terminal only)',
     options: [NOTE('approved'), YES],
     load: async () => {
@@ -98,7 +95,7 @@ export const LEARN_RECORDS: CommandRecord[] = [
     },
   }),
   record({
-    id: 'learn.reject', path: ['learn', 'reject'], usage: 'reject <id> [targetDir]', humanOnly: true,
+    id: 'learn.reject', path: ['learn', 'reject'], usage: 'reject <id> [targetDir]',
     description: 'Reject a proposed or approved lesson (interactive terminal only)',
     options: [NOTE('rejected'), YES],
     load: async () => {
@@ -120,7 +117,6 @@ export const LEARN_RECORDS: CommandRecord[] = [
 export const PLAN_RECORDS: CommandRecord[] = [
   record({
     id: 'plan.propose', path: ['plan', 'propose'], usage: 'propose <taskId> [targetDir]',
-    mcpTool: 'plan_propose',
     description: 'Propose a change to one task (it waits for a human to approve it)',
     options: [
       {
@@ -149,7 +145,7 @@ export const PLAN_RECORDS: CommandRecord[] = [
     load: async () => (await planMod()).runPlanEdit as Fn,
   }),
   record({
-    id: 'plan.approve', path: ['plan', 'approve'], usage: 'approve <id> [targetDir]', humanOnly: true,
+    id: 'plan.approve', path: ['plan', 'approve'], usage: 'approve <id> [targetDir]',
     description: 'Approve a plan change and apply it (interactive terminal only)',
     options: [NOTE('approved'), YES],
     load: async () => {
@@ -158,7 +154,7 @@ export const PLAN_RECORDS: CommandRecord[] = [
     },
   }),
   record({
-    id: 'plan.reject', path: ['plan', 'reject'], usage: 'reject <id> [targetDir]', humanOnly: true,
+    id: 'plan.reject', path: ['plan', 'reject'], usage: 'reject <id> [targetDir]',
     description: 'Reject a plan change; the plan is not touched (interactive terminal only)',
     options: [NOTE('rejected'), YES],
     load: async () => {
@@ -191,7 +187,7 @@ export const STYLE_RECORDS: CommandRecord[] = [
     load: async () => (await styleMod()).runStyleShow as Fn,
   }),
   record({
-    id: 'style.decide', path: ['style', 'decide'], usage: 'decide <rule> [targetDir]', humanOnly: true,
+    id: 'style.decide', path: ['style', 'decide'], usage: 'decide <rule> [targetDir]',
     description: 'Settle a style conflict: follow "nativ" or "codebase" (human only)',
     options: [{ flags: '--follow <choice>', help: 'nativ or codebase', required: true }, YES],
     load: async () => {

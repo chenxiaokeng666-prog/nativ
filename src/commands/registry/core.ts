@@ -1,6 +1,6 @@
 // Records for the core commands (init, setup, status, ...).
 import { InvalidArgumentError } from 'commander';
-import { assignableRoles } from '../../modules/state/index.js';
+import { assignableRoles, MCP_TOOLS } from '../../modules/state/index.js';
 import { record, type Fn } from './plan.js';
 import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
@@ -38,7 +38,7 @@ const hasBinary = async () => (await import('../../core/setup/types.js')).defaul
 
 export const CORE_FIRST_RECORDS: CommandRecord[] = [
   record({
-    id: 'init', path: ['init'], usage: 'init [targetDir]', mcpTool: 'init',
+    id: 'init', path: ['init'], usage: 'init [targetDir]',
     description: 'Scaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code '
       + 'configuration in the target directory',
     options: [
@@ -82,7 +82,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     },
   }),
   record({
-    id: 'doctor', path: ['doctor'], usage: 'doctor [targetDir]', mcpTool: 'doctor',
+    id: 'doctor', path: ['doctor'], usage: 'doctor [targetDir]',
     description: 'Check the Claude Code integration for drift (MCP server, hooks, permissions, agents, '
       + 'providers) and repair it with --fix',
     options: [
@@ -142,7 +142,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     },
   }),
   record({
-    id: 'status', path: ['status'], usage: 'status [targetDir]', mcpTool: 'status',
+    id: 'status', path: ['status'], usage: 'status [targetDir]',
     description: 'Inspect current execution progress and telemetry from .ai/master_plan.json',
     options: [
       { flags: '-t, --telemetry', help: 'Display token usage, duration, and cost estimation telemetry' },
@@ -163,7 +163,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     load: async () => (await import('../watch.js')).runWatch as Fn,
   }),
   record({
-    id: 'validate', path: ['validate'], usage: 'validate [targetDir]', mcpTool: 'validate',
+    id: 'validate', path: ['validate'], usage: 'validate [targetDir]',
     description: 'Verify integrity of all .ai contracts, schemas, and agent profiles',
     options: [
       { flags: '--strict', help: 'Also run the plan check on every open task and exit 1 on a finding' },
@@ -187,7 +187,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     },
   }),
   record({
-    id: 'verify', path: ['verify'], usage: 'verify [taskId] [targetDir]', mcpTool: 'verify',
+    id: 'verify', path: ['verify'], usage: 'verify [taskId] [targetDir]',
     description: 'Execute task verification commands to prevent regressions and validate build health',
     options: [
       { flags: '-a, --all', help: 'Run verification commands for all completed tasks in the project' },
@@ -203,7 +203,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     load: async () => (await import('../verify.js')).runVerify as Fn,
   }),
   record({
-    id: 'bench', path: ['bench'], usage: 'bench [targetDir]', mcpTool: 'bench',
+    id: 'bench', path: ['bench'], usage: 'bench [targetDir]',
     description: 'Run synthetic evaluation benchmarks across concurrency, invariants, verifications, '
       + 'and telemetry',
     options: [
@@ -224,7 +224,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
 
 export const CORE_MID_RECORDS: CommandRecord[] = [
   record({
-    id: 'scorecard', path: ['scorecard'], usage: 'scorecard [targetDir]', mcpTool: 'scorecard',
+    id: 'scorecard', path: ['scorecard'], usage: 'scorecard [targetDir]',
     description: 'First try, scope, cost and quality per role and model',
     options: [
       { flags: '--by <by>', help: 'role, model or both (default both)' },
@@ -261,7 +261,7 @@ export const STUDIO_RECORDS: CommandRecord[] = [
 // Tools that exist only over MCP: no CLI command.
 export const MCP_ONLY_RECORDS: CommandRecord[] = [
   {
-    id: 'inbox', mcpTool: 'inbox', humanOnly: false, roles: assignableRoles(),
+    id: 'inbox', mcpTool: MCP_TOOLS['inbox'], humanOnly: false, roles: assignableRoles(),
     load: async () => { throw new Error('inbox has no CLI handler'); },
   },
 ];

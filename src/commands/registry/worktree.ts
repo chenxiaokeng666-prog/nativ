@@ -9,27 +9,25 @@ const WORKTREE_JSON: OptionSpec = { flags: '--json', help: 'Output result as JSO
 export const WORKTREE_RECORDS: CommandRecord[] = [
   record({
     id: 'worktree.create', path: ['worktree', 'create'], usage: 'create <taskId> [targetDir]',
-    mcpTool: 'worktree_create',
     description: 'Create an isolated git worktree branch for a task with mounted .ai/ contracts',
     options: [WORKTREE_JSON],
     load: async () => (await worktreeMod()).runWorktreeCreate as Fn,
   }),
   record({
-    id: 'worktree.list', path: ['worktree', 'list'], usage: 'list [targetDir]', mcpTool: 'worktree_list',
+    id: 'worktree.list', path: ['worktree', 'list'], usage: 'list [targetDir]',
     description: 'List active agent git worktrees',
     options: [{ flags: '--json', help: 'Output worktree list as JSON' }],
     load: async () => (await worktreeMod()).runWorktreeList as Fn,
   }),
   record({
     id: 'worktree.merge', path: ['worktree', 'merge'], usage: 'merge <taskId> [targetDir]',
-    mcpTool: 'worktree_merge',
     description: 'Merge and cleanup an agent git worktree branch (Safe Merge Gatekeeper enforced)',
     options: [{ flags: '-f, --force', help: 'Bypass Safe Merge Gatekeeper checks' }, WORKTREE_JSON],
     load: async () => (await worktreeMod()).runWorktreeMerge as Fn,
   }),
   record({
     id: 'worktree.remove', path: ['worktree', 'remove'], usage: 'remove <taskId> [targetDir]',
-    mcpTool: 'worktree_remove', aliases: ['cleanup'],
+    aliases: ['cleanup'],
     description: 'Safely remove an agent worktree and discard its branch without merging',
     options: [{ flags: '-f, --force', help: 'Force removal of worktree and branch' }, WORKTREE_JSON],
     load: async () => (await worktreeMod()).runWorktreeRemove as Fn,

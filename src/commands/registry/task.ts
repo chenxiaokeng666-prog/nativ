@@ -1,5 +1,7 @@
 // Records for the task, finding and escalation commands.
-import { assignableRoles, ROLE_TABLE } from '../../modules/state/index.js';
+import {
+  assignableRoles, HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS, MCP_TOOLS, ROLE_TABLE,
+} from '../../modules/state/index.js';
 import type { CommandHandler, CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 type Args = unknown[];
@@ -28,13 +30,19 @@ interface Def {
   options?: OptionSpec[];
   aliases?: string[];
   load: () => Promise<Fn>;
-  mcpTool?: string;
-  humanOnly?: boolean;
   roles?: string[];
 }
 
+// An option is human-only when the policy lists its command and long flag.
+function withPolicy(id: string, opt: OptionSpec): OptionSpec {
+  const flag = opt.flags.split(/[ ,]+/).find((f) => f.startsWith('--'));
+  const command = id.replace('.', ' ');
+  const listed = HUMAN_ONLY_OPTIONS.some((h) => h.command === command && h.flag === flag);
+  return listed ? { ...opt, humanOnly: true } : opt;
+}
+
 export function record(def: Def): CommandRecord {
-  const humanOnly = def.humanOnly ?? false;
+  const humanOnly = HUMAN_ONLY_COMMANDS.includes(def.id.replace('.', ' '));
   return {
     id: def.id,
     cli: {
@@ -42,9 +50,9 @@ export function record(def: Def): CommandRecord {
       usage: def.usage,
       description: def.description,
       aliases: def.aliases,
-      options: def.options ?? [],
+      options: (def.options ?? []).map((o) => withPolicy(def.id, o)),
     },
-    mcpTool: def.mcpTool ?? null,
+    mcpTool: MCP_TOOLS[def.id] ?? null,
     humanOnly,
     roles: humanOnly ? [] : def.roles ?? assignableRoles(),
     load: async () => (await def.load()) as CommandHandler,
@@ -66,7 +74,7 @@ export const TASK_GROUPS: GroupSpec[] = [
 
 export const TASK_RECORDS: CommandRecord[] = [
   record({
-    id: 'task.list', path: ['task', 'list'], usage: 'list [targetDir]', mcpTool: 'task_list',
+    id: 'task.list', path: ['task', 'list'], usage: 'list [targetDir]',
     description: 'List all project tasks with optional filters (--available, --status, --milestone, --json)',
     options: [
       { flags: '-a, --available', help: 'Show only available unblocked tasks ready for execution' },
@@ -82,7 +90,7 @@ export const TASK_RECORDS: CommandRecord[] = [
     },
   }),
   record({
-    id: 'task.add', path: ['task', 'add'], usage: 'add <title> [targetDir]', mcpTool: 'task_add',
+    id: 'task.add', path: ['task', 'add'], usage: 'add <title> [targetDir]',
     description: 'Append a task to .ai/master_plan.json with an auto-incremented ID (planned or --fast-path track)',
     options: [
       {
@@ -124,19 +132,19 @@ export const TASK_RECORDS: CommandRecord[] = [
     load: async () => (await taskMod()).runTaskAdd as Fn,
   }),
   record({
-    id: 'task.next', path: ['task', 'next'], usage: 'next [targetDir]', mcpTool: 'task_next',
+    id: 'task.next', path: ['task', 'next'], usage: 'next [targetDir]',
     description: 'Inspect the next executable task and its JIT contract slice',
     options: [{ flags: '--json', help: 'Output task information as JSON' }],
     load: async () => (await taskMod()).runTaskNext as Fn,
   }),
   record({
-    id: 'task.show', path: ['task', 'show'], usage: 'show <taskId> [targetDir]', mcpTool: 'task_show',
+    id: 'task.show', path: ['task', 'show'], usage: 'show <taskId> [targetDir]',
     description: 'Show one task in full, from the plan or from its archive file',
     options: [{ flags: '--json', help: 'Output the task as JSON' }],
     load: async () => (await import('../task/task-show.js')).runTaskShow as Fn,
   }),
   record({
-    id: 'task.start', path: ['task', 'start'], usage: 'start <taskId> [targetDir]', mcpTool: 'task_start',
+    id: 'task.start', path: ['task', 'start'], usage: 'start <taskId> [targetDir]',
     description: 'Claim a pending task whose dependencies are done and mark it in_progress',
     options: [
       { flags: '--agent <id>', help: 'Who claims the task (default: $NATIV_AGENT_ID)' },
@@ -154,11 +162,10 @@ export const TASK_RECORDS: CommandRecord[] = [
   }),
   record({
     id: 'task.complete', path: ['task', 'complete'], usage: 'complete <taskId> [targetDir]',
-    mcpTool: 'task_complete',
     description: 'Mark a task as completed (executes verification command unless --no-verify is passed)',
     options: [
       { flags: '-n, --notes <notes>', help: 'Completion notes or summary' },
-      { flags: '--no-verify', help: 'Skip automated verification command execution', humanOnly: true },
+      { flags: '--no-verify', help: 'Skip automated verification command execution' },
       { flags: '--timeout <ms>', help: 'Verification execution timeout in milliseconds', parser: INT },
       ISOLATION_ONE,
       CLEAN,
@@ -188,7 +195,6 @@ export const TASK_RECORDS: CommandRecord[] = [
   }),
   record({
     id: 'task.reclaim', path: ['task', 'reclaim'], usage: 'reclaim [taskId] [targetDir]',
-    mcpTool: 'task_reclaim',
     description: 'Put in_progress tasks whose agent stopped back to pending '
       + '(claims older than --older-than hours)',
     options: [
@@ -211,7 +217,7 @@ export const TASK_RECORDS: CommandRecord[] = [
     },
   }),
   record({
-    id: 'task.block', path: ['task', 'block'], usage: 'block <taskId> [targetDir]', mcpTool: 'task_block',
+    id: 'task.block', path: ['task', 'block'], usage: 'block <taskId> [targetDir]',
     description: 'Mark a task as blocked with a required reason',
     options: [{ flags: '-r, --reason <reason>', help: 'Reason why the task is blocked', required: true }],
     load: async () => {
@@ -221,7 +227,6 @@ export const TASK_RECORDS: CommandRecord[] = [
   }),
   record({
     id: 'task.escalate', path: ['task', 'escalate'], usage: 'escalate <taskId> [targetDir]',
-    mcpTool: 'task_escalate',
     description: 'Escalate an architectural/contract blocker to the Architect role (.ai/escalation.json)',
     options: [
       {
@@ -236,7 +241,6 @@ export const TASK_RECORDS: CommandRecord[] = [
   }),
   record({
     id: 'task.propose-patch', path: ['task', 'propose-patch'], usage: 'propose-patch <taskId> [targetDir]',
-    mcpTool: 'task_propose_patch',
     description: 'Propose a modification to .ai/db_schema.json or .ai/api_contracts.json '
       + 'through the Contract Governor',
     options: [
@@ -266,7 +270,7 @@ export const TASK_RECORDS: CommandRecord[] = [
     },
   }),
   record({
-    id: 'task.unlock', path: ['task', 'unlock'], usage: 'unlock <taskId> [targetDir]', humanOnly: true,
+    id: 'task.unlock', path: ['task', 'unlock'], usage: 'unlock <taskId> [targetDir]',
     description: 'Emergency override: let the task edit files outside its targetFiles '
       + '(contracts and secrets stay protected)',
     options: [
@@ -285,7 +289,7 @@ export const TASK_RECORDS: CommandRecord[] = [
 
 export const FINDING_RECORDS: CommandRecord[] = [
   record({
-    id: 'finding.add', path: ['finding', 'add'], usage: 'add <taskId> [targetDir]', mcpTool: 'finding_add',
+    id: 'finding.add', path: ['finding', 'add'], usage: 'add <taskId> [targetDir]',
     description: 'File one finding against a task',
     options: [
       {

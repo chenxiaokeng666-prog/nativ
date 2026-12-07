@@ -49,7 +49,7 @@ export const DESIGN_RECORDS: CommandRecord[] = [
 
 export const REVIEW_RECORDS: CommandRecord[] = [
   record({
-    id: 'review', path: ['review'], usage: 'review [ids...]', mcpTool: 'review',
+    id: 'review', path: ['review'], usage: 'review [ids...]',
     description: 'Run agent reviews of pending proposals (the reviewer decides, not the caller)',
     options: [
       { flags: '--kind <kind>', help: 'lesson, plan_change, style or escalation' },
@@ -67,7 +67,7 @@ export const REVIEW_RECORDS: CommandRecord[] = [
 
 export const DIGEST_RECORDS: CommandRecord[] = [
   record({
-    id: 'digest.list', path: ['digest', 'list'], usage: 'list', isDefault: true, mcpTool: 'digest',
+    id: 'digest.list', path: ['digest', 'list'], usage: 'list', isDefault: true,
     description: 'List digest entries',
     options: [
       { flags: '--unread', help: 'Only unread entries' },
@@ -81,7 +81,7 @@ export const DIGEST_RECORDS: CommandRecord[] = [
     },
   }),
   record({
-    id: 'digest.seen', path: ['digest', 'seen'], usage: 'seen [ids...]', humanOnly: true,
+    id: 'digest.seen', path: ['digest', 'seen'], usage: 'seen [ids...]',
     description: 'Mark entries as seen (human only)',
     options: [{ flags: '--all', help: 'Mark every entry' }, DIR],
     load: async () => {
@@ -90,7 +90,7 @@ export const DIGEST_RECORDS: CommandRecord[] = [
     },
   }),
   record({
-    id: 'digest.undo', path: ['digest', 'undo'], usage: 'undo <id>', humanOnly: true,
+    id: 'digest.undo', path: ['digest', 'undo'], usage: 'undo <id>',
     description: 'Undo an agent decision (human only)',
     options: [DIR],
     load: async () => {
@@ -102,7 +102,7 @@ export const DIGEST_RECORDS: CommandRecord[] = [
 
 export const TEST_RECORDS: CommandRecord[] = [
   record({
-    id: 'test.gen', path: ['test', 'gen'], usage: 'gen [targetDir]', mcpTool: 'test_gen',
+    id: 'test.gen', path: ['test', 'gen'], usage: 'gen [targetDir]',
     description: 'Synthesize API contract and DB integrity test suites from .ai/api_contracts.json '
       + 'and .ai/db_schema.json',
     options: [
@@ -121,7 +121,7 @@ export const TEST_RECORDS: CommandRecord[] = [
 
 export const TRIAGE_RECORDS: CommandRecord[] = [
   record({
-    id: 'triage', path: ['triage'], usage: 'triage [escalationId] [targetDir]', mcpTool: 'triage',
+    id: 'triage', path: ['triage'], usage: 'triage [escalationId] [targetDir]',
     description: 'Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending '
       + 'escalations: auto-resolve safe contract fixes or present a decision card',
     options: [
