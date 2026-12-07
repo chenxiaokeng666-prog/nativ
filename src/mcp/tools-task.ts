@@ -1,58 +1,48 @@
 import { z } from 'zod';
-import {
-  runTaskStart,
-  runTaskComplete,
-  runTaskBlock,
-  runTaskReclaim,
-  runTaskEscalate,
-  runTaskAdd,
-  getRoleGuide,
-  getRecommendedContractSlice,
-  runTaskProposePatch,
-} from '../commands/task.js';
+import { getRoleGuide, getRecommendedContractSlice, runTaskProposePatch } from '../commands/task.js';
 import { SUBAGENT_TYPES, ESCALATION_TYPES } from './tools-parts.js';
 import { runMilestoneArchive } from '../commands/milestone.js';
 import path from 'node:path';
 import pc from 'picocolors';
-import type { MasterPlanTask } from '../modules/state/index.js';
-import type { CurrentProviderId } from '../modules/execution/index.js';
 import { loadPlan, resolveState, statePath } from '../modules/state/index.js';
-import { listTasks, nextTask, showTask } from '../modules/app/index.js';
-import type { NextParts, ListParts } from '../modules/app/index.js';
-import { resolveSpecSlices, buildStyleSlice, taskEscalationHistory } from '../modules/contracts/index.js';
-import { loadSettings, resolveRole, roleForTask } from '../modules/settings/index.js';
-import { listModels } from '../modules/execution/index.js';
 import {
-  runWorktreeCreate,
-  runWorktreeList,
-  runWorktreeMerge,
-  runWorktreeRemove,
-} from '../commands/worktree.js';
+  listTasks, nextTask, showTask, addTask, startTask, completeTask, blockTask, reclaimTasks, escalateTask,
+  takeInboxLines, renderAdd, renderStart, renderComplete, renderBlock, renderReclaim, renderEscalate,
+} from '../modules/app/index.js';
+import type { Rendered, TextLine } from '../modules/app/index.js';
+import type { NextParts, ListParts } from '../modules/app/index.js';
+import { resolveSpecSlices, buildStyleSlice, taskEscalationHistory, planCheckRefusal } from '../modules/contracts/index.js';
+import { resolveTaskRole, queueOwnsLoop } from '../modules/execution/index.js';
 import { runVerify } from '../commands/verify.js';
 import { captureOutput } from './capture.js';
 import type { ToolContext } from './tools-parts.js';
+
+function printLine(line: TextLine): void {
+  if (line.err) console.error(line.text);
+  else console.log(line.text);
+}
+
+/** Prints rendered lines on their streams; the capture turns them into the tool text. */
+function printRendered(r: Rendered): void {
+  r.lines.forEach(printLine);
+  if (r.failed) process.exitCode = 1;
+}
+
+function printInbox(root: string, agent?: string): void {
+  takeInboxLines(root, agent).forEach(printLine);
+}
 
 const listParts: ListParts = {
   roleGuide: (t) => getRoleGuide(t.assignedSubagent),
   contractSlice: (t) => getRecommendedContractSlice(t.assignedSubagent),
 };
 
-// Same routing as the CLI: load the provider catalog only when a stronger model may apply.
-async function routedRole(root: string, task: MasterPlanTask) {
-  const role = roleForTask(task);
-  const first = resolveRole(root, role, task);
-  const wantsStronger = task.complexity === 'complex' && loadSettings(root).routing.allowStrongerModel;
-  if (!wantsStronger) return first;
-  const list = await listModels(root, first.provider as CurrentProviderId);
-  return resolveRole(root, role, task, list.models);
-}
-
 const nextParts: NextParts = {
   ...listParts,
   specSlices: (root, refs) => resolveSpecSlices(root, refs),
   style: (root, task) => buildStyleSlice(root, task),
   priorEscalations: (root, taskId) => taskEscalationHistory(root, taskId),
-  model: async (root, task) => (await routedRole(root, task)).model,
+  model: async (root, task) => (await resolveTaskRole(root, task)).model,
 };
 
 /** Reports a use case refusal the way the CLI does, so the tool text stays the same. */
@@ -188,8 +178,8 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
       title, description, assignedSubagent, milestone, verificationCommand, targetFiles, dependencies, fastPath,
       specRefs, complexity, acceptanceCriteria, fixes, verificationKind, notes, newMilestone, verifyTimeoutMs,
     }) =>
-      captureOutput(() =>
-        runTaskAdd(title, targetDir, {
+      captureOutput(async () => {
+        const options = {
           description,
           agent: assignedSubagent,
           milestone,
@@ -205,9 +195,10 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
           fixes: fixes?.map((f: { taskId: string; reason: string }) => `${f.taskId}:${f.reason}`),
           newMilestone,
           verifyTimeout: verifyTimeoutMs,
-          json: true,
-        }),
-      ),
+          };
+        const out = await addTask({ title, root: targetDir, options }, { planCheck: planCheckRefusal });
+        printRendered(renderAdd(out, true, getRoleGuide));
+      }),
   );
 
   registerNativTool(
@@ -221,7 +212,12 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
         agent: z.string().optional().describe('Your agent id, so parallel agents do not take the same task'),
       },
     },
-    ({ taskId, agent }) => captureOutput(() => runTaskStart(taskId, targetDir, { agent })),
+    ({ taskId, agent }) =>
+      captureOutput(async () => {
+        const out = await startTask({ taskId, root: targetDir, agent }, { planCheck: planCheckRefusal, queueOwnsLoop });
+        printRendered(renderStart(out, taskId));
+        if (out.ok) printInbox(targetDir, out.agent);
+      }),
   );
 
   registerNativTool(
@@ -242,7 +238,10 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
           throw new Error('skipVerify is not allowed over MCP. Only a human at a terminal can skip verification.');
         }
         const dir = chooseCompleteDir(targetDir, taskId, worktree);
-        await runTaskComplete(taskId, dir, { notes });
+        const humanTerminal = Boolean(process.stdin.isTTY);
+        const out = await completeTask({ taskId, root: dir, notes, humanTerminal });
+        printRendered(renderComplete(out, taskId));
+        if (out.ok) printInbox(dir);
       }),
   );
 
@@ -271,7 +270,7 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
         reason: z.string().min(1).describe('Why the task is blocked'),
       },
     },
-    ({ taskId, reason }) => captureOutput(() => runTaskBlock(taskId, reason, targetDir)),
+    ({ taskId, reason }) => captureOutput(async () => printRendered(renderBlock(await blockTask({ taskId, reason, root: targetDir })))),
   );
 
   registerNativTool(
@@ -286,7 +285,10 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
       },
     },
     ({ taskId, olderThanHours, dryRun }) =>
-      captureOutput(() => runTaskReclaim(taskId, targetDir, { olderThan: olderThanHours, dryRun, json: true })),
+      captureOutput(async () => {
+        const input = { taskId, root: targetDir, olderThan: olderThanHours, dryRun };
+        printRendered(renderReclaim(await reclaimTasks(input, { forceAllowed: () => true }), true));
+      }),
   );
 
   registerNativTool(
@@ -302,7 +304,10 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
       },
     },
     ({ taskId, type, details, affected }) =>
-      captureOutput(() => runTaskEscalate(taskId, targetDir, { type, details, affected: affected?.join(',') })),
+      captureOutput(async () => {
+        const input = { taskId, root: targetDir, type, details, affected: affected?.join(',') };
+        printRendered(renderEscalate(await escalateTask(input, { contractsBase: process.cwd() })));
+      }),
   );
 
   registerNativTool(
@@ -335,52 +340,5 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
           json: true,
         }),
       ),
-  );
-
-  // ─── Worktree lifecycle tools ──────────────────────────────────────────────
-
-  registerNativTool(
-    'worktree_create',
-    {
-      description: 'Create an isolated Git worktree branch for a task with mounted .ai/ contracts (JSON).',
-      inputSchema: {
-        taskId: z.string().min(1).describe('Task ID, e.g. task-12'),
-      },
-    },
-    ({ taskId }) => captureOutput(() => runWorktreeCreate(taskId, targetDir, { json: true })),
-  );
-
-  registerNativTool(
-    'worktree_list',
-    {
-      description: 'List active agent Git worktrees and their branch mapping (JSON).',
-      inputSchema: {},
-    },
-    () => captureOutput(() => runWorktreeList(targetDir, { json: true })),
-  );
-
-  registerNativTool(
-    'worktree_merge',
-    {
-      description: 'Merge an agent worktree branch into the base branch (enforces Safe Merge Gatekeeper unless ' +
-        'force is true).',
-      inputSchema: {
-        taskId: z.string().min(1).describe('Task ID, e.g. task-12'),
-        force: z.boolean().optional().describe('Bypass Safe Merge Gatekeeper checks'),
-      },
-    },
-    ({ taskId, force }) => captureOutput(() => runWorktreeMerge(taskId, targetDir, { force, json: true })),
-  );
-
-  registerNativTool(
-    'worktree_remove',
-    {
-      description: 'Safely remove an agent worktree and discard its branch without merging.',
-      inputSchema: {
-        taskId: z.string().min(1).describe('Task ID, e.g. task-12'),
-        force: z.boolean().optional().describe('Force removal'),
-      },
-    },
-    ({ taskId, force }) => captureOutput(() => runWorktreeRemove(taskId, targetDir, { force, json: true })),
   );
 }

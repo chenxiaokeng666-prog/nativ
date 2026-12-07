@@ -4,3 +4,6 @@ export * from './plan.js';
 export * from './milestone.js';
 export * from './review.js';
 export * from './task-read.js';
+export * from './task-reclaim.js';
+export * from './task-escalate.js';
+export * from './task-text.js';

@@ -8,6 +8,7 @@ import { packageVersion } from '../core/version.js';
 import { MCP_TOOLS } from '../modules/state/index.js';
 import { registerMcpResources, MCP_RESOURCES } from './resources.js';
 import { registerTaskTools } from './tools-task.js';
+import { registerWorktreeTools } from './tools-worktree.js';
 import { registerPlanTools } from './tools-plan.js';
 import { registerProjectTools } from './tools-project.js';
 import { registerPartTools } from './tools-parts.js';
@@ -74,6 +75,7 @@ export function createMcpServer(targetDirArg?: string): McpServer {
 
   const ctx = { targetDir, registerNativTool, chooseCompleteDir };
   registerTaskTools(ctx);
+  registerWorktreeTools(ctx);
   registerPlanTools(ctx);
   registerProjectTools(ctx);
   registerPartTools(ctx);

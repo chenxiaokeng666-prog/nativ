@@ -1,20 +1,9 @@
 import path from 'node:path';
 import pc from 'picocolors';
-import {
-  EscalationRecord,
-  EscalationType,
-  ESCALATION_TYPES,
-  MasterPlanTask,
-} from '../../scanner/types.js';
-import {
-  ContractGovernor,
-  ContractPatch,
-  appendEscalation,
-} from '../../governor/index.js';
-import { withPlanLock } from '../../core/lock-manager.js';
-import { getPlanPath, stateRel, ProposePatchOptions } from './task-common.js';
-import { emitTaskEvent } from './task-lifecycle.js';
-import { droppedRefusal } from '../../core/task-claims.js';
+import { ContractGovernor, ContractPatch } from '../../governor/index.js';
+import { escalateTask, renderEscalate } from '../../modules/app/index.js';
+import { getPlanPath, ProposePatchOptions } from './task-common.js';
+import { printRendered } from './task-lifecycle.js';
 
 export async function runTaskEscalate(
   taskId: string,
@@ -25,80 +14,9 @@ export async function runTaskEscalate(
     affected?: string;
   } = {}
 ) {
-  const requestedType = options.type?.trim();
-  if (requestedType && !(ESCALATION_TYPES as readonly string[]).includes(requestedType)) {
-    console.error(pc.red(`\n✖ Unknown escalation type "${requestedType}". Use one of: ${ESCALATION_TYPES.join(', ')}\n`));
-    process.exitCode = 1;
-    return;
-  }
-  const escType = (requestedType || 'architectural_ambiguity') as EscalationType;
-
-  const { targetDir, planPath } = getPlanPath(targetDirArg);
-  let escalated = false;
-  await withPlanLock(planPath, (plan, ctx) => {
-    let foundTask: MasterPlanTask | null = null;
-    for (const m of plan.milestones) {
-      const t = m.tasks.find((task) => task.id === taskId);
-      if (t) {
-        foundTask = t;
-        break;
-      }
-    }
-
-    if (!foundTask) {
-      ctx.abort();
-      console.error(pc.red(`\n✖ Task [${taskId}] not found in .ai/master_plan.json\n`));
-      process.exitCode = 1;
-      return;
-    }
-
-    const why = droppedRefusal(foundTask);
-    if (why) {
-      ctx.abort();
-      console.error(pc.red(`\n✖ ${why}\n`));
-      process.exitCode = 1;
-      return;
-    }
-
-    const affectedContracts = options.affected
-      ? options.affected.split(',').map((s) => s.trim())
-      : [stateRel('dbSchema'), stateRel('apiContracts')];
-
-    const summary = options.details || `Task ${taskId} blocked by ${escType}`;
-
-    const reportedBy = foundTask.assignedSubagent;
-    // Locked append: the id is numbered under the escalation file lock, so concurrent
-    // escalations (and circuit-breaker trips) never collide or overwrite each other.
-    const escId = appendEscalation(
-      targetDir,
-      (id): EscalationRecord => ({
-        id,
-        taskId,
-        type: escType,
-        reportedBy,
-        timestamp: new Date().toISOString(),
-        summary,
-        details: options.details || '',
-        affectedContracts,
-        status: 'pending_review',
-      }),
-      { style: 'sequential', position: 'last', projectName: plan.projectName },
-    );
-
-    foundTask.status = 'blocked';
-    foundTask.notes = `Escalated [${escId}]: ${summary}`;
-    escalated = true;
-
-    console.log(pc.bold(pc.yellow(`\n🚨 Task [${pc.bold(taskId)}] Escalated to the Architect!`)));
-    console.log(pc.dim('  Escalation ID:      ') + pc.cyan(escId));
-    console.log(pc.dim('  Type:               ') + pc.white(escType));
-    console.log(pc.dim('  Reported By:        ') + pc.magenta(`[${foundTask.assignedSubagent}]`));
-    console.log(pc.dim('  Affected Contracts: ') + pc.white(affectedContracts.join(', ')));
-    console.log(pc.dim('  Details:            ') + pc.yellow(summary));
-    console.log(pc.dim('\nNext Step for the Architect:'));
-    console.log(pc.white(`  Ask the architect agent (Claude Code, or Antigravity if that is your host) to review .ai/escalation.json, update the affected contracts, and unblock the task. \`nativ triage\` can assess it first.\n`));
-  });
-  if (escalated) emitTaskEvent(targetDir, taskId, 'escalate');
+  const { targetDir } = getPlanPath(targetDirArg);
+  const input = { taskId, root: targetDir, ...options };
+  printRendered(renderEscalate(await escalateTask(input, { contractsBase: process.cwd() })));
 }
 
 export async function runTaskProposePatch(targetDirArg: string | undefined, options: ProposePatchOptions) {
