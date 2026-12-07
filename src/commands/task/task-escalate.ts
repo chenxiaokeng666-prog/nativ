@@ -1,6 +1,5 @@
-import path from 'node:path';
 import pc from 'picocolors';
-import { ContractGovernor, ContractPatch } from '../../governor/index.js';
+import { proposePatch } from '../../modules/contracts/index.js';
 import { escalateTask, renderEscalate } from '../../modules/app/index.js';
 import { getPlanPath, ProposePatchOptions } from './task-common.js';
 import { printRendered } from './task-lifecycle.js';
@@ -20,28 +19,7 @@ export async function runTaskEscalate(
 }
 
 export async function runTaskProposePatch(targetDirArg: string | undefined, options: ProposePatchOptions) {
-  const targetDir = path.resolve(targetDirArg || process.cwd());
-
-  let parsedValue = options.value;
-  if (typeof options.value === 'string') {
-    try {
-      parsedValue = JSON.parse(options.value);
-    } catch {
-      parsedValue = options.value;
-    }
-  }
-
-  const patch: ContractPatch = {
-    taskId: options.taskId,
-    target: options.target,
-    operation: options.operation,
-    path: options.path,
-    value: parsedValue,
-    reason: options.reason || 'No reason provided',
-    baseHash: options.baseHash,
-  };
-
-  const verdict = ContractGovernor.evaluate(targetDir, patch);
+  const verdict = proposePatch(targetDirArg, options);
 
   if (options.json) {
     console.log(JSON.stringify(verdict, null, 2));

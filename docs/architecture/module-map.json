@@ -201,6 +201,8 @@
         "src/core/style/style-store.ts",
         "src/core/test-generator.ts",
         "src/core/test-generator-types.ts",
+        "src/core/test-gen-run.ts",
+        "src/governor/propose-patch.ts",
         "src/modules/contracts/**"
       ]
     },

@@ -16,3 +16,5 @@ export * from '../../core/style/style-store.js';
 export * from '../../core/test-generator.js';
 export * from '../../core/test-generator-types.js';
 export * from '../../core/plan-check.js';
+export * from '../../core/test-gen-run.js';
+export * from '../../governor/propose-patch.js';

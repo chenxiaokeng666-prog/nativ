@@ -1,12 +1,11 @@
 import path from 'node:path';
 import { z } from 'zod';
-import { runTestGen } from '../commands/test-gen.js';
+import { runTestGeneration, testGenJson, TEST_FRAMEWORKS } from '../modules/contracts/index.js';
 import { projectStatus } from '../modules/app/index.js';
 import { initProject } from '../tools/init.js';
 import { validateContracts, styleSummary } from '../tools/validate.js';
 import { runDoctorChecks } from '../tools/doctor.js';
 import { runAndSaveBenchmarks } from '../tools/bench.js';
-import { TEST_FRAMEWORKS } from '../core/test-generator-types.js';
 import { captureOutput } from './capture.js';
 import type { ToolContext } from './tools-parts.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -110,7 +109,11 @@ export function registerProjectTools({ targetDir, registerNativTool }: ToolConte
           return { content: [{ type: 'text', text }], isError: true };
         }
       }
-      return captureOutput(() => runTestGen(targetDir, { output, framework, baseUrl, dryRun, json: true }));
+      const out = testGenJson(runTestGeneration(targetDir, { output, framework, baseUrl, dryRun }));
+      return captureOutput(async () => {
+        console.log(out.text);
+        if (out.failed) process.exitCode = 1;
+      });
     },
   );
 

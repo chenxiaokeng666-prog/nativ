@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getRoleGuide, getRecommendedContractSlice, runTaskProposePatch } from '../commands/task.js';
+import { getRoleGuide, getRecommendedContractSlice } from '../commands/task.js';
 import { SUBAGENT_TYPES, ESCALATION_TYPES } from './tools-parts.js';
 import path from 'node:path';
 import pc from 'picocolors';
@@ -12,7 +12,7 @@ import {
 import type { Rendered, TextLine } from '../modules/app/index.js';
 import type { NextParts, ListParts } from '../modules/app/index.js';
 import {
-  resolveSpecSlices, buildStyleSlice, taskEscalationHistory, planCheckRefusal,
+  resolveSpecSlices, buildStyleSlice, taskEscalationHistory, planCheckRefusal, proposePatch, proposePatchJson,
 } from '../modules/contracts/index.js';
 import { resolveTaskRole, queueOwnsLoop } from '../modules/execution/index.js';
 import { captureOutput } from './capture.js';
@@ -339,17 +339,11 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
       },
     },
     ({ taskId, target, operation, path: targetPath, value, reason, baseHash }) =>
-      captureOutput(() =>
-        runTaskProposePatch(targetDir, {
-          taskId,
-          target,
-          operation,
-          path: targetPath,
-          value,
-          reason,
-          baseHash,
-          json: true,
-        }),
-      ),
+      captureOutput(async () => {
+        const request = { taskId, target, operation, path: targetPath, value, reason, baseHash };
+        const out = proposePatchJson(proposePatch(targetDir, request));
+        console.log(out.text);
+        if (out.failed) process.exitCode = 1;
+      }),
   );
 }

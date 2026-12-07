@@ -2,15 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, type SpawnOptions } from 'node:child_process';
 import pc from 'picocolors';
-import type { DatabaseEnv, TableSchema } from '../db/types.js';
-import { diffSchemas, loadContractTables } from '../db/diff.js';
+import {
+  diffReport, diffSchemas, inspectReport, introspectEnv, keyFamily, loadContractTables,
+  resolveConnections,
+} from '../modules/db/index.js';
+import type { DatabaseEnv } from '../modules/db/index.js';
+import { resolveState, statePath } from '../modules/state/index.js';
 import { DEFAULT_STUDIO_PORT, startStudioServer, writeContractSchema } from '../server/studio-server.js';
 import { renderStudioHtml } from '../server/studio-ui.js';
 import { isInteractive, refuseHeadless } from '../core/human-gate.js';
 import { createStudioSession } from '../server/studio-session.js';
-import { resolveState, statePath } from '../modules/state/index.js';
-import { resolveConnections } from '../db/env-parser.js';
-import { introspectEnv, keyFamily } from './db/db-introspect.js';
 import { printStatusLine, printDiff, printInspectTables } from './db/db-formatter.js';
 
 function resolveDir(targetDirArg?: string): string {
@@ -58,36 +59,25 @@ export async function runDbInspect(
   const env = parseEnvOption(options.env, 'dev');
   if (!env) return;
   const targetDir = resolveDir(targetDirArg);
-  const result = await introspectEnv(targetDir, env);
+  const report = await inspectReport(targetDir, env, options.table);
 
-  if (!result.status.connected) {
-    if (options.json) console.log(JSON.stringify({ status: result.status, tables: [] }, null, 2));
-    else console.error(pc.red(`\n✖ ${env.toUpperCase()} database unavailable: ${result.status.error}\n`));
+  if (report.kind === 'unavailable') {
+    if (options.json) console.log(JSON.stringify({ status: report.result.status, tables: [] }, null, 2));
+    else console.error(pc.red(`\n✖ ${env.toUpperCase()} database unavailable: ${report.result.status.error}\n`));
     process.exitCode = 1;
     return;
   }
-
-  const isCollection = result.status.entityType === 'collection';
-  const entityWord = isCollection ? 'Collections' : 'Tables';
-  const singleEntityWord = isCollection ? 'Collection' : 'Table';
-
-  let tables = result.tables;
-  if (options.table) {
-    const wanted = options.table.toLowerCase();
-    tables = tables.filter((t) => t.name.toLowerCase() === wanted);
-    if (!tables.length) {
-      console.error(pc.red(`\n✖ ${singleEntityWord} "${options.table}" not found in ${env.toUpperCase()}.\n`));
-      process.exitCode = 1;
-      return;
-    }
+  if (report.kind === 'missing') {
+    console.error(pc.red(`\n✖ ${report.word} "${options.table}" not found in ${env.toUpperCase()}.\n`));
+    process.exitCode = 1;
+    return;
   }
-
+  const { result, tables, collection } = report;
   if (options.json) {
     console.log(JSON.stringify({ status: result.status, tables }, null, 2));
     return;
   }
-
-  printInspectTables(env, result.status.maskedUrl, tables, entityWord, isCollection);
+  printInspectTables(env, result.status.maskedUrl, tables, collection ? 'Collections' : 'Tables', collection);
 }
 
 export async function runDbDiff(
@@ -100,37 +90,16 @@ export async function runDbDiff(
     process.exitCode = 1;
     return;
   }
-  const targetDir = resolveDir(targetDirArg);
-
-  const dev = await introspectEnv(targetDir, 'dev');
-  if (!dev.status.connected) {
-    console.error(pc.red(`\n✖ Dev database unavailable: ${dev.status.error}\n`));
+  const report = await diffReport(resolveDir(targetDirArg), target);
+  if (report.kind === 'unavailable') {
+    printDiffUnavailable(report.env, report.error);
     process.exitCode = 1;
     return;
   }
+  if (options.json) console.log(JSON.stringify(report.diff, null, 2));
+  else printDiff(report.diff, target === 'contract' ? contractLabel(resolveDir(targetDirArg)) : 'Prod');
 
-  let targetTables: TableSchema[];
-  let targetLabel: string;
-  if (target === 'contract') {
-    targetTables = loadContractTables(targetDir);
-    targetLabel = contractLabel(targetDir);
-  } else {
-    const prod = await introspectEnv(targetDir, 'prod');
-    if (!prod.status.connected) {
-      console.error(pc.red(`\n✖ Prod database unavailable: ${prod.status.error}`));
-      console.log(pc.yellow('  Tip: use --target contract to compare Dev against .ai/db_schema.json instead.\n'));
-      process.exitCode = 1;
-      return;
-    }
-    targetTables = prod.tables;
-    targetLabel = 'Prod';
-  }
-
-  const diff = diffSchemas(dev.tables, targetTables);
-  if (options.json) console.log(JSON.stringify(diff, null, 2));
-  else printDiff(diff, targetLabel);
-
-  const s = diff.summary;
+  const s = report.diff.summary;
   if (options.exitCode && s.addedTablesCount + s.alteredTablesCount + s.droppedTablesCount > 0) process.exitCode = 1;
 }
 
@@ -138,6 +107,15 @@ export async function runDbDiff(
 function contractLabel(targetDir: string): string {
   const file = statePath(resolveState(targetDir), 'dbSchema');
   return path.relative(targetDir, file).split(path.sep).join('/');
+}
+
+function printDiffUnavailable(env: 'dev' | 'prod', error?: string | null): void {
+  if (env === 'dev') {
+    console.error(pc.red(`\n✖ Dev database unavailable: ${error}\n`));
+    return;
+  }
+  console.error(pc.red(`\n✖ Prod database unavailable: ${error}`));
+  console.log(pc.yellow('  Tip: use --target contract to compare Dev against .ai/db_schema.json instead.\n'));
 }
 
 /** Exports a live schema into .ai/db_schema.json. Previews unless --yes is passed. */

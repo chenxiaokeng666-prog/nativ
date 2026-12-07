@@ -1,10 +1,17 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { runDbStatus, runDbInspect, runDbDiff } from '../commands/db.js';
+import { dbStatusJson, dbInspectJson, dbDiffJson } from '../modules/db/index.js';
+import type { ReportText } from '../modules/db/index.js';
 import { readScorecard, renderScorecardJson } from '../modules/app/index.js';
 import { runQueueStatus, runQueueStop } from '../commands/queue.js';
 import { captureOutput } from './capture.js';
 export { SUBAGENT_TYPES, ESCALATION_TYPES } from '../scanner/types.js';
+
+// Prints report lines on their streams; the capture turns them into the tool text.
+function printReport(out: ReportText): void {
+  out.lines.forEach((line) => (line.err ? console.error(line.text) : console.log(line.text)));
+  if (out.failed) process.exitCode = 1;
+}
 
 export type ToolContext = {
   targetDir: string;
@@ -65,7 +72,7 @@ export function registerPartTools({ targetDir, registerNativTool }: ToolContext)
         'credentials are returned.',
       inputSchema: {},
     },
-    () => captureOutput(() => runDbStatus(targetDir, { json: true }), { errorOnExitCode: false }),
+    () => captureOutput(async () => printReport(await dbStatusJson(targetDir)), { errorOnExitCode: false }),
   );
 
   registerNativTool(
@@ -78,7 +85,7 @@ export function registerPartTools({ targetDir, registerNativTool }: ToolContext)
         table: z.string().optional().describe('Only return a single table or collection'),
       },
     },
-    ({ env, table }) => captureOutput(() => runDbInspect(targetDir, { env: env ?? 'dev', table, json: true })),
+    ({ env, table }) => captureOutput(async () => printReport(await dbInspectJson(targetDir, env ?? 'dev', table))),
   );
 
   registerNativTool(
@@ -90,6 +97,6 @@ export function registerPartTools({ targetDir, registerNativTool }: ToolContext)
         target: z.enum(['contract', 'prod']).optional().describe('Comparison target (default contract)'),
       },
     },
-    ({ target }) => captureOutput(() => runDbDiff(targetDir, { target: target ?? 'contract', json: true })),
+    ({ target }) => captureOutput(async () => printReport(await dbDiffJson(targetDir, target ?? 'contract'))),
   );
 }

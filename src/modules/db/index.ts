@@ -5,3 +5,4 @@ export * from '../../db/env-parser.js';
 export * from '../../db/introspector.js';
 export * from '../../db/sqlite.js';
 export * from '../../db/types.js';
+export * from '../../db/db-report.js';
