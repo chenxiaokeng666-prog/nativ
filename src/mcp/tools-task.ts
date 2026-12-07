@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getRoleGuide, getRecommendedContractSlice } from '../commands/task.js';
+import { getRoleGuide, getRecommendedContractSlice } from '../modules/state/index.js';
 import { SUBAGENT_TYPES, ESCALATION_TYPES } from './tools-parts.js';
 import path from 'node:path';
 import pc from 'picocolors';

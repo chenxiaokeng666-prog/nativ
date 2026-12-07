@@ -12,3 +12,4 @@ export * from './state-paths.js';
 export * from './command-policy.js';
 export { resolvePerson } from '../../core/identity.js';
 export { resolveGitHead } from '../../core/git-head.js';
+export * from './role-guides.js';
