@@ -15,4 +15,9 @@ export * from '../../governor/store.js';
 export * as escalationStore from './escalation-store.js';
 export * from '../../governor/types.js';
 export { recordGateResult, humanOnlyRelease, resetAttempts, MAX_GATE_ATTEMPTS } from '../../core/attempts.js';
-export { checkPlanChange, isRefusal, proposePlanChange } from '../../core/plan-changes.js';
+export {
+  checkPlanChange, isRefusal, proposePlanChange, editPlanDirect, ownerHeld, decidePlanChange,
+  loadPlanChanges, listPlanChanges, changeContent, PLAN_CHANGE_STATUSES,
+  type EditPlanInput, type DecideOptions, type PlanChangeDecision, type PlanChange,
+  type PlanChangeRefusal, type PlanChangeStatus,
+} from '../../core/plan-changes.js';
