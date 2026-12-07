@@ -3,6 +3,7 @@ export * from '../../core/lock-manager.js';
 export * from '../../core/root-resolver.js';
 export * from '../../core/doc-paths.js';
 export * from '../../core/redact.js';
+export * from '../../core/roles.js';
 export * from '../../scanner/context-builder.js';
 export * from '../../scanner/detector.js';
 export * from '../../scanner/types.js';
