@@ -9,7 +9,7 @@ import {
   takeInboxLines, archiveMilestone, renderArchive, verifyTasks, renderVerifyJson,
   renderAdd, renderStart, renderComplete, renderBlock, renderReclaim, renderEscalate,
 } from '../modules/app/index.js';
-import type { Rendered, TextLine } from '../modules/app/index.js';
+import { printLine, printRendered } from '../tools/print-rendered.js';
 import type { NextParts, ListParts } from '../modules/app/index.js';
 import {
   resolveSpecSlices, buildStyleSlice, taskEscalationHistory, planCheckRefusal, proposePatch, proposePatchJson,
@@ -17,17 +17,6 @@ import {
 import { resolveTaskRole, queueOwnsLoop } from '../modules/execution/index.js';
 import { captureOutput } from './capture.js';
 import type { ToolContext } from './tools-parts.js';
-
-function printLine(line: TextLine): void {
-  if (line.err) console.error(line.text);
-  else console.log(line.text);
-}
-
-/** Prints rendered lines on their streams; the capture turns them into the tool text. */
-function printRendered(r: Rendered): void {
-  r.lines.forEach(printLine);
-  if (r.failed) process.exitCode = 1;
-}
 
 function printInbox(root: string, agent?: string): void {
   takeInboxLines(root, agent).forEach(printLine);

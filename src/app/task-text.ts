@@ -79,7 +79,8 @@ function integrityLines(i: IntegrityRefusal): TextLine[] {
   lines.push(err(pc.dim(`  Compared against ${i.comparedTo} (${i.baselineRef}).`)));
   lines.push(err(pc.yellow(`  Circuit Breaker: ${i.failures}/${i.maxThreshold} failures`)));
   if (!i.tripped) {
-    lines.push(err(pc.white('  Restore the tests (or strengthen them) and retry. If removing them is intended, escalate:')));
+    lines.push(err(pc.white('  Restore the tests (or strengthen them) and retry. ' +
+      'If removing them is intended, escalate:')));
     lines.push(err(pc.white(`  nativ task escalate ${i.taskId} --type architectural_ambiguity --details "..."\n`)));
     return lines;
   }
@@ -266,7 +267,8 @@ function addTextLines(
   lines.push(out(pc.dim('  Verify:   ') + verify));
   if (task.dependencies.length) lines.push(out(pc.dim('  Deps:     ') + task.dependencies.join(', ')));
   if (retires?.proposalId) {
-    lines.push(out(pc.yellow(`  Retires:  proposal ${retires.proposalId} for ${retires.paths.join(', ')}. ${retires.note}`)));
+    lines.push(out(pc.yellow(`  Retires:  proposal ${retires.proposalId} for ${retires.paths.join(', ')}. ` +
+        retires.note)));
   }
   if (retires?.refusal) lines.push(out(pc.red(`  Retires:  ${retires.refusal} ${retires.note}`)));
   lines.push(out(pc.dim('\n  Start it: ') + pc.white(`nativ task start ${task.id}\n`)));

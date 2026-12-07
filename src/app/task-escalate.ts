@@ -41,7 +41,8 @@ export async function escalateTask(
   const { taskId } = input;
   const requestedType = input.type?.trim();
   if (requestedType && !(ESCALATION_TYPES as readonly string[]).includes(requestedType)) {
-    return refused('bad_type', `Unknown escalation type "${requestedType}". Use one of: ${ESCALATION_TYPES.join(', ')}`);
+    return refused('bad_type', `Unknown escalation type "${requestedType}". ` +
+      `Use one of: ${ESCALATION_TYPES.join(', ')}`);
   }
   const escType = (requestedType || 'architectural_ambiguity') as EscalationType;
   const targetDir = path.resolve(input.root);

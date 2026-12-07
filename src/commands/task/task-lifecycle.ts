@@ -9,7 +9,7 @@ import {
   blockTask, completeTask, startTask, editPlan, emitTaskEvent, recordOverride, startCheckout,
   renderStart, renderBlock, renderComplete, takeInboxLines,
 } from '../../modules/app/index.js';
-import type { Rendered, TextLine } from '../../modules/app/index.js';
+import { printLine, printRendered } from '../../tools/print-rendered.js';
 import { getPlanPath, planCheckRefusal, TaskUnlockOptions, TaskCompleteOptions } from './task-common.js';
 
 // Old import paths keep working; the helpers now live in the app module.
@@ -31,16 +31,7 @@ function fail(message: string): void {
   process.exitCode = 1;
 }
 
-/** Prints rendered lines on their streams and sets the exit code when the action failed. */
-export function printRendered(r: Rendered): void {
-  for (const line of r.lines) printLine(line);
-  if (r.failed) process.exitCode = 1;
-}
-
-function printLine(line: TextLine): void {
-  if (line.err) console.error(line.text);
-  else console.log(line.text);
-}
+export { printRendered };
 
 export async function runTaskStart(taskId: string, targetDirArg?: string, options: TaskStartOptions = {}) {
   if (options.force && refuseHeadless('nativ task start --force')) return;

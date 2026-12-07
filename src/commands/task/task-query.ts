@@ -143,7 +143,8 @@ function printNextState(r: NextOk) {
     console.log(pc.bold(pc.red(`\n✖ Milestone [${r.milestoneId}] has blocked tasks.`)));
     console.log(pc.yellow('Run `nativ status` to review blockers.\n'));
   } else if (r.state === 'waiting') {
-    console.log(pc.bold(pc.yellow(`\n⚠ Milestone [${r.milestoneId}] has no immediately executable tasks due to unresolved dependencies.\n`)));
+    console.log(pc.bold(pc.yellow(`\n⚠ Milestone [${r.milestoneId}] has no immediately executable tasks ` +
+      'due to unresolved dependencies.\n')));
   }
 }
 
