@@ -1,5 +1,18 @@
+import { PALETTE_COMMANDS } from '../../../modules/state/index.js';
+
+// Policy rows as a single-quoted script literal (rows hold no quotes).
+export function namedCommands(table: [string, string][] = PALETTE_COMMANDS): string {
+  for (const row of table) {
+    if (row.some((field) => /['\\\n\r]/.test(field))) {
+      throw new Error(`Palette command row has a quote, backslash or newline: ${JSON.stringify(row)}`);
+    }
+  }
+  const rows = table.map(([cmd, words]) => `['${cmd}', '${words}']`);
+  return `[${rows.join(', ')}]`;
+}
+
 // The first palette commands: theme and dispatching the next ready task.
-export const commandsScript = String.raw`  // ─── Palette commands ──────────────────────────────────────────────────────
+export const commandsScript = String.raw`  // ─── Palette commands ────────────────────────────────────────────────────
   Studio.hasKey = function () { return !!pipe.session.human; };
 
   function nextReadyTask() {
@@ -37,10 +50,7 @@ export const commandsScript = String.raw`  // ─── Palette commands ──�
     } else { fallbackCopy(text); done(); }
   }
 
-  [['nativ watch', 'watch live agents activity runs'], ['nativ runs list', 'runs list history transcripts'],
-    ['nativ scorecard', 'scorecard full team totals first try'],
-    ['nativ scorecard --by role', 'scorecard by role team totals'],
-    ['nativ bench', 'bench benchmark speed tests']]
+  ${namedCommands()}
     .forEach(function (row) {
       Studio.commands.add({
         id: 'cli-' + row[0].replace(/ /g, '-'), label: row[0], right: row[0], named: true,
