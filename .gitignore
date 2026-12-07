@@ -32,4 +32,6 @@ Thumbs.db
 /.claude/agents/researcher.md
 /.claude/agents/documenter.md
 /.mcp.json
+/.codex/hooks.json
+/.agents/hooks.json
 # <<< nativ (managed) <<<
