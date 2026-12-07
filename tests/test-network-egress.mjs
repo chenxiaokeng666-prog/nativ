@@ -27,7 +27,7 @@ const CALL_SITE_FILES = {
 };
 // Files that may mention a non-provider host in text only (docs, examples, schema ids).
 const HOST_TEXT_FILES = {
-  'src/commands/doctor.ts': 'install hint text',
+  'src/tools/doctor.ts': 'install hint text',
   'src/commands/notify.ts': 'example webhook in help text',
   'src/core/telemetry.ts': 'json-schema $schema id',
   'src/modules/governance/escalation-store.ts': 'json-schema $schema id',
