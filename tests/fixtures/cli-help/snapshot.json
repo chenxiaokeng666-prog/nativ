@@ -1,0 +1,4796 @@
+[
+  {
+    "name": "nativ",
+    "aliases": [],
+    "description": "Role-based multi-agent workflow harness: Claude Code by default, other AI agents pluggable",
+    "arguments": [],
+    "options": [
+      {
+        "flags": "-V, --version",
+        "description": "output the version number",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ [options] [command]\n\nRole-based multi-agent workflow harness: Claude Code by default, other AI\nagents pluggable\n\nOptions:\n  -V, --version                                output the version number\n  -h, --help                                   display help for command\n\nCommands:\n  init [options] [targetDir]                   Scaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code configuration in the target directory\n  setup [options] [targetDir]                  Write the Claude Code configuration (.mcp.json, .claude/settings.json, agents, AGENTS.md), merging without overwriting your own settings\n  doctor [options] [targetDir]                 Check the Claude Code integration for drift (MCP server, hooks, permissions, agents, providers) and repair it with --fix\n  models [options] [targetDir]                 Show provider access, available models and the model for each role\n  update [options] [targetDir]                 Refresh directives, role guides and the Claude Code configuration to the latest templates. Files you edited are kept; contracts and the plan are never touched\n  status [options] [targetDir]                 Inspect current execution progress and telemetry from .ai/master_plan.json\n  watch [options] [targetDir]                  Watch agent activity live: lanes, status and recent events\n  validate [options] [targetDir]               Verify integrity of all .ai contracts, schemas, and agent profiles\n  tasks [options] [targetDir]                  List all project tasks with optional filters (--available, --status, --milestone, --json)\n  verify [options] [taskId] [targetDir]        Execute task verification commands to prevent regressions and validate build health\n  bench [options] [targetDir]                  Run synthetic evaluation benchmarks across concurrency, invariants, verifications, and telemetry\n  profile [options] [profile] [targetDir]      Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)\n  task                                         Manage task lifecycle and JIT context slicing in .ai/master_plan.json\n  milestone                                    Move finished milestones out of .ai/master_plan.json and back\n  check                                        Checks on project files\n  design                                       Design profile tools\n  finding                                      File and list findings about completed work (no free text is stored)\n  scorecard [options] [targetDir]              First try, scope, cost and quality per role and model\n  stop [options] [targetDir]                   Ask chat-run agents to stop writing (runner children ignore it)\n  queue                                        Run the plan in the background: parallel workers, merges, milestone checks\n  learn                                        Project lessons the contracts do not capture: agents propose, a human approves\n  plan                                         Changes to the plan: agents propose, a human approves\n  escalation                                   Architect escalation verbs\n  style                                        The learned code style of this project\n  review [options] [ids...]                    Run agent reviews of pending proposals (the reviewer decides, not the caller)\n  digest                                       What agent reviews decided, with undo\n  runs                                         Recorded agent runs: list them and replay one step by step\n  hook                                         Claude Code hook entry points for role enforcement\n  worktree                                     Manage isolated git worktrees for parallel agent execution\n  db                                           Database telemetry, schema introspection, drift detection, and the local DB Studio (credentials never leave this process)\n  studio [options] [targetDir]                 Launch the local Nativ DB Studio web dashboard (alias for `db ui`)\n  test                                         Generate contract and database integrity tests from .ai/ contracts\n  triage [options] [escalationId] [targetDir]  Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending escalations: auto-resolve safe contract fixes or present a decision card\n  notify                                       Human notifications (webhook or command) for decisions and circuit-breaker trips\n  mcp [targetDir]                              Run the native MCP (Model Context Protocol) server over stdio, exposing nativ tools and .ai/ contract resources\n  help [command]                               display help for command\n"
+  },
+  {
+    "name": "nativ init",
+    "aliases": [],
+    "description": "Scaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code configuration in the target directory",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-f, --force",
+        "description": "Overwrite existing specification and directive files",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--design <profile>",
+        "description": "Design profile: nativ, taste-v1 or taste-v2",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--git-visibility <mode>",
+        "description": "Git visibility of generated files: hidden (default) or shared",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--cli <name>",
+        "description": "Also install hooks for this CLI (gemini, codex or antigravity); repeatable",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": [],
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ init [options] [targetDir]\n\nScaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code\nconfiguration in the target directory\n\nOptions:\n  -f, --force              Overwrite existing specification and directive files\n  --design <profile>       Design profile: nativ, taste-v1 or taste-v2\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex or\n                           antigravity); repeatable (default: [])\n  -h, --help               display help for command\n"
+  },
+  {
+    "name": "nativ setup",
+    "aliases": [],
+    "description": "Write the Claude Code configuration (.mcp.json, .claude/settings.json, agents, AGENTS.md), merging without overwriting your own settings",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--command <cli>",
+        "description": "How Claude Code should start nativ, e.g. \"npx -y @njeybe/nativ\" (default: nativ when installed globally)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--enforcement <mode>",
+        "description": "Role enforcement mode: warn (default), block or off",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--dry-run",
+        "description": "Show what would change without writing anything",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--git-visibility <mode>",
+        "description": "Git visibility of generated files: hidden (default) or shared",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-f, --force",
+        "description": "Also overwrite agent and directive files that were edited by hand",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ setup [options] [targetDir]\n\nWrite the Claude Code configuration (.mcp.json, .claude/settings.json, agents,\nAGENTS.md), merging without overwriting your own settings\n\nOptions:\n  --command <cli>          How Claude Code should start nativ, e.g. \"npx -y\n                           @njeybe/nativ\" (default: nativ when installed\n                           globally)\n  --enforcement <mode>     Role enforcement mode: warn (default), block or off\n  --dry-run                Show what would change without writing anything\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  -f, --force              Also overwrite agent and directive files that were\n                           edited by hand\n  --json                   Output the result as JSON\n  -h, --help               display help for command\n"
+  },
+  {
+    "name": "nativ doctor",
+    "aliases": [],
+    "description": "Check the Claude Code integration for drift (MCP server, hooks, permissions, agents, providers) and repair it with --fix",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--fix",
+        "description": "Repair missing or out-of-date files (runs setup)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--command <cli>",
+        "description": "How Claude Code should start nativ (see setup)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--no-deep",
+        "description": "Skip asking Claude Code itself (`claude mcp list`, a few seconds) whether the MCP server connects",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": true,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the report as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ doctor [options] [targetDir]\n\nCheck the Claude Code integration for drift (MCP server, hooks, permissions,\nagents, providers) and repair it with --fix\n\nOptions:\n  --fix            Repair missing or out-of-date files (runs setup)\n  --command <cli>  How Claude Code should start nativ (see setup)\n  --no-deep        Skip asking Claude Code itself (`claude mcp list`, a few\n                   seconds) whether the MCP server connects\n  --json           Output the report as JSON\n  -h, --help       display help for command\n"
+  },
+  {
+    "name": "nativ models",
+    "aliases": [],
+    "description": "Show provider access, available models and the model for each role",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--refresh",
+        "description": "Ask the providers again instead of using the cache",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--disconnect <provider>",
+        "description": "Remove the saved API key for a provider",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ models [options] [targetDir]\n\nShow provider access, available models and the model for each role\n\nOptions:\n  --refresh                Ask the providers again instead of using the cache\n  --json                   Output the result as JSON\n  --disconnect <provider>  Remove the saved API key for a provider\n  -h, --help               display help for command\n"
+  },
+  {
+    "name": "nativ update",
+    "aliases": [],
+    "description": "Refresh directives, role guides and the Claude Code configuration to the latest templates. Files you edited are kept; contracts and the plan are never touched",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-f, --force",
+        "description": "Also replace directive and role-guide files that were edited by hand",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--git-visibility <mode>",
+        "description": "Git visibility of generated files: hidden (default) or shared",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--cli <name>",
+        "description": "Also install hooks for this CLI (gemini, codex or antigravity); repeatable",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": [],
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ update [options] [targetDir]\n\nRefresh directives, role guides and the Claude Code configuration to the latest\ntemplates. Files you edited are kept; contracts and the plan are never touched\n\nOptions:\n  -f, --force              Also replace directive and role-guide files that\n                           were edited by hand\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex or\n                           antigravity); repeatable (default: [])\n  -h, --help               display help for command\n"
+  },
+  {
+    "name": "nativ status",
+    "aliases": [],
+    "description": "Inspect current execution progress and telemetry from .ai/master_plan.json",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-t, --telemetry",
+        "description": "Display token usage, duration, and cost estimation telemetry",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output project status and telemetry as JSON (compact)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--full",
+        "description": "With --json, include every milestone task and per-task telemetry",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ status [options] [targetDir]\n\nInspect current execution progress and telemetry from .ai/master_plan.json\n\nOptions:\n  -t, --telemetry  Display token usage, duration, and cost estimation telemetry\n  --json           Output project status and telemetry as JSON (compact)\n  --full           With --json, include every milestone task and per-task\n                   telemetry\n  -h, --help       display help for command\n"
+  },
+  {
+    "name": "nativ watch",
+    "aliases": [],
+    "description": "Watch agent activity live: lanes, status and recent events",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--plain",
+        "description": "Print one line per new event (default when not a terminal)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Print each new event as stored, one per line",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--task <id>",
+        "description": "Only this task's lanes and events",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--window <minutes>",
+        "description": "Lane window in minutes, 1 to 1440",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": "30",
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ watch [options] [targetDir]\n\nWatch agent activity live: lanes, status and recent events\n\nOptions:\n  --plain             Print one line per new event (default when not a\n                      terminal)\n  --json              Print each new event as stored, one per line\n  --task <id>         Only this task's lanes and events\n  --window <minutes>  Lane window in minutes, 1 to 1440 (default: \"30\")\n  -h, --help          display help for command\n"
+  },
+  {
+    "name": "nativ validate",
+    "aliases": [],
+    "description": "Verify integrity of all .ai contracts, schemas, and agent profiles",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--strict",
+        "description": "Also run the plan check on every open task and exit 1 on a finding",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ validate [options] [targetDir]\n\nVerify integrity of all .ai contracts, schemas, and agent profiles\n\nOptions:\n  --strict    Also run the plan check on every open task and exit 1 on a\n              finding\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ tasks",
+    "aliases": [],
+    "description": "List all project tasks with optional filters (--available, --status, --milestone, --json)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-a, --available",
+        "description": "Show only available unblocked tasks ready for execution",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-s, --status <status>",
+        "description": "Filter tasks by status (pending, in_progress, completed, blocked)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-m, --milestone <id>",
+        "description": "Filter tasks by milestone ID or name",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--fast-path",
+        "description": "Show only fast-path tasks",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output filtered tasks as JSON (a summary per task)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--full",
+        "description": "With --json, include every task field",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ tasks [options] [targetDir]\n\nList all project tasks with optional filters (--available, --status,\n--milestone, --json)\n\nOptions:\n  -a, --available        Show only available unblocked tasks ready for\n                         execution\n  -s, --status <status>  Filter tasks by status (pending, in_progress,\n                         completed, blocked)\n  -m, --milestone <id>   Filter tasks by milestone ID or name\n  --fast-path            Show only fast-path tasks\n  --json                 Output filtered tasks as JSON (a summary per task)\n  --full                 With --json, include every task field\n  -h, --help             display help for command\n"
+  },
+  {
+    "name": "nativ verify",
+    "aliases": [],
+    "description": "Execute task verification commands to prevent regressions and validate build health",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-a, --all",
+        "description": "Run verification commands for all completed tasks in the project",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-m, --milestone <id>",
+        "description": "Run verification commands for all tasks in a specific milestone",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output verification telemetry as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--timeout <ms>",
+        "description": "Execution timeout in milliseconds per command (default 120000)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--isolation <mode>",
+        "description": "Run checks in place (none) or in a clean copy (clean)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--clean",
+        "description": "Short for --isolation clean",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  -h, --help            display help for command\n"
+  },
+  {
+    "name": "nativ bench",
+    "aliases": [],
+    "description": "Run synthetic evaluation benchmarks across concurrency, invariants, verifications, and telemetry",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-s, --scenario <scenario>",
+        "description": "Target scenario to benchmark (concurrency, governor, verification, telemetry, e2e, all)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": "all",
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-c, --concurrency <number>",
+        "description": "Number of simulated concurrent agent workers",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-o, --output <file>",
+        "description": "Path to write the JSON benchmark report",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output raw benchmark metrics as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ bench [options] [targetDir]\n\nRun synthetic evaluation benchmarks across concurrency, invariants,\nverifications, and telemetry\n\nOptions:\n  -s, --scenario <scenario>   Target scenario to benchmark (concurrency,\n                              governor, verification, telemetry, e2e, all)\n                              (default: \"all\")\n  -c, --concurrency <number>  Number of simulated concurrent agent workers\n  -o, --output <file>         Path to write the JSON benchmark report\n  --json                      Output raw benchmark metrics as JSON\n  -h, --help                  display help for command\n"
+  },
+  {
+    "name": "nativ profile",
+    "aliases": [],
+    "description": "Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)",
+    "arguments": [
+      {
+        "name": "profile",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output profile configuration as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ profile [options] [profile] [targetDir]\n\nInspect or switch adaptive ceremony profiles (prototype, solo, enterprise)\n\nOptions:\n  --json      Output profile configuration as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ task",
+    "aliases": [],
+    "description": "Manage task lifecycle and JIT context slicing in .ai/master_plan.json",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ task [options] [command]\n\nManage task lifecycle and JIT context slicing in .ai/master_plan.json\n\nOptions:\n  -h, --help                                    display help for command\n\nCommands:\n  list [options] [targetDir]                    List all project tasks with optional filters (--available, --status, --milestone, --json)\n  add [options] <title> [targetDir]             Append a task to .ai/master_plan.json with an auto-incremented ID (planned or --fast-path track)\n  next [options] [targetDir]                    Inspect the next executable task and its JIT contract slice\n  show [options] <taskId> [targetDir]           Show one task in full, from the plan or from its archive file\n  start [options] <taskId> [targetDir]          Claim a pending task whose dependencies are done and mark it in_progress\n  complete [options] <taskId> [targetDir]       Mark a task as completed (executes verification command unless --no-verify is passed)\n  verify [options] [taskId] [targetDir]         Execute task verification commands to prevent regressions and validate build health\n  reclaim [options] [taskId] [targetDir]        Put in_progress tasks whose agent stopped back to pending (claims older than --older-than hours)\n  block [options] <taskId> [targetDir]          Mark a task as blocked with a required reason\n  escalate [options] <taskId> [targetDir]       Escalate an architectural/contract blocker to the Architect role (.ai/escalation.json)\n  propose-patch [options] <taskId> [targetDir]  Propose a modification to .ai/db_schema.json or .ai/api_contracts.json through the Contract Governor\n  unlock [options] <taskId> [targetDir]         Emergency override: let the task edit files outside its targetFiles (contracts and secrets stay protected)\n  help [command]                                display help for command\n"
+  },
+  {
+    "name": "nativ task list",
+    "aliases": [],
+    "description": "List all project tasks with optional filters (--available, --status, --milestone, --json)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-a, --available",
+        "description": "Show only available unblocked tasks ready for execution",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-s, --status <status>",
+        "description": "Filter tasks by status (pending, in_progress, completed, blocked)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-m, --milestone <id>",
+        "description": "Filter tasks by milestone ID or name",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--fast-path",
+        "description": "Show only fast-path tasks",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output filtered tasks as JSON (a summary per task)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--full",
+        "description": "With --json, include every task field",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task list [options] [targetDir]\n\nList all project tasks with optional filters (--available, --status,\n--milestone, --json)\n\nOptions:\n  -a, --available        Show only available unblocked tasks ready for\n                         execution\n  -s, --status <status>  Filter tasks by status (pending, in_progress,\n                         completed, blocked)\n  -m, --milestone <id>   Filter tasks by milestone ID or name\n  --fast-path            Show only fast-path tasks\n  --json                 Output filtered tasks as JSON (a summary per task)\n  --full                 With --json, include every task field\n  -h, --help             display help for command\n"
+  },
+  {
+    "name": "nativ task add",
+    "aliases": [],
+    "description": "Append a task to .ai/master_plan.json with an auto-incremented ID (planned or --fast-path track)",
+    "arguments": [
+      {
+        "name": "title",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-m, --milestone <id>",
+        "description": "Target milestone ID or name (default: active milestone, or the fast-path milestone with --fast-path)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-a, --agent <name>",
+        "description": "Assigned sub-agent (default backend)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-v, --verify <command>",
+        "description": "Verification command run by the task complete gatekeeper",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-f, --files <paths>",
+        "description": "Comma-separated target files",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-d, --description <text>",
+        "description": "Task description",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--fast-path",
+        "description": "Route to the fast-path milestone (created on first use) and flag the task as fast path",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--deps <ids>",
+        "description": "Comma-separated dependency task IDs",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--spec-refs <refs>",
+        "description": "Comma-separated spec anchors, e.g. ui_specs.md#appointment-list",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--complexity <level>",
+        "description": "Task complexity: simple, standard or complex",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--kind <kind>",
+        "description": "Verification kind: unit, integration, static-config, docs, probe or manual",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--notes <text>",
+        "description": "Task notes (required with --kind manual)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--accept <text>",
+        "description": "Acceptance (\"done when\") line; repeatable, each value kept whole",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--fixes <taskId:reason>",
+        "description": "Task this one fixes, reason regression, finding or gap; repeatable",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--retires-tests <paths>",
+        "description": "Comma-separated tests/ files to retire; filed as a plan change, so deleting them stays blocked until approved",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--new-milestone <name>",
+        "description": "Create the next milestone with this name and add the task to it",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--force",
+        "description": "With --new-milestone, allow it while a planned milestone is still open",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--verify-timeout <ms>",
+        "description": "Gate time limit in ms, 1000 to 3600000",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--skip-plan-check",
+        "description": "Person only: start or add the task even though the plan check refuses it",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the created task as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task add [options] <title> [targetDir]\n\nAppend a task to .ai/master_plan.json with an auto-incremented ID (planned or\n--fast-path track)\n\nOptions:\n  -m, --milestone <id>      Target milestone ID or name (default: active\n                            milestone, or the fast-path milestone with\n                            --fast-path)\n  -a, --agent <name>        Assigned sub-agent (default backend)\n  -v, --verify <command>    Verification command run by the task complete\n                            gatekeeper\n  -f, --files <paths>       Comma-separated target files\n  -d, --description <text>  Task description\n  --fast-path               Route to the fast-path milestone (created on first\n                            use) and flag the task as fast path\n  --deps <ids>              Comma-separated dependency task IDs\n  --spec-refs <refs>        Comma-separated spec anchors, e.g.\n                            ui_specs.md#appointment-list\n  --complexity <level>      Task complexity: simple, standard or complex\n  --kind <kind>             Verification kind: unit, integration,\n                            static-config, docs, probe or manual\n  --notes <text>            Task notes (required with --kind manual)\n  --accept <text>           Acceptance (\"done when\") line; repeatable, each\n                            value kept whole\n  --fixes <taskId:reason>   Task this one fixes, reason regression, finding or\n                            gap; repeatable\n  --retires-tests <paths>   Comma-separated tests/ files to retire; filed as a\n                            plan change, so deleting them stays blocked until\n                            approved\n  --new-milestone <name>    Create the next milestone with this name and add\n                            the task to it\n  --force                   With --new-milestone, allow it while a planned\n                            milestone is still open\n  --verify-timeout <ms>     Gate time limit in ms, 1000 to 3600000\n  --skip-plan-check         Person only: start or add the task even though the\n                            plan check refuses it\n  --json                    Output the created task as JSON\n  -h, --help                display help for command\n"
+  },
+  {
+    "name": "nativ task next",
+    "aliases": [],
+    "description": "Inspect the next executable task and its JIT contract slice",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output task information as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task next [options] [targetDir]\n\nInspect the next executable task and its JIT contract slice\n\nOptions:\n  --json      Output task information as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ task show",
+    "aliases": [],
+    "description": "Show one task in full, from the plan or from its archive file",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output the task as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task show [options] <taskId> [targetDir]\n\nShow one task in full, from the plan or from its archive file\n\nOptions:\n  --json      Output the task as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ task start",
+    "aliases": [],
+    "description": "Claim a pending task whose dependencies are done and mark it in_progress",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--agent <id>",
+        "description": "Who claims the task (default: $NATIV_AGENT_ID)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--force",
+        "description": "Human override: start a blocked task or one with unfinished dependencies",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--skip-plan-check",
+        "description": "Person only: start or add the task even though the plan check refuses it",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task start [options] <taskId> [targetDir]\n\nClaim a pending task whose dependencies are done and mark it in_progress\n\nOptions:\n  --agent <id>       Who claims the task (default: $NATIV_AGENT_ID)\n  --force            Human override: start a blocked task or one with\n                     unfinished dependencies\n  --skip-plan-check  Person only: start or add the task even though the plan\n                     check refuses it\n  -h, --help         display help for command\n"
+  },
+  {
+    "name": "nativ task complete",
+    "aliases": [],
+    "description": "Mark a task as completed (executes verification command unless --no-verify is passed)",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-n, --notes <notes>",
+        "description": "Completion notes or summary",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--no-verify",
+        "description": "Skip automated verification command execution",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": true,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--timeout <ms>",
+        "description": "Verification execution timeout in milliseconds",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--isolation <mode>",
+        "description": "Run the check in place (none) or in a clean copy (clean)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--clean",
+        "description": "Short for --isolation clean",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task complete [options] <taskId> [targetDir]\n\nMark a task as completed (executes verification command unless --no-verify is\npassed)\n\nOptions:\n  -n, --notes <notes>  Completion notes or summary\n  --no-verify          Skip automated verification command execution\n  --timeout <ms>       Verification execution timeout in milliseconds\n  --isolation <mode>   Run the check in place (none) or in a clean copy (clean)\n  --clean              Short for --isolation clean\n  -h, --help           display help for command\n"
+  },
+  {
+    "name": "nativ task verify",
+    "aliases": [],
+    "description": "Execute task verification commands to prevent regressions and validate build health",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-a, --all",
+        "description": "Run verification commands for all completed tasks in the project",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-m, --milestone <id>",
+        "description": "Run verification commands for all tasks in a specific milestone",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output verification telemetry as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--timeout <ms>",
+        "description": "Execution timeout in milliseconds per command (default 120000)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--isolation <mode>",
+        "description": "Run checks in place (none) or in a clean copy (clean)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--clean",
+        "description": "Short for --isolation clean",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  -h, --help            display help for command\n"
+  },
+  {
+    "name": "nativ task reclaim",
+    "aliases": [],
+    "description": "Put in_progress tasks whose agent stopped back to pending (claims older than --older-than hours)",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--older-than <hours>",
+        "description": "Age at which a claim counts as abandoned (default 4)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--dry-run",
+        "description": "List what would be reclaimed without changing the plan",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--force",
+        "description": "Human override: reclaim the named task even though its claim is fresh",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task reclaim [options] [taskId] [targetDir]\n\nPut in_progress tasks whose agent stopped back to pending (claims older than\n--older-than hours)\n\nOptions:\n  --older-than <hours>  Age at which a claim counts as abandoned (default 4)\n  --dry-run             List what would be reclaimed without changing the plan\n  --force               Human override: reclaim the named task even though its\n                        claim is fresh\n  --json                Output the result as JSON\n  -h, --help            display help for command\n"
+  },
+  {
+    "name": "nativ task block",
+    "aliases": [],
+    "description": "Mark a task as blocked with a required reason",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-r, --reason <reason>",
+        "description": "Reason why the task is blocked",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task block [options] <taskId> [targetDir]\n\nMark a task as blocked with a required reason\n\nOptions:\n  -r, --reason <reason>  Reason why the task is blocked\n  -h, --help             display help for command\n"
+  },
+  {
+    "name": "nativ task escalate",
+    "aliases": [],
+    "description": "Escalate an architectural/contract blocker to the Architect role (.ai/escalation.json)",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-t, --type <type>",
+        "description": "Escalation type (contract_drift, schema_flaw, missing_credential, dependency_conflict, architectural_ambiguity)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-d, --details <details>",
+        "description": "Detailed explanation of the blocker",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-a, --affected <contracts>",
+        "description": "Comma-separated affected contracts",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task escalate [options] <taskId> [targetDir]\n\nEscalate an architectural/contract blocker to the Architect role\n(.ai/escalation.json)\n\nOptions:\n  -t, --type <type>           Escalation type (contract_drift, schema_flaw,\n                              missing_credential, dependency_conflict,\n                              architectural_ambiguity)\n  -d, --details <details>     Detailed explanation of the blocker\n  -a, --affected <contracts>  Comma-separated affected contracts\n  -h, --help                  display help for command\n"
+  },
+  {
+    "name": "nativ task propose-patch",
+    "aliases": [],
+    "description": "Propose a modification to .ai/db_schema.json or .ai/api_contracts.json through the Contract Governor",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--target <target>",
+        "description": "Target contract (db_schema or api_contracts)",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--op <operation>",
+        "description": "Operation (ADD, ALTER, DROP, RENAME)",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--path <path>",
+        "description": "Dot-notation or pointer path to modify (e.g. users.columns.status)",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--value <jsonOrString>",
+        "description": "Value or schema definition to apply",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-r, --reason <reason>",
+        "description": "Technical rationale for proposing this patch",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--base-hash <hash>",
+        "description": "Base schema hash to prevent concurrent dirty writes",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output evaluation verdict as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task propose-patch [options] <taskId> [targetDir]\n\nPropose a modification to .ai/db_schema.json or .ai/api_contracts.json through\nthe Contract Governor\n\nOptions:\n  --target <target>       Target contract (db_schema or api_contracts)\n  --op <operation>        Operation (ADD, ALTER, DROP, RENAME)\n  --path <path>           Dot-notation or pointer path to modify (e.g.\n                          users.columns.status)\n  --value <jsonOrString>  Value or schema definition to apply\n  -r, --reason <reason>   Technical rationale for proposing this patch\n  --base-hash <hash>      Base schema hash to prevent concurrent dirty writes\n  --json                  Output evaluation verdict as JSON\n  -h, --help              display help for command\n"
+  },
+  {
+    "name": "nativ task unlock",
+    "aliases": [],
+    "description": "Emergency override: let the task edit files outside its targetFiles (contracts and secrets stay protected)",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-r, --reason <reason>",
+        "description": "Why enforcement is being lifted",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--revoke",
+        "description": "Re-lock the task to its target files",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task unlock [options] <taskId> [targetDir]\n\nEmergency override: let the task edit files outside its targetFiles (contracts\nand secrets stay protected)\n\nOptions:\n  -r, --reason <reason>  Why enforcement is being lifted\n  --revoke               Re-lock the task to its target files\n  -h, --help             display help for command\n"
+  },
+  {
+    "name": "nativ milestone",
+    "aliases": [],
+    "description": "Move finished milestones out of .ai/master_plan.json and back",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ milestone [options] [command]\n\nMove finished milestones out of .ai/master_plan.json and back\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  archive [options] <ids> [targetDir]  Archive finished milestones\n                                       (comma-separated ids) after the test\n                                       suite passes\n  restore <id> [targetDir]             Put an archived milestone and its tasks\n                                       back into the plan\n  activate <id> [targetDir]            Make an open milestone the active one\n                                       that new tasks join\n  help [command]                       display help for command\n"
+  },
+  {
+    "name": "nativ milestone archive",
+    "aliases": [],
+    "description": "Archive finished milestones (comma-separated ids) after the test suite passes",
+    "arguments": [
+      {
+        "name": "ids",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--summary <text>",
+        "description": "What the milestone delivered (required for one milestone)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--summaries <file>",
+        "description": "JSON file of milestone id to summary, for several milestones",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--check <command>",
+        "description": "Suite to run; saved as regressionCommand in .nativ/config.json",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--timeout <ms>",
+        "description": "Suite timeout in ms (default 1800000)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ milestone archive [options] <ids> [targetDir]\n\nArchive finished milestones (comma-separated ids) after the test suite passes\n\nOptions:\n  --summary <text>    What the milestone delivered (required for one milestone)\n  --summaries <file>  JSON file of milestone id to summary, for several\n                      milestones\n  --check <command>   Suite to run; saved as regressionCommand in\n                      .nativ/config.json\n  --timeout <ms>      Suite timeout in ms (default 1800000)\n  -h, --help          display help for command\n"
+  },
+  {
+    "name": "nativ milestone restore",
+    "aliases": [],
+    "description": "Put an archived milestone and its tasks back into the plan",
+    "arguments": [
+      {
+        "name": "id",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [],
+    "help": "Usage: nativ milestone restore [options] <id> [targetDir]\n\nPut an archived milestone and its tasks back into the plan\n\nOptions:\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ milestone activate",
+    "aliases": [],
+    "description": "Make an open milestone the active one that new tasks join",
+    "arguments": [
+      {
+        "name": "id",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [],
+    "help": "Usage: nativ milestone activate [options] <id> [targetDir]\n\nMake an open milestone the active one that new tasks join\n\nOptions:\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ check",
+    "aliases": [],
+    "description": "Checks on project files",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ check [options] [command]\n\nChecks on project files\n\nOptions:\n  -h, --help                 display help for command\n\nCommands:\n  docs [options] <files...>  Check backticked paths, placeholders, settings and\n                             nativ flags in markdown files\n  help [command]             display help for command\n"
+  },
+  {
+    "name": "nativ check docs",
+    "aliases": [],
+    "description": "Check backticked paths, placeholders, settings and nativ flags in markdown files",
+    "arguments": [
+      {
+        "name": "files",
+        "required": true,
+        "variadic": true,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output findings as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ check docs [options] <files...>\n\nCheck backticked paths, placeholders, settings and nativ flags in markdown\nfiles\n\nOptions:\n  --json      Output findings as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ design",
+    "aliases": [],
+    "description": "Design profile tools",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ design [options] [command]\n\nDesign profile tools\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  check [options] [paths...]  Scan source files for design-rule violations\n                              (default path: src)\n  help [command]              display help for command\n"
+  },
+  {
+    "name": "nativ design check",
+    "aliases": [],
+    "description": "Scan source files for design-rule violations (default path: src)",
+    "arguments": [
+      {
+        "name": "paths",
+        "required": false,
+        "variadic": true,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--profile <id>",
+        "description": "Design profile: nativ, taste-v1 or taste-v2",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output findings as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ design check [options] [paths...]\n\nScan source files for design-rule violations (default path: src)\n\nOptions:\n  --profile <id>  Design profile: nativ, taste-v1 or taste-v2\n  --json          Output findings as JSON\n  -h, --help      display help for command\n"
+  },
+  {
+    "name": "nativ finding",
+    "aliases": [],
+    "description": "File and list findings about completed work (no free text is stored)",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ finding [options] [command]\n\nFile and list findings about completed work (no free text is stored)\n\nOptions:\n  -h, --help                          display help for command\n\nCommands:\n  add [options] <taskId> [targetDir]  File one finding against a task\n  list [options] [targetDir]          List filed findings\n  help [command]                      display help for command\n"
+  },
+  {
+    "name": "nativ finding add",
+    "aliases": [],
+    "description": "File one finding against a task",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--kind <kind>",
+        "description": "defect, missed-criteria, contract, test-gap, security or style",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--severity <severity>",
+        "description": "high, medium or low",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--file <path>",
+        "description": "File the finding is about",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ finding add [options] <taskId> [targetDir]\n\nFile one finding against a task\n\nOptions:\n  --kind <kind>          defect, missed-criteria, contract, test-gap, security\n                         or style\n  --severity <severity>  high, medium or low\n  --file <path>          File the finding is about\n  -h, --help             display help for command\n"
+  },
+  {
+    "name": "nativ finding list",
+    "aliases": [],
+    "description": "List filed findings",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--task <id>",
+        "description": "Only findings for this task",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ finding list [options] [targetDir]\n\nList filed findings\n\nOptions:\n  --task <id>  Only findings for this task\n  --json       Output as JSON\n  -h, --help   display help for command\n"
+  },
+  {
+    "name": "nativ scorecard",
+    "aliases": [],
+    "description": "First try, scope, cost and quality per role and model",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--by <by>",
+        "description": "role, model or both (default both)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--milestone <id>",
+        "description": "Only this milestone",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--since <date>",
+        "description": "Only events from this day (YYYY-MM-DD)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--task <id>",
+        "description": "One task with every attempt",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ scorecard [options] [targetDir]\n\nFirst try, scope, cost and quality per role and model\n\nOptions:\n  --by <by>         role, model or both (default both)\n  --milestone <id>  Only this milestone\n  --since <date>    Only events from this day (YYYY-MM-DD)\n  --task <id>       One task with every attempt\n  --json            Output as JSON\n  -h, --help        display help for command\n"
+  },
+  {
+    "name": "nativ stop",
+    "aliases": [],
+    "description": "Ask chat-run agents to stop writing (runner children ignore it)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--task <id>",
+        "description": "Only the lane holding this task",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--clear",
+        "description": "Remove the stop flag",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ stop [options] [targetDir]\n\nAsk chat-run agents to stop writing (runner children ignore it)\n\nOptions:\n  --task <id>  Only the lane holding this task\n  --clear      Remove the stop flag\n  -h, --help   display help for command\n"
+  },
+  {
+    "name": "nativ queue",
+    "aliases": [],
+    "description": "Run the plan in the background: parallel workers, merges, milestone checks",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ queue [options] [command]\n\nRun the plan in the background: parallel workers, merges, milestone checks\n\nOptions:\n  -h, --help                    display help for command\n\nCommands:\n  start [options] [targetDir]   Start the queue (holds the orchestrator lock\n                                until it stops)\n  stop [options] [targetDir]    Ask the running queue to stop\n  pause [options] [targetDir]   Pause the running queue after its active runs,\n                                or resume it\n  status [options] [targetDir]  Show the running queue\n  help [command]                display help for command\n"
+  },
+  {
+    "name": "nativ queue start",
+    "aliases": [],
+    "description": "Start the queue (holds the orchestrator lock until it stops)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--concurrency <n>",
+        "description": "Workers at once, 1 to 8",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--engine <engine>",
+        "description": "cli or native",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--detach",
+        "description": "Run as a background process and return its pid",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ queue start [options] [targetDir]\n\nStart the queue (holds the orchestrator lock until it stops)\n\nOptions:\n  --concurrency <n>  Workers at once, 1 to 8\n  --engine <engine>  cli or native\n  --detach           Run as a background process and return its pid\n  -h, --help         display help for command\n"
+  },
+  {
+    "name": "nativ queue stop",
+    "aliases": [],
+    "description": "Ask the running queue to stop",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--now",
+        "description": "Abort the active runs instead of waiting",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ queue stop [options] [targetDir]\n\nAsk the running queue to stop\n\nOptions:\n  --now       Abort the active runs instead of waiting\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ queue pause",
+    "aliases": [],
+    "description": "Pause the running queue after its active runs, or resume it",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--resume",
+        "description": "Clear the pause request",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--after-step",
+        "description": "Also stop live agents after their current step",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ queue pause [options] [targetDir]\n\nPause the running queue after its active runs, or resume it\n\nOptions:\n  --resume      Clear the pause request\n  --after-step  Also stop live agents after their current step\n  --json        Output as JSON\n  -h, --help    display help for command\n"
+  },
+  {
+    "name": "nativ queue status",
+    "aliases": [],
+    "description": "Show the running queue",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ queue status [options] [targetDir]\n\nShow the running queue\n\nOptions:\n  --json      Output as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ learn",
+    "aliases": [],
+    "description": "Project lessons the contracts do not capture: agents propose, a human approves",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ learn [options] [command]\n\nProject lessons the contracts do not capture: agents propose, a human approves\n\nOptions:\n  -h, --help                               display help for command\n\nCommands:\n  propose [options] <insight> [targetDir]  Propose a lesson for later workers (it waits for a human to approve it)\n  approve [options] <id> [targetDir]       Approve a proposed lesson so matching tasks carry it (interactive terminal only)\n  reject [options] <id> [targetDir]        Reject a proposed or approved lesson (interactive terminal only)\n  list [options] [targetDir]               List lessons\n  help [command]                           display help for command\n"
+  },
+  {
+    "name": "nativ learn propose",
+    "aliases": [],
+    "description": "Propose a lesson for later workers (it waits for a human to approve it)",
+    "arguments": [
+      {
+        "name": "insight",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--role <role>",
+        "description": "Only workers with this role see it",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--files <globs>",
+        "description": "Comma-separated files, dirs or globs; only tasks touching them see it",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--task <taskId>",
+        "description": "The task where it came up",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-d, --details <details>",
+        "description": "Longer explanation",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--by <who>",
+        "description": "Who proposes it (defaults to NATIV_ROLE)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the stored learning as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ learn propose [options] <insight> [targetDir]\n\nPropose a lesson for later workers (it waits for a human to approve it)\n\nOptions:\n  --role <role>            Only workers with this role see it\n  --files <globs>          Comma-separated files, dirs or globs; only tasks\n                           touching them see it\n  --task <taskId>          The task where it came up\n  -d, --details <details>  Longer explanation\n  --by <who>               Who proposes it (defaults to NATIV_ROLE)\n  --json                   Output the stored learning as JSON\n  -h, --help               display help for command\n"
+  },
+  {
+    "name": "nativ learn approve",
+    "aliases": [],
+    "description": "Approve a proposed lesson so matching tasks carry it (interactive terminal only)",
+    "arguments": [
+      {
+        "name": "id",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-n, --note <note>",
+        "description": "Why it was approved",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-y, --yes",
+        "description": "Skip the confirmation question (still needs a terminal)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ learn approve [options] <id> [targetDir]\n\nApprove a proposed lesson so matching tasks carry it (interactive terminal\nonly)\n\nOptions:\n  -n, --note <note>  Why it was approved\n  -y, --yes          Skip the confirmation question (still needs a terminal)\n  -h, --help         display help for command\n"
+  },
+  {
+    "name": "nativ learn reject",
+    "aliases": [],
+    "description": "Reject a proposed or approved lesson (interactive terminal only)",
+    "arguments": [
+      {
+        "name": "id",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-n, --note <note>",
+        "description": "Why it was rejected",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-y, --yes",
+        "description": "Skip the confirmation question (still needs a terminal)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ learn reject [options] <id> [targetDir]\n\nReject a proposed or approved lesson (interactive terminal only)\n\nOptions:\n  -n, --note <note>  Why it was rejected\n  -y, --yes          Skip the confirmation question (still needs a terminal)\n  -h, --help         display help for command\n"
+  },
+  {
+    "name": "nativ learn list",
+    "aliases": [],
+    "description": "List lessons",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-s, --status <status>",
+        "description": "proposed, approved or rejected",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--role <role>",
+        "description": "Only lessons scoped to this role",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ learn list [options] [targetDir]\n\nList lessons\n\nOptions:\n  -s, --status <status>  proposed, approved or rejected\n  --role <role>          Only lessons scoped to this role\n  --json                 Output as JSON\n  -h, --help             display help for command\n"
+  },
+  {
+    "name": "nativ plan",
+    "aliases": [],
+    "description": "Changes to the plan: agents propose, a human approves",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ plan [options] [command]\n\nChanges to the plan: agents propose, a human approves\n\nOptions:\n  -h, --help                              display help for command\n\nCommands:\n  propose [options] <taskId> [targetDir]  Propose a change to one task (it waits for a human to approve it)\n  edit [options] <taskId> [targetDir]     Architect edit of one task, applied now and recorded in the review digest\n  approve [options] <id> [targetDir]      Approve a plan change and apply it (interactive terminal only)\n  reject [options] <id> [targetDir]       Reject a plan change; the plan is not touched (interactive terminal only)\n  list [options] [targetDir]              List plan changes; proposed ones show a fresh check\n  help [command]                          display help for command\n"
+  },
+  {
+    "name": "nativ plan propose",
+    "aliases": [],
+    "description": "Propose a change to one task (it waits for a human to approve it)",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--reason <why>",
+        "description": "Why the plan should change (at most 500 characters)",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--task <taskId>",
+        "description": "The task where it came up",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--by <who>",
+        "description": "Who proposes it (defaults to NATIV_AGENT_ID or NATIV_ROLE)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--add-deps <ids>",
+        "description": "Comma-separated dependencies to add",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--remove-deps <ids>",
+        "description": "Comma-separated dependencies to remove",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--add-files <paths>",
+        "description": "Comma-separated target files to add",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--retires-tests <paths>",
+        "description": "Comma-separated tests/ files the task may delete (\"\" clears)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--notes <text>",
+        "description": "Replace the task notes",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--verify-timeout <ms>",
+        "description": "Gate time limit in ms, 1000 to 3600000",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--verify <command>",
+        "description": "Replace the task verification command",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--release",
+        "description": "Move a blocked task back to pending",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--drop",
+        "description": "Drop the task (excludes every other change option)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--replaced-by <taskId>",
+        "description": "With --drop: the task that takes over its dependents",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the stored record as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ plan propose [options] <taskId> [targetDir]\n\nPropose a change to one task (it waits for a human to approve it)\n\nOptions:\n  --reason <why>           Why the plan should change (at most 500 characters)\n  --task <taskId>          The task where it came up\n  --by <who>               Who proposes it (defaults to NATIV_AGENT_ID or\n                           NATIV_ROLE)\n  --add-deps <ids>         Comma-separated dependencies to add\n  --remove-deps <ids>      Comma-separated dependencies to remove\n  --add-files <paths>      Comma-separated target files to add\n  --retires-tests <paths>  Comma-separated tests/ files the task may delete (\"\"\n                           clears)\n  --notes <text>           Replace the task notes\n  --verify-timeout <ms>    Gate time limit in ms, 1000 to 3600000\n  --verify <command>       Replace the task verification command\n  --release                Move a blocked task back to pending\n  --drop                   Drop the task (excludes every other change option)\n  --replaced-by <taskId>   With --drop: the task that takes over its dependents\n  --json                   Output the stored record as JSON\n  -h, --help               display help for command\n"
+  },
+  {
+    "name": "nativ plan edit",
+    "aliases": [],
+    "description": "Architect edit of one task, applied now and recorded in the review digest",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--reason <why>",
+        "description": "Why the plan changes (required)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--add-deps <ids>",
+        "description": "Comma-separated dependencies to add",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--remove-deps <ids>",
+        "description": "Comma-separated dependencies to remove",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--set-deps <ids>",
+        "description": "Replace the dependency list",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--add-files <paths>",
+        "description": "Comma-separated target files to add",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--retires-tests <paths>",
+        "description": "Comma-separated tests/ files the task may delete (\"\" clears)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--notes <text>",
+        "description": "Replace the task notes",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--verify-timeout <ms>",
+        "description": "Gate time limit in ms, 1000 to 3600000",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--verify <command>",
+        "description": "Replace the task verification command",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--release",
+        "description": "Move a blocked task back to pending",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the stored record as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ plan edit [options] <taskId> [targetDir]\n\nArchitect edit of one task, applied now and recorded in the review digest\n\nOptions:\n  --reason <why>           Why the plan changes (required)\n  --add-deps <ids>         Comma-separated dependencies to add\n  --remove-deps <ids>      Comma-separated dependencies to remove\n  --set-deps <ids>         Replace the dependency list\n  --add-files <paths>      Comma-separated target files to add\n  --retires-tests <paths>  Comma-separated tests/ files the task may delete (\"\"\n                           clears)\n  --notes <text>           Replace the task notes\n  --verify-timeout <ms>    Gate time limit in ms, 1000 to 3600000\n  --verify <command>       Replace the task verification command\n  --release                Move a blocked task back to pending\n  --json                   Output the stored record as JSON\n  -h, --help               display help for command\n"
+  },
+  {
+    "name": "nativ plan approve",
+    "aliases": [],
+    "description": "Approve a plan change and apply it (interactive terminal only)",
+    "arguments": [
+      {
+        "name": "id",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-n, --note <note>",
+        "description": "Why it was approved",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-y, --yes",
+        "description": "Skip the confirmation question (still needs a terminal)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ plan approve [options] <id> [targetDir]\n\nApprove a plan change and apply it (interactive terminal only)\n\nOptions:\n  -n, --note <note>  Why it was approved\n  -y, --yes          Skip the confirmation question (still needs a terminal)\n  -h, --help         display help for command\n"
+  },
+  {
+    "name": "nativ plan reject",
+    "aliases": [],
+    "description": "Reject a plan change; the plan is not touched (interactive terminal only)",
+    "arguments": [
+      {
+        "name": "id",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-n, --note <note>",
+        "description": "Why it was rejected",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-y, --yes",
+        "description": "Skip the confirmation question (still needs a terminal)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ plan reject [options] <id> [targetDir]\n\nReject a plan change; the plan is not touched (interactive terminal only)\n\nOptions:\n  -n, --note <note>  Why it was rejected\n  -y, --yes          Skip the confirmation question (still needs a terminal)\n  -h, --help         display help for command\n"
+  },
+  {
+    "name": "nativ plan list",
+    "aliases": [],
+    "description": "List plan changes; proposed ones show a fresh check",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-s, --status <status>",
+        "description": "proposed, approved or rejected",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--task <taskId>",
+        "description": "Only changes to this task",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ plan list [options] [targetDir]\n\nList plan changes; proposed ones show a fresh check\n\nOptions:\n  -s, --status <status>  proposed, approved or rejected\n  --task <taskId>        Only changes to this task\n  --json                 Output as JSON\n  -h, --help             display help for command\n"
+  },
+  {
+    "name": "nativ escalation",
+    "aliases": [],
+    "description": "Architect escalation verbs",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ escalation [options] [command]\n\nArchitect escalation verbs\n\nOptions:\n  -h, --help                             display help for command\n\nCommands:\n  resolve [options] <escId> [targetDir]  Resolve an escalation, recorded in the review digest with undo\n  help [command]                         display help for command\n"
+  },
+  {
+    "name": "nativ escalation resolve",
+    "aliases": [],
+    "description": "Resolve an escalation, recorded in the review digest with undo",
+    "arguments": [
+      {
+        "name": "escId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--notes <text>",
+        "description": "Resolution notes (required)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--release",
+        "description": "Also release the blocked task",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ escalation resolve [options] <escId> [targetDir]\n\nResolve an escalation, recorded in the review digest with undo\n\nOptions:\n  --notes <text>  Resolution notes (required)\n  --release       Also release the blocked task\n  --json          Output the result as JSON\n  -h, --help      display help for command\n"
+  },
+  {
+    "name": "nativ style",
+    "aliases": [],
+    "description": "The learned code style of this project",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ style [options] [command]\n\nThe learned code style of this project\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  scan [options] [targetDir]           Measure the repository and write\n                                       .ai/code_style.json\n  show [options] [targetDir]           Print the project style rules\n  decide [options] <rule> [targetDir]  Settle a style conflict: follow \"nativ\"\n                                       or \"codebase\" (human only)\n  help [command]                       display help for command\n"
+  },
+  {
+    "name": "nativ style scan",
+    "aliases": [],
+    "description": "Measure the repository and write .ai/code_style.json",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--dry-run",
+        "description": "Print the result without writing",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ style scan [options] [targetDir]\n\nMeasure the repository and write .ai/code_style.json\n\nOptions:\n  --dry-run   Print the result without writing\n  --json      Output as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ style show",
+    "aliases": [],
+    "description": "Print the project style rules",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--files <list>",
+        "description": "Print the style summary for these comma-separated files",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ style show [options] [targetDir]\n\nPrint the project style rules\n\nOptions:\n  --files <list>  Print the style summary for these comma-separated files\n  --json          Output as JSON\n  -h, --help      display help for command\n"
+  },
+  {
+    "name": "nativ style decide",
+    "aliases": [],
+    "description": "Settle a style conflict: follow \"nativ\" or \"codebase\" (human only)",
+    "arguments": [
+      {
+        "name": "rule",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--follow <choice>",
+        "description": "nativ or codebase",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-y, --yes",
+        "description": "Skip the confirmation question (still needs a terminal)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ style decide [options] <rule> [targetDir]\n\nSettle a style conflict: follow \"nativ\" or \"codebase\" (human only)\n\nOptions:\n  --follow <choice>  nativ or codebase\n  -y, --yes          Skip the confirmation question (still needs a terminal)\n  -h, --help         display help for command\n"
+  },
+  {
+    "name": "nativ review",
+    "aliases": [],
+    "description": "Run agent reviews of pending proposals (the reviewer decides, not the caller)",
+    "arguments": [
+      {
+        "name": "ids",
+        "required": false,
+        "variadic": true,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--kind <kind>",
+        "description": "lesson, plan_change, style or escalation",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--max <n>",
+        "description": "Most proposals to review in one run",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--dry-run",
+        "description": "Show what would be reviewed",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Print outcomes as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--dir <dir>",
+        "description": "Project directory",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ review [options] [ids...]\n\nRun agent reviews of pending proposals (the reviewer decides, not the caller)\n\nOptions:\n  --kind <kind>  lesson, plan_change, style or escalation\n  --max <n>      Most proposals to review in one run\n  --dry-run      Show what would be reviewed\n  --json         Print outcomes as JSON\n  --dir <dir>    Project directory\n  -h, --help     display help for command\n"
+  },
+  {
+    "name": "nativ digest",
+    "aliases": [],
+    "description": "What agent reviews decided, with undo",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ digest [options] [command]\n\nWhat agent reviews decided, with undo\n\nOptions:\n  -h, --help               display help for command\n\nCommands:\n  list [options]           List digest entries\n  seen [options] [ids...]  Mark entries as seen (human only)\n  undo [options] <id>      Undo an agent decision (human only)\n  help [command]           display help for command\n"
+  },
+  {
+    "name": "nativ digest list",
+    "aliases": [],
+    "description": "List digest entries",
+    "arguments": [],
+    "options": [
+      {
+        "flags": "--unread",
+        "description": "Only unread entries",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--kind <kind>",
+        "description": "Only this kind",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Print as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--dir <dir>",
+        "description": "Project directory",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ digest list [options]\n\nList digest entries\n\nOptions:\n  --unread       Only unread entries\n  --kind <kind>  Only this kind\n  --json         Print as JSON\n  --dir <dir>    Project directory\n  -h, --help     display help for command\n"
+  },
+  {
+    "name": "nativ digest seen",
+    "aliases": [],
+    "description": "Mark entries as seen (human only)",
+    "arguments": [
+      {
+        "name": "ids",
+        "required": false,
+        "variadic": true,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--all",
+        "description": "Mark every entry",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--dir <dir>",
+        "description": "Project directory",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ digest seen [options] [ids...]\n\nMark entries as seen (human only)\n\nOptions:\n  --all        Mark every entry\n  --dir <dir>  Project directory\n  -h, --help   display help for command\n"
+  },
+  {
+    "name": "nativ digest undo",
+    "aliases": [],
+    "description": "Undo an agent decision (human only)",
+    "arguments": [
+      {
+        "name": "id",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--dir <dir>",
+        "description": "Project directory",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ digest undo [options] <id>\n\nUndo an agent decision (human only)\n\nOptions:\n  --dir <dir>  Project directory\n  -h, --help   display help for command\n"
+  },
+  {
+    "name": "nativ runs",
+    "aliases": [],
+    "description": "Recorded agent runs: list them and replay one step by step",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ runs [options] [command]\n\nRecorded agent runs: list them and replay one step by step\n\nOptions:\n  -h, --help                               display help for command\n\nCommands:\n  list [options] [targetDir]               List recorded runs, newest first\n  show|replay [options] <run> [targetDir]  Replay one run: what the agent said, which tools it called and what came back (a task id shows its latest run)\n  help [command]                           display help for command\n"
+  },
+  {
+    "name": "nativ runs list",
+    "aliases": [],
+    "description": "List recorded runs, newest first",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-t, --task <taskId>",
+        "description": "Only runs of this task",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-n, --limit <count>",
+        "description": "How many runs to show (default 20)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ runs list [options] [targetDir]\n\nList recorded runs, newest first\n\nOptions:\n  -t, --task <taskId>  Only runs of this task\n  -n, --limit <count>  How many runs to show (default 20)\n  --json               Output as JSON\n  -h, --help           display help for command\n"
+  },
+  {
+    "name": "nativ runs show",
+    "aliases": [
+      "replay"
+    ],
+    "description": "Replay one run: what the agent said, which tools it called and what came back (a task id shows its latest run)",
+    "arguments": [
+      {
+        "name": "run",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--full",
+        "description": "Show complete tool output and inputs instead of the first lines",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the recorded events as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ runs show|replay [options] <run> [targetDir]\n\nReplay one run: what the agent said, which tools it called and what came back\n(a task id shows its latest run)\n\nOptions:\n  --full      Show complete tool output and inputs instead of the first lines\n  --json      Output the recorded events as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ hook",
+    "aliases": [],
+    "description": "Claude Code hook entry points for role enforcement",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ hook [options] [command]\n\nClaude Code hook entry points for role enforcement\n\nOptions:\n  -h, --help                     display help for command\n\nCommands:\n  check [options] [targetDir]    PreToolUse hook: read the tool call from stdin\n                                 and warn or deny writes outside the active\n                                 task scope\n  context [options] [targetDir]  SessionStart hook: print a short orientation\n                                 for a new CLI session\n  event [options] [targetDir]    Hook entry: record one activity event from the\n                                 payload on stdin\n  inbox [options] [targetDir]    Hook entry: print pending owner messages in\n                                 the calling CLI context format\n  status [options] [targetDir]   Show the enforcement mode, role and active\n                                 task scope\n  help [command]                 display help for command\n"
+  },
+  {
+    "name": "nativ hook check",
+    "aliases": [],
+    "description": "PreToolUse hook: read the tool call from stdin and warn or deny writes outside the active task scope",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--cli <name>",
+        "description": "Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ hook check [options] [targetDir]\n\nPreToolUse hook: read the tool call from stdin and warn or deny writes outside\nthe active task scope\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex or antigravity (default:\n                detect from the payload)\n  -h, --help    display help for command\n"
+  },
+  {
+    "name": "nativ hook context",
+    "aliases": [],
+    "description": "SessionStart hook: print a short orientation for a new CLI session",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--cli <name>",
+        "description": "Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ hook context [options] [targetDir]\n\nSessionStart hook: print a short orientation for a new CLI session\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex or antigravity (default:\n                detect from the payload)\n  -h, --help    display help for command\n"
+  },
+  {
+    "name": "nativ hook event",
+    "aliases": [],
+    "description": "Hook entry: record one activity event from the payload on stdin",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--cli <name>",
+        "description": "Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ hook event [options] [targetDir]\n\nHook entry: record one activity event from the payload on stdin\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex or antigravity (default:\n                detect from the payload)\n  -h, --help    display help for command\n"
+  },
+  {
+    "name": "nativ hook inbox",
+    "aliases": [],
+    "description": "Hook entry: print pending owner messages in the calling CLI context format",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--cli <name>",
+        "description": "Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ hook inbox [options] [targetDir]\n\nHook entry: print pending owner messages in the calling CLI context format\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex or antigravity (default:\n                detect from the payload)\n  -h, --help    display help for command\n"
+  },
+  {
+    "name": "nativ hook status",
+    "aliases": [],
+    "description": "Show the enforcement mode, role and active task scope",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output status as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--cli <name>",
+        "description": "Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ hook status [options] [targetDir]\n\nShow the enforcement mode, role and active task scope\n\nOptions:\n  --json        Output status as JSON\n  --cli <name>  Calling CLI: claude, gemini, codex or antigravity (default:\n                detect from the payload)\n  -h, --help    display help for command\n"
+  },
+  {
+    "name": "nativ worktree",
+    "aliases": [],
+    "description": "Manage isolated git worktrees for parallel agent execution",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ worktree [options] [command]\n\nManage isolated git worktrees for parallel agent execution\n\nOptions:\n  -h, --help                                     display help for command\n\nCommands:\n  create [options] <taskId> [targetDir]          Create an isolated git worktree branch for a task with mounted .ai/ contracts\n  list [options] [targetDir]                     List active agent git worktrees\n  merge [options] <taskId> [targetDir]           Merge and cleanup an agent git worktree branch (Safe Merge Gatekeeper enforced)\n  remove|cleanup [options] <taskId> [targetDir]  Safely remove an agent worktree and discard its branch without merging\n  help [command]                                 display help for command\n"
+  },
+  {
+    "name": "nativ worktree create",
+    "aliases": [],
+    "description": "Create an isolated git worktree branch for a task with mounted .ai/ contracts",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ worktree create [options] <taskId> [targetDir]\n\nCreate an isolated git worktree branch for a task with mounted .ai/ contracts\n\nOptions:\n  --json      Output result as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ worktree list",
+    "aliases": [],
+    "description": "List active agent git worktrees",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output worktree list as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ worktree list [options] [targetDir]\n\nList active agent git worktrees\n\nOptions:\n  --json      Output worktree list as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ worktree merge",
+    "aliases": [],
+    "description": "Merge and cleanup an agent git worktree branch (Safe Merge Gatekeeper enforced)",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-f, --force",
+        "description": "Bypass Safe Merge Gatekeeper checks",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ worktree merge [options] <taskId> [targetDir]\n\nMerge and cleanup an agent git worktree branch (Safe Merge Gatekeeper enforced)\n\nOptions:\n  -f, --force  Bypass Safe Merge Gatekeeper checks\n  --json       Output result as JSON\n  -h, --help   display help for command\n"
+  },
+  {
+    "name": "nativ worktree remove",
+    "aliases": [
+      "cleanup"
+    ],
+    "description": "Safely remove an agent worktree and discard its branch without merging",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-f, --force",
+        "description": "Force removal of worktree and branch",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ worktree remove|cleanup [options] <taskId> [targetDir]\n\nSafely remove an agent worktree and discard its branch without merging\n\nOptions:\n  -f, --force  Force removal of worktree and branch\n  --json       Output result as JSON\n  -h, --help   display help for command\n"
+  },
+  {
+    "name": "nativ db",
+    "aliases": [],
+    "description": "Database telemetry, schema introspection, drift detection, and the local DB Studio (credentials never leave this process)",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ db [options] [command]\n\nDatabase telemetry, schema introspection, drift detection, and the local DB\nStudio (credentials never leave this process)\n\nOptions:\n  -h, --help                     display help for command\n\nCommands:\n  status [options] [targetDir]   Show Dev/Prod connection health, engine, ping\n                                 latency, and table count (masked URLs only)\n  inspect [options] [targetDir]  Print introspected table structures (columns,\n                                 types, keys, indexes)\n  diff [options] [targetDir]     Compute schema drift from Dev to Prod (or to\n                                 .ai/db_schema.json with --target contract)\n  sync [options] [targetDir]     Export a live schema (structure only) into\n                                 .ai/db_schema.json; previews unless --yes is\n                                 given\n  ui [options] [targetDir]       Launch the local Nativ DB Studio web dashboard\n  help [command]                 display help for command\n"
+  },
+  {
+    "name": "nativ db status",
+    "aliases": [],
+    "description": "Show Dev/Prod connection health, engine, ping latency, and table count (masked URLs only)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output status as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ db status [options] [targetDir]\n\nShow Dev/Prod connection health, engine, ping latency, and table count (masked\nURLs only)\n\nOptions:\n  --json      Output status as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ db inspect",
+    "aliases": [],
+    "description": "Print introspected table structures (columns, types, keys, indexes)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-e, --env <env>",
+        "description": "Environment to inspect (dev or prod)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": "dev",
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-t, --table <name>",
+        "description": "Only show a single table",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output schema as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ db inspect [options] [targetDir]\n\nPrint introspected table structures (columns, types, keys, indexes)\n\nOptions:\n  -e, --env <env>     Environment to inspect (dev or prod) (default: \"dev\")\n  -t, --table <name>  Only show a single table\n  --json              Output schema as JSON\n  -h, --help          display help for command\n"
+  },
+  {
+    "name": "nativ db diff",
+    "aliases": [],
+    "description": "Compute schema drift from Dev to Prod (or to .ai/db_schema.json with --target contract)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--target <target>",
+        "description": "Comparison target (prod or contract)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": "prod",
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output diff as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--exit-code",
+        "description": "Exit with code 1 when drift is detected (for CI)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ db diff [options] [targetDir]\n\nCompute schema drift from Dev to Prod (or to .ai/db_schema.json with --target\ncontract)\n\nOptions:\n  --target <target>  Comparison target (prod or contract) (default: \"prod\")\n  --json             Output diff as JSON\n  --exit-code        Exit with code 1 when drift is detected (for CI)\n  -h, --help         display help for command\n"
+  },
+  {
+    "name": "nativ db sync",
+    "aliases": [],
+    "description": "Export a live schema (structure only) into .ai/db_schema.json; previews unless --yes is given",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-s, --source <env>",
+        "description": "Source environment (dev or prod)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": "dev",
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-y, --yes",
+        "description": "Write .ai/db_schema.json instead of previewing",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ db sync [options] [targetDir]\n\nExport a live schema (structure only) into .ai/db_schema.json; previews unless\n--yes is given\n\nOptions:\n  -s, --source <env>  Source environment (dev or prod) (default: \"dev\")\n  -y, --yes           Write .ai/db_schema.json instead of previewing\n  -h, --help          display help for command\n"
+  },
+  {
+    "name": "nativ db ui",
+    "aliases": [],
+    "description": "Launch the local Nativ DB Studio web dashboard",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-p, --port <port>",
+        "description": "Port to listen on (default 4983)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--no-open",
+        "description": "Do not open the browser automatically",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": true,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ db ui [options] [targetDir]\n\nLaunch the local Nativ DB Studio web dashboard\n\nOptions:\n  -p, --port <port>  Port to listen on (default 4983)\n  --no-open          Do not open the browser automatically\n  -h, --help         display help for command\n"
+  },
+  {
+    "name": "nativ studio",
+    "aliases": [],
+    "description": "Launch the local Nativ DB Studio web dashboard (alias for `db ui`)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-p, --port <port>",
+        "description": "Port to listen on (default 4983)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--no-open",
+        "description": "Do not open the browser automatically",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": true,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ studio [options] [targetDir]\n\nLaunch the local Nativ DB Studio web dashboard (alias for `db ui`)\n\nOptions:\n  -p, --port <port>  Port to listen on (default 4983)\n  --no-open          Do not open the browser automatically\n  -h, --help         display help for command\n"
+  },
+  {
+    "name": "nativ test",
+    "aliases": [],
+    "description": "Generate contract and database integrity tests from .ai/ contracts",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ test [options] [command]\n\nGenerate contract and database integrity tests from .ai/ contracts\n\nOptions:\n  -h, --help                 display help for command\n\nCommands:\n  gen [options] [targetDir]  Synthesize API contract and DB integrity test\n                             suites from .ai/api_contracts.json and\n                             .ai/db_schema.json\n  help [command]             display help for command\n"
+  },
+  {
+    "name": "nativ test gen",
+    "aliases": [],
+    "description": "Synthesize API contract and DB integrity test suites from .ai/api_contracts.json and .ai/db_schema.json",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-o, --output <dir>",
+        "description": "Output directory, relative to the project (default tests/contract)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-f, --framework <name>",
+        "description": "Test framework (vitest, jest, node:test, pytest, go) (default vitest)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-b, --base-url <url>",
+        "description": "Base URL the API suites call (default http://localhost:3000)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--dry-run",
+        "description": "Show what would be generated without writing files",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the generation result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ test gen [options] [targetDir]\n\nSynthesize API contract and DB integrity test suites from\n.ai/api_contracts.json and .ai/db_schema.json\n\nOptions:\n  -o, --output <dir>      Output directory, relative to the project (default\n                          tests/contract)\n  -f, --framework <name>  Test framework (vitest, jest, node:test, pytest, go)\n                          (default vitest)\n  -b, --base-url <url>    Base URL the API suites call (default\n                          http://localhost:3000)\n  --dry-run               Show what would be generated without writing files\n  --json                  Output the generation result as JSON\n  -h, --help              display help for command\n"
+  },
+  {
+    "name": "nativ triage",
+    "aliases": [],
+    "description": "Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending escalations: auto-resolve safe contract fixes or present a decision card",
+    "arguments": [
+      {
+        "name": "escalationId",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-a, --all",
+        "description": "Triage every pending escalation (report only, no prompts)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--apply",
+        "description": "Write sandbox-proven additive patches to the contracts and unblock their tasks",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--threshold <policy>",
+        "description": "Risk threshold: 'safe_contracts_only' (default) or 'all_non_destructive'",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output evaluations as JSON (no prompts)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ triage [options] [escalationId] [targetDir]\n\nRun the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending\nescalations: auto-resolve safe contract fixes or present a decision card\n\nOptions:\n  -a, --all             Triage every pending escalation (report only, no\n                        prompts)\n  --apply               Write sandbox-proven additive patches to the contracts\n                        and unblock their tasks\n  --threshold <policy>  Risk threshold: 'safe_contracts_only' (default) or\n                        'all_non_destructive'\n  --json                Output evaluations as JSON (no prompts)\n  -h, --help            display help for command\n"
+  },
+  {
+    "name": "nativ notify",
+    "aliases": [],
+    "description": "Human notifications (webhook or command) for decisions and circuit-breaker trips",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ notify [options] [command]\n\nHuman notifications (webhook or command) for decisions and circuit-breaker\ntrips\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  test [targetDir]  Send a sample notification through the configured webhook\n                    or command\n  help [command]    display help for command\n"
+  },
+  {
+    "name": "nativ notify test",
+    "aliases": [],
+    "description": "Send a sample notification through the configured webhook or command",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [],
+    "help": "Usage: nativ notify test [options] [targetDir]\n\nSend a sample notification through the configured webhook or command\n\nOptions:\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ mcp",
+    "aliases": [],
+    "description": "Run the native MCP (Model Context Protocol) server over stdio, exposing nativ tools and .ai/ contract resources",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [],
+    "help": "Usage: nativ mcp [options] [targetDir]\n\nRun the native MCP (Model Context Protocol) server over stdio, exposing nativ\ntools and .ai/ contract resources\n\nOptions:\n  -h, --help  display help for command\n"
+  }
+]
