@@ -3,7 +3,7 @@ export interface OptionSpec {
   flags: string;
   help: string;
   parser?: (value: string, previous?: unknown) => unknown;
-  default?: string | boolean;
+  default?: string | boolean | string[];
   humanOnly?: boolean;
   // Commander requiredOption: the command errors when it is missing.
   required?: boolean;

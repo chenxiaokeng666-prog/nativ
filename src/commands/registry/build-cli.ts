@@ -2,7 +2,11 @@ import type { Command } from 'commander';
 import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 function addOption(cmd: Command, spec: OptionSpec): void {
-  const add = (spec.required ? cmd.requiredOption : cmd.option).bind(cmd);
+  const add = (spec.required ? cmd.requiredOption : cmd.option).bind(cmd) as (...a: unknown[]) => Command;
+  if (spec.parser && spec.default !== undefined) {
+    add(spec.flags, spec.help, spec.parser, spec.default);
+    return;
+  }
   if (spec.parser) {
     add(spec.flags, spec.help, spec.parser);
     return;

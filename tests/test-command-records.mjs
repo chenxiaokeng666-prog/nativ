@@ -54,17 +54,10 @@ const { RUN_RECORDS } = await import(pathToFileURL(path.join(repoRoot, 'dist', '
 const { buildDesiredConfig } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'core', 'setup', 'config-merger.js')).href);
 const { ROLE_TABLE } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'core', 'roles.js')).href);
 
-const taskMod = await import(pathToFileURL(path.join(repoRoot, 'dist', 'commands', 'registry', 'task.js')).href);
-const { MILESTONE_RECORDS } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'commands', 'milestone.js')).href);
-const planMod = await import(pathToFileURL(path.join(repoRoot, 'dist', 'commands', 'registry', 'plan.js')).href);
-const revMod = await import(pathToFileURL(path.join(repoRoot, 'dist', 'commands', 'registry', 'review.js')).href);
-const ALL_RECORDS = [
-  ...RUN_RECORDS, ...taskMod.TASK_RECORDS, ...MILESTONE_RECORDS, ...taskMod.FINDING_RECORDS,
-  ...taskMod.ESCALATION_RECORDS, ...taskMod.WORKTREE_RECORDS,
-  ...planMod.LEARN_RECORDS, ...planMod.PLAN_RECORDS, ...planMod.STYLE_RECORDS,
-  ...revMod.PROFILE_RECORDS, ...revMod.CHECK_RECORDS, ...revMod.DESIGN_RECORDS, ...revMod.REVIEW_RECORDS,
-  ...revMod.DIGEST_RECORDS, ...revMod.TEST_RECORDS, ...revMod.TRIAGE_RECORDS, ...revMod.NOTIFY_RECORDS,
-];
+const registry = await import(pathToFileURL(path.join(repoRoot, 'dist', 'commands', 'registry', 'index.js')).href);
+const EVERY_RECORD = registry.ALL_RECORDS;
+// Records with a CLI command; the rest are MCP-only.
+const ALL_RECORDS = EVERY_RECORD.filter((r) => r.cli);
 
 const ids = ALL_RECORDS.map((r) => r.id);
 assert.equal(new Set(ids).size, ids.length, 'record ids must be unique');
@@ -138,4 +131,19 @@ const digestCmd = program.commands.find((c) => c.name() === 'digest');
 const defaults = ALL_RECORDS.filter((r) => r.cli.isDefault).map((r) => r.id);
 assert.deepEqual(defaults, ['digest.list'], 'only digest list is a default subcommand');
 assert.equal(digestCmd._defaultCommandName, 'list', 'bare digest must run list');
+
+// Coverage both ways: every command has a record, every record a command or an MCP tool.
+const withCommand = new Set(ALL_RECORDS.map((r) => ['nativ', ...r.cli.path].join(' ')));
+const groupNames = new Set(ALL_RECORDS.filter((r) => r.cli.path.length > 1).map((r) => `nativ ${r.cli.path[0]}`));
+for (const c of current) {
+  if (c.name === 'nativ' || groupNames.has(c.name)) continue;
+  assert.ok(withCommand.has(c.name), `command "${c.name}" has no record`);
+}
+for (const r of EVERY_RECORD) assert.ok(r.cli || r.mcpTool, `${r.id} has neither a command nor an MCP tool`);
+const allClaimed = new Set(EVERY_RECORD.map((r) => r.mcpTool).filter(Boolean));
+for (const tool of registered) assert.ok(allClaimed.has(tool), `MCP tool ${tool} has no record`);
+assert.equal(new Set(EVERY_RECORD.map((r) => r.id)).size, EVERY_RECORD.length, 'record ids must be unique');
+const claimedAll = EVERY_RECORD.map((r) => r.mcpTool).filter(Boolean);
+assert.equal(new Set(claimedAll).size, claimedAll.length, 'an MCP tool is claimed twice');
+
 console.log(`command records match (${ALL_RECORDS.length} records)`);
