@@ -1,10 +1,22 @@
+import { ROLE_TABLE } from '../../../../modules/state/index.js';
+
 // Role table pieces for the Models page: pure string builders over the page data.
+function harnessRoles(): string[] {
+  return ROLE_TABLE.filter((r) => r.kind === 'harness').map((r) => r.id);
+}
+
+function roleJobs(): Record<string, string> {
+  const jobs: Record<string, string> = {};
+  for (const r of ROLE_TABLE) {
+    if (r.studioLabel) jobs[r.id] = r.studioLabel;
+  }
+  jobs.worker += ' · its helper agents use this model too';
+  return jobs;
+}
+
 export const modelsRolesScript = String.raw`  var EFFORTS = ['low', 'medium', 'high', 'max'];
-  var ROLE_JOB = { worker: 'Builds one task · its helper agents use this model too',
-    architect: 'Designs contracts', pm: 'Runs the loop', verifier: 'Checks milestones',
-    explorer: 'Maps the code', documenter: 'Updates docs', researcher: 'Looks things up',
-    triage: 'Sorts escalations' };
-  var ROLES = ['architect', 'pm', 'worker', 'verifier', 'explorer', 'documenter', 'researcher', 'triage'];
+  var ROLE_JOB = ${JSON.stringify(roleJobs())};
+  var ROLES = ${JSON.stringify(harnessRoles())};
 
   function providerOf(m, id) {
     return (m.providers || []).filter(function (x) { return x.id === id; })[0] || null;
