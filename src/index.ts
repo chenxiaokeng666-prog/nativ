@@ -46,28 +46,17 @@ import { runProfileCommand } from './commands/profile.js';
 import { runDesignCheck } from './commands/design-check.js';
 import { runCheckDocs } from './commands/check.js';
 import { registerMilestoneCommands } from './commands/milestone.js';
+import { runDbUi } from './commands/registry.js';
+import { buildCli } from './commands/registry/build-cli.js';
 import {
-  runDbStatus,
-  runDbInspect,
-  runDbDiff,
-  runDbSync,
-  runDbUi,
-  runMcp,
-  runQueuePause,
-  runQueueStart,
-  runQueueStatus,
-  runQueueStop,
-  runRunsList,
-  runRunsShow,
-} from './commands/registry.js';
+  DB_RECORDS,
+  MCP_RECORDS,
+  QUEUE_RECORDS,
+  RUNS_RECORDS,
+  RUN_GROUPS,
+} from './commands/registry/run.js';
 import { packageVersion } from './core/version.js';
 import { registerContractUndo } from './modules/contracts/index.js';
-
-function parsePositiveInt(value: string): number {
-  const count = Number(value);
-  if (!Number.isInteger(count) || count < 1) throw new InvalidArgumentError('Use a whole number of 1 or more.');
-  return count;
-}
 
 function parseGitVisibility(value: string): 'hidden' | 'shared' {
   if (value !== 'hidden' && value !== 'shared') {
@@ -470,45 +459,7 @@ export function createProgram(): Command {
       runStop(targetDir, options);
     });
 
-  const queue = program
-    .command('queue')
-    .description('Run the plan in the background: parallel workers, merges, milestone checks');
-
-  queue
-    .command('start [targetDir]')
-    .description('Start the queue (holds the orchestrator lock until it stops)')
-    .option('--concurrency <n>', 'Workers at once, 1 to 8')
-    .option('--engine <engine>', 'cli or native')
-    .option('--detach', 'Run as a background process and return its pid')
-    .action(async (targetDir, options) => {
-      await runQueueStart(targetDir, options);
-    });
-
-  queue
-    .command('stop [targetDir]')
-    .description('Ask the running queue to stop')
-    .option('--now', 'Abort the active runs instead of waiting')
-    .action((targetDir, options) => {
-      runQueueStop(targetDir, options);
-    });
-
-  queue
-    .command('pause [targetDir]')
-    .description('Pause the running queue after its active runs, or resume it')
-    .option('--resume', 'Clear the pause request')
-    .option('--after-step', 'Also stop live agents after their current step')
-    .option('--json', 'Output as JSON')
-    .action((targetDir, options) => {
-      runQueuePause(targetDir, options);
-    });
-
-  queue
-    .command('status [targetDir]')
-    .description('Show the running queue')
-    .option('--json', 'Output as JSON')
-    .action((targetDir, options) => {
-      runQueueStatus(targetDir, options);
-    });
+  buildCli(program, QUEUE_RECORDS, RUN_GROUPS);
 
   const learn = program
     .command('learn')
@@ -707,29 +658,7 @@ export function createProgram(): Command {
     .option('--dir <dir>', 'Project directory')
     .action((id, options) => runDigestUndo(id, options.dir));
 
-  const runs = program
-    .command('runs')
-    .description('Recorded agent runs: list them and replay one step by step');
-
-  runs
-    .command('list [targetDir]')
-    .description('List recorded runs, newest first')
-    .option('-t, --task <taskId>', 'Only runs of this task')
-    .option('-n, --limit <count>', 'How many runs to show (default 20)', parsePositiveInt)
-    .option('--json', 'Output as JSON')
-    .action((targetDir, options) => {
-      runRunsList(targetDir, options);
-    });
-
-  runs
-    .command('show <run> [targetDir]')
-    .alias('replay')
-    .description('Replay one run: what the agent said, which tools it called and what came back (a task id shows its latest run)')
-    .option('--full', 'Show complete tool output and inputs instead of the first lines')
-    .option('--json', 'Output the recorded events as JSON')
-    .action((run, targetDir, options) => {
-      runRunsShow(run, targetDir, options);
-    });
+  buildCli(program, RUNS_RECORDS, RUN_GROUPS);
 
   const hook = program
     .command('hook')
@@ -822,55 +751,7 @@ export function createProgram(): Command {
       await runWorktreeRemove(taskId, targetDir, options);
     });
 
-  const db = program
-    .command('db')
-    .description('Database telemetry, schema introspection, drift detection, and the local DB Studio (credentials never leave this process)');
-
-  db
-    .command('status [targetDir]')
-    .description('Show Dev/Prod connection health, engine, ping latency, and table count (masked URLs only)')
-    .option('--json', 'Output status as JSON')
-    .action(async (targetDir, options) => {
-      await runDbStatus(targetDir, options);
-    });
-
-  db
-    .command('inspect [targetDir]')
-    .description('Print introspected table structures (columns, types, keys, indexes)')
-    .option('-e, --env <env>', 'Environment to inspect (dev or prod)', 'dev')
-    .option('-t, --table <name>', 'Only show a single table')
-    .option('--json', 'Output schema as JSON')
-    .action(async (targetDir, options) => {
-      await runDbInspect(targetDir, options);
-    });
-
-  db
-    .command('diff [targetDir]')
-    .description('Compute schema drift from Dev to Prod (or to .ai/db_schema.json with --target contract)')
-    .option('--target <target>', 'Comparison target (prod or contract)', 'prod')
-    .option('--json', 'Output diff as JSON')
-    .option('--exit-code', 'Exit with code 1 when drift is detected (for CI)')
-    .action(async (targetDir, options) => {
-      await runDbDiff(targetDir, options);
-    });
-
-  db
-    .command('sync [targetDir]')
-    .description('Export a live schema (structure only) into .ai/db_schema.json; previews unless --yes is given')
-    .option('-s, --source <env>', 'Source environment (dev or prod)', 'dev')
-    .option('-y, --yes', 'Write .ai/db_schema.json instead of previewing')
-    .action(async (targetDir, options) => {
-      await runDbSync(targetDir, options);
-    });
-
-  db
-    .command('ui [targetDir]')
-    .description('Launch the local Nativ DB Studio web dashboard')
-    .option('-p, --port <port>', 'Port to listen on (default 4983)')
-    .option('--no-open', 'Do not open the browser automatically')
-    .action(async (targetDir, options) => {
-      await runDbUi(targetDir, options);
-    });
+  buildCli(program, DB_RECORDS, RUN_GROUPS);
 
   program
     .command('studio [targetDir]')
@@ -917,12 +798,7 @@ export function createProgram(): Command {
       await runNotifyTest(targetDir);
     });
 
-  program
-    .command('mcp [targetDir]')
-    .description('Run the native MCP (Model Context Protocol) server over stdio, exposing nativ tools and .ai/ contract resources')
-    .action(async (targetDir) => {
-      await runMcp(targetDir);
-    });
+  buildCli(program, MCP_RECORDS, RUN_GROUPS);
 
   return program;
 }

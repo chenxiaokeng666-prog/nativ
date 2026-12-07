@@ -1,0 +1,46 @@
+import type { Command } from 'commander';
+import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
+
+function addOption(cmd: Command, spec: OptionSpec): void {
+  if (spec.parser) {
+    cmd.option(spec.flags, spec.help, spec.parser);
+    return;
+  }
+  if (spec.default !== undefined) {
+    cmd.option(spec.flags, spec.help, spec.default);
+    return;
+  }
+  cmd.option(spec.flags, spec.help);
+}
+
+function findOrAddGroup(program: Command, groups: GroupSpec[], name: string): Command {
+  const existing = program.commands.find((c) => c.name() === name);
+  if (existing) return existing;
+  const group = groups.find((g) => g.name === name);
+  if (!group) throw new Error(`No group description for command "${name}"`);
+  return program.command(name).description(group.description);
+}
+
+function addRecord(parent: Command, record: CommandRecord): void {
+  const { cli } = record;
+  if (!cli) return;
+  const cmd = parent.command(cli.usage);
+  for (const alias of cli.aliases ?? []) cmd.alias(alias);
+  cmd.description(cli.description);
+  for (const option of cli.options) addOption(cmd, option);
+  cmd.action(async (...args: unknown[]) => {
+    const handler = await record.load();
+    // The last argument is the Commander command object.
+    await (handler as (...a: unknown[]) => unknown)(...args.slice(0, -1));
+  });
+}
+
+// Adds each record under its parent group, creating the group on first use.
+export function buildCli(program: Command, records: CommandRecord[], groups: GroupSpec[]): void {
+  for (const record of records) {
+    const path = record.cli?.path;
+    if (!path) continue;
+    const parent = path.length > 1 ? findOrAddGroup(program, groups, path[0]) : program;
+    addRecord(parent, record);
+  }
+}
