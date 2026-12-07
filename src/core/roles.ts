@@ -6,7 +6,21 @@ export interface RoleEntry {
   kind: RoleKind;
   // The id this one is an alias of; absent when it is canonical.
   aliasOf?: string;
+  // File under .claude/agents, or null when the role has none.
+  agentFile: string | null;
+  // Shell verbs only this role may run.
+  verbs: readonly string[];
+  // What the write hook lets this role change.
+  writeScope: WriteScope;
+  // Short job text shown in Studio, or null for task roles.
+  studioLabel: string | null;
+  // Name an activity lane carries, or null when none.
+  lane: string | null;
+  // True when a plan task may be assigned to this role.
+  assignable: boolean;
 }
+
+export type WriteScope = 'contracts' | 'docs' | 'none' | 'targetFiles';
 
 const HARNESS_IDS = [
   'architect', 'pm', 'worker', 'verifier', 'explorer', 'documenter', 'researcher', 'triage',
@@ -24,11 +38,55 @@ const TASK_ALIASES: Record<string, string> = {
   'qa-agent': 'qa-tester',
 };
 
-const harness: RoleEntry[] = HARNESS_IDS.map((id) => ({ id, kind: 'harness' }));
+const AGENT_FILES: Record<string, string> = {
+  architect: 'architect.md', worker: 'worker.md', verifier: 'verifier.md',
+  explorer: 'explorer.md', researcher: 'researcher.md', documenter: 'documenter.md',
+};
+
+const STUDIO_LABELS: Record<string, string> = {
+  worker: 'Builds one task', architect: 'Designs contracts', pm: 'Runs the loop',
+  verifier: 'Checks milestones', explorer: 'Maps the code', documenter: 'Updates docs',
+  researcher: 'Looks things up', triage: 'Sorts escalations',
+};
+
+const WRITE_SCOPES: Record<string, WriteScope> = {
+  architect: 'contracts', documenter: 'docs', researcher: 'none',
+};
+
+// Roles whose activity lane carries their own name; the pm lane is 'main'.
+const LANE_IDS = [
+  'architect', 'worker', 'verifier', 'explorer', 'documenter', 'researcher', 'backend',
+  'frontend', 'database', 'db-migration', 'devops-agent', 'flutter-developer', 'qa-tester',
+  'security-auditor',
+];
+
+// Same order as SUBAGENT_TYPES in the scanner.
+const ASSIGNABLE_IDS = [
+  'backend', 'frontend', 'database', 'qa-tester', 'flutter-developer', 'devops-agent',
+  'security-auditor', 'db-migration', 'documenter',
+  'database-agent', 'backend-agent', 'frontend-agent', 'qa-agent',
+];
+
+function makeEntry(id: string, kind: RoleKind, aliasOf?: string): RoleEntry {
+  const entry: RoleEntry = {
+    id,
+    kind,
+    agentFile: AGENT_FILES[id] ?? null,
+    verbs: id === 'architect' ? ['plan edit', 'escalation resolve'] : [],
+    writeScope: WRITE_SCOPES[id] ?? 'targetFiles',
+    studioLabel: kind === 'harness' ? STUDIO_LABELS[id] : null,
+    lane: id === 'pm' ? 'main' : LANE_IDS.includes(id) ? id : null,
+    assignable: ASSIGNABLE_IDS.includes(id),
+  };
+  if (aliasOf) entry.aliasOf = aliasOf;
+  return entry;
+}
+
+const harness: RoleEntry[] = HARNESS_IDS.map((id) => makeEntry(id, 'harness'));
 const tasks: RoleEntry[] = TASK_IDS.filter((id) => !(HARNESS_IDS as readonly string[]).includes(id))
-  .map((id) => ({ id, kind: 'task' }));
+  .map((id) => makeEntry(id, 'task'));
 const aliases: RoleEntry[] = Object.entries(TASK_ALIASES)
-  .map(([id, aliasOf]) => ({ id, kind: 'task', aliasOf }));
+  .map(([id, aliasOf]) => makeEntry(id, 'task', aliasOf));
 
 export const ROLE_TABLE: readonly RoleEntry[] = [...harness, ...tasks, ...aliases];
 
@@ -48,4 +106,12 @@ export function canonicalRole(role: string): string | null {
 
 export function rolesOfKind(kind: RoleKind): string[] {
   return ROLE_TABLE.filter((entry) => entry.kind === kind).map((entry) => entry.id);
+}
+
+export function laneRoles(): string[] {
+  return ROLE_TABLE.flatMap((entry) => (entry.lane ? [entry.lane] : []));
+}
+
+export function assignableRoles(): string[] {
+  return ASSIGNABLE_IDS.filter((id) => ROLE_TABLE.some((e) => e.id === id && e.assignable));
 }
