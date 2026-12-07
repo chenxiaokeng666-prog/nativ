@@ -36,6 +36,7 @@ through that entry. Those entry files are not part of the map. Each module has o
 | gate | L2 | core | verifier, checks, attempts, human gate, circuit breaker, test integrity |
 | contracts | L2 | contracts | governor, spec slices, design rules, code style, test generator |
 | execution | L3 | queue | runner, providers, worktree merge, notify, stop flag |
+| app | L4 | core | task use cases: add, start, complete, block |
 | studio | L4 | studio | server helpers the Studio routes use |
 
 The layers are: L0 state and leaves, L1 workflow model, L2 guards, L3 execution, L4 use cases.
@@ -188,8 +189,17 @@ file stays the source of truth; if the two differ, the JSON is right.
 | guards | state, settings, plan, governance, insights |
 | gate | state, settings, plan, governance, insights, guards |
 | contracts | state, settings, plan, governance, insights, guards |
+| app | state, settings, release, plan, learning, insights, governance, setup, guards, gate |
 | execution | state, settings, plan, learning, insights, governance, setup, guards, gate, contracts |
 | studio | state, settings, db, release, plan, learning, insights, governance, setup, guards, gate, contracts, execution |
+
+## App use cases
+
+A use case in `src/app` returns data (ok, refused or failed, with a reason) and never prints or exits;
+the CLI, MCP and Studio format it. App never imports contracts or execution. A check that lives in
+an optional part, such as the plan check or the queue check, is a required argument with no
+default: `startTask(input, { planCheck, queueOwnsLoop })`, `addTask(input, { planCheck })`. An
+interface without the part passes `() => null` or `() => false`.
 
 ## How interfaces call modules
 

@@ -164,6 +164,11 @@
         "src/modules/gate/**"
       ]
     },
+    "app": {
+      "layer": "L4",
+      "part": "core",
+      "owns": ["src/app/**", "src/modules/app/**"]
+    },
     "contracts": {
       "layer": "L2",
       "part": "contracts",
@@ -271,6 +276,9 @@
     "guards": ["state", "settings", "plan", "governance", "insights"],
     "gate": ["state", "settings", "plan", "governance", "insights", "guards"],
     "contracts": ["state", "settings", "plan", "governance", "insights", "guards", "gate"],
+    "app": [
+      "state", "settings", "release", "plan", "learning", "insights", "governance", "setup", "guards", "gate"
+    ],
     "execution": [
       "state", "settings", "plan", "learning", "insights", "governance", "setup",
       "guards", "gate", "contracts"

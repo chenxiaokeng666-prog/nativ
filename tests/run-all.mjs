@@ -87,7 +87,7 @@ const TSX_SUITES = [
   'studio-tiles', 'studio-transcript-api', 'studio-transcript',
   'studio-bento-responsive', 'studio-home-queue', 'plan-check',
   'validate-strict', 'plan-check-refusal', 'module-boundaries', 'state-paths',
-  'undo-owners', 'entry-exports',
+  'undo-owners', 'entry-exports', 'app-task',
 ];
 
 // Suites that need arguments; the lint covers all of src.

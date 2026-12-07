@@ -1,44 +1,19 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import { withArchivedAsDone } from '../../core/milestone-archive.js';
 import pc from 'picocolors';
 import { inboxAgentKey, takeInboxMessages } from '../../mcp/tools.js';
-import { archivedTaskMessage, findArchivedMilestoneId } from './task-show.js';
-import { parseIsolation } from '../verify.js';
-import { resolveActiveProfileSettings } from '../../core/profiles.js';
-import { resolveMainRoot } from '../../core/root-resolver.js';
-import { MasterPlanTask, TaskOverride, TaskOverrideAction } from '../../scanner/types.js';
-import { resolvePerson } from '../../core/identity.js';
-import { runTaskVerification, VerificationResult } from '../../core/verifier.js';
-import { evaluateSkip } from '../../core/verifier/skip-policy.js';
-import { digestFailure } from '../../core/verifier/output-digest.js';
-import {
-  CircuitBreaker,
-  TestIntegrityGuard,
-  resolveGitHead,
-  closeEscalationsForTask,
-} from '../../governor/index.js';
-import { loadPlan } from '../../core/lock-manager.js';
-import type { MasterPlan } from '../../modules/state/index.js';
-import { planStore } from '../../modules/plan/index.js';
-import { recordTaskStart, recordTaskComplete, recordVerificationFailure } from '../../core/telemetry.js';
-import { addTaskUnlock, removeTaskUnlock } from '../../core/enforcement.js';
-import { appendEvent } from '../../core/activity/event-log.js';
-import { attemptFacts } from '../../core/activity/attempt-facts.js';
-import { cleanText, cleanPath } from '../../core/activity/normalize.js';
-import type { VerifyData } from '../../core/activity/event-types.js';
-import { recordGateResult } from '../../core/attempts.js';
-import { resolveVerifyTimeout, formatDuration, isTimeout } from '../../core/verify-timeout.js';
+import { parseIsolation, refuseHeadless } from '../../modules/gate/index.js';
+import { resolveActiveProfileSettings } from '../../modules/settings/index.js';
+import { loadPlan, resolveMainRoot, resolvePerson } from '../../modules/state/index.js';
+import { addTaskUnlock, removeTaskUnlock } from '../../modules/guards/index.js';
 import { queueOwnsLoop } from '../../runner/orchestrator.js';
-import { refuseHeadless } from '../../core/human-gate.js';
-import { claimConflict, droppedRefusal, resolveAgentId, startRefusal } from '../../core/task-claims.js';
-import { isSettled, settleMilestone } from '../../core/plan-status.js';
 import {
-  getPlanPath,
-  planCheckRefusal,
-  TaskUnlockOptions,
-  TaskCompleteOptions,
-} from './task-common.js';
+  blockTask, completeTask, startTask, editPlan, emitTaskEvent, recordOverride, startCheckout,
+} from '../../modules/app/index.js';
+import type { BlockResult, CompleteInfo, CompleteResult, IntegrityRefusal, VerifyFailure } from '../../modules/app/index.js';
+import { getPlanPath, planCheckRefusal, TaskUnlockOptions, TaskCompleteOptions } from './task-common.js';
+
+// Old import paths keep working; the helpers now live in the app module.
+export { editPlan, emitTaskEvent, recordOverride, startCheckout };
 
 export interface TaskStartOptions {
   /** Who claims the task; defaults to NATIV_AGENT_ID. */
@@ -49,105 +24,20 @@ export interface TaskStartOptions {
   skipPlanCheck?: boolean;
 }
 
-const QUEUE_REFUSAL =
-  'The queue runner is working through the plan. Stop it with nativ queue stop, or watch it in the Studio.';
+function fail(message: string): void {
+  console.error(pc.red(`\n✖ ${message}\n`));
+  process.exitCode = 1;
+}
 
 export async function runTaskStart(taskId: string, targetDirArg?: string, options: TaskStartOptions = {}) {
   if (options.force && refuseHeadless('nativ task start --force')) return;
   if (options.skipPlanCheck && refuseHeadless('nativ task start --skip-plan-check')) return;
-  const { targetDir, planPath } = getPlanPath(targetDirArg);
-  if (!options.force && !process.env.NATIV_RUN_ID && queueOwnsLoop(resolveMainRoot(targetDir))) {
-    console.error(pc.red(`\n✖ ${QUEUE_REFUSAL}\n`));
-    process.exitCode = 1;
-    return;
-  }
-  const agent = resolveAgentId(options.agent);
-  let started: MasterPlanTask | null = null;
-  await editPlan(targetDir, (plan, ctx) => {
-    let foundTask: MasterPlanTask | null = null;
-    let foundMilestone: any = null;
-
-    for (const m of plan.milestones) {
-      const t = m.tasks.find((task) => task.id === taskId);
-      if (t) {
-        foundTask = t;
-        foundMilestone = m;
-        break;
-      }
-    }
-
-    if (!foundTask) {
-      ctx.abort();
-      const archivedIn = findArchivedMilestoneId(plan, taskId);
-      const why = archivedIn
-        ? archivedTaskMessage(taskId, archivedIn)
-        : `Task [${taskId}] not found in .ai/master_plan.json`;
-      console.error(pc.red(`\n✖ ${why}\n`));
-      process.exitCode = 1;
-      return;
-    }
-
-    if (refuseDropped(foundTask)) {
-      ctx.abort();
-      return;
-    }
-
-    const wouldRefuse = startRefusal(withArchivedAsDone(plan), foundTask, agent);
-    const refusal = options.force ? null : wouldRefuse;
-    if (options.force && wouldRefuse) recordOverride(foundTask, 'start --force', targetDir);
-    if (refusal) {
-      ctx.abort();
-      console.error(pc.red(`\n✖ ${refusal}\n`));
-      process.exitCode = 1;
-      return;
-    }
-
-    const planRefusal = options.skipPlanCheck ? null : planCheckRefusal(plan, foundTask, targetDir);
-    if (planRefusal) {
-      ctx.abort();
-      console.error(pc.red(`\n✖ ${planRefusal}\n`));
-      process.exitCode = 1;
-      return;
-    }
-
-    const resumed = foundTask.status === 'in_progress';
-    foundTask.status = 'in_progress';
-    foundTask.claimedAt = new Date().toISOString();
-    if (agent) foundTask.claimedBy = agent;
-    else if (!resumed) delete foundTask.claimedBy;
-    if (foundMilestone.status === 'pending') {
-      foundMilestone.status = 'in_progress';
-    }
-    if (plan.overallStatus === 'pending') {
-      plan.overallStatus = 'in_progress';
-    }
-    plan.activeMilestoneId = foundMilestone.id;
-
-    // Pin the commit this task starts from so completion can prove the test
-    // suites that existed here were not deleted or weakened.
-    const baseline = resolveGitHead(startCheckout(targetDir, taskId));
-    if (baseline) CircuitBreaker.recordBaseline(targetDir, taskId, baseline);
-
-    started = foundTask;
-  });
-  if (!started) return;
-  try {
-    await recordTaskStart(targetDir, started);
-  } catch {
-    // Non-fatal
-  }
+  const { targetDir } = getPlanPath(targetDirArg);
+  const input = { taskId, root: targetDir, ...options };
+  const out = await startTask(input, { planCheck: planCheckRefusal, queueOwnsLoop });
+  if (!out.ok) return fail(out.reason);
   console.log(pc.green(`\n✔ Task [${pc.bold(taskId)}] marked as `) + pc.yellow('▶ in_progress') + '\n');
-  emitTaskEvent(targetDir, taskId, 'start', agent);
-  printInbox(targetDir, agent);
-}
-
-/** Edits the plan through the plan store; ctx.abort() leaves it unwritten. */
-export function editPlan(root: string, fn: (plan: MasterPlan, ctx: { abort(): void }) => void) {
-  return planStore.edit(root, (plan) => {
-    let aborted = false;
-    fn(plan, { abort: () => { aborted = true; } });
-    return aborted ? 'aborted' : null;
-  });
+  printInbox(targetDir, out.agent);
 }
 
 /** Print owner messages not yet seen; each prints once. */
@@ -155,93 +45,6 @@ export function printInbox(root: string, agent?: string): void {
   const mainRoot = resolveMainRoot(root);
   for (const line of takeInboxMessages(mainRoot, inboxAgentKey(agent), 'task-cli')) {
     console.log(pc.cyan(line));
-  }
-}
-
-/** The task's worktree when it has one, so its start commit is that branch's HEAD. */
-export function startCheckout(targetDir: string, taskId: string): string {
-  const worktree = path.join(targetDir, '.worktrees', `task-${taskId}`);
-  return fs.existsSync(worktree) ? worktree : targetDir;
-}
-
-/** Appends a task lifecycle event; never throws, so it cannot change the command's result. */
-export function emitTaskEvent(
-  root: string,
-  taskId: string,
-  action: 'start' | 'complete' | 'block' | 'reclaim' | 'escalate',
-  agent?: string,
-): void {
-  try {
-    const by = cleanText(agent ?? resolveAgentId());
-    appendEvent(root, {
-      v: 1,
-      at: new Date().toISOString(),
-      src: 'cli',
-      lane: { id: `cli:${by ?? 'terminal'}` },
-      task: { id: taskId, via: 'command' },
-      kind: 'task',
-      data: { action, ...(by ? { by } : {}) },
-    });
-  } catch {
-    // Activity logging is best effort.
-  }
-}
-
-/** Counts only: no output, digest text or messages reach the log. */
-/** A check killed by a signal within seconds ran no test, so it is not the code's fault. */
-function isEarlyAbort(r: VerificationResult): boolean {
-  if (r.success || r.skipped || isTimeout(r.error)) return false;
-  return (r.exitCode ?? 0) >= 128 && r.durationMs < 10_000;
-}
-
-async function emitVerifyEvent(root: string, taskId: string, r: VerificationResult): Promise<void> {
-  try {
-    const facts = r.skipped ? null : await attemptFacts(root, taskId);
-    const failed = r.phases?.find((p) => !p.success);
-    const issues = r.codeShape?.issues ?? [];
-    const byKind: Record<string, number> = {};
-    for (const i of issues) byKind[i.kind] = (byKind[i.kind] ?? 0) + 1;
-    const data: Omit<VerifyData, 'cause'> & { cause?: 'timeout' | 'spawn' } = {
-      pass: r.success, durationMs: r.durationMs, exitCode: r.exitCode,
-    };
-    if (!r.success && r.cause) data.cause = r.cause;
-    if (facts) Object.assign(data, facts);
-    const phase = cleanText(failed?.name);
-    if (phase) data.failedPhase = phase;
-    if (r.skipped) data.skipped = true;
-    if (issues.length) data.shape = { issues: issues.length, byKind };
-    const by = cleanText(resolveAgentId());
-    appendEvent(root, {
-      v: 1,
-      at: new Date().toISOString(),
-      src: 'cli',
-      lane: { id: `cli:${by ?? 'terminal'}` },
-      task: { id: taskId, via: 'command' },
-      kind: 'verify',
-      data: data as VerifyData,
-    });
-  } catch {
-    // Activity logging is best effort.
-  }
-}
-
-/** One violation event per file the integrity guard refused; paths only, no content. */
-function emitIntegrityViolations(root: string, taskId: string, paths: string[]): void {
-  try {
-    const by = cleanText(resolveAgentId());
-    for (const p of paths) {
-      appendEvent(root, {
-        v: 1,
-        at: new Date().toISOString(),
-        src: 'cli',
-        lane: { id: `cli:${by ?? 'terminal'}` },
-        task: { id: taskId, via: 'command' },
-        kind: 'violation',
-        data: { rule: 'test_integrity', mode: 'block', tool: 'task complete', path: cleanPath(p) ?? '' },
-      });
-    }
-  } catch {
-    // Activity logging is best effort.
   }
 }
 
@@ -279,361 +82,141 @@ export async function runTaskComplete(
   try {
     isolation = parseIsolation(options);
   } catch (e) {
-    console.error(pc.red(`
-✖ ${(e as Error).message}
-`));
-    process.exitCode = 1;
-    return;
+    return fail((e as Error).message);
   }
   const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
   const profile = resolveActiveProfileSettings(root);
   if (isolation === 'none' &&
     profile.verifyIsolationFailure === 'block' &&
     refuseHeadless('nativ task complete --isolation none')) return;
-  const { targetDir, planPath } = getPlanPath(targetDirArg);
-  const plan = loadPlan(planPath);
-  if (!plan) {
-    process.exitCode = 1;
-    return;
-  }
-
-  let foundTask: MasterPlanTask | null = null;
-  let foundMilestone: any = null;
-
-  for (const m of plan.milestones) {
-    const t = m.tasks.find((task) => task.id === taskId);
-    if (t) {
-      foundTask = t;
-      foundMilestone = m;
-      break;
-    }
-  }
-
-  if (!foundTask) {
-    console.error(pc.red(`\n✖ Task [${taskId}] not found in .ai/master_plan.json\n`));
-    process.exitCode = 1;
-    return;
-  }
-
-  const agent = resolveAgentId();
-  if (refuseDropped(foundTask)) return;
-  if (refuseBlocked(foundTask)) return;
-  if (refuseOnClaim(foundTask, agent)) return;
-  const seen = { status: foundTask.status, claimedBy: foundTask.claimedBy };
-
-  // ── Test-Integrity Invariant ───────────────────────────────────────────────
-  const integrity = TestIntegrityGuard.evaluate(targetDir, taskId);
-  if (!integrity.approved) {
-    const humanOverride = Boolean(options.skipVerify && process.stdin.isTTY);
-    if (humanOverride) {
-      console.log(pc.yellow(`\n⚠ Test-integrity violations overridden via --no-verify for [${taskId}]:`));
-      integrity.findings.forEach((f) => console.log(pc.yellow(`    • ${f.detail}`)));
-    } else {
-      console.error(pc.red(`\n✖ Task [${pc.bold(taskId)}] cannot complete: ${integrity.message}`));
-      integrity.findings.forEach((f) => console.error(pc.red(`    • [${f.rule}] ${f.detail}`)));
-      console.error(
-        pc.dim(`  Compared against ${integrity.baselineRecorded ? 'the commit recorded at task start' : 'HEAD'} (${integrity.baselineRef?.slice(0, 12)}).`),
-      );
-
-      const affected = [...new Set(integrity.findings.map((f) => f.path))];
-      emitIntegrityViolations(targetDir, taskId, affected);
-      const { state, escalationId, proposal } = CircuitBreaker.recordGuardViolation(
-        targetDir,
-        taskId,
-        integrity,
-        { escalationType: 'architectural_ambiguity', affected, intent: `Complete task ${taskId} with modified test suites` },
-        () => TestIntegrityGuard.proposeRestoration(targetDir, integrity),
-      );
-      console.error(pc.yellow(`  Circuit Breaker: ${state.consecutiveFailures}/${state.maxThreshold} failures`));
-      if (state.tripped) {
-        console.error(pc.bold(pc.red(`  🛑 CIRCUIT BREAKER TRIPPED: Task locked to blocked.`)));
-        console.error(pc.magenta(`  Escalation record written to .ai/escalation.json (${escalationId})`));
-        if (proposal?.kind === 'restore_tests') {
-          console.error(pc.magenta(`  Self-healing proposal ${proposal.proposalId}: ${proposal.commands[0]}\n`));
-        }
-      } else {
-        console.error(pc.white('  Restore the tests (or strengthen them) and retry. If removing them is intended, escalate:'));
-        console.error(pc.white(`  nativ task escalate ${taskId} --type architectural_ambiguity --details "..."\n`));
-      }
-      process.exitCode = 1;
-      return;
-    }
-  }
-
-  // ── Verification Gatekeeper ────────────────────────────────────────────────
-  let vResult: VerificationResult | null = null;
-  if (!options.skipVerify) {
-    const limit = resolveVerifyTimeout(targetDir, foundTask, options.timeout);
-    vResult = await runTaskVerification(foundTask, { cwd: targetDir, timeout: limit.ms, isolation });
-    const timedOut = !vResult.success && isTimeout(vResult.error);
-    await emitVerifyEvent(targetDir, taskId, vResult);
-    if (isEarlyAbort(vResult)) {
-      console.error(pc.red(`\n✖ Verification aborted early (exit code ${vResult.exitCode}) before any test ran.`));
-      console.error(pc.yellow('  Not counted as a failed attempt. Run `nativ task complete` again.\n'));
-      process.exitCode = 1;
-      return;
-    }
-    const attempt = vResult.skipped
-      ? null
-      : recordGateResult(targetDir, taskId, vResult.success, timedOut);
-    if (timedOut) {
-      const took = formatDuration(vResult.durationMs);
-      console.error(pc.red(`\n✖ Verification timed out after ${took} (limit from ${limit.source})`));
-      console.error(pc.yellow('  Not counted as a failed attempt. Raise the limit with --timeout <ms>.\n'));
-      if (attempt?.exhausted) await blockOnTimeouts(taskId, targetDir);
-      process.exitCode = 1;
-      return;
-    }
-    if (!vResult.success) {
-      console.error(pc.red(`\n✖ Task [${pc.bold(taskId)}] verification FAILED with exit code ${vResult.exitCode}:`));
-      const failedPhase = vResult.phases?.find((p) => !p.success);
-      if (failedPhase) console.error(pc.yellow(`  Phase:   ${failedPhase.name}`));
-      console.error(pc.yellow(`  Command: \`${vResult.command}\``));
-
-      const digest = digestFailure(targetDir, taskId, vResult);
-      if (digest.stderr) {
-        console.error(pc.red('\n--- stderr ---'));
-        console.error(pc.red(digest.stderr));
-      }
-      if (digest.stdout) {
-        console.error(pc.dim('\n--- stdout ---'));
-        console.error(pc.dim(digest.stdout));
-      }
-      if (vResult.error && !vResult.stderr?.includes(vResult.error)) {
-        console.error(pc.red(`\nError: ${vResult.error}`));
-      }
-      if (digest.logFile) console.error(pc.dim(`\n  Full output: ${digest.logFile}`));
-
-      console.error(pc.yellow(`\n⚠ Task remains '${foundTask.status}'. Fix the issue and retry:`));
-      console.error(pc.white(`  nativ task complete ${taskId}`));
-      console.error(pc.dim('  (or pass --no-verify to bypass verification check)\n'));
-      if (attempt?.exhausted) await blockOnAttempts(taskId, targetDir);
-      process.exitCode = 1;
-      return;
-    }
-
-    if (vResult.skipped) {
-      const skip = evaluateSkip(foundTask, profile.skippedCheck);
-      if (skip.action === 'block') {
-        console.error(pc.red(`
-✖ Task [${pc.bold(taskId)}] cannot complete: ${skip.message}`));
-        console.error(pc.yellow(`  Task remains '${foundTask.status}'.
-`));
-        process.exitCode = 1;
-        return;
-      }
-      if (skip.action === 'warn') console.log(pc.yellow(`
-⚠ ${skip.message}`));
-      console.log(pc.dim(`\n○ Verification skipped: no verification command specified for [${taskId}]`));
-    } else {
-      const elapsed = (vResult.durationMs / 1000).toFixed(2);
-      const used = vResult.isolation ?? 'none';
-      console.log(pc.green(`\n✔ Verification passed (${elapsed}s, isolation: ${used}): `) +
-        pc.yellow(`\`${foundTask.verificationCommand}\``));
-      for (const w of vResult.warnings ?? []) console.log(pc.yellow(`  ⚠ ${w}`));
-    }
-  } else {
-    vResult = {
-      command: foundTask.verificationCommand || 'none',
-      durationMs: 0,
-      exitCode: 0,
-      stdout: '',
-      stderr: '',
-      skipped: true,
-      success: true,
-    };
-    console.log(pc.yellow(`\n⚠ Verification skipped via --no-verify for [${taskId}]`));
-  }
-
-  let changed = false;
-  let written = false;
-  await editPlan(targetDir, (plan, ctx) => {
-    let taskToComplete: MasterPlanTask | null = null;
-    let milestoneToComplete: any = null;
-
-    for (const m of plan.milestones) {
-      const t = m.tasks.find((task) => task.id === taskId);
-      if (t) {
-        taskToComplete = t;
-        milestoneToComplete = m;
-        break;
-      }
-    }
-
-    if (!taskToComplete) {
-      ctx.abort();
-      console.error(pc.red(`\n✖ Task [${taskId}] not found in .ai/master_plan.json\n`));
-      process.exitCode = 1;
-      return;
-    }
-
-    if (refuseDropped(taskToComplete)) {
-      ctx.abort();
-      changed = true;
-      return;
-    }
-
-    const why = changedDuringVerification(taskToComplete, seen, agent);
-    if (why) {
-      ctx.abort();
-      console.error(pc.red(`
-✖ ${why}
-`));
-      process.exitCode = 1;
-      changed = true;
-      return;
-    }
-
-    if (options.skipVerify) recordOverride(taskToComplete, 'complete --no-verify', targetDir);
-    taskToComplete.status = 'completed';
-    delete taskToComplete.claimedBy;
-    delete taskToComplete.claimedAt;
-    if (options.notes) {
-      taskToComplete.notes = options.notes;
-    }
-    written = true;
-
-    // Completed and dropped tasks both settle a milestone
-    if (milestoneToComplete.tasks.every(isSettled)) {
-      const { next } = settleMilestone(plan, milestoneToComplete);
-      console.log(pc.green(`\n🏁 Milestone [${pc.bold(milestoneToComplete.id)}] completed!`));
-      if (next) {
-        console.log(pc.cyan(`▶ Active milestone advanced to: [${next.id}] ${next.name}`));
-      } else {
-        console.log(pc.bold(pc.green('🎉 All project milestones completed!')));
-      }
-    }
-  });
-  if (changed) return;
-  if (written) emitTaskEvent(targetDir, taskId, 'complete', agent);
-
-  CircuitBreaker.recordSuccess(targetDir, taskId);
-  CircuitBreaker.clearBaseline(targetDir, taskId);
-  const closed = closeEscalationsForTask(targetDir, taskId, 'Closed automatically: the task was completed.');
-  if (closed.length) console.log(pc.dim(`  Closed its open escalations: ${closed.join(', ')}`));
-
-  try {
-    await recordTaskComplete(targetDir, foundTask, vResult, options.notes);
-  } catch {
-    // Non-fatal telemetry recording
-  }
-
+  const { targetDir } = getPlanPath(targetDirArg);
+  const { notes, skipVerify, timeout } = options;
+  const humanTerminal = Boolean(process.stdin.isTTY);
+  const out = await completeTask({ taskId, root: targetDir, notes, skipVerify, timeout, isolation, humanTerminal });
+  if (!out.ok) return showCompleteFailure(out);
+  showInfo(out.info);
+  if (out.info.lateNotFound) fail(out.info.lateNotFound);
+  if (out.milestone) showMilestone(out.milestone);
+  if (out.closed.length) console.log(pc.dim(`  Closed its open escalations: ${out.closed.join(', ')}`));
   console.log(pc.green(`\n✔ Task [${pc.bold(taskId)}] successfully marked as `) + pc.green('✔ completed') + '\n');
   printInbox(targetDir);
 }
 
-/** The third failed check blocks the task; only a person releases it. */
-async function blockOnAttempts(taskId: string, targetDir: string): Promise<void> {
-  await runTaskBlock(taskId, 'Verification failed after 3 attempts (gate)', targetDir);
+function showMilestone(m: { id: string; next?: { id: string; name: string } }): void {
+  console.log(pc.green(`\n🏁 Milestone [${pc.bold(m.id)}] completed!`));
+  if (m.next) console.log(pc.cyan(`▶ Active milestone advanced to: [${m.next.id}] ${m.next.name}`));
+  else console.log(pc.bold(pc.green('🎉 All project milestones completed!')));
+}
+
+/** What ran before the outcome: the guard override and the verification line. */
+function showInfo(info: CompleteInfo): void {
+  const o = info.integrityOverride;
+  if (o) {
+    console.log(pc.yellow(`\n⚠ Test-integrity violations overridden via --no-verify for [${o.taskId}]:`));
+    o.details.forEach((d) => console.log(pc.yellow(`    • ${d}`)));
+  }
+  const v = info.verification;
+  if (!v) return;
+  if (v.kind === 'bypassed') {
+    console.log(pc.yellow(`\n⚠ Verification skipped via --no-verify for [${v.taskId}]`));
+  } else if (v.kind === 'skipped') {
+    if (v.warn) console.log(pc.yellow(`\n⚠ ${v.warn}`));
+    console.log(pc.dim(`\n○ Verification skipped: no verification command specified for [${v.taskId}]`));
+  } else {
+    console.log(pc.green(`\n✔ Verification passed (${v.elapsed}s, isolation: ${v.isolation}): `) +
+      pc.yellow(`\`${v.command}\``));
+    for (const w of v.warnings) console.log(pc.yellow(`  ⚠ ${w}`));
+  }
+}
+
+function showIntegrity(i: IntegrityRefusal): void {
+  console.error(pc.red(`\n✖ Task [${pc.bold(i.taskId)}] cannot complete: ${i.message}`));
+  i.findings.forEach((f) => console.error(pc.red(`    • [${f.rule}] ${f.detail}`)));
+  console.error(pc.dim(`  Compared against ${i.comparedTo} (${i.baselineRef}).`));
+  console.error(pc.yellow(`  Circuit Breaker: ${i.failures}/${i.maxThreshold} failures`));
+  if (!i.tripped) {
+    console.error(pc.white('  Restore the tests (or strengthen them) and retry. If removing them is intended, escalate:'));
+    console.error(pc.white(`  nativ task escalate ${i.taskId} --type architectural_ambiguity --details "..."\n`));
+    return;
+  }
+  console.error(pc.bold(pc.red('  🛑 CIRCUIT BREAKER TRIPPED: Task locked to blocked.')));
+  console.error(pc.magenta(`  Escalation record written to .ai/escalation.json (${i.escalationId})`));
+  if (i.proposal) console.error(pc.magenta(`  Self-healing proposal ${i.proposal.proposalId}: ${i.proposal.command}\n`));
+}
+
+function showVerifyFailure(reason: string, f: VerifyFailure): void {
+  console.error(pc.red(`\n✖ ${reason}`));
+  if (f.phase) console.error(pc.yellow(`  Phase:   ${f.phase}`));
+  console.error(pc.yellow(`  Command: \`${f.command}\``));
+  if (f.stderr) {
+    console.error(pc.red('\n--- stderr ---'));
+    console.error(pc.red(f.stderr));
+  }
+  if (f.stdout) {
+    console.error(pc.dim('\n--- stdout ---'));
+    console.error(pc.dim(f.stdout));
+  }
+  if (f.error) console.error(pc.red(`\nError: ${f.error}`));
+  if (f.logFile) console.error(pc.dim(`\n  Full output: ${f.logFile}`));
+  console.error(pc.yellow(`\n⚠ Task remains '${f.status}'. Fix the issue and retry:`));
+  console.error(pc.white(`  nativ task complete ${f.taskId}`));
+  console.error(pc.dim('  (or pass --no-verify to bypass verification check)\n'));
+}
+
+function showBlock(out: BlockResult): void {
+  if (!out.ok) return fail(out.reason);
+  console.log(pc.yellow(`\n⚠ Task [${pc.bold(out.taskId)}] marked as `) + pc.red('✖ blocked'));
+  console.log(pc.dim(`  Reason: ${out.reason}\n`));
+}
+
+type Failed = Exclude<CompleteResult, { ok: true }>;
+
+function showTimeout(out: Extract<Failed, { code: 'timeout' }>): void {
+  console.error(pc.red(`\n✖ ${out.reason}`));
+  console.error(pc.yellow('  Not counted as a failed attempt. Raise the limit with --timeout <ms>.\n'));
+  if (!out.blocked) return;
+  showBlock(out.blocked);
   console.error(pc.red(
-    `The gate blocked ${taskId} after 3 failed checks. Undo your edits to its target files ` +
+    `The gate blocked ${out.taskId} after 2 timeouts in a row. A person raises the limit or fixes the hang.\n`,
+  ));
+}
+
+function showFailedChecks(out: Extract<Failed, { code: 'verify_failed' }>): void {
+  showVerifyFailure(out.reason, out.failure);
+  if (!out.blocked) return;
+  showBlock(out.blocked);
+  console.error(pc.red(
+    `The gate blocked ${out.failure.taskId} after 3 failed checks. Undo your edits to its target files ` +
       'and report; a person releases it.\n',
   ));
 }
 
-async function blockOnTimeouts(taskId: string, targetDir: string): Promise<void> {
-  await runTaskBlock(taskId, 'Verification timed out twice (gate)', targetDir);
-  console.error(pc.red(
-    `The gate blocked ${taskId} after 2 timeouts in a row. A person raises the limit or fixes the hang.\n`,
-  ));
+function showCompleteFailure(out: Failed): void {
+  process.exitCode = 1;
+  if (out.code === 'no_plan') {
+    console.error(pc.red(`\n✖ No .ai/master_plan.json found at: ${out.path}`));
+    console.log(pc.yellow('Run `nativ init` first to scaffold the workflow.\n'));
+  } else if (out.code === 'integrity') {
+    showIntegrity(out.integrity);
+  } else if (out.code === 'aborted_early') {
+    console.error(pc.red(`\n✖ ${out.reason}`));
+    console.error(pc.yellow('  Not counted as a failed attempt. Run `nativ task complete` again.\n'));
+  } else if (out.code === 'timeout') {
+    showTimeout(out);
+  } else if (out.code === 'verify_failed') {
+    showFailedChecks(out);
+  } else if (out.code === 'skip_blocked') {
+    console.error(pc.red(`\n✖ ${out.reason}`));
+    console.error(pc.yellow(`  Task remains '${out.status}'.\n`));
+  } else if (out.code === 'changed') {
+    showInfo(out.info);
+    console.error(pc.red(`\n✖ ${out.reason}\n`));
+  } else {
+    console.error(pc.red(`\n✖ ${out.reason}\n`));
+  }
 }
 
 export async function runTaskBlock(taskId: string, reason: string, targetDirArg?: string) {
-  if (!reason || reason.trim().length === 0) {
-    console.error(pc.red('\n✖ A reason must be provided via `--reason <text>` when blocking a task.\n'));
-    process.exitCode = 1;
-    return;
-  }
-
-  const { targetDir, planPath } = getPlanPath(targetDirArg);
-  let blocked = false;
-  await editPlan(targetDir, (plan, ctx) => {
-    let foundTask: MasterPlanTask | null = null;
-
-    for (const m of plan.milestones) {
-      const t = m.tasks.find((task) => task.id === taskId);
-      if (t) {
-        foundTask = t;
-        break;
-      }
-    }
-
-    if (!foundTask) {
-      ctx.abort();
-      console.error(pc.red(`\n✖ Task [${taskId}] not found in .ai/master_plan.json\n`));
-      process.exitCode = 1;
-      return;
-    }
-
-    if (refuseDropped(foundTask) || refuseOnClaim(foundTask, resolveAgentId())) {
-      ctx.abort();
-      return;
-    }
-
-    foundTask.status = 'blocked';
-    foundTask.notes = reason.trim();
-    delete foundTask.claimedBy;
-    delete foundTask.claimedAt;
-
-    console.log(pc.yellow(`\n⚠ Task [${pc.bold(taskId)}] marked as `) + pc.red('✖ blocked'));
-    console.log(pc.dim(`  Reason: ${foundTask.notes}\n`));
-    blocked = true;
-  });
-  if (blocked) emitTaskEvent(targetDir, taskId, 'block');
-}
-
-/** Appends a record of a human override to the task; call it inside the plan lock. */
-export function recordOverride(task: MasterPlanTask, action: TaskOverrideAction, root: string): void {
-  const by = resolvePerson(root);
-  const entry: TaskOverride = { action, at: new Date().toISOString(), ...(by ? { by } : {}) };
-  task.overrides = [...(task.overrides ?? []), entry];
-}
-
-/** Prints and flags a blocked task; only a person releases it. True when the caller must stop. */
-function refuseBlocked(task: MasterPlanTask): boolean {
-  if (task.status !== 'blocked') return false;
-  console.error(pc.red(
-    `\n✖ Task [${task.id}] is blocked and cannot complete. A person releases it with ` +
-    `nativ task start ${task.id} --force in a terminal.\n`,
-  ));
-  process.exitCode = 1;
-  return true;
-}
-
-/** Prints and flags a dropped task; true when the caller must stop. */
-function refuseDropped(task: MasterPlanTask): boolean {
-  const why = droppedRefusal(task);
-  if (!why) return false;
-  console.error(pc.red(`\n✖ ${why}\n`));
-  process.exitCode = 1;
-  return true;
-}
-
-/** Prints and flags a fresh claim held by another explicit id; true when the caller must stop. */
-function refuseOnClaim(task: MasterPlanTask, agent: string | undefined): boolean {
-  const conflict = claimConflict(task, agent);
-  if (!conflict) return false;
-  console.error(pc.red(`
-✖ ${conflict}
-`));
-  process.exitCode = 1;
-  return true;
-}
-
-/** Why completion must not write: the task changed under us while verification ran. */
-function changedDuringVerification(
-  task: MasterPlanTask,
-  seen: { status: string; claimedBy?: string },
-  agent: string | undefined,
-): string | null {
-  if (task.status === 'completed') return `Task [${task.id}] is already completed; nothing to change.`;
-  if (task.status === 'blocked' && seen.status !== 'blocked') {
-    return `Task [${task.id}] was blocked while verification ran${task.notes ? ` (${task.notes})` : ''}.`;
-  }
-  const now = task.claimedBy;
-  if (now && now !== seen.claimedBy && now !== agent) {
-    return `Task [${task.id}] is already claimed by ${now} since ${task.claimedAt}. ` +
-      'Pick another task with `nativ task next`.';
-  }
-  return null;
+  const { targetDir } = getPlanPath(targetDirArg);
+  showBlock(await blockTask({ taskId, reason, root: targetDir }));
 }
