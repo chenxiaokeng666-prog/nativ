@@ -4,6 +4,7 @@ import { resolveMainRoot } from '../core/root-resolver.js';
 import { scanStyle } from '../core/style/style-scan.js';
 import { buildStyleSlice } from '../core/style/style-slice.js';
 import { loadCodeStyle } from '../core/style/style-store.js';
+import { mixedTraits } from '../tools/init.js';
 import type { CodeStyleFile } from '../core/style/style-types.js';
 
 export interface StyleScanOptions {
@@ -23,16 +24,6 @@ function rootOf(targetDirArg?: string): string {
 function fail(message: string): void {
   console.error(pc.red(`✖ ${message}`));
   process.exitCode = 1;
-}
-
-export function mixedTraits(style: CodeStyleFile): string[] {
-  const out: string[] = [];
-  for (const [lang, map] of Object.entries(style.project)) {
-    for (const [trait, e] of Object.entries(map ?? {})) {
-      if (e.value === 'mixed') out.push(`${lang}.${trait}`);
-    }
-  }
-  return out;
 }
 
 function summary(style: CodeStyleFile): string[] {

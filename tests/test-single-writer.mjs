@@ -28,7 +28,7 @@ const OWNERS = {
   providerState: ['src/providers/access.ts'],
   eventsDir: ['src/core/activity/event-log.ts'],
   stop: ['src/core/stop-flag.ts'],
-  benchmarkReport: ['src/commands/bench.ts'],
+  benchmarkReport: ['src/tools/bench.ts'],
   eventsPruneStamp: ['src/commands/hook-event.ts'],
   attention: ['src/core/attention.ts'],
   conversations: ['src/core/hooks/conversation-map.ts'],

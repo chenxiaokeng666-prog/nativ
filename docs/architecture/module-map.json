@@ -261,6 +261,10 @@
     "bench": {
       "kind": "tool",
       "owns": ["src/core/benchmark.ts"]
+    },
+    "tools": {
+      "kind": "tool",
+      "owns": ["src/tools/**"]
     }
   },
   "allowedEdges": {

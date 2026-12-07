@@ -1,14 +1,22 @@
 import path from 'node:path';
 import { z } from 'zod';
-import { runInit } from '../commands/init.js';
-import { runStatus } from '../commands/status.js';
-import { runValidate } from '../commands/validate.js';
-import { runDoctor } from '../commands/doctor.js';
 import { runTestGen } from '../commands/test-gen.js';
-import { runBench } from '../commands/bench.js';
+import { projectStatus } from '../modules/app/index.js';
+import { initProject } from '../tools/init.js';
+import { validateContracts, styleSummary } from '../tools/validate.js';
+import { runDoctorChecks } from '../tools/doctor.js';
+import { runAndSaveBenchmarks } from '../tools/bench.js';
 import { TEST_FRAMEWORKS } from '../core/test-generator-types.js';
 import { captureOutput } from './capture.js';
 import type { ToolContext } from './tools-parts.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+
+const ANSI_PATTERN = /\x1b\[[0-9;]*m/g;
+
+function textResult(lines: string[], failed: boolean): CallToolResult {
+  const text = lines.join('\n').replace(ANSI_PATTERN, '').trim() || '(no output)';
+  return { content: [{ type: 'text', text }], isError: failed || undefined };
+}
 
 export function registerProjectTools({ targetDir, registerNativTool }: ToolContext): void {
   // ─── Workspace tools ───────────────────────────────────────────────────────
@@ -20,7 +28,10 @@ export function registerProjectTools({ targetDir, registerNativTool }: ToolConte
         'existing files.',
       inputSchema: {},
     },
-    () => captureOutput(() => runInit(targetDir, { force: false })),
+    async () => {
+      const run = initProject(targetDir, { force: false });
+      return textResult([...run.errors, ...run.lines], run.failed);
+    },
   );
 
   registerNativTool(
@@ -29,7 +40,10 @@ export function registerProjectTools({ targetDir, registerNativTool }: ToolConte
       description: 'Summarize execution progress across all milestones and tasks.',
       inputSchema: {},
     },
-    () => captureOutput(() => runStatus(targetDir)),
+    async () => {
+      const run = projectStatus(path.resolve(targetDir), {}, styleSummary);
+      return textResult([...run.errors, ...run.lines], run.failed);
+    },
   );
 
   registerNativTool(
@@ -42,14 +56,15 @@ export function registerProjectTools({ targetDir, registerNativTool }: ToolConte
       inputSchema: {},
     },
     async () => {
-      const result = await captureOutput(() => runValidate(targetDir));
-      const text = result.content[0]?.type === 'text' ? result.content[0].text : '';
-      const problems = text
+      const { lines, failed } = validateContracts(targetDir);
+      const problems = lines
+        .join('\n')
+        .replace(ANSI_PATTERN, '')
         .split('\n')
         .filter((line) => /[✖⚠]/.test(line) && !/validation failed with errors/i.test(line))
         .map((line) => line.trim());
-      const verdict = result.isError ? 'Validation failed.' : 'All contracts are valid.';
-      return { ...result, content: [{ type: 'text', text: [...problems, verdict].join('\n') }] };
+      const verdict = failed ? 'Validation failed.' : 'All contracts are valid.';
+      return textResult([...problems, verdict], failed);
     },
   );
 
@@ -62,7 +77,10 @@ export function registerProjectTools({ targetDir, registerNativTool }: ToolConte
         'Reports drift but never repairs it; repairing is `nativ doctor --fix` in a terminal.',
       inputSchema: {},
     },
-    () => captureOutput(async () => runDoctor(targetDir, { json: true }), { errorOnExitCode: false }),
+    async () => {
+      const { lines } = await runDoctorChecks(targetDir, { json: true });
+      return textResult(lines, false);
+    },
   );
 
   // ─── Test generation ─────────────────────────────────────────────────────
@@ -112,7 +130,14 @@ export function registerProjectTools({ targetDir, registerNativTool }: ToolConte
         concurrency: z.number().optional().describe('Number of simulated concurrent agent workers (default 6)'),
       },
     },
-    async ({ scenario, concurrency }) =>
-      captureOutput(() => runBench(targetDir, { scenario, concurrency, json: true })),
+    async ({ scenario, concurrency }) => {
+      try {
+        const { report } = await runAndSaveBenchmarks(targetDir, { scenario, concurrency, json: true });
+        return textResult([JSON.stringify(report, null, 2)], report.summary.failedScenarios > 0);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return textResult([`\n✖ Benchmark suite failed: ${message}`], true);
+      }
+    },
   );
 }

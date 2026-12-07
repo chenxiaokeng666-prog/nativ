@@ -1,6 +1,7 @@
 import path from 'node:path';
 import pc from 'picocolors';
 import { applySetup, type SetupOptions, type SetupResult } from '../core/setup-assets.js';
+import { setupResultLines } from '../tools/init.js';
 import type { EnforcementMode } from '../core/enforcement.js';
 
 export interface SetupCommandOptions {
@@ -16,16 +17,8 @@ export interface SetupCommandOptions {
 
 const MODES: EnforcementMode[] = ['off', 'warn', 'block'];
 
-const ICON: Record<string, string> = { created: '+', updated: '~', unchanged: '=', skipped: '!' };
-
 export function printSetupResult(result: SetupResult): void {
-  const paint = (action: string, text: string) =>
-    action === 'created' ? pc.green(text) : action === 'updated' ? pc.cyan(text) : action === 'skipped' ? pc.yellow(text) : pc.dim(text);
-  for (const change of result.changes) {
-    const verb = result.dryRun && (change.action === 'created' || change.action === 'updated') ? `would be ${change.action}` : change.action;
-    console.log(paint(change.action, `  ${ICON[change.action]} ${change.path}`) + pc.dim(`  ${verb}${change.detail ? `: ${change.detail}` : ''}`));
-  }
-  for (const warning of result.warnings) console.log(pc.yellow(`\n⚠ ${warning}`));
+  for (const line of setupResultLines(result)) console.log(line);
 }
 
 /**

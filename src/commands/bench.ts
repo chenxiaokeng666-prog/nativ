@@ -1,8 +1,7 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
-import { runBenchmarks, formatBenchmarkReport, BenchmarkOptions, BenchmarkReport } from '../core/benchmark.js';
-import { resolveState, statePath } from '../modules/state/index.js';
+import { formatBenchmarkReport, BenchmarkOptions, BenchmarkReport } from '../core/benchmark.js';
+import { runAndSaveBenchmarks } from '../tools/bench.js';
 
 export interface BenchCommandOptions extends BenchmarkOptions {
   output?: string;
@@ -25,7 +24,7 @@ export async function runBench(targetDirArg?: string, options: BenchCommandOptio
       }
     }
 
-    const report = await runBenchmarks(options);
+    const { report, savedTo } = await runAndSaveBenchmarks(targetDir, options);
 
     if (options.json) {
       console.log(JSON.stringify(report, null, 2));
@@ -33,25 +32,8 @@ export async function runBench(targetDirArg?: string, options: BenchCommandOptio
       console.log(formatBenchmarkReport(report));
     }
 
-    // Write to output file if requested or if inside an existing .ai project
-    let outputPath = options.output;
-    if (!outputPath) {
-      const loc = resolveState(targetDir);
-      if (fs.existsSync(loc.stateDir)) {
-        outputPath = statePath(loc, 'benchmarkReport');
-      }
-    }
-
-    if (outputPath) {
-      const resolvedOutput = path.resolve(outputPath);
-      const outDir = path.dirname(resolvedOutput);
-      if (!fs.existsSync(outDir)) {
-        fs.mkdirSync(outDir, { recursive: true });
-      }
-      fs.writeFileSync(resolvedOutput, JSON.stringify(report, null, 2) + '\n', 'utf8');
-      if (!options.json) {
-        console.log(pc.dim(`📁 Benchmark report saved to: `) + pc.white(resolvedOutput) + '\n');
-      }
+    if (savedTo && !options.json) {
+      console.log(pc.dim(`📁 Benchmark report saved to: `) + pc.white(savedTo) + '\n');
     }
 
     if (report.summary.failedScenarios > 0) {

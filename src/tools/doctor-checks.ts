@@ -1,0 +1,203 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { resolveState, statePath } from '../modules/state/index.js';
+import { parseJsonLoose } from '../modules/guards/index.js';
+import { SETUP_CLI_BINARIES, ANTIGRAVITY_HOOK_KEY, firstToken } from '../modules/setup/index.js';
+import type { CheckStatus } from '../modules/setup/index.js';
+import { loadSettings } from '../modules/settings/index.js';
+import { checkAccess, PROVIDER_IDS, checkRoleModels } from '../modules/execution/index.js';
+import type { AccessResult, AccessMap, ProviderDeps } from '../modules/execution/index.js';
+
+export type { CheckStatus };
+
+export interface DoctorCheck {
+  id: string;
+  status: CheckStatus;
+  message: string;
+  /** True when `nativ doctor --fix` (which runs setup) can repair it. */
+  fixable?: boolean;
+}
+
+
+export function defaultRunVersion(command: string, args: string[]): { ok: boolean; output: string } {
+  try {
+    // The Windows shims (nativ.cmd, npx.cmd) only start through a shell.
+    const result = spawnSync(command, [...args, '--version'], {
+      encoding: 'utf8',
+      timeout: 20_000,
+      shell: process.platform === 'win32',
+    });
+    const text = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
+    return { ok: result.status === 0, output: text.split(/\r?\n/)[0] ?? '' };
+  } catch (err) {
+    return { ok: false, output: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export function defaultMcpList(cwd: string): string | null {
+  try {
+    const result = spawnSync('claude', ['mcp', 'list'], {
+      cwd,
+      encoding: 'utf8',
+      timeout: 60_000,
+      shell: process.platform === 'win32',
+    });
+    return result.status === 0 ? `${result.stdout ?? ''}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads Claude Code's own view of the nativ MCP server. A `nativ` server registered in the user's local or
+ * user scope silently shadows the project's `.mcp.json`, so setup can succeed while Claude runs something else.
+ */
+export function analyzeMcpList(text: string): DoctorCheck[] {
+  const checks: DoctorCheck[] = [];
+  const line = text.split(/\r?\n/).find((l) => /^nativ:/.test(l.trim()));
+  if (!line) {
+    checks.push({ id: 'mcp-listed', status: 'warn', message: 'Claude Code does not list a "nativ" MCP server here. ' +
+      'Check that the project .mcp.json is approved (enabledMcpjsonServers) and the workspace is trusted.' });
+  } else if (/Connected/.test(line)) {
+    checks.push({ id: 'mcp-connected', status: 'ok', message: `Claude Code connects to the nativ MCP server ` +
+      `(${line.replace(/\s+-\s+.*$/, '').trim()})` });
+  } else if (/Pending approval/i.test(line)) {
+    // A new project's .mcp.json is not started until the user approves it. That is the expected first state.
+    checks.push({ id: 'mcp-pending', status: 'warn', message: 'The nativ MCP server is waiting for your approval. ' +
+      'Open `claude` in this folder and approve it; nothing is wrong with the setup.' });
+  } else if (/Needs authentication/i.test(line)) {
+    checks.push({ id: 'mcp-auth', status: 'warn', message: `Claude Code says the nativ MCP server needs ` +
+      `authentication: ${line.trim()}` });
+  } else {
+    checks.push({ id: 'mcp-connected', status: 'fail', message: `Claude Code lists the nativ MCP server but it is ` +
+      `not connected: ${line.trim()}` });
+  }
+  // eslint-disable-next-line no-control-regex
+  const plain = text.replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '');
+  const conflict = /Server "nativ" is defined in multiple scopes[^\n]*/.exec(plain);
+  if (conflict) {
+    checks.push({
+      id: 'mcp-scope-conflict',
+      status: 'warn',
+      message: `${conflict[0].trim()} The other scope wins over the project .mcp.json. Remove the one you do not ` +
+        `want, e.g. \`claude mcp remove nativ -s local\`.`,
+    });
+  }
+  return checks;
+}
+
+const AGY_EVENTS: Record<string, string> = {
+  SessionStart: 'context',
+  PreToolUse: 'check',
+  PostToolUse: 'event',
+  PreInvocation: 'inbox',
+  Stop: 'inbox',
+};
+const AGY_FIX = 'Run `nativ update --cli antigravity`';
+
+function agyCommands(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const nested = (item: any): unknown[] => [item?.command, ...(item?.hooks ?? []).map((h: any) => h?.command)];
+  return value.flatMap(nested).filter((c): c is string => typeof c === 'string');
+}
+
+function agyWarn(message: string): DoctorCheck[] {
+  return [{ id: 'hooks:antigravity', status: 'warn', message: `Antigravity: ${message}` }];
+}
+
+/** Antigravity (agy): the nativ key in .agents/hooks.json, switched on, with each event. No agy: no finding. */
+export function checkAntigravityHooks(root: string, hasBinary: (name: string) => boolean): DoctorCheck[] {
+  if (!hasBinary(SETUP_CLI_BINARIES.antigravity)) return [];
+  let entry: any;
+  try {
+    const text = fs.readFileSync(path.join(root, '.agents', 'hooks.json'), 'utf8');
+    entry = (parseJsonLoose(text) as Record<string, any>)[ANTIGRAVITY_HOOK_KEY];
+  } catch {
+    return agyWarn(`.agents/hooks.json is missing or unreadable. ${AGY_FIX}.`);
+  }
+  if (!entry) return agyWarn(`the nativ hook entry is missing. ${AGY_FIX}.`);
+  if (entry.enabled === false) {
+    return agyWarn(`the nativ hooks are switched off, so Antigravity ignores them. ${AGY_FIX} to turn them on.`);
+  }
+  const hasKind = (event: string, kind: string): boolean =>
+    agyCommands(entry[event]).some((c) => new RegExp(`hook ${kind}\\b`).test(c));
+  const missing = Object.entries(AGY_EVENTS).filter(([e, k]) => !hasKind(e, k)).map(([e]) => e);
+  if (missing.length) return agyWarn(`nativ hooks missing for ${missing.join(', ')}. ${AGY_FIX}.`);
+  const relative = Object.keys(AGY_EVENTS).some((e) =>
+    agyCommands(entry[e]).some((c) => !path.isAbsolute(firstToken(c))));
+  if (relative) {
+    return agyWarn(`a nativ hook command is not an absolute path, so it may not run. ${AGY_FIX}.`);
+  }
+  return [{ id: 'hooks:antigravity', status: 'ok', message: 'Antigravity: nativ hooks present and on' }];
+}
+
+function accessLine(result: AccessResult): string {
+  const via = result.via ? ` via ${result.via}` : '';
+  const expires = result.expiresAt ? `, expires ${result.expiresAt}` : '';
+  return `${result.id}: ${result.state}${via}${expires}`;
+}
+
+/** Reports each provider's access, then a warning per role locked to a provider without access. */
+export async function accessChecks(root: string, providerDeps?: ProviderDeps): Promise<DoctorCheck[]> {
+  const checks: DoctorCheck[] = [];
+  const access: AccessMap = {};
+  for (const id of PROVIDER_IDS) {
+    const result = await checkAccess(root, id, { ...providerDeps, readOnly: true });
+    access[id] = result;
+    checks.push({ id: `access:${id}`, status: 'info', message: accessLine(result) });
+  }
+  let issues;
+  try {
+    issues = checkRoleModels(loadSettings(root), access, {});
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    checks.push({ id: 'roles-settings', status: 'warn', message: `Locked roles were not checked: ${why}` });
+    return checks;
+  }
+  for (const issue of issues) {
+    checks.push({ id: `locked:${issue.role}`, status: 'warn', message: issue.message });
+  }
+  return checks;
+}
+
+const LEGACY_KEYS = [
+  { key: ['providers'], replacement: 'roles.<role>.provider', kind: 'read as a fallback' },
+  { key: ['models'], replacement: 'roles.<role>.model', kind: 'read as a fallback' },
+  { key: ['workerModels'], replacement: 'roles.worker.model', kind: 'ignored' },
+  { key: ['review', 'models'], replacement: 'roles.<role>.model', kind: 'ignored' },
+  { key: ['queue', 'checkModel'], replacement: 'roles.verifier.model', kind: 'ignored' },
+  { key: ['queue', 'fixModel'], replacement: 'roles.worker.model', kind: 'ignored' },
+];
+
+function readConfig(root: string): Record<string, unknown> | null {
+  const file = statePath(resolveState(root), 'config');
+  if (!fs.existsSync(file)) return null;
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Names each legacy settings key found in .nativ/config.json and the key that replaces it. */
+export function legacyKeyChecks(root: string): DoctorCheck[] {
+  const config = readConfig(root);
+  if (!config) return [];
+  const checks: DoctorCheck[] = [];
+  for (const { key, replacement, kind } of LEGACY_KEYS) {
+    let node: unknown = config;
+    for (const part of key) {
+      node = node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined;
+    }
+    if (node === undefined) continue;
+    const name = key.join('.');
+    checks.push({
+      id: `legacy-key:${name}`,
+      status: 'warn',
+      message: `${name} in .nativ/config.json is ${kind}. Use ${replacement} instead.`,
+    });
+  }
+  return checks;
+}

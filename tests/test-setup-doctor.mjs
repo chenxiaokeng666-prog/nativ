@@ -536,7 +536,10 @@ const doctorJson = async (root, options = {}) => {
   assert.ok(changes.length >= 5);
   assert.deepEqual(mergeClaudeSettings(merged, desired).changes, [], 'merging the result again reports no changes');
 
-  const server = fs.readFileSync(path.resolve('dist', 'mcp', 'server.js'), 'utf8');
+  const mcpDir = path.resolve('dist', 'mcp');
+  const server = ['server.js', ...fs.readdirSync(mcpDir).filter((f) => /^tools-.*\.js$/.test(f))]
+    .map((f) => fs.readFileSync(path.join(mcpDir, f), 'utf8'))
+    .join('\n');
   assert.match(server, /'doctor'/, 'nativ_doctor is registered');
   assert.ok(!/runSetup|applySetup|fix:\s*true/.test(server), 'the MCP server exposes no repair or setup');
   console.log('✔ Test 15: merging is pure and repeatable; MCP exposes doctor read-only');
