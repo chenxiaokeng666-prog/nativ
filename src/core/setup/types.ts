@@ -2,13 +2,16 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ROLE_TABLE } from '../../modules/state/index.js';
 import type { EnforcementMode } from '../enforcement.js';
 import type { GitVisibility } from './gitignore-block.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const MCP_SERVER_NAME = 'nativ';
-export const AGENT_FILES = ['architect.md', 'worker.md', 'verifier.md', 'explorer.md', 'researcher.md', 'documenter.md'] as const;
+export const AGENT_FILES: readonly string[] = ROLE_TABLE
+  .filter((entry) => entry.kind === 'harness' && entry.agentFile)
+  .map((entry) => entry.agentFile as string);
 
 export const MANAGED_PREFIX = '<!-- nativ:managed sha256=';
 export const MANAGED_PATTERN = /\n?<!-- nativ:managed sha256=([0-9a-f]{12}) -->\s*$/;

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROLE_ENV, loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
 import { resolveProjectRoot } from '../root-resolver.js';
-import { resolveState, statePath } from '../../modules/state/index.js';
+import { ROLE_TABLE, resolveState, statePath } from '../../modules/state/index.js';
 import { loadEscalationFile } from '../../governor/store.js';
 import { DEFAULT_STALE_HOURS, claimAgeHours, isStaleClaim } from '../task-claims.js';
 import { resolveRole } from '../model-routing.js';
@@ -68,7 +68,10 @@ function openItems(root: string, tasks: PlanTask[]): string | null {
   return `Open: ${parts.join('; ')}.`;
 }
 
-const TABLE_ROLES: SettingsRole[] = ['architect', 'worker', 'explorer', 'researcher', 'verifier', 'documenter'];
+// Roles with an agent file, in table order.
+const TABLE_ROLES = ROLE_TABLE
+  .filter((entry) => entry.kind === 'harness' && entry.agentFile)
+  .map((entry) => entry.id as SettingsRole);
 
 /** One line per role from settings; one error line when the settings are invalid. */
 function roleTable(root: string): string {

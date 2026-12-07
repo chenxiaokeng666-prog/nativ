@@ -1,7 +1,8 @@
-export const ROLES = [
-  'architect', 'pm', 'worker', 'verifier', 'explorer', 'documenter', 'researcher', 'triage',
-] as const;
-export type SettingsRole = (typeof ROLES)[number];
+import { rolesOfKind } from '../../modules/state/index.js';
+
+export type SettingsRole =
+  'architect' | 'pm' | 'worker' | 'verifier' | 'explorer' | 'documenter' | 'researcher' | 'triage';
+export const ROLES = rolesOfKind('harness') as readonly SettingsRole[];
 export const EFFORTS = ['low', 'medium', 'high', 'max'] as const;
 export type Effort = (typeof EFFORTS)[number];
 
