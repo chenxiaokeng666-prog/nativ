@@ -15,3 +15,4 @@ export * from '../../core/style/style-sources.js';
 export * from '../../core/style/style-store.js';
 export * from '../../core/test-generator.js';
 export * from '../../core/test-generator-types.js';
+export * from '../../core/plan-check.js';

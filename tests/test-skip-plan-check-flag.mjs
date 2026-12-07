@@ -1,20 +1,24 @@
-// Checks src/index.ts registers --skip-plan-check on task add and task start.
+// Checks the built program registers --skip-plan-check on task add and task start.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { createProgram } from '../dist/index.js';
 
-const source = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+const task = createProgram().commands.find((c) => c.name() === 'task');
+assert.ok(task, 'missing task command');
 
-function commandBlock(header) {
-  const start = source.indexOf(header);
-  assert.ok(start >= 0, `missing ${header}`);
-  const end = source.indexOf('\n  task\n', start);
-  return source.slice(start, end);
+function subcommand(name) {
+  const sub = task.commands.find((c) => c.name() === name);
+  assert.ok(sub, `missing task ${name}`);
+  return sub;
 }
 
-const add = commandBlock(".command('add <title> [targetDir]')");
-const start = commandBlock(".command('start <taskId> [targetDir]')");
+function hasSkipOption(sub) {
+  return sub.options.some((o) => o.long === '--skip-plan-check');
+}
 
-assert.match(add, /--skip-plan-check/, 'task add declares the option');
-assert.match(start, /--skip-plan-check/, 'task start declares the option');
-assert.match(start, /skipPlanCheck:\s*options\.skipPlanCheck/, 'task start passes it through');
+assert.ok(hasSkipOption(subcommand('add')), 'task add declares the option');
+assert.ok(hasSkipOption(subcommand('start')), 'task start declares the option');
+
+const registry = readFileSync(new URL('../src/commands/registry/task.ts', import.meta.url), 'utf8');
+assert.match(registry, /skipPlanCheck:\s*\(o as any\)\.skipPlanCheck/, 'task start passes it through');
 console.log('skip-plan-check flag ok');
