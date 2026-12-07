@@ -111,3 +111,11 @@ export async function diagnose(
   const error = `${failed.error ?? 'Verification failed'}. ${note} Isolation failure is set to block.`;
   return { ...failed, error, warnings: [...(failed.warnings ?? []), note] };
 }
+
+/** Reads --isolation / --clean; undefined means use the profile. */
+export function parseIsolation(o: { isolation?: string; clean?: boolean }): 'none' | 'clean' | undefined {
+  const v = o.clean ? 'clean' : o.isolation;
+  if (v === undefined) return undefined;
+  if (v !== 'none' && v !== 'clean') throw new Error(`--isolation must be none or clean, got "${v}"`);
+  return v;
+}

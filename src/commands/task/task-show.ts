@@ -4,19 +4,12 @@ import pc from 'picocolors';
 import { loadPlan } from '../../core/lock-manager.js';
 import { MasterPlan, MasterPlanTask } from '../../scanner/types.js';
 import { getPlanPath } from './task-common.js';
+import { archivedTaskMessage, findArchivedMilestoneId } from '../../modules/plan/index.js';
+
+export { archivedTaskMessage, findArchivedMilestoneId };
 
 export interface TaskShowOptions {
   json?: boolean;
-}
-
-/** The sentence shown when someone acts on a task that moved to an archive file. */
-export function archivedTaskMessage(taskId: string, milestoneId: string): string {
-  return `Task [${taskId}] is archived (milestone ${milestoneId}). `
-    + `Run \`nativ milestone restore ${milestoneId}\` to bring its tasks back first.`;
-}
-
-export function findArchivedMilestoneId(plan: MasterPlan, taskId: string): string | undefined {
-  return plan.milestones.find((m) => m.archived?.taskIds.includes(taskId))?.id;
 }
 
 function readFromArchive(targetDir: string, plan: MasterPlan, taskId: string) {

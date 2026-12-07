@@ -32,3 +32,14 @@ export function settleMilestone(
   else plan.overallStatus = 'completed';
   return { next };
 }
+
+/** The sentence shown when someone acts on a task that moved to an archive file. */
+export function archivedTaskMessage(taskId: string, milestoneId: string): string {
+  return `Task [${taskId}] is archived (milestone ${milestoneId}). `
+    + `Run \`nativ milestone restore ${milestoneId}\` to bring its tasks back first.`;
+}
+
+export function findArchivedMilestoneId(plan: MasterPlan, taskId: string): string | undefined {
+  return plan.milestones.find((m) => m.archived?.taskIds.includes(taskId))?.id;
+}
+

@@ -6,6 +6,9 @@ import { loadPlan } from '../core/lock-manager.js';
 import { evaluateSkip } from '../core/verifier/skip-policy.js';
 import { resolveActiveProfileSettings } from '../core/profiles.js';
 import { digestFailure } from '../core/verifier/output-digest.js';
+import { parseIsolation } from '../modules/gate/index.js';
+
+export { parseIsolation };
 
 /** Passing runs need no output; failing ones get a digest and the path to the full log. */
 function compactBatch(batch: BatchVerificationResult, root: string) {
@@ -26,14 +29,6 @@ export interface VerifyOptions {
   timeout?: number;
   isolation?: string;
   clean?: boolean;
-}
-
-/** Reads --isolation / --clean; undefined means use the profile. */
-export function parseIsolation(o: { isolation?: string; clean?: boolean }): 'none' | 'clean' | undefined {
-  const v = o.clean ? 'clean' : o.isolation;
-  if (v === undefined) return undefined;
-  if (v !== 'none' && v !== 'clean') throw new Error(`--isolation must be none or clean, got "${v}"`);
-  return v;
 }
 
 export async function runVerify(
