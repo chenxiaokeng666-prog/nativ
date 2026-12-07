@@ -1,9 +1,9 @@
-// Records for the task, worktree, finding and escalation commands.
+// Records for the task, finding and escalation commands.
 import { assignableRoles, ROLE_TABLE } from '../../modules/state/index.js';
 import type { CommandHandler, CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 type Args = unknown[];
-type Fn = (...a: Args) => unknown;
+export type Fn = (...a: Args) => unknown;
 
 const JSON_OPT: OptionSpec = { flags: '--json', help: 'Output as JSON' };
 const INT = (value: string): number => parseInt(value);
@@ -33,7 +33,7 @@ interface Def {
   roles?: string[];
 }
 
-function record(def: Def): CommandRecord {
+export function record(def: Def): CommandRecord {
   const humanOnly = def.humanOnly ?? false;
   return {
     id: def.id,
@@ -52,7 +52,6 @@ function record(def: Def): CommandRecord {
 }
 
 const taskMod = () => import('../task.js');
-const worktreeMod = () => import('../worktree.js');
 const findingMod = () => import('../finding.js');
 
 export const TASK_GROUPS: GroupSpec[] = [
@@ -317,37 +316,5 @@ export const ESCALATION_RECORDS: CommandRecord[] = [
     ],
     roles: ROLE_TABLE.filter((r) => r.verbs.includes('escalation resolve')).map((r) => r.id),
     load: async () => (await import('../escalation.js')).runEscalationResolve as Fn,
-  }),
-];
-
-const WORKTREE_JSON: OptionSpec = { flags: '--json', help: 'Output result as JSON' };
-
-export const WORKTREE_RECORDS: CommandRecord[] = [
-  record({
-    id: 'worktree.create', path: ['worktree', 'create'], usage: 'create <taskId> [targetDir]',
-    mcpTool: 'worktree_create',
-    description: 'Create an isolated git worktree branch for a task with mounted .ai/ contracts',
-    options: [WORKTREE_JSON],
-    load: async () => (await worktreeMod()).runWorktreeCreate as Fn,
-  }),
-  record({
-    id: 'worktree.list', path: ['worktree', 'list'], usage: 'list [targetDir]', mcpTool: 'worktree_list',
-    description: 'List active agent git worktrees',
-    options: [{ flags: '--json', help: 'Output worktree list as JSON' }],
-    load: async () => (await worktreeMod()).runWorktreeList as Fn,
-  }),
-  record({
-    id: 'worktree.merge', path: ['worktree', 'merge'], usage: 'merge <taskId> [targetDir]',
-    mcpTool: 'worktree_merge',
-    description: 'Merge and cleanup an agent git worktree branch (Safe Merge Gatekeeper enforced)',
-    options: [{ flags: '-f, --force', help: 'Bypass Safe Merge Gatekeeper checks' }, WORKTREE_JSON],
-    load: async () => (await worktreeMod()).runWorktreeMerge as Fn,
-  }),
-  record({
-    id: 'worktree.remove', path: ['worktree', 'remove'], usage: 'remove <taskId> [targetDir]',
-    mcpTool: 'worktree_remove', aliases: ['cleanup'],
-    description: 'Safely remove an agent worktree and discard its branch without merging',
-    options: [{ flags: '-f, --force', help: 'Force removal of worktree and branch' }, WORKTREE_JSON],
-    load: async () => (await worktreeMod()).runWorktreeRemove as Fn,
   }),
 ];

@@ -4,10 +4,10 @@ import {
   CORE_FIRST_RECORDS,
   CORE_GROUPS,
   CORE_MID_RECORDS,
-  HOOK_RECORDS,
   MCP_ONLY_RECORDS,
   STUDIO_RECORDS,
 } from './core.js';
+import { HOOK_RECORDS } from './hook.js';
 import { LEARN_RECORDS, PLAN_GROUPS, PLAN_RECORDS, STYLE_RECORDS } from './plan.js';
 import {
   CHECK_RECORDS,
@@ -32,8 +32,8 @@ import {
   FINDING_RECORDS,
   TASK_GROUPS,
   TASK_RECORDS,
-  WORKTREE_RECORDS,
 } from './task.js';
+import { WORKTREE_RECORDS } from './worktree.js';
 import type { CommandRecord, GroupSpec } from './types.js';
 
 export const ALL_GROUPS: GroupSpec[] = [

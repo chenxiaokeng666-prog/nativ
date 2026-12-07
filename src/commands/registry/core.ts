@@ -1,4 +1,4 @@
-// Records for the core commands (init, setup, status, ...) and the hook entry points.
+// Records for the core commands (init, setup, status, ...).
 import { InvalidArgumentError } from 'commander';
 import { assignableRoles } from '../../modules/state/index.js';
 import { record, type Fn } from './plan.js';
@@ -29,17 +29,12 @@ const CLI_NAMES: OptionSpec = {
   help: 'Also install hooks for this CLI (gemini, codex or antigravity); repeatable',
 };
 const JSON_RESULT: OptionSpec = { flags: '--json', help: 'Output the result as JSON' };
-const HOOK_CLI: OptionSpec = {
-  flags: '--cli <name>',
-  help: 'Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)',
-};
 
 export const CORE_GROUPS: GroupSpec[] = [
   { name: 'hook', description: 'Claude Code hook entry points for role enforcement' },
 ];
 
 const hasBinary = async () => (await import('../../core/setup/types.js')).defaultHasBinary;
-const hookMod = () => import('../hook.js');
 
 export const CORE_FIRST_RECORDS: CommandRecord[] = [
   record({
@@ -248,63 +243,6 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
       { flags: '--clear', help: 'Remove the stop flag' },
     ],
     load: async () => (await import('../stop.js')).runStop as Fn,
-  }),
-];
-
-export const HOOK_RECORDS: CommandRecord[] = [
-  record({
-    id: 'hook.check', path: ['hook', 'check'], usage: 'check [targetDir]',
-    description: 'PreToolUse hook: read the tool call from stdin and warn or deny writes outside '
-      + 'the active task scope',
-    options: [HOOK_CLI],
-    load: async () => {
-      const { runHookCheck } = await hookMod();
-      return (dir, o) => runHookCheck(dir as string, { cli: (o as Opts).cli });
-    },
-  }),
-  record({
-    id: 'hook.context', path: ['hook', 'context'], usage: 'context [targetDir]',
-    description: 'SessionStart hook: print a short orientation for a new CLI session',
-    options: [HOOK_CLI],
-    load: async () => {
-      const { readHookPayload } = await hookMod();
-      const { runSessionContext } = await import('../../core/setup-assets.js');
-      return async (dir, o) => {
-        const payload = await readHookPayload();
-        runSessionContext(dir as string, undefined, { dialect: (o as Opts).cli, payload });
-      };
-    },
-  }),
-  record({
-    id: 'hook.event', path: ['hook', 'event'], usage: 'event [targetDir]',
-    description: 'Hook entry: record one activity event from the payload on stdin',
-    options: [HOOK_CLI],
-    load: async () => {
-      const { runHookEvent } = await import('../hook-event.js');
-      return (dir, o) => runHookEvent(dir as string, (o as Opts).cli);
-    },
-  }),
-  record({
-    id: 'hook.inbox', path: ['hook', 'inbox'], usage: 'inbox [targetDir]',
-    description: 'Hook entry: print pending owner messages in the calling CLI context format',
-    options: [HOOK_CLI],
-    load: async () => {
-      const { readHookPayload } = await hookMod();
-      const { runHookInbox } = await import('../hook-inbox.js');
-      return async (dir, o) => {
-        const payload = await readHookPayload();
-        runHookInbox(dir as string, { payload, cli: (o as Opts).cli });
-      };
-    },
-  }),
-  record({
-    id: 'hook.status', path: ['hook', 'status'], usage: 'status [targetDir]',
-    description: 'Show the enforcement mode, role and active task scope',
-    options: [{ flags: '--json', help: 'Output status as JSON' }, HOOK_CLI],
-    load: async () => {
-      const { runHookStatus } = await hookMod();
-      return (dir, o) => runHookStatus(dir as string, { json: (o as Opts).json });
-    },
   }),
 ];
 
