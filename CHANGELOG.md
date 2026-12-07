@@ -71,6 +71,19 @@
 - **Undo goes through the owner of each change.** A review undo of a style or contract change needs the contracts part. Without it, undo refuses with `UNDO_UNAVAILABLE` instead of skipping. A contract that changed since the edit is refused with a drift message before the undo runs.
 - **State checks in `npm test`.** One check fails when `src` hard-codes a state path. Another fails when a state file has a second writer; its baseline must stay empty. A third checks that each undo kind has its owner.
 
+- **One role table.** `src/core/roles.ts` lists every role. Guards, settings, providers, setup and
+  Studio's Models page read it, and a test fails when a second role list appears.
+- **Command registry.** Every CLI command and MCP-only tool is built from `src/commands/registry/`.
+  Help text, options and output are unchanged.
+- **One command policy.** `src/modules/state/command-policy.ts` drives the human-only deny rules, the
+  MCP tool list and the palette.
+- **Studio pages from records.** The Studio sidebar and its old-link redirects come from page records.
+- **Shared use cases.** CLI and MCP call the same use cases in `src/app/` for tasks, escalations,
+  plan edits, milestones, reviews, status, verify, learn, findings and scorecard. The actions they
+  call live in `src/tools/`, `src/db/` and `src/runner/`.
+- **MCP no longer imports command code.** Shared helpers moved to the modules that own them. The
+  boundary baseline went from 711 to 589 entries, with 0 module cycles.
+
 ### Fixed
 
 - Plan and project config reads accept a leading byte-order mark, which some Windows editors add.

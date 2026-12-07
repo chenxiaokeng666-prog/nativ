@@ -36,7 +36,7 @@ through that entry. Those entry files are not part of the map. Each module has o
 | gate | L2 | core | verifier, checks, attempts, human gate, circuit breaker, test integrity |
 | contracts | L2 | contracts | governor, spec slices, design rules, code style, test generator |
 | execution | L3 | queue | runner, providers, worktree merge, notify, stop flag |
-| app | L4 | core | task use cases: add, start, complete, block |
+| app | L4 | core | use cases for tasks, escalations, plan edits, milestones, reviews, status, learning, findings |
 | studio | L4 | studio | server helpers the Studio routes use |
 
 The layers are: L0 state and leaves, L1 workflow model, L2 guards, L3 execution, L4 use cases.
@@ -219,9 +219,9 @@ Every action that both the CLI and the MCP server expose follows these five poin
    paths keep working. A check inside a core action that belongs to an optional part enters as a
    required argument.
 
-The MCP server registers its tools group by group (`src/mcp/tools-task.ts`, `tools-plan.ts`,
-`tools-project.ts`, `tools-parts.ts`), so the order in `tools/list` can differ from older
-versions. The set of tools, their names, schemas and output do not change.
+The MCP server registers its tools group by group (`src/mcp/tools-task.ts`, `src/mcp/tools-plan.ts`,
+`src/mcp/tools-project.ts`, `src/mcp/tools-parts.ts`, `src/mcp/tools-worktree.ts`), so the order of
+the MCP tool list can differ from older versions. The set of tools, their names, schemas and output do not change.
 
 ## How interfaces call modules
 
@@ -256,6 +256,15 @@ imports and module cycles that are not in `docs/architecture/boundary-baseline.j
 
 The architecture phases do not change behaviour. Each phase closes with the full test suite
 green and no existing test changed; only new tests may be added.
+
+## Roles, commands and page records
+
+- `src/core/roles.ts` is the one role table. Guards, settings, providers, setup and the Studio
+  Models page read it. A test fails when a second role list appears.
+- Every CLI command and MCP-only tool is built from a command record in `src/commands/registry/`.
+- `src/modules/state/command-policy.ts` is the one command policy. It drives the human-only deny
+  rules, the MCP tool list and the palette.
+- The Studio sidebar and its old-link redirects come from page records.
 
 ## How the gate is protected during this work
 
