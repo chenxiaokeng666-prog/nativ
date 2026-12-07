@@ -1,3 +1,5 @@
+import { assignableRoles } from '../core/roles.js';
+
 export interface ProjectInfo {
   projectName: string;
   projectType: string;
@@ -36,21 +38,7 @@ export type SubagentType =
   | 'frontend-agent'
   | 'qa-agent';
 
-export const SUBAGENT_TYPES: readonly SubagentType[] = [
-  'backend',
-  'frontend',
-  'database',
-  'qa-tester',
-  'flutter-developer',
-  'devops-agent',
-  'security-auditor',
-  'db-migration',
-  'documenter',
-  'database-agent',
-  'backend-agent',
-  'frontend-agent',
-  'qa-agent',
-];
+export const SUBAGENT_TYPES: readonly SubagentType[] = assignableRoles() as SubagentType[];
 
 export function isSubagentType(value: string): value is SubagentType {
   return (SUBAGENT_TYPES as readonly string[]).includes(value);

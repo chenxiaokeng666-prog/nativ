@@ -10,7 +10,7 @@
  * cannot understand is allowed.
  */
 
-import { resolveState, statePath } from '../modules/state/index.js';
+import { resolveState, statePath, ROLE_TABLE } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isSecretPath } from './redact.js';
@@ -36,7 +36,13 @@ export type EnforcementDecision = 'allow' | 'warn' | 'deny';
 export const DEFAULT_ENFORCEMENT_MODE: EnforcementMode = 'warn';
 
 /** Roles other than these are treated as ordinary workers. The architect is the only role that may edit contracts. */
-export const ARCHITECT_ROLE = 'architect';
+function architectRow() {
+  const row = ROLE_TABLE.find((r) => r.id === 'architect');
+  if (!row) throw new Error('role table has no architect row');
+  return row;
+}
+
+export const ARCHITECT_ROLE = architectRow().id;
 export const ROLE_ENV = 'NATIV_ROLE';
 
 /**

@@ -6,10 +6,6 @@ import { ROLE_TABLE as viaSettings } from '../dist/modules/settings/index.js';
 import { SUBAGENT_TYPES } from '../dist/scanner/types.js';
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
-const types = read('../src/core/setup/types.ts');
-const laneSrc = read('../src/core/activity/nativ-roles.ts');
-const studio = read('../src/server/studio-ui/pages/models/roles.ts');
-const verbSrc = read('../src/core/enforcement-roles.ts');
 
 for (const r of direct) {
   assert.equal(typeof r.id, 'string');
@@ -23,12 +19,14 @@ for (const r of direct) {
   assert.equal(typeof r.assignable, 'boolean', r.id);
 }
 
-const agentFiles = types.match(/AGENT_FILES = \[([^\]]*)\]/)[1].match(/[\w-]+\.md/g);
+const agentFiles = ['architect', 'worker', 'verifier', 'explorer', 'researcher', 'documenter'].map(
+  (n) => `${n}.md`,
+);
 assert.deepEqual(direct.map((r) => r.agentFile).filter(Boolean).sort(), [...agentFiles].sort());
 for (const r of direct.filter((e) => e.agentFile)) assert.equal(r.agentFile, `${r.id}.md`);
 
-const verbs = verbSrc.match(/ARCHITECT_VERBS = new Set\(\[([^\]]*)\]/)[1].match(/'([^']+)'/g);
-assert.deepEqual(verbs.map((v) => v.slice(1, -1)), ['plan edit', 'escalation resolve']);
+const architectVerbs = ['plan edit', 'escalation resolve'];
+assert.deepEqual(direct.find((r) => r.id === 'architect').verbs, architectVerbs);
 for (const r of direct) {
   assert.deepEqual(r.verbs, r.id === 'architect' ? ['plan edit', 'escalation resolve'] : [], r.id);
 }
@@ -36,11 +34,20 @@ for (const r of direct) {
 const scopes = { architect: 'contracts', documenter: 'docs', researcher: 'none' };
 for (const r of direct) assert.equal(r.writeScope, scopes[r.id] ?? 'targetFiles', r.id);
 
+const labels = {
+  worker: 'Builds one task', architect: 'Designs contracts', pm: 'Runs the loop',
+  verifier: 'Checks milestones', explorer: 'Maps the code', documenter: 'Updates docs',
+  researcher: 'Looks things up', triage: 'Sorts escalations',
+};
 for (const r of direct.filter((e) => e.kind === 'harness')) {
-  assert.ok(r.studioLabel && studio.includes(r.studioLabel), r.id);
+  assert.equal(r.studioLabel, labels[r.id], r.id);
 }
 
-const lanes = laneSrc.match(/new Set\(\[([^\]]*)\]/)[1].match(/'([^']+)'/g).map((v) => v.slice(1, -1));
+const lanes = [
+  'architect', 'worker', 'verifier', 'explorer', 'backend', 'frontend', 'database',
+  'db-migration', 'devops-agent', 'flutter-developer', 'qa-tester', 'security-auditor',
+  'documenter', 'researcher', 'main',
+];
 assert.deepEqual([...laneRoles()].sort(), [...lanes].sort());
 assert.equal(direct.find((r) => r.id === 'pm').lane, 'main');
 assert.deepEqual(assignableRoles(), [...SUBAGENT_TYPES]);

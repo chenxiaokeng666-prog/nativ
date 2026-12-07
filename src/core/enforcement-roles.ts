@@ -3,7 +3,7 @@
  * researcher and documenter scope, and the PreToolUse payload reader.
  */
 
-import { resolveState, statePath } from '../modules/state/index.js';
+import { resolveState, statePath, ROLE_TABLE } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveProjectRoot } from './root-resolver.js';
@@ -131,7 +131,13 @@ export function extractWritePath(toolInput: unknown): string | null {
   return null;
 }
 
-const ARCHITECT_VERBS = new Set(['plan edit', 'escalation resolve']);
+function architectVerbs(): Set<string> {
+  const row = ROLE_TABLE.find((r) => r.id === 'architect');
+  if (!row) throw new Error('role table has no architect row');
+  return new Set(row.verbs);
+}
+
+export const ARCHITECT_VERBS = architectVerbs();
 const ARCHITECT_FAST_RE = /plan|escalation/;
 
 /** Returns the architect-only verb a single shell segment runs, if any. */
