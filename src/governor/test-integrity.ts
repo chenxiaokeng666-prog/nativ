@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { resolveGitHead } from '../core/git-head.js';
-import { RuleEvaluationResult } from './types.js';
+import { RuleEvaluationResult } from '../modules/governance/index.js';
 import {
   CircuitBreaker,
   type ProofCheck,

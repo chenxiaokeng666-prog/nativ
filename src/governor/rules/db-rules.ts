@@ -1,4 +1,4 @@
-import { ContractPatch, RuleEvaluationResult } from '../types.js';
+import { ContractPatch, RuleEvaluationResult } from '../../modules/governance/index.js';
 
 export function evaluateDbPatch(patch: ContractPatch, currentSchema: any): RuleEvaluationResult {
   const violations: string[] = [];

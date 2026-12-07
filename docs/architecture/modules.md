@@ -30,10 +30,10 @@ through that entry. Those entry files are not part of the map. Each module has o
 | plan | L1 | core | plan status, edits, plan changes, task claims, milestone archive |
 | learning | L1 | core | lessons |
 | insights | L1 | core | activity, scorecard, telemetry; golden evals as an optional part |
-| governance | L1 | core | decider, review digest, architect edits, inbox, attention, governor store |
+| governance | L1 | core | decider, review digest, architect edits, inbox, attention, governor store and types |
 | setup | L1 | core | setup and the assets it writes |
 | guards | L2 | core | enforcement, credential and web guards, identity, hooks logic |
-| gate | L2 | core | verifier, checks, attempts, human gate, test integrity |
+| gate | L2 | core | verifier, checks, attempts, human gate, circuit breaker, test integrity |
 | contracts | L2 | contracts | governor, spec slices, design rules, code style, test generator |
 | execution | L3 | queue | runner, providers, worktree merge, notify, stop flag |
 | studio | L4 | studio | server helpers the Studio routes use |

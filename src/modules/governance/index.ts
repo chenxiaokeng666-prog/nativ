@@ -13,3 +13,4 @@ export {
 } from '../../core/review/undo.js';
 export * from '../../governor/store.js';
 export * as escalationStore from './escalation-store.js';
+export * from '../../governor/types.js';

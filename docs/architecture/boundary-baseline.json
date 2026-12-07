@@ -428,7 +428,6 @@
     "deep: src/governor/circuit-breaker.ts -> src/core/notify.ts",
     "deep: src/governor/circuit-breaker.ts -> src/core/plan-status.ts",
     "deep: src/governor/circuit-breaker.ts -> src/core/telemetry.ts",
-    "deep: src/governor/circuit-breaker.ts -> src/governor/store.ts",
     "deep: src/governor/circuit-breaker.ts -> src/scanner/types.ts",
     "deep: src/governor/index.ts -> src/governor/store.ts",
     "deep: src/governor/patch-applier.ts -> src/core/lock-manager.ts",

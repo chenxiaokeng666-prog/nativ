@@ -14,3 +14,5 @@ export * from '../../core/verifier/verify-env.js';
 export * from '../../core/checks/docs-check.js';
 export * from '../../core/human-gate.js';
 export * from '../../core/verify-timeout.js';
+export * from '../../governor/circuit-breaker.js';
+export * from '../../governor/test-integrity.js';

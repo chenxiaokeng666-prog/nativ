@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import {
   ContractPatch,
   RuleEvaluationResult,
-} from './types.js';
+} from '../modules/governance/index.js';
 import { evaluateDbPatch } from './rules/db-rules.js';
 import { evaluateApiPatch } from './rules/api-rules.js';
 import {
@@ -17,7 +17,7 @@ import {
   type SelfHealingProposal,
   type SelfHealingStrategy,
   type VerificationProof,
-} from './circuit-breaker.js';
+} from '../modules/gate/index.js';
 import {
   getContractHash,
   appendAuditLog,

@@ -6,13 +6,13 @@ import {
   ContractPatch,
   EscalationDiagnosticBundle,
   RuleEvaluationResult,
-} from './types.js';
+} from '../modules/governance/index.js';
 import { EscalationRecord, EscalationType, isSubagentType, SubagentType } from '../scanner/types.js';
 import { withPlanLockSync } from '../core/lock-manager.js';
 import { recordCircuitBreakerTrip } from '../core/telemetry.js';
 import { isSettled } from '../core/plan-status.js';
 import { notifyHuman } from '../core/notify.js';
-import { appendEscalation, loadLedger, mutateLedger, type LedgerEntry } from './store.js';
+import { appendEscalation, loadLedger, mutateLedger, type LedgerEntry } from '../modules/governance/index.js';
 
 const MAX_FAILURE_THRESHOLD = 3;
 

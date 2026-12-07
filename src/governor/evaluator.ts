@@ -6,10 +6,10 @@ import {
   ContractPatch,
   GovernorVerdict,
   RuleEvaluationResult,
-} from './types.js';
+} from '../modules/governance/index.js';
 import { evaluateDbPatch } from './rules/db-rules.js';
 import { evaluateApiPatch } from './rules/api-rules.js';
-import { CircuitBreaker } from './circuit-breaker.js';
+import { CircuitBreaker } from '../modules/gate/index.js';
 import {
   getContractHash,
   appendAuditLog,
@@ -22,7 +22,6 @@ import { generateSelfHealingProposal } from './self-healing.js';
 
 export * from './patch-applier.js';
 export * from './self-healing.js';
-export * from './test-integrity.js';
 
 const MAX_TASK_PATCH_BUDGET = 3;
 

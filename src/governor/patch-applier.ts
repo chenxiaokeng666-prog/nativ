@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveState, statePath, STATE_NAMES } from '../modules/state/index.js';
 import crypto from 'node:crypto';
-import { AuditLogEntry, ContractPatch } from './types.js';
+import { AuditLogEntry, ContractPatch } from '../modules/governance/index.js';
 import { withFileLockSync, writeJsonAtomicSync } from '../core/lock-manager.js';
 import { childOf, contractDrift, readDoc } from '../modules/governance/index.js';
 

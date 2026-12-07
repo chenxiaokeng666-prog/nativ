@@ -106,6 +106,7 @@
         "src/core/inbox.ts",
         "src/core/attention.ts",
         "src/governor/store.ts",
+        "src/governor/types.ts",
         "src/modules/governance/**"
       ]
     },
@@ -158,6 +159,8 @@
         "src/core/human-gate.ts",
         "src/core/verify-timeout.ts",
         "src/core/milestone-archive.ts",
+        "src/governor/circuit-breaker.ts",
+        "src/governor/test-integrity.ts",
         "src/modules/gate/**"
       ]
     },
@@ -177,15 +180,12 @@
       },
       "owns": [
         "src/governor/index.ts",
-        "src/governor/types.ts",
         "src/governor/evaluator.ts",
-        "src/governor/circuit-breaker.ts",
         "src/governor/patch-applier.ts",
         "src/governor/undo-handlers.ts",
         "src/governor/rules/**",
         "src/core/spec-slices.ts",
         "src/core/plan-check.ts",
-        "src/governor/test-integrity.ts",
         "src/governor/self-healing.ts",
         "src/core/design-rules.ts",
         "src/core/style/conflicts.ts",
@@ -270,7 +270,7 @@
     "setup": ["state", "settings", "release"],
     "guards": ["state", "settings", "plan", "governance", "insights"],
     "gate": ["state", "settings", "plan", "governance", "insights", "guards"],
-    "contracts": ["state", "settings", "plan", "governance", "insights", "guards"],
+    "contracts": ["state", "settings", "plan", "governance", "insights", "guards", "gate"],
     "execution": [
       "state", "settings", "plan", "learning", "insights", "governance", "setup",
       "guards", "gate", "contracts"
