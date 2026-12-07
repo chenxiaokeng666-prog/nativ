@@ -1,0 +1,278 @@
+// Checks, ids and routing the add use case uses.
+import { isDocPath, FIX_REASONS, validateMasterPlanTask } from '../modules/state/index.js';
+import type {
+  MasterPlan, MasterPlanMilestone, MasterPlanTask, TaskFix, FixReason, TaskComplexity, VerificationKind,
+  SubagentType,
+} from '../modules/state/index.js';
+import { configuredInvocation, cliString, resolveCliInvocation } from '../modules/setup/index.js';
+import { archivedTaskIds } from '../modules/gate/index.js';
+import { isRefusal, proposePlanChange } from '../modules/governance/index.js';
+
+export interface AddTaskOptions {
+  milestone?: string;
+  agent?: string;
+  verify?: string;
+  files?: string | string[];
+  description?: string;
+  fastPath?: boolean;
+  deps?: string | string[];
+  notes?: string;
+  specRefs?: string | string[];
+  complexity?: string;
+  kind?: string;
+  accept?: string | string[];
+  newMilestone?: string;
+  force?: boolean;
+  skipPlanCheck?: boolean;
+  verifyTimeout?: number;
+  fixes?: string | string[];
+  retiresTests?: string | string[];
+}
+
+export interface TaskAddResult {
+  task: MasterPlanTask;
+  milestoneId: string;
+  milestoneName: string;
+  createdMilestone: boolean;
+  reopenedMilestone: boolean;
+}
+
+/** What happened to the retired-tests list; the list itself only enters the plan by review. */
+export interface RetiresOutcome {
+  paths: string[];
+  proposalId?: string;
+  refusal?: string;
+  note: string;
+}
+
+export interface AddFailure { ok: false; code: string; message: string }
+export type AddResult =
+  | { ok: true; result: TaskAddResult; fastPath: boolean; retires?: RetiresOutcome }
+  | AddFailure;
+
+const BLOCKED_NOTE = 'Deleting those tests stays blocked until the proposal is approved.';
+
+export const FAST_PATH_MILESTONE_NAME = 'Fast-Path Tasks';
+
+/** Next `<prefix><n>` after the highest existing number, keeping that ID's zero-padding. */
+function nextNumberedId(ids: string[], prefix: string, defaultWidth: number): string {
+  const pattern = new RegExp(`^${prefix}(\\d+)$`);
+  let max = 0;
+  let width = defaultWidth;
+  for (const id of ids) {
+    const match = pattern.exec(id);
+    if (match && Number(match[1]) >= max) {
+      max = Number(match[1]);
+      width = match[1].length;
+    }
+  }
+  const taken = new Set(ids);
+  let n = max + 1;
+  let candidate = `${prefix}${String(n).padStart(width, '0')}`;
+  while (taken.has(candidate)) candidate = `${prefix}${String(++n).padStart(width, '0')}`;
+  return candidate;
+}
+
+export function generateNextTaskId(plan: MasterPlan): string {
+  const live = plan.milestones.flatMap((m) => m.tasks.map((t) => t.id));
+  return nextNumberedId([...live, ...archivedTaskIds(plan)], 'task-', 2);
+}
+
+export function generateNextMilestoneId(plan: MasterPlan): string {
+  return nextNumberedId(plan.milestones.map((m) => m.id), 'm', 1);
+}
+
+function splitList(value: string | string[] | undefined): string[] {
+  const items = Array.isArray(value) ? value : value ? [value] : [];
+  return items
+    .flatMap((item) => item.split(','))
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+/** Parses "task-3:regression" entries; returns the first bad entry as an error. */
+function parseFixes(items: string[]): { fixes: TaskFix[]; bad?: string } {
+  const fixes: TaskFix[] = [];
+  for (const item of items) {
+    const [taskId, reason, ...extra] = item.split(':').map((part) => part.trim());
+    const valid = taskId && !extra.length && (FIX_REASONS as readonly string[]).includes(reason);
+    if (!valid) return { fixes, bad: item };
+    fixes.push({ taskId, reason: reason as FixReason });
+  }
+  return { fixes };
+}
+
+const isVerifyTimeout = (ms: number) => Number.isInteger(ms) && ms >= 1_000 && ms <= 3_600_000;
+
+export const failAdd = (code: string, message: string): AddFailure => ({ ok: false, code, message });
+
+/** Default check for a docs task: `nativ check docs` on its markdown files, or '' without any. */
+function defaultDocsCheck(targetFiles: string[]): string {
+  const docs = targetFiles.filter((f) => /\.md$/i.test(f));
+  if (!docs.length) return '';
+  const cli = cliString(configuredInvocation(process.cwd()) ?? resolveCliInvocation({}));
+  return `${cli} check docs ${docs.join(' ')}`;
+}
+
+/** Resolves a milestone by exact ID, exact name, or a unique partial name (all case-insensitive). */
+function findMilestone(plan: MasterPlan, query: string): MasterPlanMilestone | MasterPlanMilestone[] | null {
+  const q = query.trim().toLowerCase();
+  const exact = plan.milestones.find((m) => m.id.toLowerCase() === q || m.name.toLowerCase() === q);
+  if (exact) return exact;
+  const partial = plan.milestones.filter((m) => m.name.toLowerCase().includes(q));
+  if (partial.length === 1) return partial[0];
+  return partial.length > 1 ? partial : null;
+}
+
+type Picked = { milestone: MasterPlanMilestone; created: boolean } | AddFailure;
+
+/** Routes the task: --new-milestone, --milestone, the fast-path milestone, else the active one. */
+export function pickMilestone(plan: MasterPlan, o: AddTaskOptions): Picked {
+  const fastPath = o.fastPath === true;
+  const newName = o.newMilestone?.trim();
+  if (o.newMilestone !== undefined && !newName) {
+    return failAdd('INVALID_MILESTONE_NAME', 'A new milestone needs a name');
+  }
+  if (newName && (o.milestone || fastPath)) {
+    return failAdd('CONFLICTING_OPTIONS', '--new-milestone cannot be used with --milestone or --fast-path');
+  }
+  const stillOpen = plan.milestones.filter((m) => !m.fastPath && m.status !== 'completed');
+  if (newName && stillOpen.length && !o.force) {
+    const ids = stillOpen.map((m) => m.id).join(', ');
+    return failAdd('MILESTONE_STILL_OPEN', `Milestone ${ids} is not completed yet. Finish it first, or pass --force`);
+  }
+  if (newName) {
+    const milestone: MasterPlanMilestone = {
+      id: generateNextMilestoneId(plan), name: newName, status: 'in_progress', tasks: [],
+    };
+    plan.milestones.push(milestone);
+    // An open active milestone keeps focus; the new one only takes over when none is open.
+    const active = plan.milestones.find((m) => m.id === plan.activeMilestoneId);
+    const activeOpen = !!active && active.status !== 'completed' && !active.archived;
+    if (!activeOpen) {
+      plan.activeMilestoneId = milestone.id;
+      plan.overallStatus = 'in_progress';
+    }
+    return { milestone, created: true };
+  }
+  if (o.milestone) {
+    const found = findMilestone(plan, o.milestone);
+    if (Array.isArray(found)) {
+      const ids = found.map((m) => m.id).join(', ');
+      return failAdd('AMBIGUOUS_MILESTONE', `"${o.milestone}" matches several milestones: ${ids}`);
+    }
+    if (!found) return failAdd('UNKNOWN_MILESTONE', `Milestone "${o.milestone}" not found`);
+    return { milestone: found, created: false };
+  }
+  if (fastPath) {
+    const existing = plan.milestones.find((m) => m.fastPath === true && !m.archived);
+    if (existing) return { milestone: existing, created: false };
+    const milestone: MasterPlanMilestone = {
+      id: generateNextMilestoneId(plan), name: FAST_PATH_MILESTONE_NAME, status: 'pending', fastPath: true, tasks: [],
+    };
+    plan.milestones.push(milestone);
+    return { milestone, created: true };
+  }
+  const active = plan.milestones.find((m) => m.id === plan.activeMilestoneId);
+  const open = plan.milestones.find((m) => m.status !== 'completed');
+  const milestone = active && active.status !== 'completed' ? active : open;
+  if (!milestone) {
+    const how = 'Pass --milestone <id> to reopen one, or --fast-path';
+    return failAdd('NO_OPEN_MILESTONE', `Every milestone is completed. ${how}`);
+  }
+  return { milestone, created: false };
+}
+
+type Checked = { deps: string[]; fixes: TaskFix[]; timeout?: number } | AddFailure;
+
+/** Validates timeout, dependencies and fixes against the plan's task ids. */
+export function checkLinks(plan: MasterPlan, o: AddTaskOptions): Checked {
+  const existingIds = new Set([...plan.milestones.flatMap((m) => m.tasks.map((t) => t.id)), ...archivedTaskIds(plan)]);
+  const timeout = o.verifyTimeout;
+  if (timeout !== undefined && !isVerifyTimeout(timeout)) {
+    return failAdd('INVALID_VERIFY_TIMEOUT', 'The verify timeout must be a whole number of ms from 1000 to 3600000.');
+  }
+  const deps = [...new Set(splitList(o.deps))];
+  const unknownDeps = deps.filter((d) => !existingIds.has(d));
+  if (unknownDeps.length) {
+    return failAdd('UNKNOWN_DEPENDENCY', `Unknown dependency task ID(s): ${unknownDeps.join(', ')}`);
+  }
+  const parsed = parseFixes(splitList(o.fixes));
+  if (parsed.bad) {
+    const use = `<taskId>:<${FIX_REASONS.join('|')}>`;
+    return failAdd('INVALID_FIXES', `Bad --fixes "${parsed.bad}". Use ${use}`);
+  }
+  const unknownFixes = parsed.fixes.filter((f) => !existingIds.has(f.taskId));
+  if (unknownFixes.length) {
+    return failAdd('UNKNOWN_FIXES_TASK', `Unknown fixes task ID(s): ${unknownFixes.map((f) => f.taskId).join(', ')}`);
+  }
+  const live = plan.milestones.flatMap((m) => m.tasks);
+  const droppedIds = new Set(live.filter((t) => t.status === 'dropped').map((t) => t.id));
+  for (const m of plan.milestones) for (const id of m.archived?.droppedTaskIds ?? []) droppedIds.add(id);
+  const droppedDeps = deps.filter((d) => droppedIds.has(d));
+  if (droppedDeps.length) {
+    return failAdd('DROPPED_DEPENDENCY', `Dependency on dropped task(s): ${droppedDeps.join(', ')}`);
+  }
+  return { deps, fixes: parsed.fixes, timeout };
+}
+
+/** Files the retired-tests list as a plan change; the saved task stays whatever happens. */
+export function fileRetiresProposal(root: string, taskId: string, paths: string[]): RetiresOutcome | undefined {
+  if (!paths.length) return undefined;
+  const reason = `${taskId} was added with --retires-tests and needs a review before it can delete tests`;
+  const proposal = proposePlanChange(root, { taskId, retiresTests: paths, reason });
+  if (isRefusal(proposal)) {
+    const note = `The proposal was refused, so the task has no retired tests. ${BLOCKED_NOTE}`;
+    return { paths, refusal: proposal.message, note };
+  }
+  return { paths, proposalId: proposal.id, note: BLOCKED_NOTE };
+}
+
+export function buildTask(
+  plan: MasterPlan,
+  o: AddTaskOptions,
+  agent: SubagentType,
+  title: string,
+  links: { deps: string[]; fixes: TaskFix[]; timeout?: number },
+): { task: MasterPlanTask; retiresTests: string[] } | AddFailure {
+  const retiresTests = [...new Set(splitList(o.retiresTests).map((p) => p.replace(/\\/g, '/')))];
+  const specRefs = [...new Set(splitList(o.specRefs))];
+  const acceptanceCriteria = (Array.isArray(o.accept) ? o.accept : o.accept ? [o.accept] : [])
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const complexity = o.complexity?.trim().toLowerCase();
+  const kind = o.kind?.trim().toLowerCase();
+  const notes = (o.notes ?? '').trim();
+  if (kind === 'manual' && !notes) {
+    return failAdd('MANUAL_NEEDS_NOTES', 'A manual check needs --notes saying what the person must confirm');
+  }
+  const files = splitList(o.files);
+  const badDoc = agent === 'documenter' ? files.find((f) => !isDocPath(f)) : undefined;
+  if (badDoc) {
+    return failAdd('DOC_TARGET_REQUIRED', `A documenter task may only target docs; "${badDoc}" is not a doc path`);
+  }
+  let verify = (o.verify ?? '').trim();
+  if (kind === 'docs' && !verify) verify = defaultDocsCheck(files);
+  const task: MasterPlanTask = {
+    id: generateNextTaskId(plan),
+    title,
+    description: (o.description ?? '').trim(),
+    assignedSubagent: agent,
+    dependencies: links.deps,
+    targetFiles: files,
+    status: 'pending',
+    verificationCommand: verify,
+    notes,
+    ...(o.fastPath === true ? { fastPath: true } : {}),
+    ...(links.timeout !== undefined ? { verifyTimeoutMs: links.timeout } : {}),
+    ...(specRefs.length ? { specRefs } : {}),
+    ...(complexity ? { complexity: complexity as TaskComplexity } : {}),
+    ...(kind ? { verificationKind: kind as VerificationKind } : {}),
+    ...(links.fixes.length ? { fixes: links.fixes } : {}),
+    ...(acceptanceCriteria.length ? { acceptanceCriteria } : {}),
+  };
+  const problems = validateMasterPlanTask(task);
+  if (problems.length) return failAdd('INVALID_TASK', problems.join('; '));
+  return { task, retiresTests };
+}
+

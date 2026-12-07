@@ -1,0 +1,125 @@
+// Complete use case.
+import fs from 'node:fs';
+import path from 'node:path';
+import { loadPlan } from '../modules/state/index.js';
+import type { MasterPlan, MasterPlanTask } from '../modules/state/index.js';
+import {
+  claimConflict, droppedRefusal, resolveAgentId, isSettled, settleMilestone, planStore,
+} from '../modules/plan/index.js';
+import { CircuitBreaker } from '../modules/gate/index.js';
+import { closeEscalationsForTask } from '../modules/governance/index.js';
+import { recordTaskComplete } from '../modules/insights/index.js';
+import {
+  findTask, editPlan, emitTaskEvent, recordOverride, refused, CompleteInput, CompleteInfo, CompleteResult,
+} from './task-shared.js';
+import { checkIntegrity, runGate } from './task-gate.js';
+
+/** Why completion must not write: the task changed under us while verification ran. */
+function changedDuringVerification(
+  task: MasterPlanTask,
+  seen: { status: string; claimedBy?: string },
+  agent: string | undefined,
+): string | null {
+  if (task.status === 'completed') return `Task [${task.id}] is already completed; nothing to change.`;
+  if (task.status === 'blocked' && seen.status !== 'blocked') {
+    return `Task [${task.id}] was blocked while verification ran${task.notes ? ` (${task.notes})` : ''}.`;
+  }
+  const now = task.claimedBy;
+  if (now && now !== seen.claimedBy && now !== agent) {
+    return `Task [${task.id}] is already claimed by ${now} since ${task.claimedAt}. ` +
+      'Pick another task with `nativ task next`.';
+  }
+  return null;
+}
+
+/** The plan, or why it cannot be read; the plan loader's own printing is switched off. */
+function readPlanFile(planPath: string): { plan: MasterPlan } | { code: 'no_plan' | 'unreadable'; reason: string } {
+  const plan = loadPlan(planPath, { silent: true });
+  if (plan) return { plan };
+  if (!fs.existsSync(planPath)) return { code: 'no_plan', reason: `No .ai/master_plan.json found at: ${planPath}` };
+  try {
+    JSON.parse(fs.readFileSync(planPath, 'utf8'));
+    return { code: 'unreadable', reason: 'Failed to parse .ai/master_plan.json' };
+  } catch (err) {
+    return { code: 'unreadable', reason: `Failed to parse .ai/master_plan.json: ${(err as Error).message}` };
+  }
+}
+
+/** Marks the task completed under the plan lock; a refusal here means it changed during the check. */
+async function writeCompletion(
+  input: CompleteInput, info: CompleteInfo, seen: { status: string; claimedBy?: string }, agent?: string,
+) {
+  const { taskId, root: targetDir } = input;
+  let outcome: CompleteResult | null = null;
+  let written = false;
+  let milestone: { id: string; next?: { id: string; name: string } } | undefined;
+  await editPlan(targetDir, (plan, ctx) => {
+    const hit = findTask(plan, taskId);
+    if (!hit) {
+      ctx.abort();
+      info.lateNotFound = `Task [${taskId}] not found in .ai/master_plan.json`;
+      return;
+    }
+    const why = droppedRefusal(hit.task) ?? changedDuringVerification(hit.task, seen, agent);
+    if (why) {
+      ctx.abort();
+      outcome = { ok: false, code: 'changed', reason: why, info };
+      return;
+    }
+    if (input.skipVerify) recordOverride(hit.task, 'complete --no-verify', targetDir);
+    hit.task.status = 'completed';
+    delete hit.task.claimedBy;
+    delete hit.task.claimedAt;
+    if (input.notes) hit.task.notes = input.notes;
+    written = true;
+    // Completed and dropped tasks both settle a milestone
+    if (hit.milestone.tasks.every(isSettled)) {
+      const { next } = settleMilestone(plan, hit.milestone);
+      milestone = { id: hit.milestone.id, next: next ? { id: next.id, name: next.name } : undefined };
+    }
+  });
+  return { outcome, written, milestone };
+}
+
+export async function completeTask(input: CompleteInput): Promise<CompleteResult> {
+  const { taskId } = input;
+  const targetDir = path.resolve(input.root);
+  const planPath = planStore.planStorePath(targetDir);
+  const read = readPlanFile(planPath);
+  if (!('plan' in read)) return { ok: false, code: read.code, reason: read.reason, path: planPath } as CompleteResult;
+  const hit = findTask(read.plan, taskId);
+  if (!hit) return refused('not_found', `Task [${taskId}] not found in .ai/master_plan.json`) as CompleteResult;
+  const task = hit.task;
+  const agent = resolveAgentId();
+  const early = droppedRefusal(task) ?? blockedRefusal(task) ?? claimConflict(task, agent);
+  if (early) return { ok: false, code: task.status === 'blocked' ? 'blocked' : 'claim', reason: early };
+  const seen = { status: task.status, claimedBy: task.claimedBy };
+
+  const info: CompleteInfo = {};
+  const guard = checkIntegrity(input, taskId, targetDir);
+  if (guard && 'ok' in guard) return guard;
+  if (guard) Object.assign(info, guard);
+
+  const gate = await runGate(input, task, targetDir);
+  if ('stop' in gate) return gate.stop;
+  info.verification = gate.note;
+
+  const done = await writeCompletion({ ...input, root: targetDir }, info, seen, agent);
+  if (done.outcome) return done.outcome;
+  if (done.written) emitTaskEvent(targetDir, taskId, 'complete', agent);
+  CircuitBreaker.recordSuccess(targetDir, taskId);
+  CircuitBreaker.clearBaseline(targetDir, taskId);
+  const closed = closeEscalationsForTask(targetDir, taskId, 'Closed automatically: the task was completed.');
+  try {
+    await recordTaskComplete(targetDir, task, gate.vResult, input.notes);
+  } catch {
+    // Non-fatal telemetry recording
+  }
+  return { ok: true, task, info, milestone: done.milestone, closed };
+}
+
+function blockedRefusal(task: MasterPlanTask): string | null {
+  if (task.status !== 'blocked') return null;
+  return `Task [${task.id}] is blocked and cannot complete. A person releases it with ` +
+    `nativ task start ${task.id} --force in a terminal.`;
+}
