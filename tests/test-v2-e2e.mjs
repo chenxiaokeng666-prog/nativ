@@ -184,7 +184,7 @@ try {
   assert.ok(destructive.humanCard.options.some((o) => o.recommended), 'a four-part decision card with a recommendation');
   console.log('✔ 11. a destructive change still requires a human decision, offline');
 } finally {
-  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 
 console.log('\n🎉 ALL v2 END-TO-END CHECKS PASSED!');
