@@ -42,6 +42,7 @@ import { runBench } from '../commands/bench.js';
 import { TEST_FRAMEWORKS } from '../core/test-generator-types.js';
 import { packageVersion } from '../core/version.js';
 import { runReview, runDigestList } from '../commands/review.js';
+import { MCP_TOOLS } from '../modules/state/index.js';
 import { captureOutput } from './capture.js';
 import { inboxAgentKey, takeInboxMessages } from './tools.js';
 import { registerMcpResources, MCP_RESOURCES } from './resources.js';
@@ -94,11 +95,16 @@ export function createMcpServer(targetDirArg?: string): McpServer {
   const targetDir = path.resolve(targetDirArg || process.cwd());
   const server = new McpServer({ name: 'nativ', version: packageVersion() });
 
+  const allowedTools = new Set(Object.values(MCP_TOOLS));
+  const registered = new Set<string>();
+
   function registerNativTool(
     baseName: string,
     meta: { description: string; inputSchema: Record<string, z.ZodTypeAny> },
     handler: (args: any) => Promise<CallToolResult>,
   ) {
+    if (!allowedTools.has(baseName)) throw new Error(`MCP tool ${baseName} is not in the command policy`);
+    registered.add(baseName);
     server.registerTool(`nativ_${baseName}`, meta as any, handler);
   }
 
@@ -685,6 +691,8 @@ export function createMcpServer(targetDirArg?: string): McpServer {
   );
 
   registerMcpResources(server, targetDir);
+  const missing = [...allowedTools].filter((t) => !registered.has(t));
+  if (missing.length) throw new Error(`MCP tools in the command policy but not registered: ${missing.join(", ")}`);
 
   return server;
 }

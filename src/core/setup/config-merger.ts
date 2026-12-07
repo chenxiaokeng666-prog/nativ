@@ -8,6 +8,17 @@ import {
   CliInvocation,
   cliString,
 } from './types.js';
+import { HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS } from '../../modules/state/index.js';
+
+// Deny rules for what only a person may run, for one way of writing the CLI name.
+function humanOnlyDeny(prefix: string): string[] {
+  const commands = HUMAN_ONLY_COMMANDS.map((c) => `Bash(${prefix} ${c} *)`);
+  const options = HUMAN_ONLY_OPTIONS.flatMap((o) => [
+    `Bash(${prefix} ${o.command} * ${o.flag})`,
+    `Bash(${prefix} ${o.command} * ${o.flag} *)`,
+  ]);
+  return [...commands, ...options];
+}
 
 /** Secret files an agent must not read. Mirrors the env files the air-gap protects. */
 export const SECRET_READ_DENY = [
@@ -73,19 +84,7 @@ export function buildDesiredConfig(invocation: CliInvocation): DesiredClaudeConf
     allow: [`Bash(${cli} *)`, `mcp__${MCP_SERVER_NAME}__*`],
     // Deny beats allow, so the broad `nativ *` allow cannot be used to lift a guardrail or write a contract.
     deny: [
-      ...prefixes.flatMap((p) => [
-        `Bash(${p} task unlock *)`,
-        `Bash(${p} learn approve *)`,
-        `Bash(${p} learn reject *)`,
-        `Bash(${p} plan approve *)`,
-        `Bash(${p} plan reject *)`,
-        `Bash(${p} style decide *)`,
-        `Bash(${p} digest undo *)`,
-        `Bash(${p} digest seen *)`,
-        `Bash(${p} db sync *)`,
-        `Bash(${p} task complete * --no-verify)`,
-        `Bash(${p} task complete * --no-verify *)`,
-      ]),
+      ...prefixes.flatMap(humanOnlyDeny),
       ...SECRET_READ_DENY,
     ],
     // Contract edits always need a human's yes, whichever agent asks.
