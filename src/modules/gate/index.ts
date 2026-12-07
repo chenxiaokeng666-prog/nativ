@@ -16,3 +16,4 @@ export * from '../../core/human-gate.js';
 export * from '../../core/verify-timeout.js';
 export * from '../../governor/circuit-breaker.js';
 export * from '../../governor/test-integrity.js';
+export { withArchivedAsDone, archivedTaskIds } from '../../core/milestone-archive.js';

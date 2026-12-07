@@ -14,3 +14,5 @@ export {
 export * from '../../governor/store.js';
 export * as escalationStore from './escalation-store.js';
 export * from '../../governor/types.js';
+export { recordGateResult, humanOnlyRelease, resetAttempts, MAX_GATE_ATTEMPTS } from '../../core/attempts.js';
+export { checkPlanChange, isRefusal, proposePlanChange } from '../../core/plan-changes.js';
