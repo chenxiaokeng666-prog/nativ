@@ -2,15 +2,16 @@ import type { Command } from 'commander';
 import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 function addOption(cmd: Command, spec: OptionSpec): void {
+  const add = (spec.required ? cmd.requiredOption : cmd.option).bind(cmd);
   if (spec.parser) {
-    cmd.option(spec.flags, spec.help, spec.parser);
+    add(spec.flags, spec.help, spec.parser);
     return;
   }
   if (spec.default !== undefined) {
-    cmd.option(spec.flags, spec.help, spec.default);
+    add(spec.flags, spec.help, spec.default);
     return;
   }
-  cmd.option(spec.flags, spec.help);
+  add(spec.flags, spec.help);
 }
 
 function findOrAddGroup(program: Command, groups: GroupSpec[], name: string): Command {

@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Command } from 'commander';
 import pc from 'picocolors';
 import { MasterPlanMilestone } from '../scanner/types.js';
+import { assignableRoles } from '../modules/state/index.js';
+import type { CommandHandler, CommandRecord, GroupSpec, OptionSpec } from './registry/types.js';
 import { planStore } from '../modules/plan/index.js';
 import { getPlanPath } from './task/task-common.js';
 import { formatDuration, type VerifyTimeout } from '../core/verify-timeout.js';
@@ -129,33 +130,43 @@ export async function runMilestoneActivate(id: string, targetDirArg?: string): P
   });
 }
 
-export function registerMilestoneCommands(program: Command): void {
-  const milestone = program
-    .command('milestone')
-    .description('Move finished milestones out of .ai/master_plan.json and back');
+export const MILESTONE_GROUPS: GroupSpec[] = [
+  { name: 'milestone', description: 'Move finished milestones out of .ai/master_plan.json and back' },
+];
 
-  milestone
-    .command('archive <ids> [targetDir]')
-    .description('Archive finished milestones (comma-separated ids) after the test suite passes')
-    .option('--summary <text>', 'What the milestone delivered (required for one milestone)')
-    .option('--summaries <file>', 'JSON file of milestone id to summary, for several milestones')
-    .option('--check <command>', 'Suite to run; saved as regressionCommand in .nativ/config.json')
-    .option('--timeout <ms>', `Suite timeout in ms (default ${DEFAULT_SUITE_TIMEOUT_MS})`, parseInt)
-    .action(async (ids, targetDir, options) => {
-      await runMilestoneArchive(ids, targetDir, options);
-    });
-
-  milestone
-    .command('restore <id> [targetDir]')
-    .description('Put an archived milestone and its tasks back into the plan')
-    .action(async (id, targetDir) => {
-      await runMilestoneRestore(id, targetDir);
-    });
-
-  milestone
-    .command('activate <id> [targetDir]')
-    .description('Make an open milestone the active one that new tasks join')
-    .action(async (id, targetDir) => {
-      await runMilestoneActivate(id, targetDir);
-    });
+function milestoneRecord(id: string, usage: string, description: string, options: OptionSpec[],
+  handler: CommandHandler): CommandRecord {
+  return {
+    id: `milestone.${id}`,
+    cli: { path: ['milestone', id], usage, description, options },
+    mcpTool: id === 'archive' ? 'milestone_archive' : null,
+    humanOnly: false,
+    roles: assignableRoles(),
+    load: async () => handler,
+  };
 }
+
+export const MILESTONE_RECORDS: CommandRecord[] = [
+  milestoneRecord(
+    'archive', 'archive <ids> [targetDir]',
+    'Archive finished milestones (comma-separated ids) after the test suite passes',
+    [
+      { flags: '--summary <text>', help: 'What the milestone delivered (required for one milestone)' },
+      { flags: '--summaries <file>', help: 'JSON file of milestone id to summary, for several milestones' },
+      { flags: '--check <command>', help: 'Suite to run; saved as regressionCommand in .nativ/config.json' },
+      {
+        flags: '--timeout <ms>', help: `Suite timeout in ms (default ${DEFAULT_SUITE_TIMEOUT_MS})`,
+        parser: (value: string) => parseInt(value),
+      },
+    ],
+    runMilestoneArchive as CommandHandler,
+  ),
+  milestoneRecord(
+    'restore', 'restore <id> [targetDir]', 'Put an archived milestone and its tasks back into the plan',
+    [], runMilestoneRestore as CommandHandler,
+  ),
+  milestoneRecord(
+    'activate', 'activate <id> [targetDir]',
+    'Make an open milestone the active one that new tasks join', [], runMilestoneActivate as CommandHandler,
+  ),
+];

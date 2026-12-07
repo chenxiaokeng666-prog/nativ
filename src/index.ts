@@ -2,30 +2,12 @@ import { Command, InvalidArgumentError } from 'commander';
 import { runInit } from './commands/init.js';
 import { runStatus } from './commands/status.js';
 import { runValidate } from './commands/validate.js';
-import {
-  runTaskList,
-  runTaskNext,
-  runTaskStart,
-  runTaskComplete,
-  runTaskBlock,
-  runTaskReclaim,
-  runTaskEscalate,
-  runTaskAdd,
-  runTaskProposePatch,
-  runTaskUnlock,
-} from './commands/task.js';
-import { runTaskShow } from './commands/task/task-show.js';
+import { runTaskList } from './commands/task.js';
 import { runHookCheck, runHookStatus, readHookPayload } from './commands/hook.js';
 import { runSetup } from './commands/setup.js';
 import { runDoctor } from './commands/doctor.js';
 import { runModels, runModelsDisconnect } from './commands/models.js';
 import { runSessionContext } from './core/setup-assets.js';
-import {
-  runWorktreeCreate,
-  runWorktreeList,
-  runWorktreeMerge,
-  runWorktreeRemove,
-} from './commands/worktree.js';
 import { runUpdate } from './commands/update.js';
 import { defaultHasBinary } from './core/setup/types.js';
 import { runVerify } from './commands/verify.js';
@@ -35,9 +17,7 @@ import { runTriage } from './commands/triage.js';
 import { runNotifyTest } from './commands/notify.js';
 import { runScorecard } from './commands/scorecard.js';
 import { runStop } from './commands/stop.js';
-import { runFindingAdd, runFindingList } from './commands/finding.js';
 import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.js';
-import { runEscalationResolve } from './commands/escalation.js';
 import { runPlanPropose, runPlanEdit, runPlanDecide, runPlanList } from './commands/plan.js';
 import { runStyleScan, runStyleShow } from './commands/style.js';
 import { runStyleDecide } from './commands/style-decide.js';
@@ -45,7 +25,7 @@ import { runReview, runDigestList, runDigestSeen, runDigestUndo } from './comman
 import { runProfileCommand } from './commands/profile.js';
 import { runDesignCheck } from './commands/design-check.js';
 import { runCheckDocs } from './commands/check.js';
-import { registerMilestoneCommands } from './commands/milestone.js';
+import { MILESTONE_GROUPS, MILESTONE_RECORDS } from './commands/milestone.js';
 import { runDbUi } from './commands/registry.js';
 import { buildCli } from './commands/registry/build-cli.js';
 import {
@@ -55,6 +35,13 @@ import {
   RUNS_RECORDS,
   RUN_GROUPS,
 } from './commands/registry/run.js';
+import {
+  ESCALATION_RECORDS,
+  FINDING_RECORDS,
+  TASK_GROUPS,
+  TASK_RECORDS,
+  WORKTREE_RECORDS,
+} from './commands/registry/task.js';
 import { packageVersion } from './core/version.js';
 import { registerContractUndo } from './modules/contracts/index.js';
 
@@ -220,179 +207,9 @@ export function createProgram(): Command {
       await runProfileCommand(profile, targetDir, options);
     });
 
-  const task = program
-    .command('task')
-    .description('Manage task lifecycle and JIT context slicing in .ai/master_plan.json');
+  buildCli(program, TASK_RECORDS, TASK_GROUPS);
 
-  task
-    .command('list [targetDir]')
-    .description('List all project tasks with optional filters (--available, --status, --milestone, --json)')
-    .option('-a, --available', 'Show only available unblocked tasks ready for execution')
-    .option('-s, --status <status>', 'Filter tasks by status (pending, in_progress, completed, blocked)')
-    .option('-m, --milestone <id>', 'Filter tasks by milestone ID or name')
-    .option('--fast-path', 'Show only fast-path tasks')
-    .option('--json', 'Output filtered tasks as JSON (a summary per task)')
-    .option('--full', 'With --json, include every task field')
-    .action(async (targetDir, options) => {
-      await runTaskList(targetDir, { ...options, brief: !options.full });
-    });
-
-  task
-    .command('add <title> [targetDir]')
-    .description('Append a task to .ai/master_plan.json with an auto-incremented ID (planned or --fast-path track)')
-    .option('-m, --milestone <id>', 'Target milestone ID or name (default: active milestone, or the fast-path milestone with --fast-path)')
-    .option('-a, --agent <name>', 'Assigned sub-agent (default backend)')
-    .option('-v, --verify <command>', 'Verification command run by the task complete gatekeeper')
-    .option('-f, --files <paths>', 'Comma-separated target files')
-    .option('-d, --description <text>', 'Task description')
-    .option('--fast-path', 'Route to the fast-path milestone (created on first use) and flag the task as fast path')
-    .option('--deps <ids>', 'Comma-separated dependency task IDs')
-    .option('--spec-refs <refs>', 'Comma-separated spec anchors, e.g. ui_specs.md#appointment-list')
-    .option('--complexity <level>', 'Task complexity: simple, standard or complex')
-    .option('--kind <kind>', 'Verification kind: unit, integration, static-config, docs, probe or manual')
-    .option('--notes <text>', 'Task notes (required with --kind manual)')
-    .option(
-      '--accept <text>',
-      'Acceptance ("done when") line; repeatable, each value kept whole',
-      (value: string, prev: string[] = []) => [...prev, value],
-    )
-    .option(
-      '--fixes <taskId:reason>',
-      'Task this one fixes, reason regression, finding or gap; repeatable',
-      (value: string, prev: string[] = []) => [...prev, value],
-    )
-    .option('--retires-tests <paths>', 'Comma-separated tests/ files to retire; filed as a plan change, so deleting them stays blocked until approved')
-    .option('--new-milestone <name>', 'Create the next milestone with this name and add the task to it')
-    .option('--force', 'With --new-milestone, allow it while a planned milestone is still open')
-    .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)
-    .option('--skip-plan-check', 'Person only: start or add the task even though the plan check refuses it')
-    .option('--json', 'Output the created task as JSON')
-    .action(async (title, targetDir, options) => {
-      await runTaskAdd(title, targetDir, options);
-    });
-
-  task
-    .command('next [targetDir]')
-    .description('Inspect the next executable task and its JIT contract slice')
-    .option('--json', 'Output task information as JSON')
-    .action(async (targetDir, options) => {
-      await runTaskNext(targetDir, options);
-    });
-
-  task
-    .command('show <taskId> [targetDir]')
-    .description('Show one task in full, from the plan or from its archive file')
-    .option('--json', 'Output the task as JSON')
-    .action(async (taskId, targetDir, options) => {
-      await runTaskShow(taskId, targetDir, options);
-    });
-
-  task
-    .command('start <taskId> [targetDir]')
-    .description('Claim a pending task whose dependencies are done and mark it in_progress')
-    .option('--agent <id>', 'Who claims the task (default: $NATIV_AGENT_ID)')
-    .option('--force', 'Human override: start a blocked task or one with unfinished dependencies')
-    .option('--skip-plan-check', 'Person only: start or add the task even though the plan check refuses it')
-    .action(async (taskId, targetDir, options) => {
-      await runTaskStart(taskId, targetDir, {
-        agent: options.agent,
-        force: options.force,
-        skipPlanCheck: options.skipPlanCheck,
-      });
-    });
-
-  task
-    .command('complete <taskId> [targetDir]')
-    .description('Mark a task as completed (executes verification command unless --no-verify is passed)')
-    .option('-n, --notes <notes>', 'Completion notes or summary')
-    .option('--no-verify', 'Skip automated verification command execution')
-    .option('--timeout <ms>', 'Verification execution timeout in milliseconds', parseInt)
-    .option('--isolation <mode>', 'Run the check in place (none) or in a clean copy (clean)')
-    .option('--clean', 'Short for --isolation clean')
-    .action(async (taskId, targetDir, options) => {
-      await runTaskComplete(taskId, targetDir, {
-        isolation: options.clean ? 'clean' : options.isolation,
-        notes: options.notes,
-        skipVerify: options.verify === false,
-        timeout: options.timeout,
-      });
-    });
-
-  task
-    .command('verify [taskId] [targetDir]')
-    .description('Execute task verification commands to prevent regressions and validate build health')
-    .option('-a, --all', 'Run verification commands for all completed tasks in the project')
-    .option('-m, --milestone <id>', 'Run verification commands for all tasks in a specific milestone')
-    .option('--json', 'Output verification telemetry as JSON')
-    .option('--timeout <ms>', 'Execution timeout in milliseconds per command (default 120000)', parseInt)
-    .option('--isolation <mode>', 'Run checks in place (none) or in a clean copy (clean)')
-    .option('--clean', 'Short for --isolation clean')
-    .action(async (taskId, targetDir, options) => {
-      await runVerify(taskId, targetDir, options);
-    });
-
-  task
-    .command('reclaim [taskId] [targetDir]')
-    .description('Put in_progress tasks whose agent stopped back to pending (claims older than --older-than hours)')
-    .option('--older-than <hours>', 'Age at which a claim counts as abandoned (default 4)', parseFloat)
-    .option('--dry-run', 'List what would be reclaimed without changing the plan')
-    .option('--force', 'Human override: reclaim the named task even though its claim is fresh')
-    .option('--json', 'Output the result as JSON')
-    .action(async (taskId, targetDir, options) => {
-      await runTaskReclaim(taskId, targetDir, { olderThan: options.olderThan, dryRun: options.dryRun, force: options.force, json: options.json });
-    });
-
-  task
-    .command('block <taskId> [targetDir]')
-    .description('Mark a task as blocked with a required reason')
-    .requiredOption('-r, --reason <reason>', 'Reason why the task is blocked')
-    .action(async (taskId, targetDir, options) => {
-      await runTaskBlock(taskId, options.reason, targetDir);
-    });
-
-  task
-    .command('escalate <taskId> [targetDir]')
-    .description('Escalate an architectural/contract blocker to the Architect role (.ai/escalation.json)')
-    .option('-t, --type <type>', 'Escalation type (contract_drift, schema_flaw, missing_credential, dependency_conflict, architectural_ambiguity)')
-    .option('-d, --details <details>', 'Detailed explanation of the blocker')
-    .option('-a, --affected <contracts>', 'Comma-separated affected contracts')
-    .action(async (taskId, targetDir, options) => {
-      await runTaskEscalate(taskId, targetDir, options);
-    });
-
-  task
-    .command('propose-patch <taskId> [targetDir]')
-    .description('Propose a modification to .ai/db_schema.json or .ai/api_contracts.json through the Contract Governor')
-    .requiredOption('--target <target>', 'Target contract (db_schema or api_contracts)')
-    .requiredOption('--op <operation>', 'Operation (ADD, ALTER, DROP, RENAME)')
-    .requiredOption('--path <path>', 'Dot-notation or pointer path to modify (e.g. users.columns.status)')
-    .option('--value <jsonOrString>', 'Value or schema definition to apply')
-    .requiredOption('-r, --reason <reason>', 'Technical rationale for proposing this patch')
-    .option('--base-hash <hash>', 'Base schema hash to prevent concurrent dirty writes')
-    .option('--json', 'Output evaluation verdict as JSON')
-    .action(async (taskId, targetDir, options) => {
-      await runTaskProposePatch(targetDir, {
-        taskId,
-        target: options.target,
-        operation: options.op,
-        path: options.path,
-        value: options.value,
-        reason: options.reason,
-        baseHash: options.baseHash,
-        json: options.json,
-      });
-    });
-
-  task
-    .command('unlock <taskId> [targetDir]')
-    .description('Emergency override: let the task edit files outside its targetFiles (contracts and secrets stay protected)')
-    .option('-r, --reason <reason>', 'Why enforcement is being lifted')
-    .option('--revoke', 'Re-lock the task to its target files')
-    .action(async (taskId, targetDir, options) => {
-      await runTaskUnlock(taskId, targetDir, { reason: options.reason, revoke: options.revoke });
-    });
-
-  registerMilestoneCommands(program);
+  buildCli(program, MILESTONE_RECORDS, MILESTONE_GROUPS);
 
   const check = program.command('check').description('Checks on project files');
 
@@ -415,28 +232,7 @@ export function createProgram(): Command {
       runDesignCheck(paths, options);
     });
 
-  const finding = program
-    .command('finding')
-    .description('File and list findings about completed work (no free text is stored)');
-
-  finding
-    .command('add <taskId> [targetDir]')
-    .description('File one finding against a task')
-    .requiredOption('--kind <kind>', 'defect, missed-criteria, contract, test-gap, security or style')
-    .requiredOption('--severity <severity>', 'high, medium or low')
-    .option('--file <path>', 'File the finding is about')
-    .action((taskId, targetDir, options) => {
-      runFindingAdd(taskId, targetDir, options);
-    });
-
-  finding
-    .command('list [targetDir]')
-    .description('List filed findings')
-    .option('--task <id>', 'Only findings for this task')
-    .option('--json', 'Output as JSON')
-    .action((targetDir, options) => {
-      runFindingList(targetDir, options);
-    });
+  buildCli(program, FINDING_RECORDS, TASK_GROUPS);
 
   program
     .command('scorecard [targetDir]')
@@ -531,17 +327,7 @@ export function createProgram(): Command {
       await runPlanPropose(taskId, targetDir, options);
     });
 
-  program
-    .command('escalation')
-    .description('Architect escalation verbs')
-    .command('resolve <escId> [targetDir]')
-    .description('Resolve an escalation, recorded in the review digest with undo')
-    .option('--notes <text>', 'Resolution notes (required)')
-    .option('--release', 'Also release the blocked task')
-    .option('--json', 'Output the result as JSON')
-    .action(async (escId, targetDir, options) => {
-      await runEscalationResolve(escId, targetDir, options);
-    });
+  buildCli(program, ESCALATION_RECORDS, TASK_GROUPS);
 
   plan
     .command('edit <taskId> [targetDir]')
@@ -712,44 +498,7 @@ export function createProgram(): Command {
       runHookStatus(targetDir, { json: options.json });
     });
 
-  const worktree = program
-    .command('worktree')
-    .description('Manage isolated git worktrees for parallel agent execution');
-
-  worktree
-    .command('create <taskId> [targetDir]')
-    .description('Create an isolated git worktree branch for a task with mounted .ai/ contracts')
-    .option('--json', 'Output result as JSON')
-    .action(async (taskId, targetDir, options) => {
-      await runWorktreeCreate(taskId, targetDir, options);
-    });
-
-  worktree
-    .command('list [targetDir]')
-    .description('List active agent git worktrees')
-    .option('--json', 'Output worktree list as JSON')
-    .action(async (targetDir, options) => {
-      await runWorktreeList(targetDir, options);
-    });
-
-  worktree
-    .command('merge <taskId> [targetDir]')
-    .description('Merge and cleanup an agent git worktree branch (Safe Merge Gatekeeper enforced)')
-    .option('-f, --force', 'Bypass Safe Merge Gatekeeper checks')
-    .option('--json', 'Output result as JSON')
-    .action(async (taskId, targetDir, options) => {
-      await runWorktreeMerge(taskId, targetDir, options);
-    });
-
-  worktree
-    .command('remove <taskId> [targetDir]')
-    .alias('cleanup')
-    .description('Safely remove an agent worktree and discard its branch without merging')
-    .option('-f, --force', 'Force removal of worktree and branch')
-    .option('--json', 'Output result as JSON')
-    .action(async (taskId, targetDir, options) => {
-      await runWorktreeRemove(taskId, targetDir, options);
-    });
+  buildCli(program, WORKTREE_RECORDS, TASK_GROUPS);
 
   buildCli(program, DB_RECORDS, RUN_GROUPS);
 

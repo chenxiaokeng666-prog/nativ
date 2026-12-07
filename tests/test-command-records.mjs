@@ -54,12 +54,19 @@ const { RUN_RECORDS } = await import(pathToFileURL(path.join(repoRoot, 'dist', '
 const { buildDesiredConfig } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'core', 'setup', 'config-merger.js')).href);
 const { ROLE_TABLE } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'core', 'roles.js')).href);
 
-const ids = RUN_RECORDS.map((r) => r.id);
+const taskMod = await import(pathToFileURL(path.join(repoRoot, 'dist', 'commands', 'registry', 'task.js')).href);
+const { MILESTONE_RECORDS } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'commands', 'milestone.js')).href);
+const ALL_RECORDS = [
+  ...RUN_RECORDS, ...taskMod.TASK_RECORDS, ...MILESTONE_RECORDS, ...taskMod.FINDING_RECORDS,
+  ...taskMod.ESCALATION_RECORDS, ...taskMod.WORKTREE_RECORDS,
+];
+
+const ids = ALL_RECORDS.map((r) => r.id);
 assert.equal(new Set(ids).size, ids.length, 'record ids must be unique');
 
 // Each record maps to exactly one command in the built program.
 const names = current.map((c) => c.name);
-for (const r of RUN_RECORDS) {
+for (const r of ALL_RECORDS) {
   const full = ['nativ', ...r.cli.path].join(' ');
   assert.equal(names.filter((n) => n === full).length, 1, `record ${r.id} must map to one command`);
 }
@@ -67,30 +74,53 @@ for (const r of RUN_RECORDS) {
 // Each MCP name is a tool registered in server.ts, claimed once.
 const serverText = fs.readFileSync(path.join(repoRoot, 'src', 'mcp', 'server.ts'), 'utf8');
 const registered = new Set([...serverText.matchAll(/registerNativTool\(\s*'(\w+)'/g)].map((m) => m[1]));
-const claimed = RUN_RECORDS.map((r) => r.mcpTool).filter((t) => t !== null);
+const claimed = ALL_RECORDS.map((r) => r.mcpTool).filter((t) => t !== null);
 assert.equal(new Set(claimed).size, claimed.length, 'an MCP tool is claimed twice');
 for (const tool of claimed) assert.ok(registered.has(tool), `MCP tool ${tool} is not registered in server.ts`);
 
 // Human-only flags match the deny rules in buildDesiredConfig.
 const deny = buildDesiredConfig({ command: 'nativ', prefixArgs: [] }).deny;
+// The "task complete * --no-verify" rule guards one option, not the whole command.
+const OPTION_RULES = new Set(['task complete']);
 const deniedPaths = new Set(
-  deny.map((d) => /^Bash\(nativ ([a-z ]+?) \*/.exec(d)?.[1]).filter(Boolean),
+  deny.map((d) => /^Bash\(nativ ([a-z ]+?) \*/.exec(d)?.[1]).filter((p) => p && !OPTION_RULES.has(p)),
 );
-const groups = new Set(RUN_RECORDS.map((r) => r.cli.path[0]));
-for (const r of RUN_RECORDS) {
+const groups = new Set(ALL_RECORDS.map((r) => r.cli.path[0]));
+for (const r of ALL_RECORDS) {
   const denied = deniedPaths.has(r.cli.path.join(' '));
   assert.equal(r.humanOnly, denied, `human-only flag of ${r.id} must match the deny rules`);
 }
 for (const p of deniedPaths) {
   if (!groups.has(p.split(' ')[0])) continue;
-  assert.ok(RUN_RECORDS.some((r) => r.cli.path.join(' ') === p), `denied command "${p}" has no record`);
+  assert.ok(ALL_RECORDS.some((r) => r.cli.path.join(' ') === p), `denied command "${p}" has no record`);
 }
 
 // Roles come from the role table: empty for human-only, non-empty otherwise.
 const roleIds = new Set(ROLE_TABLE.map((r) => r.id));
-for (const r of RUN_RECORDS) {
+for (const r of ALL_RECORDS) {
   if (r.humanOnly) assert.deepEqual(r.roles, [], `${r.id} is human-only, so it allows no role`);
   else assert.ok(r.roles.length > 0, `${r.id} needs roles`);
   for (const role of r.roles) assert.ok(roleIds.has(role), `${r.id}: ${role} is not in ROLE_TABLE`);
 }
-console.log(`command records match (${RUN_RECORDS.length} records)`);
+
+// Option-level human-only: --no-verify on task complete matches its deny rule.
+const complete = ALL_RECORDS.find((r) => r.id === 'task.complete');
+assert.ok(deny.some((d) => /^Bash\(nativ task complete \* --no-verify\)/.test(d)), 'deny rule missing');
+const humanOpts = ALL_RECORDS.flatMap((r) => r.cli.options.filter((o) => o.humanOnly).map((o) => `${r.id} ${o.flags}`));
+assert.deepEqual(humanOpts, ['task.complete --no-verify'], 'only --no-verify is human-only by option');
+assert.ok(complete.cli.options.find((o) => o.flags === '--no-verify').humanOnly);
+
+// Each option's required flag matches the snapshot's mandatory flag.
+for (const r of ALL_RECORDS) {
+  const entry = expected.find((e) => e.name === ['nativ', ...r.cli.path].join(' '));
+  for (const o of r.cli.options) {
+    const snap = entry.options.find((x) => x.flags === o.flags);
+    assert.ok(snap, `${r.id}: option ${o.flags} missing from snapshot`);
+    assert.equal(Boolean(o.required), snap.mandatory, `${r.id}: required of ${o.flags} must match mandatory`);
+  }
+}
+
+// Escalation resolve is limited to the roles that hold its verb.
+const verbRoles = ROLE_TABLE.filter((x) => x.verbs.includes('escalation resolve')).map((x) => x.id);
+assert.deepEqual(ALL_RECORDS.find((r) => r.id === 'escalation.resolve').roles, verbRoles);
+console.log(`command records match (${ALL_RECORDS.length} records)`);

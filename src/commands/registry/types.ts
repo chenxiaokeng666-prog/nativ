@@ -5,6 +5,8 @@ export interface OptionSpec {
   parser?: (value: string, previous?: unknown) => unknown;
   default?: string | boolean;
   humanOnly?: boolean;
+  // Commander requiredOption: the command errors when it is missing.
+  required?: boolean;
 }
 
 export interface CliSpec {
