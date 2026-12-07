@@ -1,16 +1,29 @@
 import pc from 'picocolors';
-import path from 'node:path';
 import { loadPlan } from '../../core/lock-manager.js';
-import { planStore } from '../../modules/plan/index.js';
-import { resolveSpecSlices } from '../../core/spec-slices.js';
-import { resolveTaskRole } from '../../runner/task-role.js';
-import { learningsForTask, type Learning } from '../../core/learnings.js';
+import { listTasks, nextTask, type ListResult, type NextParts, type ListParts } from '../../modules/app/index.js';
+import { resolveSpecSlices, buildStyleSlice } from '../../modules/contracts/index.js';
 import { taskEscalationHistory } from '../../governor/index.js';
-import { buildStyleSlice } from '../../core/style/style-slice.js';
-import { doneTaskIds } from '../../core/plan-status.js';
-import { claimConflict, resolveAgentId } from '../../core/task-claims.js';
-import type { MasterPlanTask } from '../../scanner/types.js';
+import { resolveTaskRole } from '../../runner/task-role.js';
 import { getPlanPath, getRoleGuide, getRecommendedContractSlice } from './task-common.js';
+
+const listParts: ListParts = {
+  roleGuide: (t) => getRoleGuide(t.assignedSubagent),
+  contractSlice: (t) => getRecommendedContractSlice(t.assignedSubagent),
+};
+
+const nextParts: NextParts = {
+  ...listParts,
+  specSlices: (root, refs) => resolveSpecSlices(root, refs),
+  style: (root, task) => buildStyleSlice(root, task),
+  priorEscalations: (root, taskId) => taskEscalationHistory(root, taskId),
+  model: async (root, task) => (await resolveTaskRole(root, task)).model,
+};
+
+/** Prints the plan-missing messages exactly as loadPlan does, and sets the exit code. */
+function failNoPlan(targetDirArg?: string) {
+  loadPlan(getPlanPath(targetDirArg).planPath);
+  process.exitCode = 1;
+}
 
 export async function runTaskList(
   targetDirArg?: string,
@@ -24,70 +37,20 @@ export async function runTaskList(
     brief?: boolean;
   } = {}
 ) {
-  const { planPath } = getPlanPath(targetDirArg);
-  const plan = loadPlan(planPath);
-  if (!plan) {
-    process.exitCode = 1;
-    return;
-  }
-
-  const completedTaskIds = doneTaskIds(plan);
-
-  const results: Array<{
-    task: MasterPlanTask;
-    milestoneId: string;
-    milestoneName: string;
-    isAvailable: boolean;
-  }> = [];
-
-  for (const m of plan.milestones) {
-    if (options.milestone && m.id !== options.milestone && !m.name.toLowerCase().includes(options.milestone.toLowerCase())) {
-      continue;
-    }
-
-    for (const t of m.tasks) {
-      const deps = t.dependencies || [];
-      const depsSatisfied = deps.every((d) => completedTaskIds.has(d));
-      const isAvailable = (t.status === 'pending' || t.status === 'in_progress') && depsSatisfied;
-
-      if (options.available && !isAvailable) {
-        continue;
-      }
-      if (options.status && t.status !== options.status) {
-        continue;
-      }
-      if (options.fastPath && t.fastPath !== true && m.fastPath !== true) {
-        continue;
-      }
-
-      results.push({
-        task: t,
-        milestoneId: m.id,
-        milestoneName: m.name,
-        isAvailable,
-      });
-    }
-  }
-
+  const { targetDir } = getPlanPath(targetDirArg);
+  const r = listTasks({ root: targetDir, ...options }, listParts);
+  if (!r.ok) return failNoPlan(targetDirArg);
   if (options.json) {
-    const jsonOutput = results.map(({ task, milestoneId, milestoneName, isAvailable }) =>
-      options.brief
-        ? briefTask(task, milestoneId, isAvailable)
-        : {
-            ...task,
-            milestoneId,
-            milestoneName,
-            isAvailable,
-            roleGuide: getRoleGuide(task.assignedSubagent),
-            contractSlice: getRecommendedContractSlice(task.assignedSubagent),
-          },
-    );
-    console.log(JSON.stringify(jsonOutput));
+    console.log(JSON.stringify(r.rows));
     return;
   }
+  printList(r);
+}
 
-  console.log(pc.bold(pc.cyan(`\n📋 nativ Tasks: ${plan.projectName}`)));
-  console.log(pc.dim(`Overall Status: ${plan.overallStatus.toUpperCase()} | Active Milestone: ${plan.activeMilestoneId}\n`));
+function printList(r: Extract<ListResult, { ok: true }>) {
+  const results = r.items;
+  console.log(pc.bold(pc.cyan(`\n📋 nativ Tasks: ${r.projectName}`)));
+  console.log(pc.dim(`Overall Status: ${r.overallStatus.toUpperCase()} | Active Milestone: ${r.activeMilestoneId}\n`));
 
   if (results.length === 0) {
     console.log(pc.yellow('  No tasks match the specified filters.\n'));
@@ -144,168 +107,49 @@ export async function runTaskList(
     (droppedCount ? pc.dim(', ') + pc.dim(`${droppedCount} dropped`) : '') + '\n');
 }
 
-function briefTask(t: MasterPlanTask, milestoneId: string, isAvailable: boolean) {
+export async function runTaskNext(targetDirArg?: string, options: { json?: boolean } = {}) {
+  const { targetDir } = getPlanPath(targetDirArg);
+  const r = await nextTask({ root: targetDir, json: options.json }, nextParts);
+  if (!r.ok) return failNoPlan(targetDirArg);
+  if (r.state === 'ready') {
+    if (options.json) console.log(JSON.stringify({
+      status: 'ready', milestoneId: r.milestoneId, milestoneName: r.milestoneName, task: r.taskJson,
+    }));
+    else printReady(r);
+    return;
+  }
+  if (options.json) console.log(JSON.stringify(nextStatusJson(r)));
+  else printNextState(r);
+}
+
+type NextOk = Extract<Awaited<ReturnType<typeof nextTask>>, { ok: true }>;
+
+function nextStatusJson(r: NextOk) {
+  if (r.state === 'all_done') return { status: 'all_milestones_completed', activeTask: null };
+  if (r.state === 'ready') throw new Error('ready is not a status-only result');
   return {
-    id: t.id,
-    title: t.title,
-    status: t.status,
-    role: t.assignedSubagent,
-    milestoneId,
-    isAvailable,
-    ...(t.dependencies?.length ? { dependencies: t.dependencies } : {}),
-    ...(t.targetFiles?.length ? { targetFiles: t.targetFiles } : {}),
-    ...(t.fastPath ? { fastPath: true } : {}),
-    ...(t.status === 'blocked' && t.notes ? { notes: t.notes } : {}),
-    ...(t.drop ? { drop: t.drop } : {}),
+    status: r.state === 'blocked' ? 'milestone_blocked' : 'waiting_dependencies',
+    milestoneId: r.milestoneId,
+    milestoneName: r.milestoneName,
+    activeTask: null,
   };
 }
 
-/** What a worker needs from a lesson; status and audit fields stay in .ai/learnings.json. */
-function toTaskLearning({ id, insight, details, files }: Learning) {
-  return { id, insight, ...(details ? { details } : {}), ...(files ? { files } : {}) };
+function printNextState(r: NextOk) {
+  if (r.state === 'all_done') {
+    console.log(pc.bold(pc.green('\n🎉 All milestones and tasks are completed!\n')));
+    console.log(pc.dim('Run `nativ status` to inspect final project statistics.\n'));
+  } else if (r.state === 'blocked') {
+    console.log(pc.bold(pc.red(`\n✖ Milestone [${r.milestoneId}] has blocked tasks.`)));
+    console.log(pc.yellow('Run `nativ status` to review blockers.\n'));
+  } else if (r.state === 'waiting') {
+    console.log(pc.bold(pc.yellow(`\n⚠ Milestone [${r.milestoneId}] has no immediately executable tasks due to unresolved dependencies.\n`)));
+  }
 }
 
-/** The caller's own in_progress task, else the first one no other agent holds fresh. */
-function pickInProgress(tasks: MasterPlanTask[], agent: string | undefined, now: number) {
-  const active = tasks.filter((t) => t.status === 'in_progress');
-  const own = agent ? active.find((t) => t.claimedBy === agent) : undefined;
-  return own || active.find((t) => !claimConflict(t, agent, now)) || null;
-}
-
-export async function runTaskNext(targetDirArg?: string, options: { json?: boolean } = {}) {
-  const { targetDir, planPath } = getPlanPath(targetDirArg);
-  const plan = loadPlan(planPath);
-  if (!plan) {
-    process.exitCode = 1;
-    return;
-  }
-
-  const agent = resolveAgentId();
-  const now = Date.now();
-  const completedTaskIds = doneTaskIds(plan);
-
-  // ── Prioritize Fast-Path tasks ─────────────────────────────────────────────
-  let fastPathCandidate: { task: MasterPlanTask; milestone: any } | null = null;
-  for (const m of plan.milestones) {
-    for (const t of m.tasks) {
-      if (t.fastPath) {
-        if (t.status === 'in_progress') {
-          if (claimConflict(t, agent, now)) continue;
-          const own = !!agent && t.claimedBy === agent;
-          if (own || fastPathCandidate?.task.status !== 'in_progress') {
-            fastPathCandidate = { task: t, milestone: m };
-          }
-          if (own) break;
-          continue;
-        }
-        if (t.status === 'pending') {
-          const deps = t.dependencies || [];
-          if (deps.every((depId) => completedTaskIds.has(depId))) {
-            if (!fastPathCandidate) {
-              fastPathCandidate = { task: t, milestone: m };
-            }
-          }
-        }
-      }
-    }
-    if (fastPathCandidate?.task.status === 'in_progress'
-      && (!agent || fastPathCandidate.task.claimedBy === agent)) break;
-  }
-
-  let activeMilestone: any;
-  let targetTask: MasterPlanTask | null = null;
-
-  if (fastPathCandidate) {
-    activeMilestone = fastPathCandidate.milestone;
-    targetTask = fastPathCandidate.task;
-  } else {
-    activeMilestone = plan.milestones.find((m) => m.id === plan.activeMilestoneId);
-    if (!activeMilestone || activeMilestone.status === 'completed') {
-      activeMilestone = plan.milestones.find((m) => m.status !== 'completed');
-      if (activeMilestone) {
-        plan.activeMilestoneId = activeMilestone.id;
-        await planStore.edit(targetDir, (p) => {
-          p.activeMilestoneId = activeMilestone.id;
-          return null;
-        });
-      }
-    }
-
-    if (!activeMilestone) {
-      if (options.json) {
-        console.log(JSON.stringify({ status: 'all_milestones_completed', activeTask: null }));
-      } else {
-        console.log(pc.bold(pc.green('\n🎉 All milestones and tasks are completed!\n')));
-        console.log(pc.dim('Run `nativ status` to inspect final project statistics.\n'));
-      }
-      return;
-    }
-
-    // 1. Look for in_progress task first
-    targetTask = pickInProgress(activeMilestone.tasks, agent, now);
-
-    // 2. If none in progress, find first pending task whose dependencies are satisfied
-    if (!targetTask) {
-      targetTask = activeMilestone.tasks.find((t: any) => {
-        if (t.status !== 'pending') return false;
-        const deps = t.dependencies || [];
-        return deps.every((depId: string) => completedTaskIds.has(depId));
-      }) || null;
-    }
-
-    // 3. If still none found, check if milestone has blocked tasks or waiting dependencies
-    if (!targetTask) {
-      const hasBlocked = activeMilestone.tasks.some((t: any) => t.status === 'blocked');
-      if (options.json) {
-        console.log(JSON.stringify({
-          status: hasBlocked ? 'milestone_blocked' : 'waiting_dependencies',
-          milestoneId: activeMilestone.id,
-          milestoneName: activeMilestone.name,
-          activeTask: null,
-        }));
-      } else {
-        if (hasBlocked) {
-          console.log(pc.bold(pc.red(`\n✖ Milestone [${activeMilestone.id}] has blocked tasks.`)));
-          console.log(pc.yellow('Run `nativ status` to review blockers.\n'));
-        } else {
-          console.log(pc.bold(pc.yellow(`\n⚠ Milestone [${activeMilestone.id}] has no immediately executable tasks due to unresolved dependencies.\n`)));
-        }
-      }
-      return;
-    }
-  }
-
-  const roleGuide = getRoleGuide(targetTask.assignedSubagent);
-  const contractSlice = getRecommendedContractSlice(targetTask.assignedSubagent);
-  const projectRoot = path.dirname(path.dirname(planPath));
-  const learnings = learningsForTask(projectRoot, targetTask);
-  const priorEscalations = taskEscalationHistory(projectRoot, targetTask.id);
-  const style = buildStyleSlice(projectRoot, targetTask);
-
-  if (options.json) {
-    const specResult = targetTask.specRefs?.length
-      ? resolveSpecSlices(projectRoot, targetTask.specRefs)
-      : null;
-    const recommendedModel = (await resolveTaskRole(projectRoot, targetTask)).model;
-    console.log(JSON.stringify({
-      status: 'ready',
-      milestoneId: activeMilestone.id,
-      milestoneName: activeMilestone.name,
-      task: {
-        ...targetTask,
-        roleGuide,
-        recommendedContractSlice: contractSlice,
-        ...(recommendedModel ? { recommendedModel } : {}),
-        ...(specResult ? { specSlices: specResult.slices, ...(specResult.warnings.length ? { specWarnings: specResult.warnings } : {}) } : {}),
-        ...(learnings.length ? { learnings: learnings.map(toTaskLearning) } : {}),
-        ...(priorEscalations.length ? { priorEscalations } : {}),
-        ...(style.text ? { styleSlice: style.text } : {}),
-        ...(style.warnings.length ? { styleWarnings: style.warnings } : {}),
-      }
-    }));
-    return;
-  }
-
+function printReady(r: Extract<NextOk, { state: 'ready' }>) {
+  const { task: targetTask, roleGuide, contractSlice, learnings, priorEscalations, style } = r;
+  const activeMilestone = { id: r.milestoneId, name: r.milestoneName };
   const fastTag = targetTask.fastPath ? pc.cyan(' [FAST-PATH PRIORITY]') : '';
   console.log(pc.bold(pc.cyan(`\n⚡ Next Executable Task in [${activeMilestone.id} - ${activeMilestone.name}]:`)) + fastTag);
   console.log(pc.bold(`\n  Task ID:           `) + pc.yellow(targetTask.id));

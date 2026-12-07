@@ -1,18 +1,27 @@
 import { z } from 'zod';
 import {
-  runTaskNext,
-  runTaskList,
   runTaskStart,
   runTaskComplete,
   runTaskBlock,
   runTaskReclaim,
   runTaskEscalate,
   runTaskAdd,
+  getRoleGuide,
+  getRecommendedContractSlice,
   runTaskProposePatch,
 } from '../commands/task.js';
 import { SUBAGENT_TYPES, ESCALATION_TYPES } from './tools-parts.js';
 import { runMilestoneArchive } from '../commands/milestone.js';
-import { runTaskShow } from '../commands/task/task-show.js';
+import path from 'node:path';
+import pc from 'picocolors';
+import type { MasterPlanTask } from '../modules/state/index.js';
+import type { CurrentProviderId } from '../modules/execution/index.js';
+import { loadPlan, resolveState, statePath } from '../modules/state/index.js';
+import { listTasks, nextTask, showTask } from '../modules/app/index.js';
+import type { NextParts, ListParts } from '../modules/app/index.js';
+import { resolveSpecSlices, buildStyleSlice, taskEscalationHistory } from '../modules/contracts/index.js';
+import { loadSettings, resolveRole, roleForTask } from '../modules/settings/index.js';
+import { listModels } from '../modules/execution/index.js';
 import {
   runWorktreeCreate,
   runWorktreeList,
@@ -23,6 +32,61 @@ import { runVerify } from '../commands/verify.js';
 import { captureOutput } from './capture.js';
 import type { ToolContext } from './tools-parts.js';
 
+const listParts: ListParts = {
+  roleGuide: (t) => getRoleGuide(t.assignedSubagent),
+  contractSlice: (t) => getRecommendedContractSlice(t.assignedSubagent),
+};
+
+// Same routing as the CLI: load the provider catalog only when a stronger model may apply.
+async function routedRole(root: string, task: MasterPlanTask) {
+  const role = roleForTask(task);
+  const first = resolveRole(root, role, task);
+  const wantsStronger = task.complexity === 'complex' && loadSettings(root).routing.allowStrongerModel;
+  if (!wantsStronger) return first;
+  const list = await listModels(root, first.provider as CurrentProviderId);
+  return resolveRole(root, role, task, list.models);
+}
+
+const nextParts: NextParts = {
+  ...listParts,
+  specSlices: (root, refs) => resolveSpecSlices(root, refs),
+  style: (root, task) => buildStyleSlice(root, task),
+  priorEscalations: (root, taskId) => taskEscalationHistory(root, taskId),
+  model: async (root, task) => (await routedRole(root, task)).model,
+};
+
+/** Reports a use case refusal the way the CLI does, so the tool text stays the same. */
+function reportRefusal(root: string, r: { code: string; reason: string }): void {
+  if (r.code === 'no_plan') loadPlan(statePath(resolveState(path.resolve(root)), 'plan'));
+  else console.error(pc.red(`\n✖ ${r.reason}\n`));
+  process.exitCode = 1;
+}
+
+async function readNext(root: string): Promise<void> {
+  const r = await nextTask({ root, json: true }, nextParts);
+  if (!r.ok) return reportRefusal(root, r);
+  if (r.state === 'ready') {
+    console.log(JSON.stringify({
+      status: 'ready', milestoneId: r.milestoneId, milestoneName: r.milestoneName, task: r.taskJson,
+    }));
+  } else if (r.state === 'all_done') {
+    console.log(JSON.stringify({ status: 'all_milestones_completed', activeTask: null }));
+  } else {
+    console.log(JSON.stringify({
+      status: r.state === 'blocked' ? 'milestone_blocked' : 'waiting_dependencies',
+      milestoneId: r.milestoneId,
+      milestoneName: r.milestoneName,
+      activeTask: null,
+    }));
+  }
+}
+
+function readShow(root: string, taskId: string): void {
+  const r = showTask({ root, taskId });
+  if (!r.ok) return reportRefusal(root, r);
+  console.log(JSON.stringify(r.json, null, 2));
+}
+
 export function registerTaskTools({ targetDir, registerNativTool, chooseCompleteDir }: ToolContext): void {
   registerNativTool(
     'task_next',
@@ -31,7 +95,7 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
         'slice (JSON).',
       inputSchema: {},
     },
-    () => captureOutput(() => runTaskNext(targetDir, { json: true })),
+    () => captureOutput(() => readNext(targetDir)),
   );
 
   registerNativTool(
@@ -51,7 +115,11 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
       },
     },
     ({ available, status, milestone, fastPath, full }) =>
-      captureOutput(() => runTaskList(targetDir, { available, status, milestone, fastPath, json: true, brief: !full })),
+      captureOutput(async () => {
+        const r = listTasks({ root: targetDir, available, status, milestone, fastPath, brief: !full }, listParts);
+        if (!r.ok) return reportRefusal(targetDir, r);
+        console.log(JSON.stringify(r.rows));
+      }),
   );
 
   registerNativTool(
@@ -63,7 +131,7 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
         taskId: z.string().min(1).describe('Task ID, e.g. task-12'),
       },
     },
-    ({ taskId }) => captureOutput(() => runTaskShow(taskId, targetDir, { json: true })),
+    ({ taskId }) => captureOutput(async () => readShow(targetDir, taskId)),
   );
 
   registerNativTool(
