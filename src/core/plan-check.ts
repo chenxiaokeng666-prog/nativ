@@ -156,3 +156,34 @@ export function checkTask(plan: MasterPlan, task: MasterPlanTask, root: string):
     ...checkAllowReasons(task, root),
   ];
 }
+
+/** One line per plan-check finding: the rule id, then its message unchanged. */
+export function formatPlanFindings(findings: PlanCheckFinding[]): string {
+  return findings.map((f) => `[${f.rule}] ${f.message}`).join('\n');
+}
+
+// Older plans and fixtures may omit text fields; the check reads them as empty.
+function withTextDefaults(task: MasterPlanTask): MasterPlanTask {
+  return {
+    ...task,
+    description: task.description ?? '',
+    targetFiles: task.targetFiles ?? [],
+    verificationCommand: task.verificationCommand ?? '',
+  };
+}
+
+// A spec file that does not exist yet is not refused here; validate --strict still reports it.
+const MISSING_SPEC_FILE = /^specRef ".*": file \S+ not found$/;
+
+function isEnforced(finding: PlanCheckFinding): boolean {
+  return !(finding.rule === 'spec-anchor-missing' && MISSING_SPEC_FILE.test(finding.message));
+}
+
+/** The refusal text when the plan check rejects a task, or null when it passes. */
+export function planCheckRefusal(plan: MasterPlan, task: MasterPlanTask, root: string): string | null {
+  const findings = checkTask(plan, withTextDefaults(task), root).filter(isEnforced);
+  if (!findings.length) return null;
+  const head = `The plan check rejects task [${task.id}]:`;
+  const hint = 'Fix the task first. A person at a terminal may pass --skip-plan-check.';
+  return `${head}\n${formatPlanFindings(findings)}\n${hint}`;
+}
