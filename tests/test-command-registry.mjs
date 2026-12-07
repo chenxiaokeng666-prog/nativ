@@ -40,9 +40,11 @@ const TOOLS = [
   'validate', 'verify', 'worktree_create', 'worktree_list', 'worktree_merge', 'worktree_remove',
 ].sort();
 assert.deepEqual(Object.values(policy.MCP_TOOLS).sort(), TOOLS, 'MCP tool names in the policy');
-const serverText = fs.readFileSync(path.join(root, 'src', 'mcp', 'server.ts'), 'utf8');
+const mcpDir = path.join(root, 'src', 'mcp');
+const mcpFiles = fs.readdirSync(mcpDir).filter((n) => n === 'server.ts' || /^tools-.*\.ts$/.test(n));
+const serverText = mcpFiles.map((n) => fs.readFileSync(path.join(mcpDir, n), 'utf8')).join('\n');
 const registered = [...serverText.matchAll(/registerNativTool\(\s*'(\w+)'/g)].map((m) => m[1]).sort();
-assert.deepEqual(registered, TOOLS, 'tools registered in server.ts');
+assert.deepEqual(registered, TOOLS, 'tools registered in src/mcp');
 
 assert.deepEqual(policy.HUMAN_ONLY_COMMANDS, HUMAN_WORDS);
 assert.deepEqual(policy.HUMAN_ONLY_OPTIONS, [{ command: 'task complete', flag: '--no-verify' }]);

@@ -69,12 +69,14 @@ for (const r of ALL_RECORDS) {
   assert.equal(names.filter((n) => n === full).length, 1, `record ${r.id} must map to one command`);
 }
 
-// Each MCP name is a tool registered in server.ts, claimed once.
-const serverText = fs.readFileSync(path.join(repoRoot, 'src', 'mcp', 'server.ts'), 'utf8');
+// Each MCP name is a tool registered under src/mcp, claimed once.
+const mcpDir = path.join(repoRoot, 'src', 'mcp');
+const mcpFiles = fs.readdirSync(mcpDir).filter((n) => n === 'server.ts' || /^tools-.*\.ts$/.test(n));
+const serverText = mcpFiles.map((n) => fs.readFileSync(path.join(mcpDir, n), 'utf8')).join('\n');
 const registered = new Set([...serverText.matchAll(/registerNativTool\(\s*'(\w+)'/g)].map((m) => m[1]));
 const claimed = ALL_RECORDS.map((r) => r.mcpTool).filter((t) => t !== null);
 assert.equal(new Set(claimed).size, claimed.length, 'an MCP tool is claimed twice');
-for (const tool of claimed) assert.ok(registered.has(tool), `MCP tool ${tool} is not registered in server.ts`);
+for (const tool of claimed) assert.ok(registered.has(tool), `MCP tool ${tool} is not registered in src/mcp`);
 
 // Human-only flags match the deny rules in buildDesiredConfig.
 const deny = buildDesiredConfig({ command: 'nativ', prefixArgs: [] }).deny;

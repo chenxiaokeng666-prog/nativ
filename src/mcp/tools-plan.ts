@@ -1,0 +1,159 @@
+import { Writable } from 'node:stream';
+import { z } from 'zod';
+import { SUBAGENT_TYPES } from './tools-parts.js';
+import { runTriage } from '../commands/triage.js';
+import { runLearnPropose } from '../commands/learn.js';
+import { runFindingAdd, FINDING_KINDS, FINDING_SEVERITIES } from '../commands/finding.js';
+import { isRefusal, proposePlanChange } from '../core/plan-changes.js';
+import { runReview, runDigestList } from '../commands/review.js';
+import { captureOutput } from './capture.js';
+import { inboxAgentKey, takeInboxMessages } from './tools.js';
+import type { ToolContext } from './tools-parts.js';
+
+export function registerPlanTools({ targetDir, registerNativTool }: ToolContext): void {
+  registerNativTool(
+    'triage',
+    {
+      description: 'Self-heal escalations: evaluate pending escalations (or one), apply sandbox-proven additive ' +
+        'contract fixes and unblock their tasks. Returns compact JSON; items classified ' +
+        'REQUIRE_HUMAN_DECISION carry a humanCard to present to the human.',
+      inputSchema: {
+        escalationId: z
+          .string()
+          .optional()
+          .describe('Triage only this escalation, e.g. esc-03; default: every pending one'),
+        apply: z.boolean().optional().describe('Write proven safe patches and unblock tasks (default true)'),
+      },
+    },
+    ({ escalationId, apply }) =>
+      captureOutput(() =>
+        runTriage(escalationId, targetDir, {
+          all: !escalationId,
+          apply: apply ?? true,
+          json: true,
+          interactive: false,
+          // stdout carries the MCP protocol, so triage output is routed into the captured tool result.
+          output: new Writable({
+            write(chunk, _encoding, done) {
+              console.log(String(chunk).replace(/\n$/, ''));
+              done();
+            },
+          }),
+        }),
+      ),
+  );
+
+  registerNativTool(
+    'learn_propose',
+    {
+      description:
+        'Propose a project lesson the contracts do not capture, for later workers. ' +
+        'It waits for a human to approve it in a terminal; there is no tool to approve.',
+      inputSchema: {
+        insight: z.string().min(1).describe('One line: what the next worker must know'),
+        details: z.string().optional().describe('Longer explanation'),
+        role: z.enum(SUBAGENT_TYPES as [string, ...string[]]).optional().describe('Only workers with this role see it'),
+        files: z.array(z.string()).optional().describe('Files, dirs or globs; only tasks touching them see it'),
+        taskId: z.string().optional().describe('The task where it came up'),
+      },
+    },
+    ({ insight, details, role, files, taskId }) =>
+      captureOutput(() =>
+        runLearnPropose(insight, targetDir, { details, role, files: files?.join(','), task: taskId, json: true }),
+      ),
+  );
+
+  registerNativTool(
+    'inbox',
+    {
+      description: 'Return pending messages from the owner and mark them delivered. Check between steps.',
+      inputSchema: {
+        agent: z.string().optional().describe('Your agent id; defaults to the current agent'),
+      },
+    },
+    async ({ agent }) => {
+      const messages = takeInboxMessages(targetDir, inboxAgentKey(agent), 'mcp');
+      const text = messages.length ? messages.join('\n') : 'No new messages from the owner.';
+      return { content: [{ type: 'text' as const, text }] };
+    },
+  );
+
+  registerNativTool(
+    'finding_add',
+    {
+      description: 'File one finding about a defect in completed work. No free text is stored.',
+      inputSchema: {
+        taskId: z.string().min(1).describe('Task ID the defect belongs to'),
+        kind: z.enum(FINDING_KINDS).describe('Kind of finding'),
+        severity: z.enum(FINDING_SEVERITIES).describe('Severity'),
+        file: z.string().optional().describe('File the finding is about'),
+      },
+    },
+    ({ taskId, kind, severity, file }) =>
+      captureOutput(async () => runFindingAdd(taskId, targetDir, { kind, severity, file })),
+  );
+
+  registerNativTool(
+    'plan_propose',
+    {
+      description:
+        'Propose a change to one task in the plan: dependencies, notes, release a blocked task, or drop it. ' +
+        'It waits for a human to approve it in a terminal; there is no tool to approve.',
+      inputSchema: {
+        taskId: z.string().min(1).describe('The task the change is for'),
+        addDependencies: z.array(z.string()).optional().describe('Task ids to add as dependencies'),
+        removeDependencies: z.array(z.string()).optional().describe('Task ids to remove from dependencies'),
+        addTargetFiles: z.array(z.string()).optional().describe('Files to add to the task targetFiles'),
+        notes: z.string().optional().describe('Replaces the task notes'),
+        release: z.boolean().optional().describe('Move a blocked task back to pending'),
+        drop: z.boolean().optional().describe('Drop the task; excludes every other change'),
+        replacedBy: z.string().optional().describe('With drop: the task that replaces it'),
+        reason: z.string().min(1).max(500).describe('Why the change is needed'),
+        fromTask: z.string().optional().describe('The task where it came up'),
+      },
+    },
+    async (args) => {
+      const { drop, replacedBy, reason, ...rest } = args;
+      const result = proposePlanChange(targetDir, {
+        ...rest,
+        reason,
+        ...(drop ? { drop: { reason, replacedBy } } : {}),
+      });
+      const failed = isRefusal(result);
+      const text = isRefusal(result) ? result.message : JSON.stringify(result, null, 2);
+      return { content: [{ type: 'text' as const, text }], isError: failed || undefined };
+    },
+  );
+
+  registerNativTool(
+    'review',
+    {
+      description:
+        'Run agent reviews of pending proposals. The reviewer decides; the caller cannot pick a verdict.',
+      inputSchema: {
+        ids: z.array(z.string()).optional().describe('Proposal ids to review'),
+        kind: z.enum(['lesson', 'plan_change', 'style', 'escalation']).optional(),
+        max: z.number().int().min(1).optional().describe('Most proposals in one run'),
+        dryRun: z.boolean().optional().describe('Show what would be reviewed'),
+      },
+    },
+    (args) => captureOutput(() => runReview(args.ids ?? [], targetDir, {
+      kind: args.kind,
+      max: args.max === undefined ? undefined : String(args.max),
+      dryRun: args.dryRun,
+      json: true,
+    })),
+  );
+
+  registerNativTool(
+    'digest',
+    {
+      description: 'Read the review digest: what agent reviews decided. Read-only; undo is for a person.',
+      inputSchema: {
+        unread: z.boolean().optional().describe('Only unread entries'),
+        kind: z.string().optional().describe('Only this kind'),
+      },
+    },
+    (args) => captureOutput(async () => runDigestList(targetDir, { ...args, json: true })),
+  );
+}

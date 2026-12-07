@@ -201,6 +201,28 @@ an optional part, such as the plan check or the queue check, is a required argum
 default: `startTask(input, { planCheck, queueOwnsLoop })`, `addTask(input, { planCheck })`. An
 interface without the part passes `() => null` or `() => false`.
 
+## Shared-output rule
+
+Every action that both the CLI and the MCP server expose follows these five points:
+
+1. A core action becomes a use case in `src/app` that returns data. It never prints and never sets
+   `process.exitCode`.
+2. An action wholly inside one optional part (db, queue/execution, contracts) moves into that
+   part's module files and is exported from its entry. Interfaces call the entry.
+3. A diagnostic or setup action that spans several parts (doctor, validate, init, bench) is a
+   tool. Its file lives under `src/tools/`, in a tool group of the map.
+4. Output stays byte-identical. JSON tools print `JSON.stringify` of exactly the object the
+   `--json` output prints today. Text tools use one pure renderer (result to string lines), placed
+   next to the action and called by both the CLI command and the MCP tool. Refusals keep today's
+   text and exit code.
+5. The CLI command keeps its `runX` export as a thin parse, call and print wrapper, so old import
+   paths keep working. A check inside a core action that belongs to an optional part enters as a
+   required argument.
+
+The MCP server registers its tools group by group (`src/mcp/tools-task.ts`, `tools-plan.ts`,
+`tools-project.ts`, `tools-parts.ts`), so the order in `tools/list` can differ from older
+versions. The set of tools, their names, schemas and output do not change.
+
 ## How interfaces call modules
 
 The CLI, hooks, MCP server and Studio routes call a module through its entry file. They do not

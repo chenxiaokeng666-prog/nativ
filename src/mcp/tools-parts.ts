@@ -1,0 +1,91 @@
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
+import { runDbStatus, runDbInspect, runDbDiff } from '../commands/db.js';
+import { runScorecard } from '../commands/scorecard.js';
+import { runQueueStatus, runQueueStop } from '../commands/queue.js';
+import { captureOutput } from './capture.js';
+export { SUBAGENT_TYPES, ESCALATION_TYPES } from '../scanner/types.js';
+
+export type ToolContext = {
+  targetDir: string;
+  registerNativTool: (
+    baseName: string,
+    meta: { description: string; inputSchema: Record<string, z.ZodTypeAny> },
+    handler: (args: any) => Promise<CallToolResult>,
+  ) => void;
+  chooseCompleteDir: (root: string, taskId: string, requested?: string) => string;
+};
+
+export function registerPartTools({ targetDir, registerNativTool }: ToolContext): void {
+  registerNativTool(
+    'scorecard',
+    {
+      description: 'Read-only scorecard of first try, scope, cost and quality per role and model.',
+      inputSchema: {
+        by: z.enum(['role', 'model', 'both']).optional().describe('Grouping, default both'),
+        milestone: z.string().optional().describe('Only this milestone'),
+        since: z.string().optional().describe('Only events from this day, YYYY-MM-DD'),
+        task: z.string().optional().describe('One task with every attempt'),
+      },
+    },
+    ({ by, milestone, since, task }) =>
+      captureOutput(async () => runScorecard(targetDir, { by, milestone, since, task, json: true })),
+  );
+
+  registerNativTool(
+    'queue_status',
+    {
+      description: 'Read-only state of the background queue: milestone, runs, pauses and holds.',
+      inputSchema: {},
+    },
+    () => captureOutput(async () => runQueueStatus(targetDir, { json: true })),
+  );
+
+  registerNativTool(
+    'queue_stop',
+    {
+      description: 'Ask the running queue to stop. There is no start tool: run nativ queue start --detach.',
+      inputSchema: {
+        now: z.boolean().optional().describe('Abort the active runs instead of waiting for them'),
+      },
+    },
+    ({ now }) => captureOutput(async () => runQueueStop(targetDir, { now, json: true })),
+  );
+
+  // ─── Database telemetry tools (masked, structure-only) ─────────────────────
+
+  registerNativTool(
+    'db_status',
+    {
+      description: 'Dev/Prod database connection health, engine, latency and table count. URLs are masked; no ' +
+        'credentials are returned.',
+      inputSchema: {},
+    },
+    () => captureOutput(() => runDbStatus(targetDir, { json: true }), { errorOnExitCode: false }),
+  );
+
+  registerNativTool(
+    'db_inspect',
+    {
+      description: 'Introspect live database structure (tables, columns, types, keys, indexes). Structure only; ' +
+        'never reads row data.',
+      inputSchema: {
+        env: z.enum(['dev', 'prod']).optional().describe('Environment to inspect (default dev)'),
+        table: z.string().optional().describe('Only return a single table or collection'),
+      },
+    },
+    ({ env, table }) => captureOutput(() => runDbInspect(targetDir, { env: env ?? 'dev', table, json: true })),
+  );
+
+  registerNativTool(
+    'db_diff',
+    {
+      description: 'Compute schema drift from the Dev database to .ai/db_schema.json (target "contract", default) ' +
+        'or to Prod.',
+      inputSchema: {
+        target: z.enum(['contract', 'prod']).optional().describe('Comparison target (default contract)'),
+      },
+    },
+    ({ target }) => captureOutput(() => runDbDiff(targetDir, { target: target ?? 'contract', json: true })),
+  );
+}
