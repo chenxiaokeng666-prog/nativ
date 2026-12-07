@@ -56,9 +56,14 @@ const { ROLE_TABLE } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'c
 
 const taskMod = await import(pathToFileURL(path.join(repoRoot, 'dist', 'commands', 'registry', 'task.js')).href);
 const { MILESTONE_RECORDS } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'commands', 'milestone.js')).href);
+const planMod = await import(pathToFileURL(path.join(repoRoot, 'dist', 'commands', 'registry', 'plan.js')).href);
+const revMod = await import(pathToFileURL(path.join(repoRoot, 'dist', 'commands', 'registry', 'review.js')).href);
 const ALL_RECORDS = [
   ...RUN_RECORDS, ...taskMod.TASK_RECORDS, ...MILESTONE_RECORDS, ...taskMod.FINDING_RECORDS,
   ...taskMod.ESCALATION_RECORDS, ...taskMod.WORKTREE_RECORDS,
+  ...planMod.LEARN_RECORDS, ...planMod.PLAN_RECORDS, ...planMod.STYLE_RECORDS,
+  ...revMod.PROFILE_RECORDS, ...revMod.CHECK_RECORDS, ...revMod.DESIGN_RECORDS, ...revMod.REVIEW_RECORDS,
+  ...revMod.DIGEST_RECORDS, ...revMod.TEST_RECORDS, ...revMod.TRIAGE_RECORDS, ...revMod.NOTIFY_RECORDS,
 ];
 
 const ids = ALL_RECORDS.map((r) => r.id);
@@ -123,4 +128,14 @@ for (const r of ALL_RECORDS) {
 // Escalation resolve is limited to the roles that hold its verb.
 const verbRoles = ROLE_TABLE.filter((x) => x.verbs.includes('escalation resolve')).map((x) => x.id);
 assert.deepEqual(ALL_RECORDS.find((r) => r.id === 'escalation.resolve').roles, verbRoles);
+
+// Plan edit is an architect verb; the rest of the plan verbs stay open to task roles.
+const planEditRoles = ROLE_TABLE.filter((x) => x.verbs.includes('plan edit')).map((x) => x.id);
+assert.deepEqual(ALL_RECORDS.find((r) => r.id === 'plan.edit').roles, planEditRoles);
+
+// Bare "digest" still resolves to its list subcommand.
+const digestCmd = program.commands.find((c) => c.name() === 'digest');
+const defaults = ALL_RECORDS.filter((r) => r.cli.isDefault).map((r) => r.id);
+assert.deepEqual(defaults, ['digest.list'], 'only digest list is a default subcommand');
+assert.equal(digestCmd._defaultCommandName, 'list', 'bare digest must run list');
 console.log(`command records match (${ALL_RECORDS.length} records)`);

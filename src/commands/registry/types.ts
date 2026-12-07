@@ -16,6 +16,8 @@ export interface CliSpec {
   usage: string;
   description: string;
   aliases?: string[];
+  // The subcommand a bare group runs, e.g. digest list.
+  isDefault?: boolean;
   options: OptionSpec[];
 }
 

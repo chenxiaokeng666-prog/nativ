@@ -1,0 +1,149 @@
+// Records for review, digest, triage, notify, check, design, profile and test.
+import { TEST_GEN_FRAMEWORK_HELP } from '../test-gen.js';
+import { record, type Fn } from './plan.js';
+import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
+
+const DIR: OptionSpec = { flags: '--dir <dir>', help: 'Project directory' };
+const JSON_OPT: OptionSpec = { flags: '--json', help: 'Output findings as JSON' };
+const DRY_RUN: OptionSpec = { flags: '--dry-run', help: 'Show what would be generated without writing files' };
+
+export const REVIEW_GROUPS: GroupSpec[] = [
+  { name: 'check', description: 'Checks on project files' },
+  { name: 'design', description: 'Design profile tools' },
+  { name: 'digest', description: 'What agent reviews decided, with undo' },
+  { name: 'test', description: 'Generate contract and database integrity tests from .ai/ contracts' },
+  {
+    name: 'notify',
+    description: 'Human notifications (webhook or command) for decisions and circuit-breaker trips',
+  },
+];
+
+const reviewMod = () => import('../review.js');
+
+export const PROFILE_RECORDS: CommandRecord[] = [
+  record({
+    id: 'profile', path: ['profile'], usage: 'profile [profile] [targetDir]',
+    description: 'Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)',
+    options: [{ flags: '--json', help: 'Output profile configuration as JSON' }],
+    load: async () => (await import('../profile.js')).runProfileCommand as Fn,
+  }),
+];
+
+export const CHECK_RECORDS: CommandRecord[] = [
+  record({
+    id: 'check.docs', path: ['check', 'docs'], usage: 'docs <files...>',
+    description: 'Check backticked paths, placeholders, settings and nativ flags in markdown files',
+    options: [JSON_OPT],
+    load: async () => (await import('../check.js')).runCheckDocs as Fn,
+  }),
+];
+
+export const DESIGN_RECORDS: CommandRecord[] = [
+  record({
+    id: 'design.check', path: ['design', 'check'], usage: 'check [paths...]',
+    description: 'Scan source files for design-rule violations (default path: src)',
+    options: [{ flags: '--profile <id>', help: 'Design profile: nativ, taste-v1 or taste-v2' }, JSON_OPT],
+    load: async () => (await import('../design-check.js')).runDesignCheck as Fn,
+  }),
+];
+
+export const REVIEW_RECORDS: CommandRecord[] = [
+  record({
+    id: 'review', path: ['review'], usage: 'review [ids...]', mcpTool: 'review',
+    description: 'Run agent reviews of pending proposals (the reviewer decides, not the caller)',
+    options: [
+      { flags: '--kind <kind>', help: 'lesson, plan_change, style or escalation' },
+      { flags: '--max <n>', help: 'Most proposals to review in one run' },
+      { flags: '--dry-run', help: 'Show what would be reviewed' },
+      { flags: '--json', help: 'Print outcomes as JSON' },
+      DIR,
+    ],
+    load: async () => {
+      const { runReview } = await reviewMod();
+      return (ids, o) => runReview(ids as string[], (o as any).dir, o as object);
+    },
+  }),
+];
+
+export const DIGEST_RECORDS: CommandRecord[] = [
+  record({
+    id: 'digest.list', path: ['digest', 'list'], usage: 'list', isDefault: true, mcpTool: 'digest',
+    description: 'List digest entries',
+    options: [
+      { flags: '--unread', help: 'Only unread entries' },
+      { flags: '--kind <kind>', help: 'Only this kind' },
+      { flags: '--json', help: 'Print as JSON' },
+      DIR,
+    ],
+    load: async () => {
+      const { runDigestList } = await reviewMod();
+      return (o) => runDigestList((o as any).dir, o as object);
+    },
+  }),
+  record({
+    id: 'digest.seen', path: ['digest', 'seen'], usage: 'seen [ids...]', humanOnly: true,
+    description: 'Mark entries as seen (human only)',
+    options: [{ flags: '--all', help: 'Mark every entry' }, DIR],
+    load: async () => {
+      const { runDigestSeen } = await reviewMod();
+      return (ids, o) => runDigestSeen(ids as string[], (o as any).dir, o as object);
+    },
+  }),
+  record({
+    id: 'digest.undo', path: ['digest', 'undo'], usage: 'undo <id>', humanOnly: true,
+    description: 'Undo an agent decision (human only)',
+    options: [DIR],
+    load: async () => {
+      const { runDigestUndo } = await reviewMod();
+      return (id, o) => runDigestUndo(id as string, (o as any).dir);
+    },
+  }),
+];
+
+export const TEST_RECORDS: CommandRecord[] = [
+  record({
+    id: 'test.gen', path: ['test', 'gen'], usage: 'gen [targetDir]', mcpTool: 'test_gen',
+    description: 'Synthesize API contract and DB integrity test suites from .ai/api_contracts.json '
+      + 'and .ai/db_schema.json',
+    options: [
+      {
+        flags: '-o, --output <dir>',
+        help: 'Output directory, relative to the project (default tests/contract)',
+      },
+      { flags: '-f, --framework <name>', help: `${TEST_GEN_FRAMEWORK_HELP} (default vitest)` },
+      { flags: '-b, --base-url <url>', help: 'Base URL the API suites call (default http://localhost:3000)' },
+      DRY_RUN,
+      { flags: '--json', help: 'Output the generation result as JSON' },
+    ],
+    load: async () => (await import('../test-gen.js')).runTestGen as Fn,
+  }),
+];
+
+export const TRIAGE_RECORDS: CommandRecord[] = [
+  record({
+    id: 'triage', path: ['triage'], usage: 'triage [escalationId] [targetDir]', mcpTool: 'triage',
+    description: 'Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending '
+      + 'escalations: auto-resolve safe contract fixes or present a decision card',
+    options: [
+      { flags: '-a, --all', help: 'Triage every pending escalation (report only, no prompts)' },
+      {
+        flags: '--apply',
+        help: 'Write sandbox-proven additive patches to the contracts and unblock their tasks',
+      },
+      {
+        flags: '--threshold <policy>',
+        help: "Risk threshold: 'safe_contracts_only' (default) or 'all_non_destructive'",
+      },
+      { flags: '--json', help: 'Output evaluations as JSON (no prompts)' },
+    ],
+    load: async () => (await import('../triage.js')).runTriage as Fn,
+  }),
+];
+
+export const NOTIFY_RECORDS: CommandRecord[] = [
+  record({
+    id: 'notify.test', path: ['notify', 'test'], usage: 'test [targetDir]',
+    description: 'Send a sample notification through the configured webhook or command',
+    load: async () => (await import('../notify.js')).runNotifyTest as Fn,
+  }),
+];

@@ -25,7 +25,7 @@ function findOrAddGroup(program: Command, groups: GroupSpec[], name: string): Co
 function addRecord(parent: Command, record: CommandRecord): void {
   const { cli } = record;
   if (!cli) return;
-  const cmd = parent.command(cli.usage);
+  const cmd = cli.isDefault ? parent.command(cli.usage, { isDefault: true }) : parent.command(cli.usage);
   for (const alias of cli.aliases ?? []) cmd.alias(alias);
   cmd.description(cli.description);
   for (const option of cli.options) addOption(cmd, option);

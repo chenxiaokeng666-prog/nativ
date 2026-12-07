@@ -11,22 +11,28 @@ import { runSessionContext } from './core/setup-assets.js';
 import { runUpdate } from './commands/update.js';
 import { defaultHasBinary } from './core/setup/types.js';
 import { runVerify } from './commands/verify.js';
-import { runTestGen, TEST_GEN_FRAMEWORK_HELP } from './commands/test-gen.js';
 import { runBench } from './commands/bench.js';
-import { runTriage } from './commands/triage.js';
-import { runNotifyTest } from './commands/notify.js';
 import { runScorecard } from './commands/scorecard.js';
 import { runStop } from './commands/stop.js';
-import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.js';
-import { runPlanPropose, runPlanEdit, runPlanDecide, runPlanList } from './commands/plan.js';
-import { runStyleScan, runStyleShow } from './commands/style.js';
-import { runStyleDecide } from './commands/style-decide.js';
-import { runReview, runDigestList, runDigestSeen, runDigestUndo } from './commands/review.js';
-import { runProfileCommand } from './commands/profile.js';
-import { runDesignCheck } from './commands/design-check.js';
-import { runCheckDocs } from './commands/check.js';
 import { MILESTONE_GROUPS, MILESTONE_RECORDS } from './commands/milestone.js';
 import { runDbUi } from './commands/registry.js';
+import {
+  LEARN_RECORDS,
+  PLAN_GROUPS,
+  PLAN_RECORDS,
+  STYLE_RECORDS,
+} from './commands/registry/plan.js';
+import {
+  CHECK_RECORDS,
+  DESIGN_RECORDS,
+  DIGEST_RECORDS,
+  NOTIFY_RECORDS,
+  PROFILE_RECORDS,
+  REVIEW_GROUPS,
+  REVIEW_RECORDS,
+  TEST_RECORDS,
+  TRIAGE_RECORDS,
+} from './commands/registry/review.js';
 import { buildCli } from './commands/registry/build-cli.js';
 import {
   DB_RECORDS,
@@ -199,38 +205,15 @@ export function createProgram(): Command {
       await runBench(targetDir, options);
     });
 
-  program
-    .command('profile [profile] [targetDir]')
-    .description('Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)')
-    .option('--json', 'Output profile configuration as JSON')
-    .action(async (profile, targetDir, options) => {
-      await runProfileCommand(profile, targetDir, options);
-    });
+  buildCli(program, PROFILE_RECORDS, REVIEW_GROUPS);
 
   buildCli(program, TASK_RECORDS, TASK_GROUPS);
 
   buildCli(program, MILESTONE_RECORDS, MILESTONE_GROUPS);
 
-  const check = program.command('check').description('Checks on project files');
+  buildCli(program, CHECK_RECORDS, REVIEW_GROUPS);
 
-  check
-    .command('docs <files...>')
-    .description('Check backticked paths, placeholders, settings and nativ flags in markdown files')
-    .option('--json', 'Output findings as JSON')
-    .action(async (files, options) => {
-      await runCheckDocs(files, options);
-    });
-
-  const design = program.command('design').description('Design profile tools');
-
-  design
-    .command('check [paths...]')
-    .description('Scan source files for design-rule violations (default path: src)')
-    .option('--profile <id>', 'Design profile: nativ, taste-v1 or taste-v2')
-    .option('--json', 'Output findings as JSON')
-    .action((paths, options) => {
-      runDesignCheck(paths, options);
-    });
+  buildCli(program, DESIGN_RECORDS, REVIEW_GROUPS);
 
   buildCli(program, FINDING_RECORDS, TASK_GROUPS);
 
@@ -257,192 +240,17 @@ export function createProgram(): Command {
 
   buildCli(program, QUEUE_RECORDS, RUN_GROUPS);
 
-  const learn = program
-    .command('learn')
-    .description('Project lessons the contracts do not capture: agents propose, a human approves');
+  buildCli(program, LEARN_RECORDS, PLAN_GROUPS);
 
-  learn
-    .command('propose <insight> [targetDir]')
-    .description('Propose a lesson for later workers (it waits for a human to approve it)')
-    .option('--role <role>', 'Only workers with this role see it')
-    .option('--files <globs>', 'Comma-separated files, dirs or globs; only tasks touching them see it')
-    .option('--task <taskId>', 'The task where it came up')
-    .option('-d, --details <details>', 'Longer explanation')
-    .option('--by <who>', 'Who proposes it (defaults to NATIV_ROLE)')
-    .option('--json', 'Output the stored learning as JSON')
-    .action(async (insight, targetDir, options) => {
-      await runLearnPropose(insight, targetDir, options);
-    });
-
-  learn
-    .command('approve <id> [targetDir]')
-    .description('Approve a proposed lesson so matching tasks carry it (interactive terminal only)')
-    .option('-n, --note <note>', 'Why it was approved')
-    .option('-y, --yes', 'Skip the confirmation question (still needs a terminal)')
-    .action(async (id, targetDir, options) => {
-      await runLearnDecide(id, 'approved', targetDir, options);
-    });
-
-  learn
-    .command('reject <id> [targetDir]')
-    .description('Reject a proposed or approved lesson (interactive terminal only)')
-    .option('-n, --note <note>', 'Why it was rejected')
-    .option('-y, --yes', 'Skip the confirmation question (still needs a terminal)')
-    .action(async (id, targetDir, options) => {
-      await runLearnDecide(id, 'rejected', targetDir, options);
-    });
-
-  learn
-    .command('list [targetDir]')
-    .description('List lessons')
-    .option('-s, --status <status>', 'proposed, approved or rejected')
-    .option('--role <role>', 'Only lessons scoped to this role')
-    .option('--json', 'Output as JSON')
-    .action(async (targetDir, options) => {
-      await runLearnList(targetDir, options);
-    });
-
-  const plan = program
-    .command('plan')
-    .description('Changes to the plan: agents propose, a human approves');
-
-  plan
-    .command('propose <taskId> [targetDir]')
-    .description('Propose a change to one task (it waits for a human to approve it)')
-    .requiredOption('--reason <why>', 'Why the plan should change (at most 500 characters)')
-    .option('--task <taskId>', 'The task where it came up')
-    .option('--by <who>', 'Who proposes it (defaults to NATIV_AGENT_ID or NATIV_ROLE)')
-    .option('--add-deps <ids>', 'Comma-separated dependencies to add')
-    .option('--remove-deps <ids>', 'Comma-separated dependencies to remove')
-    .option('--add-files <paths>', 'Comma-separated target files to add')
-    .option('--retires-tests <paths>', 'Comma-separated tests/ files the task may delete ("" clears)')
-    .option('--notes <text>', 'Replace the task notes')
-    .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)
-    .option('--verify <command>', 'Replace the task verification command')
-    .option('--release', 'Move a blocked task back to pending')
-    .option('--drop', 'Drop the task (excludes every other change option)')
-    .option('--replaced-by <taskId>', 'With --drop: the task that takes over its dependents')
-    .option('--json', 'Output the stored record as JSON')
-    .action(async (taskId, targetDir, options) => {
-      await runPlanPropose(taskId, targetDir, options);
-    });
+  buildCli(program, PLAN_RECORDS, PLAN_GROUPS);
 
   buildCli(program, ESCALATION_RECORDS, TASK_GROUPS);
 
-  plan
-    .command('edit <taskId> [targetDir]')
-    .description('Architect edit of one task, applied now and recorded in the review digest')
-    .option('--reason <why>', 'Why the plan changes (required)')
-    .option('--add-deps <ids>', 'Comma-separated dependencies to add')
-    .option('--remove-deps <ids>', 'Comma-separated dependencies to remove')
-    .option('--set-deps <ids>', 'Replace the dependency list')
-    .option('--add-files <paths>', 'Comma-separated target files to add')
-    .option('--retires-tests <paths>', 'Comma-separated tests/ files the task may delete ("" clears)')
-    .option('--notes <text>', 'Replace the task notes')
-    .option('--verify-timeout <ms>', 'Gate time limit in ms, 1000 to 3600000', parseInt)
-    .option('--verify <command>', 'Replace the task verification command')
-    .option('--release', 'Move a blocked task back to pending')
-    .option('--json', 'Output the stored record as JSON')
-    .action(async (taskId, targetDir, options) => {
-      await runPlanEdit(taskId, targetDir, options);
-    });
+  buildCli(program, STYLE_RECORDS, PLAN_GROUPS);
 
-  plan
-    .command('approve <id> [targetDir]')
-    .description('Approve a plan change and apply it (interactive terminal only)')
-    .option('-n, --note <note>', 'Why it was approved')
-    .option('-y, --yes', 'Skip the confirmation question (still needs a terminal)')
-    .action(async (id, targetDir, options) => {
-      await runPlanDecide(id, 'approved', targetDir, options);
-    });
+  buildCli(program, REVIEW_RECORDS, REVIEW_GROUPS);
 
-  plan
-    .command('reject <id> [targetDir]')
-    .description('Reject a plan change; the plan is not touched (interactive terminal only)')
-    .option('-n, --note <note>', 'Why it was rejected')
-    .option('-y, --yes', 'Skip the confirmation question (still needs a terminal)')
-    .action(async (id, targetDir, options) => {
-      await runPlanDecide(id, 'rejected', targetDir, options);
-    });
-
-  plan
-    .command('list [targetDir]')
-    .description('List plan changes; proposed ones show a fresh check')
-    .option('-s, --status <status>', 'proposed, approved or rejected')
-    .option('--task <taskId>', 'Only changes to this task')
-    .option('--json', 'Output as JSON')
-    .action(async (targetDir, options) => {
-      await runPlanList(targetDir, options);
-    });
-
-  const style = program
-    .command('style')
-    .description('The learned code style of this project');
-
-  style
-    .command('scan [targetDir]')
-    .description('Measure the repository and write .ai/code_style.json')
-    .option('--dry-run', 'Print the result without writing')
-    .option('--json', 'Output as JSON')
-    .action(async (targetDir, options) => {
-      await runStyleScan(targetDir, options);
-    });
-
-  style
-    .command('show [targetDir]')
-    .description('Print the project style rules')
-    .option('--files <list>', 'Print the style summary for these comma-separated files')
-    .option('--json', 'Output as JSON')
-    .action(async (targetDir, options) => {
-      await runStyleShow(targetDir, options);
-    });
-
-  style
-    .command('decide <rule> [targetDir]')
-    .description('Settle a style conflict: follow "nativ" or "codebase" (human only)')
-    .requiredOption('--follow <choice>', 'nativ or codebase')
-    .option('-y, --yes', 'Skip the confirmation question (still needs a terminal)')
-    .action(async (rule, targetDir, options) => {
-      await runStyleDecide(rule, options.follow, targetDir, options);
-    });
-
-  program
-    .command('review [ids...]')
-    .description('Run agent reviews of pending proposals (the reviewer decides, not the caller)')
-    .option('--kind <kind>', 'lesson, plan_change, style or escalation')
-    .option('--max <n>', 'Most proposals to review in one run')
-    .option('--dry-run', 'Show what would be reviewed')
-    .option('--json', 'Print outcomes as JSON')
-    .option('--dir <dir>', 'Project directory')
-    .action(async (ids, options) => {
-      await runReview(ids, options.dir, options);
-    });
-
-  const digest = program
-    .command('digest')
-    .description('What agent reviews decided, with undo');
-
-  digest
-    .command('list', { isDefault: true })
-    .description('List digest entries')
-    .option('--unread', 'Only unread entries')
-    .option('--kind <kind>', 'Only this kind')
-    .option('--json', 'Print as JSON')
-    .option('--dir <dir>', 'Project directory')
-    .action((options) => runDigestList(options.dir, options));
-
-  digest
-    .command('seen [ids...]')
-    .description('Mark entries as seen (human only)')
-    .option('--all', 'Mark every entry')
-    .option('--dir <dir>', 'Project directory')
-    .action((ids, options) => runDigestSeen(ids, options.dir, options));
-
-  digest
-    .command('undo <id>')
-    .description('Undo an agent decision (human only)')
-    .option('--dir <dir>', 'Project directory')
-    .action((id, options) => runDigestUndo(id, options.dir));
+  buildCli(program, DIGEST_RECORDS, REVIEW_GROUPS);
 
   buildCli(program, RUNS_RECORDS, RUN_GROUPS);
 
@@ -511,41 +319,11 @@ export function createProgram(): Command {
       await runDbUi(targetDir, options);
     });
 
-  const test = program
-    .command('test')
-    .description('Generate contract and database integrity tests from .ai/ contracts');
+  buildCli(program, TEST_RECORDS, REVIEW_GROUPS);
 
-  test
-    .command('gen [targetDir]')
-    .description('Synthesize API contract and DB integrity test suites from .ai/api_contracts.json and .ai/db_schema.json')
-    .option('-o, --output <dir>', 'Output directory, relative to the project (default tests/contract)')
-    .option('-f, --framework <name>', `${TEST_GEN_FRAMEWORK_HELP} (default vitest)`)
-    .option('-b, --base-url <url>', 'Base URL the API suites call (default http://localhost:3000)')
-    .option('--dry-run', 'Show what would be generated without writing files')
-    .option('--json', 'Output the generation result as JSON')
-    .action(async (targetDir, options) => {
-      await runTestGen(targetDir, options);
-    });
+  buildCli(program, TRIAGE_RECORDS, REVIEW_GROUPS);
 
-  program
-    .command('triage [escalationId] [targetDir]')
-    .description('Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending escalations: auto-resolve safe contract fixes or present a decision card')
-    .option('-a, --all', 'Triage every pending escalation (report only, no prompts)')
-    .option('--apply', 'Write sandbox-proven additive patches to the contracts and unblock their tasks')
-    .option('--threshold <policy>', "Risk threshold: 'safe_contracts_only' (default) or 'all_non_destructive'")
-    .option('--json', 'Output evaluations as JSON (no prompts)')
-    .action(async (escalationId, targetDir, options) => {
-      await runTriage(escalationId, targetDir, options);
-    });
-
-  program
-    .command('notify')
-    .description('Human notifications (webhook or command) for decisions and circuit-breaker trips')
-    .command('test [targetDir]')
-    .description('Send a sample notification through the configured webhook or command')
-    .action(async (targetDir) => {
-      await runNotifyTest(targetDir);
-    });
+  buildCli(program, NOTIFY_RECORDS, REVIEW_GROUPS);
 
   buildCli(program, MCP_RECORDS, RUN_GROUPS);
 
