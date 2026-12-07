@@ -1,11 +1,12 @@
+import { jsStr, sidebarItems } from '../pages/index.js';
+
+const navRows = sidebarItems.map((i) => `[${jsStr(i.id)}, ${jsStr(i.label)}, ${jsStr(i.icon)}]`);
+const navJs = `[\n    ${navRows.join(',\n    ')}\n  ]`;
+
 // Pure sidebar markup: one flat list in the canvas order, the Ctrl K hint and Customize home.
 export const sidebarViewScript = String.raw`  // ─── Sidebar markup (pure) ──────────────────────────────────────────────────
   // [page id, label, line icon]. Older pages stay reachable by link and palette, not listed here.
-  var NAV_ITEMS = [
-    ['home', 'Mission Control', 'board'], ['agents', 'Agents', 'team'], ['tasks', 'Tasks', 'tasks'],
-    ['review', 'Review', 'check'], ['benchmarks', 'Benchmarks', 'chart'],
-    ['transcripts', 'Transcripts', 'chat'], ['models', 'Models & providers', 'chip']
-  ];
+  var NAV_ITEMS = ${navJs};
 
   /** Live agents include the main session; idle ones do not count. */
   Studio.liveCount = function (agents) {

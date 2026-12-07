@@ -1,9 +1,12 @@
+import { jsStr, movedHashes } from '../pages/index.js';
+
+const movedEntries = Object.entries(movedHashes).map(([from, to]) => `${from}: ${jsStr(to)}`);
+const movedJs = `{\n    ${movedEntries.join(', ')}\n  }`;
+
 // Routing, shell-wide click handling, theme toggle and live timers.
 export const routerScript = String.raw`  // ─── Router and shell-wide events ──────────────────────────────────────────
   // Old hashes land on their new screen once it exists, else on Home.
-  var MOVED_HASHES = {
-    activity: 'transcripts', team: 'agents', scorecard: 'benchmarks', flow: 'home', worktrees: 'home'
-  };
+  var MOVED_HASHES = ${movedJs};
   var baseResolve = Studio.resolveHash;
   Studio.resolveHash = function (hash, ids) {
     var h = String(hash || '').replace(/^#/, '');
