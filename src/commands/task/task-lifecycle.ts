@@ -1,6 +1,6 @@
 import path from 'node:path';
 import pc from 'picocolors';
-import { inboxAgentKey, takeInboxMessages } from '../../mcp/tools.js';
+import { inboxAgentKey, takeInboxMessages } from '../../modules/governance/index.js';
 import { parseIsolation, refuseHeadless } from '../../modules/gate/index.js';
 import { resolveActiveProfileSettings } from '../../modules/settings/index.js';
 import { loadPlan, resolveMainRoot, resolvePerson } from '../../modules/state/index.js';

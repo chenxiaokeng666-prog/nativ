@@ -2,7 +2,7 @@ import { readEvents } from '../core/activity/event-log.js';
 import { markDelivered, pendingMessages, type InboxMessage } from '../core/inbox.js';
 import { detectDialect, formatHookAnswer, normalizeHookInput } from '../core/hooks/dialect.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
-import { inboxAgentKey } from '../mcp/tools.js';
+import { inboxAgentKey } from '../modules/governance/index.js';
 
 export interface HookInboxOptions {
   payload?: unknown;
