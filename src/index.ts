@@ -28,8 +28,6 @@ import {
 } from './commands/worktree.js';
 import { runUpdate } from './commands/update.js';
 import { defaultHasBinary } from './core/setup/types.js';
-import { runDbStatus, runDbInspect, runDbDiff, runDbSync, runDbUi } from './commands/db.js';
-import { runMcp } from './commands/mcp.js';
 import { runVerify } from './commands/verify.js';
 import { runTestGen, TEST_GEN_FRAMEWORK_HELP } from './commands/test-gen.js';
 import { runBench } from './commands/bench.js';
@@ -37,7 +35,6 @@ import { runTriage } from './commands/triage.js';
 import { runNotifyTest } from './commands/notify.js';
 import { runScorecard } from './commands/scorecard.js';
 import { runStop } from './commands/stop.js';
-import { runQueuePause, runQueueStart, runQueueStatus, runQueueStop } from './commands/queue.js';
 import { runFindingAdd, runFindingList } from './commands/finding.js';
 import { runLearnPropose, runLearnDecide, runLearnList } from './commands/learn.js';
 import { runEscalationResolve } from './commands/escalation.js';
@@ -45,11 +42,24 @@ import { runPlanPropose, runPlanEdit, runPlanDecide, runPlanList } from './comma
 import { runStyleScan, runStyleShow } from './commands/style.js';
 import { runStyleDecide } from './commands/style-decide.js';
 import { runReview, runDigestList, runDigestSeen, runDigestUndo } from './commands/review.js';
-import { runRunsList, runRunsShow } from './commands/runs.js';
 import { runProfileCommand } from './commands/profile.js';
 import { runDesignCheck } from './commands/design-check.js';
 import { runCheckDocs } from './commands/check.js';
 import { registerMilestoneCommands } from './commands/milestone.js';
+import {
+  runDbStatus,
+  runDbInspect,
+  runDbDiff,
+  runDbSync,
+  runDbUi,
+  runMcp,
+  runQueuePause,
+  runQueueStart,
+  runQueueStatus,
+  runQueueStop,
+  runRunsList,
+  runRunsShow,
+} from './commands/registry.js';
 import { packageVersion } from './core/version.js';
 import { registerContractUndo } from './modules/contracts/index.js';
 
