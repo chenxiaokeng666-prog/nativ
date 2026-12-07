@@ -7,3 +7,7 @@ export * from './task-read.js';
 export * from './task-reclaim.js';
 export * from './task-escalate.js';
 export * from './task-text.js';
+export * from './verify.js';
+export * from './learn.js';
+export * from './finding.js';
+export * from './scorecard.js';

@@ -1,11 +1,11 @@
 import path from 'node:path';
 import pc from 'picocolors';
+import { proposeLesson } from '../modules/app/index.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { confirm, refuseHeadless, PROPOSE_NOTE, REVIEW_HINT } from '../core/human-gate.js';
 import { resolvePerson } from '../core/identity.js';
 import {
   LEARNING_STATUSES,
-  proposeLearning,
   decideLearning,
   listLearnings,
   loadLearnings,
@@ -51,20 +51,20 @@ function fullText(item: Learning): string[] {
 }
 
 export async function runLearnPropose(insight: string, targetDirArg?: string, options: LearnProposeOptions = {}) {
-  let item: Learning;
-  try {
-    item = proposeLearning(rootOf(targetDirArg), {
-      insight,
-      details: options.details,
-      role: options.role,
-      files: options.files?.split(','),
-      taskId: options.task,
-      proposedBy: options.by ?? process.env.NATIV_ROLE,
-    });
-  } catch (err: any) {
-    fail(err.message);
+  const res = proposeLesson({
+    dir: targetDirArg,
+    insight,
+    details: options.details,
+    role: options.role,
+    files: options.files?.split(','),
+    taskId: options.task,
+    proposedBy: options.by ?? process.env.NATIV_ROLE,
+  });
+  if (!res.ok) {
+    fail(res.reason);
     return;
   }
+  const item = res.learning;
   if (options.json) {
     console.log(JSON.stringify(item, null, 2));
     return;

@@ -3,13 +3,10 @@ import pc from 'picocolors';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { refuseHeadless } from '../core/human-gate.js';
 import { resolvePerson } from '../core/identity.js';
+import { reviewProposals, readDigest } from '../modules/app/index.js';
 import { runReviews, type ReviewOutcome } from '../core/review/review-run.js';
-import type { ReviewKind } from '../core/review/rubric.js';
 import { undoDigestEntry } from '../core/review/undo.js';
-import { listDigest, markSeen, type DigestEntry, type DigestKind } from '../core/review-digest.js';
-
-const KINDS = ['lesson', 'plan_change', 'style', 'escalation'];
-const DIGEST_KINDS = [...KINDS, 'task_add'];
+import { markSeen, type DigestEntry } from '../core/review-digest.js';
 
 function root(dir?: string): string {
   return resolveMainRoot(path.resolve(dir || process.cwd()));
@@ -29,23 +26,15 @@ export interface ReviewCliOptions { kind?: string; max?: string; dryRun?: boolea
 
 /** Runs agent reviews of pending proposals; the verdict comes only from the reviewer. */
 export async function runReview(ids: string[], dir?: string, options: ReviewCliOptions = {}) {
-  if (options.kind && !KINDS.includes(options.kind)) {
-    fail(`Unknown kind "${options.kind}". Valid kinds: ${KINDS.join(', ')}.`);
-    return;
-  }
-  const max = options.max === undefined ? undefined : Number(options.max);
-  if (max !== undefined && (!Number.isInteger(max) || max < 1)) {
-    fail('--max must be a positive whole number.');
-    return;
-  }
   const log = (m: string) => console.error(pc.dim(`  ${m}`));
-  const outcomes = await runReviews(root(dir), {
-    ids: ids.length ? ids : undefined,
-    kind: options.kind as ReviewKind | undefined,
-    max,
-    dryRun: options.dryRun,
-    deps: { log },
-  });
+  const res = await reviewProposals({
+    root: root(dir), ids, kind: options.kind, max: options.max, dryRun: options.dryRun, log,
+  }, runReviews);
+  if (!res.ok) {
+    fail(res.reason);
+    return;
+  }
+  const outcomes = res.outcomes;
   if (options.json) {
     console.log(JSON.stringify(outcomes, null, 2));
     return;
@@ -62,22 +51,18 @@ function entryLine(e: DigestEntry): string {
 export interface DigestCliOptions { unread?: boolean; kind?: string; json?: boolean }
 
 export function runDigestList(dir?: string, options: DigestCliOptions = {}) {
-  if (options.kind && !DIGEST_KINDS.includes(options.kind)) {
-    fail(`Unknown kind "${options.kind}". Valid kinds: ${DIGEST_KINDS.join(', ')}.`);
-    return;
-  }
-  const res = listDigest(root(dir), { unread: options.unread, kind: options.kind as DigestKind | undefined });
+  const res = readDigest(root(dir), { unread: options.unread, kind: options.kind });
   if (!res.ok) {
-    fail(res.error);
+    fail(res.reason);
     return;
   }
   if (options.json) {
-    console.log(JSON.stringify(res.value, null, 2));
+    console.log(JSON.stringify({ entries: res.entries, unread: res.unread }, null, 2));
     return;
   }
-  if (!res.value.entries.length) console.log(pc.dim('  The digest is empty.'));
-  for (const e of res.value.entries) console.log(entryLine(e));
-  console.log(pc.dim(`  ${res.value.unread} unread`));
+  if (!res.entries.length) console.log(pc.dim('  The digest is empty.'));
+  for (const e of res.entries) console.log(entryLine(e));
+  console.log(pc.dim(`  ${res.unread} unread`));
 }
 
 export function runDigestSeen(ids: string[], dir?: string, options: { all?: boolean } = {}) {

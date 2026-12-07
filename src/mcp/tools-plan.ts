@@ -1,14 +1,28 @@
+import path from 'node:path';
 import { Writable } from 'node:stream';
 import { z } from 'zod';
 import { SUBAGENT_TYPES } from './tools-parts.js';
 import { runTriage } from '../commands/triage.js';
-import { runLearnPropose } from '../commands/learn.js';
-import { runFindingAdd, FINDING_KINDS, FINDING_SEVERITIES } from '../commands/finding.js';
 import { isRefusal, proposePlanChange } from '../core/plan-changes.js';
-import { runReview, runDigestList } from '../commands/review.js';
+import { resolveMainRoot } from '../modules/state/index.js';
+import { runReviews } from '../modules/execution/index.js';
+import {
+  proposeLesson, addFinding, reviewProposals, readDigest, renderRefused, FINDING_KINDS, FINDING_SEVERITIES,
+} from '../modules/app/index.js';
+import type { Rendered } from '../modules/app/index.js';
 import { captureOutput } from './capture.js';
 import { inboxAgentKey, takeInboxMessages } from './tools.js';
 import type { ToolContext } from './tools-parts.js';
+
+/** Prints refused lines on stderr; the capture turns them into the tool text. */
+function printRendered(r: Rendered): void {
+  r.lines.forEach((line) => (line.err ? console.error(line.text) : console.log(line.text)));
+  if (r.failed) process.exitCode = 1;
+}
+
+function printJson(value: unknown): void {
+  console.log(JSON.stringify(value, null, 2));
+}
 
 export function registerPlanTools({ targetDir, registerNativTool }: ToolContext): void {
   registerNativTool(
@@ -58,9 +72,13 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
       },
     },
     ({ insight, details, role, files, taskId }) =>
-      captureOutput(() =>
-        runLearnPropose(insight, targetDir, { details, role, files: files?.join(','), task: taskId, json: true }),
-      ),
+      captureOutput(async () => {
+        const res = proposeLesson({
+          dir: targetDir, insight, details, role, files, taskId, proposedBy: process.env.NATIV_ROLE,
+        });
+        if (res.ok) printJson(res.learning);
+        else printRendered(renderRefused(res));
+      }),
   );
 
   registerNativTool(
@@ -90,7 +108,11 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
       },
     },
     ({ taskId, kind, severity, file }) =>
-      captureOutput(async () => runFindingAdd(taskId, targetDir, { kind, severity, file })),
+      captureOutput(async () => {
+        const res = addFinding({ dir: targetDir, taskId, kind, severity, file });
+        if (res.ok) console.log(res.id);
+        else printRendered(renderRefused(res));
+      }),
   );
 
   registerNativTool(
@@ -137,12 +159,15 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
         dryRun: z.boolean().optional().describe('Show what would be reviewed'),
       },
     },
-    (args) => captureOutput(() => runReview(args.ids ?? [], targetDir, {
-      kind: args.kind,
-      max: args.max === undefined ? undefined : String(args.max),
-      dryRun: args.dryRun,
-      json: true,
-    })),
+    (args) => captureOutput(async () => {
+      const log = (m: string) => console.error(`  ${m}`);
+      const res = await reviewProposals({
+        root: resolveMainRoot(path.resolve(targetDir)),
+        ids: args.ids, kind: args.kind, max: args.max, dryRun: args.dryRun, log,
+      }, runReviews);
+      if (res.ok) printJson(res.outcomes);
+      else printRendered(renderRefused(res));
+    }),
   );
 
   registerNativTool(
@@ -154,6 +179,10 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
         kind: z.string().optional().describe('Only this kind'),
       },
     },
-    (args) => captureOutput(async () => runDigestList(targetDir, { ...args, json: true })),
+    (args) => captureOutput(async () => {
+      const res = readDigest(resolveMainRoot(path.resolve(targetDir)), args);
+      if (res.ok) printJson({ entries: res.entries, unread: res.unread });
+      else printRendered(renderRefused(res));
+    }),
   );
 }

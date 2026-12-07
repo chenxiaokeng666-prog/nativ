@@ -1,7 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { runDbStatus, runDbInspect, runDbDiff } from '../commands/db.js';
-import { runScorecard } from '../commands/scorecard.js';
+import { readScorecard, renderScorecardJson } from '../modules/app/index.js';
 import { runQueueStatus, runQueueStop } from '../commands/queue.js';
 import { captureOutput } from './capture.js';
 export { SUBAGENT_TYPES, ESCALATION_TYPES } from '../scanner/types.js';
@@ -29,7 +29,11 @@ export function registerPartTools({ targetDir, registerNativTool }: ToolContext)
       },
     },
     ({ by, milestone, since, task }) =>
-      captureOutput(async () => runScorecard(targetDir, { by, milestone, since, task, json: true })),
+      captureOutput(async () => {
+        const out = renderScorecardJson(readScorecard(targetDir, { by, milestone, since, task }));
+        out.lines.forEach((line) => (line.err ? console.error(line.text) : console.log(line.text)));
+        if (out.failed) process.exitCode = 1;
+      }),
   );
 
   registerNativTool(

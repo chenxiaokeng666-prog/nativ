@@ -17,6 +17,6 @@ export * from '../../core/verify-timeout.js';
 export * from '../../governor/circuit-breaker.js';
 export * from '../../governor/test-integrity.js';
 export {
-  withArchivedAsDone, archivedTaskIds, archiveMilestones, restoreMilestone, ArchiveRefusal,
+  withArchivedAsDone, archivedTaskIds, archiveMilestones, restoreMilestone, ArchiveRefusal, scoreTasksOf,
   DEFAULT_SUITE_TIMEOUT_MS, type ArchiveRequest, type ArchiveResult, type RestoreResult,
 } from '../../core/milestone-archive.js';

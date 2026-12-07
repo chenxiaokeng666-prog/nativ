@@ -1,17 +1,10 @@
-import { resolveState, statePath } from '../modules/state/index.js';
-import crypto from 'node:crypto';
 import path from 'node:path';
 import pc from 'picocolors';
 import { resolveMainRoot } from '../core/root-resolver.js';
-import { loadPlan } from '../core/lock-manager.js';
-import { appendEvent, readEvents } from '../core/activity/event-log.js';
-import { EVENT_LOG_VERSION, type FindingData } from '../core/activity/event-types.js';
+import { readEvents } from '../core/activity/event-log.js';
+import { addFinding, FINDING_KINDS, FINDING_SEVERITIES } from '../modules/app/index.js';
 
-export const FINDING_KINDS = [
-  'defect', 'missed-criteria', 'contract', 'test-gap', 'security', 'style',
-  'harness-gap',
-] as const;
-export const FINDING_SEVERITIES = ['high', 'medium', 'low'] as const;
+export { FINDING_KINDS, FINDING_SEVERITIES };
 
 export interface FindingAddOptions {
   kind?: string;
@@ -33,37 +26,10 @@ function rootOf(targetDirArg?: string): string {
   return resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
 }
 
-function taskExists(root: string, taskId: string): boolean {
-  const plan = loadPlan(statePath(resolveState(root), 'plan'));
-  if (!plan) return false;
-  return plan.milestones.some(
-    (m) => m.tasks.some((t) => t.id === taskId) || m.archived?.taskIds.includes(taskId),
-  );
-}
-
 export function runFindingAdd(taskId: string, targetDirArg?: string, options: FindingAddOptions = {}) {
-  const root = rootOf(targetDirArg);
-  const { kind, severity, file } = options;
-  if (!FINDING_KINDS.includes(kind as any)) {
-    return fail(`Unknown kind "${kind}". Use one of: ${FINDING_KINDS.join(', ')}`);
-  }
-  if (!FINDING_SEVERITIES.includes(severity as any)) {
-    return fail(`Unknown severity "${severity}". Use one of: ${FINDING_SEVERITIES.join(', ')}`);
-  }
-  if (!taskExists(root, taskId)) return fail(`Task [${taskId}] not found in the plan or its archives`);
-  const id = `f-${crypto.randomBytes(3).toString('hex')}`;
-  const data = { id, kind, severity, ...(file ? { path: file } : {}) } as FindingData;
-  const lane = `cli:${process.env.NATIV_AGENT_ID || 'terminal'}`;
-  appendEvent(root, {
-    v: EVENT_LOG_VERSION,
-    at: new Date().toISOString(),
-    src: 'cli',
-    lane: { id: lane },
-    task: { id: taskId, via: 'command' },
-    kind: 'finding',
-    data,
-  });
-  console.log(id);
+  const res = addFinding({ dir: targetDirArg, taskId, ...options });
+  if (!res.ok) return fail(res.reason);
+  console.log(res.id);
 }
 
 export function runFindingList(targetDirArg?: string, options: FindingListOptions = {}) {

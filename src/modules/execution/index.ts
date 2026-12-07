@@ -53,3 +53,4 @@ export * from '../../providers/types.js';
 export * from '../../core/worktree-merge.js';
 export * from '../../core/stop-flag.js';
 export * from '../../runner/task-role.js';
+export { runReviews } from '../../core/review/review-run.js';

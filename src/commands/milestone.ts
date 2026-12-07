@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
 import { MasterPlanMilestone } from '../scanner/types.js';
@@ -7,8 +6,8 @@ import type { CommandHandler, CommandRecord, GroupSpec, OptionSpec } from './reg
 import { planStore } from '../modules/plan/index.js';
 import { getPlanPath } from './task/task-common.js';
 import { formatDuration, type VerifyTimeout } from '../core/verify-timeout.js';
+import { archiveMilestone } from '../modules/app/index.js';
 import {
-  archiveMilestones,
   ArchiveRefusal,
   restoreMilestone,
   DEFAULT_SUITE_TIMEOUT_MS,
@@ -19,32 +18,6 @@ export interface MilestoneArchiveOptions {
   summaries?: string;
   check?: string;
   timeout?: number;
-}
-
-function readSummaries(file: string): Record<string, string> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (err: any) {
-    throw new ArchiveRefusal(`--summaries file cannot be read (${err?.message}).`);
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new ArchiveRefusal('--summaries file must be a JSON object of milestone id to summary.');
-  }
-  return parsed as Record<string, string>;
-}
-
-function collectSummaries(
-  ids: string[],
-  options: MilestoneArchiveOptions,
-): Record<string, string> {
-  if (options.summary !== undefined && options.summaries) {
-    throw new ArchiveRefusal('Use --summary or --summaries, not both.');
-  }
-  if (options.summaries) return readSummaries(options.summaries);
-  if (options.summary === undefined) return {};
-  if (ids.length > 1) throw new ArchiveRefusal('Several milestones need --summaries <file.json>.');
-  return { [ids[0]]: options.summary };
 }
 
 async function report<T>(work: () => Promise<T>, onDone: (result: T) => void): Promise<void> {
@@ -73,22 +46,29 @@ export async function runMilestoneArchive(
 ): Promise<void> {
   const targetDir = path.resolve(targetDirArg || process.cwd());
   const ids = idList.split(',').map((id) => id.trim()).filter(Boolean);
-  await report(
-    async () => archiveMilestones(targetDir, {
-      ids,
-      summaries: collectSummaries(ids, options),
-      check: options.check,
-      timeout: options.timeout,
-    }),
-    (result) => {
-      if (result.timedOut) return printSuiteTimeout(result.timedOut);
-      for (const m of result.archived) {
-        console.log(pc.green(`\n✔ Archived [${m.id}]: ${m.taskCount} tasks moved to ${m.file}`));
-      }
-      console.log(pc.dim(`  Active milestone: ${result.activeMilestoneId}\n`));
-      result.warnings.forEach((w) => console.log(pc.yellow(`⚠ ${w}`)));
-    },
-  );
+  const out = await archiveMilestone({
+    root: targetDir,
+    ids,
+    summary: options.summary,
+    summariesFile: options.summaries,
+    check: options.check,
+    timeout: options.timeout,
+  });
+  if (!out.ok) {
+    console.error(pc.red(`
+✖ ${out.reason}
+`));
+    process.exitCode = 1;
+    return;
+  }
+  if (out.timedOut) return printSuiteTimeout(out.timedOut);
+  for (const m of out.archived) {
+    console.log(pc.green(`
+✔ Archived [${m.id}]: ${m.taskCount} tasks moved to ${m.file}`));
+  }
+  console.log(pc.dim(`  Active milestone: ${out.activeMilestoneId}
+`));
+  out.warnings.forEach((w) => console.log(pc.yellow(`⚠ ${w}`)));
 }
 
 export async function runMilestoneRestore(id: string, targetDirArg?: string): Promise<void> {

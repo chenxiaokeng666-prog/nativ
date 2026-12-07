@@ -1,19 +1,20 @@
 import { z } from 'zod';
 import { getRoleGuide, getRecommendedContractSlice, runTaskProposePatch } from '../commands/task.js';
 import { SUBAGENT_TYPES, ESCALATION_TYPES } from './tools-parts.js';
-import { runMilestoneArchive } from '../commands/milestone.js';
 import path from 'node:path';
 import pc from 'picocolors';
 import { loadPlan, resolveState, statePath } from '../modules/state/index.js';
 import {
   listTasks, nextTask, showTask, addTask, startTask, completeTask, blockTask, reclaimTasks, escalateTask,
-  takeInboxLines, renderAdd, renderStart, renderComplete, renderBlock, renderReclaim, renderEscalate,
+  takeInboxLines, archiveMilestone, renderArchive, verifyTasks, renderVerifyJson,
+  renderAdd, renderStart, renderComplete, renderBlock, renderReclaim, renderEscalate,
 } from '../modules/app/index.js';
 import type { Rendered, TextLine } from '../modules/app/index.js';
 import type { NextParts, ListParts } from '../modules/app/index.js';
-import { resolveSpecSlices, buildStyleSlice, taskEscalationHistory, planCheckRefusal } from '../modules/contracts/index.js';
+import {
+  resolveSpecSlices, buildStyleSlice, taskEscalationHistory, planCheckRefusal,
+} from '../modules/contracts/index.js';
 import { resolveTaskRole, queueOwnsLoop } from '../modules/execution/index.js';
-import { runVerify } from '../commands/verify.js';
 import { captureOutput } from './capture.js';
 import type { ToolContext } from './tools-parts.js';
 
@@ -139,7 +140,11 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
       },
     },
     ({ ids, summary, summaries, check, timeout }) =>
-      captureOutput(() => runMilestoneArchive(ids, targetDir, { summary, summaries, check, timeout })),
+      captureOutput(async () => {
+        const list = ids.split(',').map((id: string) => id.trim()).filter(Boolean);
+        const input = { root: targetDir, ids: list, summary, summariesFile: summaries, check, timeout };
+        printRendered(renderArchive(await archiveMilestone(input)));
+      }),
   );
 
   registerNativTool(
@@ -258,7 +263,10 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
       },
     },
     ({ taskId, milestone, all, isolation }) =>
-      captureOutput(() => runVerify(taskId, targetDir, { milestone, all, isolation, json: true })),
+      captureOutput(async () => {
+        const batch = await verifyTasks({ root: targetDir, taskId, milestone, all, isolation });
+        printRendered(renderVerifyJson(batch, targetDir));
+      }),
   );
 
   registerNativTool(
@@ -270,7 +278,10 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
         reason: z.string().min(1).describe('Why the task is blocked'),
       },
     },
-    ({ taskId, reason }) => captureOutput(async () => printRendered(renderBlock(await blockTask({ taskId, reason, root: targetDir })))),
+    ({ taskId, reason }) =>
+      captureOutput(async () => {
+        printRendered(renderBlock(await blockTask({ taskId, reason, root: targetDir })));
+      }),
   );
 
   registerNativTool(
