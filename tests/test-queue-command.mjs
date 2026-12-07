@@ -140,13 +140,16 @@ try {
   {
     const src = fs.readFileSync(path.join(here, '..', 'src', 'commands', 'queue.ts'), 'utf8');
     assert.equal(src.match(/queueOwnsResume: true/g).length, 1);
-    assert.ok(src.includes("new AgentSupervisor({ cwd: root }).listRuns"));
+    const actions = fs.readFileSync(path.join(here, '..', 'src', 'runner', 'queue-actions.ts'), 'utf8');
+    assert.ok(actions.includes('new AgentSupervisor({ cwd: root }).listRuns'));
     console.log('✔ queue supervisor sets queueOwnsResume, status does not');
   }
 
   // MCP: status and stop, no start
   {
-    const src = fs.readFileSync(path.join(here, '..', 'src', 'mcp', 'server.ts'), 'utf8');
+    const mcpDir = path.join(here, '..', 'src', 'mcp');
+    const files = fs.readdirSync(mcpDir).filter((f) => f === 'server.ts' || /^tools-.*\.ts$/.test(f));
+    const src = files.map((f) => fs.readFileSync(path.join(mcpDir, f), 'utf8')).join('\n');
     assert.match(src, /'queue_status'/);
     assert.match(src, /'queue_stop'/);
     assert.doesNotMatch(src, /'queue_start'/);

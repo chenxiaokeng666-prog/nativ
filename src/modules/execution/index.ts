@@ -55,3 +55,12 @@ export * from '../../core/stop-flag.js';
 export * from '../../runner/task-role.js';
 export { runReviews } from '../../core/review/review-run.js';
 export { checkRoleModels, type AccessMap } from '../../core/settings/role-check.js';
+export {
+  stopMessage as queueStopMessage, pauseMessage, notRunningLines, queueStopLines, queueStatus,
+  queueStatusLines,
+} from '../../runner/queue-actions.js';
+export type { QueueStopOptions, QueueStatusOptions } from '../../runner/queue-actions.js';
+export * from '../../runner/triage-run.js';
+export * from '../../runner/triage-store.js';
+export * from '../../runner/worktree-actions.js';
+export * from '../../runner/worktree-merge-action.js';

@@ -2,10 +2,9 @@ import path from 'node:path';
 import { Writable } from 'node:stream';
 import { z } from 'zod';
 import { SUBAGENT_TYPES } from './tools-parts.js';
-import { runTriage } from '../commands/triage.js';
 import { isRefusal, proposePlanChange } from '../core/plan-changes.js';
 import { resolveMainRoot } from '../modules/state/index.js';
-import { runReviews } from '../modules/execution/index.js';
+import { runReviews, runTriage } from '../modules/execution/index.js';
 import {
   proposeLesson, addFinding, reviewProposals, readDigest, renderRefused, FINDING_KINDS, FINDING_SEVERITIES,
 } from '../modules/app/index.js';

@@ -1,9 +1,11 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import path from 'node:path';
 import { z } from 'zod';
 import { dbStatusJson, dbInspectJson, dbDiffJson } from '../modules/db/index.js';
 import type { ReportText } from '../modules/db/index.js';
 import { readScorecard, renderScorecardJson } from '../modules/app/index.js';
-import { runQueueStatus, runQueueStop } from '../commands/queue.js';
+import { resolveMainRoot } from '../modules/state/index.js';
+import { queueStatusLines, queueStopLines } from '../modules/execution/index.js';
 import { captureOutput } from './capture.js';
 export { SUBAGENT_TYPES, ESCALATION_TYPES } from '../scanner/types.js';
 
@@ -12,6 +14,12 @@ function printReport(out: ReportText): void {
   out.lines.forEach((line) => (line.err ? console.error(line.text) : console.log(line.text)));
   if (out.failed) process.exitCode = 1;
 }
+
+function printLines(lines: string[]): void {
+  lines.forEach((line) => console.log(line));
+}
+
+const root = (dir: string): string => resolveMainRoot(path.resolve(dir));
 
 export type ToolContext = {
   targetDir: string;
@@ -49,7 +57,7 @@ export function registerPartTools({ targetDir, registerNativTool }: ToolContext)
       description: 'Read-only state of the background queue: milestone, runs, pauses and holds.',
       inputSchema: {},
     },
-    () => captureOutput(async () => runQueueStatus(targetDir, { json: true })),
+    () => captureOutput(async () => printLines(queueStatusLines(root(targetDir), { json: true }))),
   );
 
   registerNativTool(
@@ -60,7 +68,7 @@ export function registerPartTools({ targetDir, registerNativTool }: ToolContext)
         now: z.boolean().optional().describe('Abort the active runs instead of waiting for them'),
       },
     },
-    ({ now }) => captureOutput(async () => runQueueStop(targetDir, { now, json: true })),
+    ({ now }) => captureOutput(async () => printLines(queueStopLines(root(targetDir), { now, json: true }))),
   );
 
   // ─── Database telemetry tools (masked, structure-only) ─────────────────────

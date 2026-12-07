@@ -26,6 +26,10 @@ import {
 import {
   QueueRunner, rootStopFlag, setOwnerPause, type QueueDeps, type QueueMilestone,
 } from '../runner/queue-runner.js';
+import {
+  notRunningLines, pauseMessage, queueStatusLines, queueStopLines,
+  type QueueStatusOptions, type QueueStopOptions,
+} from '../modules/execution/index.js';
 import { runTaskBlock, runTaskStart } from './task/task-lifecycle.js';
 
 export interface QueueConfig {
@@ -305,34 +309,19 @@ function trapStop(root: string): () => void {
   return handler;
 }
 
-/** What `nativ queue stop` will do, for the CLI line and the MCP tool. */
-export function stopMessage(state: QueueState, now: boolean): string {
-  if (now) return 'Stop requested: the active runs are aborted and the queue exits.';
-  return 'Stop requested: the queue exits once the active runs finish.';
-}
-
-export interface QueueStopOptions { now?: boolean; json?: boolean }
+export { queueStopMessage as stopMessage, pauseMessage, queueStatus } from '../modules/execution/index.js';
+export type { QueueStopOptions, QueueStatusOptions } from '../modules/execution/index.js';
 
 export function runQueueStop(targetDirArg?: string, options: QueueStopOptions = {}): void {
   const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
-  const state = readQueueState(root);
-  if (!state || !queueOwnsLoop(root)) return notRunning(options.json);
-  const next = requestStop(root, { stopNow: options.now === true });
-  const message = stopMessage(next, options.now === true);
-  if (options.json) console.log(JSON.stringify({ ok: true, stopNow: next.stopNow, message }));
-  else console.log(message);
+  queueStopLines(root, options).forEach((line) => console.log(line));
 }
 
 export interface QueuePauseOptions { resume?: boolean; afterStep?: boolean; json?: boolean }
 
-export function pauseMessage(resume: boolean): string {
-  if (resume) return 'Resumed: the queue dispatches again.';
-  return 'Paused: nothing new is dispatched; active runs finish.';
-}
-
 export function runQueuePause(targetDirArg?: string, options: QueuePauseOptions = {}): void {
   const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
-  if (!queueOwnsLoop(root)) return notRunning(options.json);
+  if (!queueOwnsLoop(root)) return notRunningLines(options.json).forEach((l) => console.log(l));
   const resume = options.resume === true;
   setOwnerPause(root, !resume, options.afterStep === true);
   const message = pauseMessage(resume);
@@ -340,34 +329,7 @@ export function runQueuePause(targetDirArg?: string, options: QueuePauseOptions 
   else console.log(message);
 }
 
-function notRunning(json?: boolean): void {
-  if (json) console.log(JSON.stringify({ running: false }));
-  else console.log('The queue is not running.');
-}
-
-export interface QueueStatusOptions { json?: boolean }
-
-/** The queue state plus active and paused runs, or null when the queue is not running. */
-export function queueStatus(root: string): (QueueState & { running: true; runs: unknown[] }) | null {
-  const state = readQueueState(root);
-  if (!state || !queueOwnsLoop(root)) return null;
-  const live = ['spawning_worktree', 'running', 'verifying', 'merging', 'paused'];
-  const runs = new AgentSupervisor({ cwd: root }).listRuns()
-    .filter((r) => live.includes(r.status))
-    .map((r) => ({ taskId: r.taskId, runId: r.runId, status: r.status }));
-  return { ...state, running: true, runs };
-}
-
 export function runQueueStatus(targetDirArg?: string, options: QueueStatusOptions = {}): void {
   const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
-  const status = queueStatus(root);
-  if (!status) return notRunning(options.json);
-  if (options.json) return console.log(JSON.stringify(status, null, 2));
-  console.log(`The queue is ${status.state} (${status.host}, pid ${status.pid}).`);
-  if (status.milestoneId) console.log(`Milestone: ${status.milestoneId}`);
-  if (status.resumeAt) console.log(`Paused until ${status.resumeAt}`);
-  for (const r of status.runs as { taskId: string; status: string }[]) console.log(`  ${r.taskId}: ${r.status}`);
-  for (const h of status.holding ?? []) console.log(pc.yellow(`  holding ${h.taskId}: ${h.why}`));
-  if ((status as { pauseRequested?: boolean }).pauseRequested) console.log('Paused by the owner.');
-  if (status.stopRequested) console.log('A stop was requested.');
+  queueStatusLines(root, options).forEach((line) => console.log(line));
 }
