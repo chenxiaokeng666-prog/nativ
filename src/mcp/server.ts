@@ -6,6 +6,8 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { packageVersion } from '../core/version.js';
 import { MCP_TOOLS } from '../modules/state/index.js';
+import { loadSettings } from '../modules/settings/index.js';
+import { toolPartError } from '../modules/settings/parts.js';
 import { registerMcpResources, MCP_RESOURCES } from './resources.js';
 import { registerTaskTools } from './tools-task.js';
 import { registerWorktreeTools } from './tools-worktree.js';
@@ -70,7 +72,12 @@ export function createMcpServer(targetDirArg?: string): McpServer {
   ) {
     if (!allowedTools.has(baseName)) throw new Error(`MCP tool ${baseName} is not in the command policy`);
     registered.add(baseName);
-    server.registerTool(`nativ_${baseName}`, meta as any, handler);
+    const gated = async (args: any): Promise<CallToolResult> => {
+      const off = toolPartError(loadSettings(targetDir).parts, baseName);
+      if (off) return { isError: true, content: [{ type: 'text', text: off }] };
+      return handler(args);
+    };
+    server.registerTool(`nativ_${baseName}`, meta as any, gated);
   }
 
   const ctx = { targetDir, registerNativTool, chooseCompleteDir };
