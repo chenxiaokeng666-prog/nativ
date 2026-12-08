@@ -142,6 +142,13 @@ console.log(`module cycles: ${found.length}`);
 console.log(`interface-to-interface edges (reported until milestone 5): ${interfaceEdges.size}`);
 for (const edge of [...interfaceEdges].sort()) console.log(`  ${edge}`);
 
+// core-to-optional is never baselined: it fails here and in the baseline file itself.
+const isCoreToOptional = (entry) => entry.startsWith('core-to-optional:');
+assert.ok(isCoreToOptional('core-to-optional: a.ts -> b.ts'), 'classifier flags a synthetic edge');
+assert.ok(!isCoreToOptional('deep: a.ts -> b.ts'), 'classifier ignores other categories');
+const coreLeaks = current.filter(isCoreToOptional);
+assert.deepEqual(coreLeaks, [], `core imports an optional module:\n${coreLeaks.join('\n')}`);
+
 if (process.argv.includes('--write-baseline')) {
   const body = { about: 'Boundary violations known today. This list may only shrink.', violations: current };
   fs.writeFileSync(path.join(root, baselineFile), `${JSON.stringify(body, null, 2)}\n`);
@@ -150,7 +157,9 @@ if (process.argv.includes('--write-baseline')) {
 }
 
 assert.deepEqual(tracked(baselineFile), [baselineFile], 'boundary-baseline.json must be git-tracked');
-const baseline = new Set(readJson(baselineFile).violations);
+const baselined = readJson(baselineFile).violations;
+assert.deepEqual(baselined.filter(isCoreToOptional), [], 'baseline may not hold core-to-optional entries');
+const baseline = new Set(baselined);
 const added = current.filter((v) => !baseline.has(v));
 const fixed = [...baseline].filter((v) => !current.includes(v));
 assert.deepEqual(added, [], `new boundary violations:\n${added.join('\n')}`);
