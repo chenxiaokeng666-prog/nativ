@@ -1,8 +1,10 @@
 // nativ parts [list|on <part>|off <part>]: show or change the optional parts of a project.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadSettings, writeSettings, enabledParts, isPartId, PART_IDS, type PartId } from '../modules/settings/index.js';
-import { initProject } from '../tools/init.js';
+import {
+  loadSettings, writeSettings, enabledParts, isPartId, PART_IDS, type PartId,
+} from '../modules/settings/index.js';
+import { writePartTemplates } from '../modules/setup/index.js';
 import { resolveState } from '../modules/state/index.js';
 
 export interface PartsOptions {
@@ -14,19 +16,15 @@ export interface PartsReport {
   off: PartId[];
 }
 
-// Parts whose files come from the init templates.
-const TEMPLATE_PARTS: readonly PartId[] = ['contracts', 'design', 'style', 'roles'];
-
 export function partsReport(root: string): PartsReport {
   const on = enabledParts(loadSettings(root).parts);
   return { on, off: PART_IDS.filter((id) => !on.includes(id)) };
 }
 
-// Init skips files that exist, so this only adds what is missing.
+// Writes only this part's missing files, once the state folder exists.
 function writeMissingTemplates(root: string, id: PartId): void {
-  if (!TEMPLATE_PARTS.includes(id)) return;
   if (!fs.existsSync(resolveState(root).stateDir)) return;
-  initProject(root, {});
+  writePartTemplates(root, id);
 }
 
 function fail(message: string): void {
