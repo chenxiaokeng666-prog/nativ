@@ -15,6 +15,11 @@ export interface Def {
   roles?: string[];
 }
 
+// Loads a handler behind the part gate (see registry.ts); the registry stays lazy.
+export async function gatedLoad(id: string, load: () => Promise<Fn>, dirIndex?: number): Promise<Fn> {
+  return (await import('../registry.js')).gated(id, load, dirIndex);
+}
+
 export function record(def: Def): CommandRecord {
   const humanOnly = HUMAN_ONLY_COMMANDS.includes(def.id.replace('.', ' '));
   return {
@@ -175,7 +180,7 @@ export const STYLE_RECORDS: CommandRecord[] = [
     id: 'style.scan', path: ['style', 'scan'], usage: 'scan [targetDir]',
     description: 'Measure the repository and write .ai/code_style.json',
     options: [{ flags: '--dry-run', help: 'Print the result without writing' }, JSON_OPT],
-    load: async () => (await styleMod()).runStyleScan as Fn,
+    load: () => gatedLoad('style.scan', async () => (await styleMod()).runStyleScan as Fn, 0),
   }),
   record({
     id: 'style.show', path: ['style', 'show'], usage: 'show [targetDir]',
@@ -184,7 +189,7 @@ export const STYLE_RECORDS: CommandRecord[] = [
       { flags: '--files <list>', help: 'Print the style summary for these comma-separated files' },
       JSON_OPT,
     ],
-    load: async () => (await styleMod()).runStyleShow as Fn,
+    load: () => gatedLoad('style.show', async () => (await styleMod()).runStyleShow as Fn, 0),
   }),
   record({
     id: 'style.decide', path: ['style', 'decide'], usage: 'decide <rule> [targetDir]',

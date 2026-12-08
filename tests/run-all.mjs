@@ -72,7 +72,8 @@ const NODE_SUITES = [
   'known-failures', 'command-records', 'command-registry', 'role-consumers',
 ];
 const TSX_SUITES = [
-  'plan-store', 'escalation-store', 'settings-write', 'parts', 'part-gate', 'parts-command', 'parts-cli', 'session-parts', 'db-driver-missing',
+  'plan-store', 'escalation-store', 'settings-write', 'parts', 'part-gate',
+  'part-gate-all', 'parts-command', 'parts-cli', 'session-parts', 'db-driver-missing',
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
   'studio-team', 'studio-e2e-shell', 'studio-e2e-tasks', 'studio-e2e-flow', 'studio-e2e-home', 'studio-e2e-agents',
   'studio-brand', 'studio-topbar', 'studio-frame', 'studio-inspector', 'studio-worktrees',

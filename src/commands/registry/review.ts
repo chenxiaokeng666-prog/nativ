@@ -1,6 +1,6 @@
 // Records for review, digest, triage, notify, check, design, profile and test.
 import { TEST_GEN_FRAMEWORK_HELP } from '../test-gen.js';
-import { record, type Fn } from './plan.js';
+import { gatedLoad, record, type Fn } from './plan.js';
 import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 const DIR: OptionSpec = { flags: '--dir <dir>', help: 'Project directory' };
@@ -43,7 +43,7 @@ export const DESIGN_RECORDS: CommandRecord[] = [
     id: 'design.check', path: ['design', 'check'], usage: 'check [paths...]',
     description: 'Scan source files for design-rule violations (default path: src)',
     options: [{ flags: '--profile <id>', help: 'Design profile: nativ, taste-v1 or taste-v2' }, JSON_OPT],
-    load: async () => (await import('../design-check.js')).runDesignCheck as Fn,
+    load: () => gatedLoad('design.check', async () => (await import('../design-check.js')).runDesignCheck as Fn),
   }),
 ];
 
@@ -58,10 +58,10 @@ export const REVIEW_RECORDS: CommandRecord[] = [
       { flags: '--json', help: 'Print outcomes as JSON' },
       DIR,
     ],
-    load: async () => {
+    load: () => gatedLoad('review', async () => {
       const { runReview } = await reviewMod();
       return (ids, o) => runReview(ids as string[], (o as any).dir, o as object);
-    },
+    }),
   }),
 ];
 
@@ -75,19 +75,19 @@ export const DIGEST_RECORDS: CommandRecord[] = [
       { flags: '--json', help: 'Print as JSON' },
       DIR,
     ],
-    load: async () => {
+    load: () => gatedLoad('digest.list', async () => {
       const { runDigestList } = await reviewMod();
       return (o) => runDigestList((o as any).dir, o as object);
-    },
+    }),
   }),
   record({
     id: 'digest.seen', path: ['digest', 'seen'], usage: 'seen [ids...]',
     description: 'Mark entries as seen (human only)',
     options: [{ flags: '--all', help: 'Mark every entry' }, DIR],
-    load: async () => {
+    load: () => gatedLoad('digest.seen', async () => {
       const { runDigestSeen } = await reviewMod();
       return (ids, o) => runDigestSeen(ids as string[], (o as any).dir, o as object);
-    },
+    }),
   }),
   record({
     id: 'digest.undo', path: ['digest', 'undo'], usage: 'undo <id>',
@@ -115,7 +115,7 @@ export const TEST_RECORDS: CommandRecord[] = [
       DRY_RUN,
       { flags: '--json', help: 'Output the generation result as JSON' },
     ],
-    load: async () => (await import('../test-gen.js')).runTestGen as Fn,
+    load: () => gatedLoad('test.gen', async () => (await import('../test-gen.js')).runTestGen as Fn, 0),
   }),
 ];
 
@@ -136,7 +136,7 @@ export const TRIAGE_RECORDS: CommandRecord[] = [
       },
       { flags: '--json', help: 'Output evaluations as JSON (no prompts)' },
     ],
-    load: async () => (await import('../triage.js')).runTriage as Fn,
+    load: () => gatedLoad('triage', async () => (await import('../triage.js')).runTriage as Fn, 1),
   }),
 ];
 

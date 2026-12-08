@@ -48,6 +48,35 @@ export const TOOL_PARTS: Readonly<Record<string, PartId>> = {
   queue_stop: 'queue',
   queue_status: 'queue',
   review: 'review',
+  digest: 'review',
+  triage: 'contracts',
+  test_gen: 'contracts',
+};
+
+// CLI commands (record ids) that belong to an optional part; other commands are core.
+// roles and evals have no commands. digest.undo and style.decide stay core: approvals and undo.
+export const COMMAND_PARTS: Readonly<Record<string, PartId>> = {
+  'db.status': 'db',
+  'db.inspect': 'db',
+  'db.diff': 'db',
+  'db.sync': 'db',
+  'db.ui': 'db',
+  studio: 'studio',
+  'queue.start': 'queue',
+  'queue.stop': 'queue',
+  'queue.pause': 'queue',
+  'queue.status': 'queue',
+  'runs.list': 'queue',
+  'runs.show': 'queue',
+  stop: 'queue',
+  triage: 'contracts',
+  'test.gen': 'contracts',
+  review: 'review',
+  'digest.list': 'review',
+  'digest.seen': 'review',
+  'design.check': 'design',
+  'style.scan': 'style',
+  'style.show': 'style',
 };
 
 // Returns the "part is off" text for a tool, or null when it may run.

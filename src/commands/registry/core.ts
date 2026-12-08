@@ -1,7 +1,7 @@
 // Records for the core commands (init, setup, status, ...).
 import { InvalidArgumentError } from 'commander';
 import { assignableRoles, MCP_TOOLS } from '../../modules/state/index.js';
-import { record, type Fn } from './plan.js';
+import { gatedLoad, record, type Fn } from './plan.js';
 import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 type Opts = Record<string, any>;
@@ -248,7 +248,7 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
       { flags: '--task <id>', help: 'Only the lane holding this task' },
       { flags: '--clear', help: 'Remove the stop flag' },
     ],
-    load: async () => (await import('../stop.js')).runStop as Fn,
+    load: () => gatedLoad('stop', async () => (await import('../stop.js')).runStop as Fn, 0),
   }),
 ];
 

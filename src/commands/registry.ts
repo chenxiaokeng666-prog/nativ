@@ -11,6 +11,26 @@ async function gate(id: PartId, dir?: string) {
   requirePart(loadSettings(path.resolve(dir || process.cwd())).parts, id);
 }
 
+type Handler = (...a: unknown[]) => unknown;
+
+// Wraps a command handler so it stops when its part is off. dirIndex is the position of the
+// project folder argument; without it the folder comes from the options (--dir) or the cwd.
+export function gated(command: string, load: () => Promise<Handler>, dirIndex?: number): Handler {
+  return async (...a) => {
+    const { COMMAND_PARTS } = await import('../modules/settings/index.js');
+    const id = COMMAND_PARTS[command];
+    if (!id) throw new Error(`Command ${command} has no part`);
+    await gate(id, folderArg(a, dirIndex));
+    return (await load())(...a);
+  };
+}
+
+function folderArg(args: unknown[], dirIndex?: number): string | undefined {
+  if (dirIndex !== undefined) return args[dirIndex] as string | undefined;
+  const last = args[args.length - 1] as { dir?: string } | undefined;
+  return last?.dir;
+}
+
 type DbModule = typeof import('./db.js');
 type QueueModule = typeof import('./queue.js');
 type RunsModule = typeof import('./runs.js');
