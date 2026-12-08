@@ -31,7 +31,8 @@ export async function loadDriver<T>(name: string, loader: () => Promise<T>): Pro
     // Only the driver itself missing counts; a missing dependency inside it is a real error.
     const message = (err as Error).message ?? '';
     const pkg = name.split('/')[0];
-    if (!message.includes(`'${pkg}`)) throw err;
+    const named = [`'${pkg}'`, `'${name}'`];
+    if (!named.some((quoted) => message.includes(quoted))) throw err;
     throw new Error(`The database driver "${name}" is not installed. Run: nativ parts on db`);
   }
 }
