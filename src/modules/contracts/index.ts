@@ -12,6 +12,7 @@ export * from '../../core/style/formatters.js';
 export * from '../../core/style/style-scan.js';
 export * from '../../core/style/style-slice.js';
 export * from '../../core/style/style-sources.js';
+export * from '../../core/style/style-health.js';
 export * from '../../core/style/style-store.js';
 export * from '../../core/test-generator.js';
 export * from '../../core/test-generator-types.js';

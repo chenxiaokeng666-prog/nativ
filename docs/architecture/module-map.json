@@ -178,6 +178,7 @@
         "style": [
           "src/core/style/conflicts.ts",
           "src/core/style/formatters.ts",
+          "src/core/style/style-health.ts",
           "src/core/style/style-scan.ts",
           "src/core/style/style-slice.ts",
           "src/core/style/style-sources.ts",
@@ -196,6 +197,7 @@
         "src/core/design-rules.ts",
         "src/core/style/conflicts.ts",
         "src/core/style/formatters.ts",
+        "src/core/style/style-health.ts",
         "src/core/style/style-scan.ts",
         "src/core/style/style-slice.ts",
         "src/core/style/style-sources.ts",
