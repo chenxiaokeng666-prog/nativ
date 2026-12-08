@@ -60,7 +60,7 @@ export function buildPlaybook(parts?: readonly string[]): string {
   let text = PM_PLAYBOOK;
   if (!isPartEnabled(parts, 'queue')) text = dropSection(text, 'Queue mode');
   if (!isPartEnabled(parts, 'review')) {
-    text = text.replace(REVIEW_STEP, ', or').replace(REVIEW_LINE, '');
+    text = text.replace(REVIEW_STEP, ' or').replace(REVIEW_LINE, '');
   }
   return text;
 }

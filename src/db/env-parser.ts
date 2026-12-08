@@ -10,7 +10,7 @@ import type {
   FragmentedConfig,
   TemplateDetectionResult,
 } from './types.js';
-import { MASK, parseEnvContent, loadEnvFiles } from '../core/env-files.js';
+import { MASK, parseEnvContent, loadEnvFiles } from '../modules/state/index.js';
 
 export { MASK, parseEnvContent, loadEnvFiles };
 

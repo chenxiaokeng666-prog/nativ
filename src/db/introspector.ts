@@ -28,6 +28,10 @@ export async function loadDriver<T>(name: string, loader: () => Promise<T>): Pro
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') throw err;
+    // Only the driver itself missing counts; a missing dependency inside it is a real error.
+    const message = (err as Error).message ?? '';
+    const pkg = name.split('/')[0];
+    if (!message.includes(`'${pkg}`)) throw err;
     throw new Error(`The database driver "${name}" is not installed. Run: nativ parts on db`);
   }
 }

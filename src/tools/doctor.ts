@@ -8,6 +8,7 @@ import {
   applySetup, defaultHasBinary, planSetup, checkCliHooks, checkHarnessIntegrity,
 } from '../modules/setup/index.js';
 import type { SetupOptions, CheckStatus } from '../modules/setup/index.js';
+import { loadSettings, enabledParts, isPartEnabled, PART_IDS } from '../modules/settings/index.js';
 import { checkCodeStyle } from '../modules/contracts/index.js';
 import { createProviders, providerCooldownRemaining } from '../modules/execution/index.js';
 import type { ProviderDeps } from '../modules/execution/index.js';
@@ -24,6 +25,7 @@ export interface DoctorReport {
   root: string;
   fixed: string[];
   checks: DoctorCheck[];
+  parts: { on: string[]; off: string[] };
 }
 
 export interface DoctorOptions extends SetupOptions {
@@ -120,7 +122,9 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
 
   // The harness itself: guardrail overrides, secrets in agent-read files, role guides, waiting lessons
   for (const f of checkHarnessIntegrity(root, { templatesDir: options.templatesDir })) add(f.id, f.status, f.message);
-  for (const f of checkCodeStyle(root)) add(f.id, f.status, f.message);
+  if (isPartEnabled(loadSettings(root).parts, 'style')) {
+    for (const f of checkCodeStyle(root)) add(f.id, f.status, f.message);
+  }
 
   // nativ hooks on every installed CLI
   for (const f of checkCliHooks(root, hasBinary)) add(f.id, f.status, f.message);
@@ -184,6 +188,11 @@ function reportLines(report: DoctorReport, options: DoctorOptions): string[] {
   return lines;
 }
 
+function partsOf(root: string): DoctorReport['parts'] {
+  const on = enabledParts(loadSettings(root).parts);
+  return { on, off: PART_IDS.filter((id) => !on.includes(id)) };
+}
+
 /** Runs the checks (and the repair with options.fix); prints nothing. */
 export async function runDoctorChecks(
   targetDirArg?: string,
@@ -203,6 +212,8 @@ export async function runDoctorChecks(
   }
 
   const checks = await collectChecks(root, options);
-  const report: DoctorReport = { ok: !checks.some((c) => c.status === 'fail'), root, fixed, checks };
+  const report: DoctorReport = {
+    ok: !checks.some((c) => c.status === 'fail'), root, fixed, checks, parts: partsOf(root),
+  };
   return { report, lines: reportLines(report, options) };
 }

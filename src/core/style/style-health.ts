@@ -1,5 +1,6 @@
-type CheckStatus = 'ok' | 'warn' | 'fail' | 'info';
 import { loadCodeStyle, styleStaleness } from './style-store.js';
+
+type CheckStatus = 'ok' | 'warn' | 'fail' | 'info';
 
 export interface StyleFinding { id: string; status: CheckStatus; message: string }
 
@@ -15,7 +16,9 @@ export function checkCodeStyle(root: string): StyleFinding[] {
   const findings: StyleFinding[] = [];
   const age = styleStaleness(root, file);
   if (age?.stale) {
-    const why = age.gone ? 'its scanned commit is no longer in history' : `it is ${age.behind} commits behind HEAD`;
+    const why = age.gone
+      ? 'its scanned commit is no longer in history'
+      : `it is ${age.behind} commits behind HEAD`;
     findings.push(...mk('stale', 'info', `The code style scan is stale: ${why}. Run \`nativ style scan\`.`));
   }
   const pending = file.decisions.filter((d) => d.status === 'pending');
