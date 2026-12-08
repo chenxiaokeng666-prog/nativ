@@ -322,6 +322,7 @@
     "deep: src/core/verify-timeout.ts -> src/core/settings/load.ts",
     "deep: src/core/web-guard.ts -> src/core/redact.ts",
     "deep: src/core/worktree-merge.ts -> src/core/root-resolver.ts",
+    "deep: src/db/env-parser.ts -> src/core/env-files.ts",
     "deep: src/governor/circuit-breaker.ts -> src/core/lock-manager.ts",
     "deep: src/governor/circuit-breaker.ts -> src/core/notify.ts",
     "deep: src/governor/circuit-breaker.ts -> src/core/plan-status.ts",
