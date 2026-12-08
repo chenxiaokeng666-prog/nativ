@@ -73,3 +73,7 @@ export async function runRunsShow(...a: Args<RunsModule['runRunsShow']>) {
 export async function runMcp(...a: Args<typeof import('./mcp.js')['runMcp']>) {
   return (await import('./mcp.js')).runMcp(...a);
 }
+
+export async function runParts(...a: Args<typeof import('./parts.js')['runParts']>) {
+  return (await import('./parts.js')).runParts(...a);
+}
