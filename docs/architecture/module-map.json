@@ -21,6 +21,7 @@
         "src/core/path-match.ts",
         "src/core/doc-paths.ts",
         "src/core/redact.ts",
+        "src/core/env-files.ts",
         "src/core/roles.ts",
         "src/core/agent-env.ts",
         "src/core/decider.ts",

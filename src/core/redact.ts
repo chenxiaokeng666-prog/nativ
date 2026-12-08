@@ -1,4 +1,4 @@
-import { MASK, loadEnvFiles } from '../db/env-parser.js';
+import { MASK, loadEnvFiles } from './env-files.js';
 
 const SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, MASK],
