@@ -18,6 +18,7 @@ import { loadSqlite } from './sqlite.js';
  * Never issues data-reading queries against user tables.
  *
  * Drivers are imported lazily so plain CLI commands don't pay for pg/mysql2 load time
+ */
  * or trigger node:sqlite's ExperimentalWarning.
 
 /** Loads a database driver; a missing package gives a plain message. */
@@ -30,7 +31,6 @@ export async function loadDriver<T>(name: string, loader: () => Promise<T>): Pro
     throw new Error(`The database driver "${name}" is not installed. Run: nativ parts on db`);
   }
 }
- */
 
 const CONNECT_TIMEOUT_MS = 8000;
 
