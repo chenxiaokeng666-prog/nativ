@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Optional parts.** Nine parts can be left out of a project: `contracts`, `db`, `studio`, `queue`, `roles`, `review`, `design`, `style` and `evals`. The core cannot be switched off. `nativ parts [list|on <part>|off <part>] [--json]` shows and changes the `parts` key in `.nativ/config.json`; a project without the key keeps every part on. `on` writes only that part's missing template files and never overwrites; `off` changes only the list. A command of a part that is off prints how to turn it on and exits 1. See the `nativ parts` section of the README.
 - **Hooks on every CLI.** Hooks for Gemini CLI, Codex CLI and Antigravity sit beside Claude Code's: `nativ hook check|context|event|inbox` take `--cli claude|gemini|codex|antigravity`, otherwise the CLI is read from the payload. `nativ init` and `nativ update` install them for each CLI found on PATH or named with a repeatable `--cli`, writing only nativ's own entries to each CLI's settings file. The same scope, stop, web and credential rules run on every CLI. The permission deny list stays in Claude Code's settings. A broken payload fails open.
 - **Plan check.** Five rules run on a task before it starts: tests a check runs are in the task's scope or created by a dependency; checks that run `dist/` build first; cited spec anchors exist; protected spec sections (marked `<!-- nativ:protected -->`, with `- Forbidden: <phrase>` lines) are not contradicted; and `Allow:` lines cite an existing anchor. `nativ validate --strict` reports the findings. `nativ task add` and `nativ task start` refuse a task the check rejects; a person at a terminal can override with `--skip-plan-check`.
 - **Shell-write guard.** The hook blocks worker shell commands that write into git-tracked files: `sed -i`, `perl -i`, inline `node` or `python` writes, and redirects or `tee` into tracked files. Formatters and builds are allowed. It follows the enforcement mode.
@@ -49,6 +50,9 @@
 
 ### Changed
 
+- **Parts in doctor and the playbook.** `nativ doctor` lists parts on and off, also in `--json`, and skips the code-style check when `style` is off. The session context and the project manager playbook leave out sections for parts that are off.
+- **Database drivers load on use.** A driver loads only when a database command needs it. A missing one fails with a message that names the driver.
+- **Boundary test refuses optional imports.** Core code importing an optional module fails `tests/test-module-boundaries.mjs`, with no baseline entry allowed.
 - **Module layout.** Every source file belongs to exactly one of 14 modules, each with a public entry at `src/modules/<name>/index.ts`. Behaviour is unchanged and old import paths still work.
 - **Boundary test.** `tests/test-module-boundaries.mjs` fails when a new deep import, forbidden module edge, core-to-optional import or module cycle appears. Existing violations are listed in `docs/architecture/boundary-baseline.json`, which may only shrink. Module cycles went from 7 to 0, and baseline entries from 861 to 726.
 - **Style drift check in guards.** The read-only style drift check now lives in the guards module, because the gate depends on it. Recording the style stays in the optional contracts part.

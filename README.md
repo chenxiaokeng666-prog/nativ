@@ -151,6 +151,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`design check`](#nativ-design-check) | Scan UI files for design-rule violations | You, Agent |
 | [`setup`](#nativ-setup) | Write or merge the Claude Code configuration | You |
 | [`profile`](#nativ-profile) | Inspect or switch ceremony profile (`prototype`, `solo`, `enterprise`) | You, Agent |
+| [`parts`](#nativ-parts) | List, turn on or turn off the optional parts | You, Agent |
 | [`doctor`](#nativ-doctor) | Check the integration and the harness; `--fix` repairs | You, Agent (read-only) |
 | [`models`](#nativ-models) | Provider access, each provider's models and each role's model; `--refresh` asks again; `--disconnect` removes a saved key | You, Agent (read-only); `--disconnect`: *You only* |
 | [`update`](#nativ-update) | Refresh directives, role guides and agents to the latest templates | You |
@@ -268,6 +269,24 @@ nativ profile enterprise --json       # Switch and return config as JSON
 | :--- | :--- |
 | `--json` | Output current or updated profile configuration as JSON |
 
+#### `nativ parts`
+
+Choose which optional parts this project uses. The core is always on and cannot be switched off. The optional parts are `contracts`, `db`, `studio`, `queue`, `roles`, `review`, `design`, `style` and `evals`.
+
+```bash
+nativ parts [list] [--json]     # every part, on or off
+nativ parts on <part>           # turn on; writes only that part's missing template files
+nativ parts off <part>          # turn off; changes only the list
+```
+
+The list is the `parts` key in `.nativ/config.json`. A project with no `parts` key has every part on, so existing projects do not change.
+
+- `on` never overwrites a file. Contracts writes `db_schema.json` and `api_contracts.json`, design writes `ui_specs.md` and the taste bundle, and roles writes the architect and documenter guides. The other parts write nothing.
+- `off` changes only the list. Files already written stay where they are.
+- A command or MCP tool of a part that is off prints "The <part> part is off for this project. Turn it on: nativ parts on <part>" and exits with code 1. These are gated: `db` (`db status`, `inspect`, `diff`, `sync`, `ui`), `studio`, `queue` (`queue start`, `stop`, `pause`, `status`, `runs list` and `show`, and `stop`), `contracts` (`triage` and `test gen`), `review` (`review`, `digest list` and `seen`), `design` (`design check`) and `style` (`style scan` and `show`).
+- Approvals and undo, `validate`, `propose-patch`, and escalation (`task escalate`, `escalation resolve`) stay in the core.
+- The session context and the project manager playbook leave out sections for parts that are off.
+
 #### `nativ doctor`
 
 Check the integration for drift (MCP server, hooks, permissions, agents, providers) and the harness itself: settings that switch the guardrails off (`disableAllHooks`, `bypassPermissions`), credentials in files agents read (file and line only), generic provider keys that nativ ignores (name and where, never the value), roles with no guide, and lessons waiting for approval.
@@ -286,6 +305,8 @@ nativ doctor [targetDir] [options]
 It also warns when the managed `.gitignore` block is missing (`--fix` adds it) and prints the `git rm --cached` command for nativ files already committed. It never runs that command.
 
 For each CLI it finds, doctor checks that nativ's hook entries are present and says how to fix a gap in plain words, usually `nativ update --cli <name>`. For Codex it reminds you to trust the hooks. For Gemini it says nativ cannot confirm that Gemini runs its hooks, because Gemini documents no switch for them.
+
+Doctor also lists the parts that are on and off (in `--json` too), and skips the code-style check when `style` is off.
 
 Run it after updating Claude Code or nativ.
 
@@ -1094,6 +1115,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | Key | Default | Meaning |
 | :--- | :--- | :--- |
 | `profile` | `solo` | Active ceremony profile: `prototype`, `solo` or `enterprise`. See [`nativ profile`](#nativ-profile) |
+| `parts` | every part on | The optional parts that are on. A missing key means all are on. See [`nativ parts`](#nativ-parts) |
 | `enforcement` | `warn` | Role enforcement mode: `warn`, `block` or `off`. See [Guardrails](#guardrails) |
 | `verifyPhases` | none | Checks run before every task's own command. See [Verification](#verification) |
 | `codeStyle.mode` | `warn` | `warn`, `block` or `off` for the line-length and comment check |

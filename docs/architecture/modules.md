@@ -143,10 +143,11 @@ with it. The cost: `tests/test-review-undo.mjs` gains one setup line that calls
 
 ## Core and optional parts
 
-Each module has a part. Core is always present. Other parts (db, contracts, queue, studio) can
-be left out of an install. Inside a module, optional parts mark globs that can be left out, such
-as golden evals in insights and design rules and style in contracts. Core code must not depend
-on an optional part.
+Each module has a part. Core is always present. The optional parts (contracts, db, studio, queue,
+roles, review, design, style and evals) can be left out of a project with `nativ parts`, which
+keeps the list in `.nativ/config.json`. Inside a module, optional parts mark globs that can be left
+out, such as golden evals in insights and design rules and style in contracts. Core code must not
+depend on an optional part.
 
 ### Style: the drift check is core, recording style is optional
 
@@ -241,8 +242,9 @@ The module map test reads the map and checks that:
 - each state file and undo kind has the single owner the map names.
 
 The test checks the map and the file ownership. `tests/test-module-boundaries.mjs` also reads the
-import statements in the source and fails on deep imports, forbidden edges, core-to-optional
-imports and module cycles that are not in `docs/architecture/boundary-baseline.json`.
+import statements in the source and fails on deep imports, forbidden edges and module cycles that
+are not in `docs/architecture/boundary-baseline.json`. A core-to-optional import fails with no
+baseline escape.
 
 ## Owner decisions of 2026-12-06
 
