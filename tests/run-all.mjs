@@ -76,6 +76,7 @@ const TSX_SUITES = [
   'part-gate-all', 'parts-command',
   'parts-templates',
   'parts-cli', 'session-parts', 'db-driver-missing',
+  'playbook-parts-text',
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
   'studio-team', 'studio-e2e-shell', 'studio-e2e-tasks', 'studio-e2e-flow', 'studio-e2e-home', 'studio-e2e-agents',
   'studio-brand', 'studio-topbar', 'studio-frame', 'studio-inspector', 'studio-worktrees',
