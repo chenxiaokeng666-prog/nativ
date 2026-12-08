@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadSettings, writeSettings, enabledParts, isPartId, PART_IDS, type PartId } from '../modules/settings/index.js';
 import { initProject } from '../tools/init.js';
+import { resolveState } from '../modules/state/index.js';
 
 export interface PartsOptions {
   json?: boolean;
@@ -24,7 +25,7 @@ export function partsReport(root: string): PartsReport {
 // Init skips files that exist, so this only adds what is missing.
 function writeMissingTemplates(root: string, id: PartId): void {
   if (!TEMPLATE_PARTS.includes(id)) return;
-  if (!fs.existsSync(path.join(root, '.ai'))) return;
+  if (!fs.existsSync(resolveState(root).stateDir)) return;
   initProject(root, {});
 }
 
