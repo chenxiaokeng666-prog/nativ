@@ -1,12 +1,12 @@
 // Lazy entry points for commands that pull in the Studio server, database or runner code.
 // Each wrapper loads its module on first call, so starting the CLI stays cheap.
-import path from 'node:path';
 import type { PartId } from '../modules/settings/index.js';
 
 type Args<T extends (...a: never[]) => unknown> = Parameters<T>;
 
 // First argument of every wrapped command is the optional project folder.
 async function gate(id: PartId, dir?: string) {
+  const path = await import('node:path');
   const { loadSettings, requirePart } = await import('../modules/settings/index.js');
   requirePart(loadSettings(path.resolve(dir || process.cwd())).parts, id);
 }
