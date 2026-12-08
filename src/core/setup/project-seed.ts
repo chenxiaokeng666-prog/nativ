@@ -76,6 +76,18 @@ export function seedSubagentGuides(templatesDir: string, root: string, overwrite
   return written;
 }
 
+/** Writes the named role guides that are missing; existing files are left alone. */
+export function seedRoleGuides(templatesDir: string, root: string, names: string[]): void {
+  const src = path.join(templatesDir, 'dot-ai', 'subagents');
+  const destDir = statePath(resolveState(root), 'subagentsDir');
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const file of names) {
+    const dest = path.join(destDir, file);
+    if (fs.existsSync(dest)) continue;
+    fs.writeFileSync(dest, stampManaged(fs.readFileSync(path.join(src, file), 'utf8')), 'utf8');
+  }
+}
+
 export interface GuideTarget {
   file: string;
   rel: string;

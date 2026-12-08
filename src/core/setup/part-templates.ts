@@ -3,8 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { detectProject, resolveState, statePath, type StateName } from '../../modules/state/index.js';
 import { getTemplatesDir } from './setup-planner.js';
-import { stampManaged } from './types.js';
-import { installTasteBundle, readStateTemplate, seedUiSpecs } from './project-seed.js';
+import { installTasteBundle, readStateTemplate, seedRoleGuides, seedUiSpecs } from './project-seed.js';
 
 const ROLE_GUIDES = ['architect.md', 'documenter.md'];
 
@@ -34,14 +33,7 @@ function writeDesign(root: string): void {
 }
 
 function writeRoles(root: string): void {
-  const src = path.join(getTemplatesDir(), 'dot-ai', 'subagents');
-  const destDir = statePath(resolveState(root), 'subagentsDir');
-  fs.mkdirSync(destDir, { recursive: true });
-  for (const file of ROLE_GUIDES) {
-    const dest = path.join(destDir, file);
-    if (fs.existsSync(dest)) continue;
-    fs.writeFileSync(dest, stampManaged(fs.readFileSync(path.join(src, file), 'utf8')), 'utf8');
-  }
+  seedRoleGuides(getTemplatesDir(), root, ROLE_GUIDES);
 }
 
 const WRITERS: Record<string, (root: string) => void> = {
