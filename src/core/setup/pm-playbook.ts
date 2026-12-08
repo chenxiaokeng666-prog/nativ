@@ -1,3 +1,5 @@
+import { isPartEnabled } from '../../modules/settings/parts.js';
+
 /**
  * The project manager's playbook. The SessionStart hook prints it into the main session only:
  * subagents load CLAUDE.md and AGENTS.md on every turn, so anything kept there is paid for by every worker.
@@ -42,3 +44,23 @@ After a worker proposes a lesson or plan change, run \`nativ review\` and carry 
 ## Talking to the human
 
 The human is the product owner, not a log reader. For a blocker, trade-off or escalation use four parts in plain words: what the user would see; why it happens, as simple cause and effect; what is affected and what is safe; two or three options with the best marked \`(Recommended)\`, plus one line on when the other option would be the better choice, then one direct question. Say "the app tried to link a record to an item that does not exist yet", not "foreign key constraint violation". Never paste stack traces; put raw output in a collapsed \`<details>\` block.`;
+
+const REVIEW_STEP = ' then \`nativ review\` (MCP: \`nativ_review\`), or';
+const REVIEW_LINE = '\nAfter a worker proposes a lesson or plan change, run \`nativ review\` and carry on.';
+
+function dropSection(text: string, heading: string): string {
+  const start = text.indexOf(`## ${heading}`);
+  const end = text.indexOf('\n## ', start + 1);
+  if (start < 0 || end < 0) return text;
+  return text.slice(0, start) + text.slice(end + 1);
+}
+
+/** The playbook without the sections of parts that are off; every part on gives PM_PLAYBOOK. */
+export function buildPlaybook(parts?: readonly string[]): string {
+  let text = PM_PLAYBOOK;
+  if (!isPartEnabled(parts, 'queue')) text = dropSection(text, 'Queue mode');
+  if (!isPartEnabled(parts, 'review')) {
+    text = text.replace(REVIEW_STEP, ', or').replace(REVIEW_LINE, '');
+  }
+  return text;
+}

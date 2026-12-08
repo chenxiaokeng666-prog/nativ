@@ -10,7 +10,9 @@ import type { SettingsRole } from '../settings/schema.js';
 import { detectDialect, formatHookAnswer } from '../hooks/dialect.js';
 import { normalizeHookInput } from '../hooks/dialect.js';
 import { recordConversation } from '../hooks/conversation-map.js';
-import { PM_PLAYBOOK } from './pm-playbook.js';
+import { buildPlaybook } from './pm-playbook.js';
+import { isPartEnabled } from '../../modules/settings/parts.js';
+import { loadSettings } from '../settings/load.js';
 
 interface PlanTask {
   id: string;
@@ -87,6 +89,15 @@ function roleTable(root: string): string {
   }
 }
 
+/** The parts setting; invalid settings keep every part on, and the role line reports the error. */
+function enabledPartsSetting(root: string): string[] | undefined {
+  try {
+    return loadSettings(root).parts;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A few lines of orientation for a new Claude Code session, or null when this is not a nativ project. */
 export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = process.env): string | null {
   const root = resolveProjectRoot(cwd);
@@ -112,7 +123,11 @@ export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = proces
   const open = openItems(root, tasks);
   if (open) lines.push(open);
   lines.push('Prefer the nativ_* MCP tools (or the `nativ` CLI). Do not edit .ai/ directly: escalate contract gaps with `nativ task escalate`.');
-  if (role === 'project manager') lines.push('', roleTable(root), '', PM_PLAYBOOK);
+  if (role === 'project manager') {
+    const parts = enabledPartsSetting(root);
+    if (isPartEnabled(parts, 'roles')) lines.push('', roleTable(root));
+    lines.push('', buildPlaybook(parts));
+  }
   return lines.join('\n');
 }
 
