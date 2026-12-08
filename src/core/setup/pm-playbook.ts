@@ -1,4 +1,4 @@
-import { isPartEnabled } from '../../modules/settings/parts.js';
+import { isPartEnabled } from '../../modules/settings/index.js';
 
 /**
  * The project manager's playbook. The SessionStart hook prints it into the main session only:

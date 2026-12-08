@@ -1,8 +1,7 @@
 // nativ parts [list|on <part>|off <part>]: show or change the optional parts of a project.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadSettings, writeSettings } from '../modules/settings/index.js';
-import { enabledParts, isPartId, PART_IDS, type PartId } from '../modules/settings/parts.js';
+import { loadSettings, writeSettings, enabledParts, isPartId, PART_IDS, type PartId } from '../modules/settings/index.js';
 import { initProject } from '../tools/init.js';
 
 export interface PartsOptions {

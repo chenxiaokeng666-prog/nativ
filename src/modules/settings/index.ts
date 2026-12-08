@@ -6,3 +6,4 @@ export * from '../../core/model-routing.js';
 export * from '../../core/prices.js';
 export * as settingsWrite from './settings-write.js';
 export * from './roles.js';
+export * from './parts.js';

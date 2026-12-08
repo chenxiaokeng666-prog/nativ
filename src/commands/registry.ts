@@ -1,8 +1,7 @@
 // Lazy entry points for commands that pull in the Studio server, database or runner code.
 // Each wrapper loads its module on first call, so starting the CLI stays cheap.
 import path from 'node:path';
-import { loadSettings } from '../modules/settings/index.js';
-import { requirePart, type PartId } from '../modules/settings/parts.js';
+import { loadSettings, requirePart, type PartId } from '../modules/settings/index.js';
 
 type Args<T extends (...a: never[]) => unknown> = Parameters<T>;
 

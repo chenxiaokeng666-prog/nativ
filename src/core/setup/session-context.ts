@@ -11,8 +11,7 @@ import { detectDialect, formatHookAnswer } from '../hooks/dialect.js';
 import { normalizeHookInput } from '../hooks/dialect.js';
 import { recordConversation } from '../hooks/conversation-map.js';
 import { buildPlaybook } from './pm-playbook.js';
-import { isPartEnabled } from '../../modules/settings/parts.js';
-import { loadSettings } from '../settings/load.js';
+import { isPartEnabled, loadSettings } from '../../modules/settings/index.js';
 
 interface PlanTask {
   id: string;
