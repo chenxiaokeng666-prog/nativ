@@ -1,4 +1,5 @@
 import { rolesOfKind } from '../../modules/state/index.js';
+import { PART_IDS, isPartId } from '../../modules/settings/parts.js';
 
 export type SettingsRole =
   'architect' | 'pm' | 'worker' | 'verifier' | 'explorer' | 'documenter' | 'researcher' | 'triage';
@@ -21,6 +22,7 @@ export interface Settings {
   review: { timeoutSeconds: number };
   benchmarks: { minRate: number; fewTasks: number; targets: Record<string, number> };
   activity: { retainDays: number; retainMegabytes: number };
+  parts: string[];
   studio: { home: { tiles: string[] | null; density: 'comfortable' | 'compact' } };
 }
 
@@ -45,6 +47,7 @@ export const SETTINGS_DEFAULTS: Settings = {
     targets: { firstTryRate: 0.8, fixAttempts: 1.5, minutesToVerified: 12, scopeViolations: 0 },
   },
   activity: { retainDays: 14, retainMegabytes: 100 },
+  parts: [...PART_IDS],
   studio: { home: { tiles: null, density: 'comfortable' } },
 };
 
@@ -139,6 +142,15 @@ function readStudio(root: Raw): Settings['studio'] {
   return { home: { tiles: tiles as string[] | null, density } };
 }
 
+function readParts(root: Raw): string[] {
+  const parts = root.parts;
+  if (parts === undefined) return [...PART_IDS];
+  if (!Array.isArray(parts) || !parts.every(isPartId)) {
+    throw new Error(`Setting parts must be a list of: ${PART_IDS.join(', ')}.`);
+  }
+  return [...new Set(parts as string[])];
+}
+
 function readChecks(checks: Raw): Settings['checks'] {
   return {
     timeoutSeconds: readInt(checks, 'timeoutSeconds', 'checks.timeoutSeconds', 10, 3600, 120),
@@ -184,6 +196,7 @@ export function parseSettings(rawConfig: unknown): Settings {
       retainMegabytes:
         readInt(activity, 'retainMegabytes', 'activity.retainMegabytes', 1, 100000, 100),
     },
+    parts: readParts(root),
     studio: readStudio(root),
   };
 }
