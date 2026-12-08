@@ -1,4 +1,4 @@
-import type { CheckStatus } from '../harness-integrity.js';
+type CheckStatus = 'ok' | 'warn' | 'fail' | 'info';
 import { loadCodeStyle, styleStaleness } from './style-store.js';
 
 export interface StyleFinding { id: string; status: CheckStatus; message: string }
