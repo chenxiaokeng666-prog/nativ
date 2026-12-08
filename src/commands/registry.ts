@@ -39,6 +39,11 @@ export async function runDbUi(...a: Args<DbModule['runDbUi']>) {
   return (await import('./db.js')).runDbUi(...a);
 }
 
+export async function runStudio(...a: Args<DbModule['runDbUi']>) {
+  gate('studio', a[0] as string | undefined);
+  return (await import('./db.js')).runDbUi(...a);
+}
+
 export async function runQueueStart(...a: Args<QueueModule['runQueueStart']>) {
   gate('queue', a[0] as string | undefined);
   return (await import('./queue.js')).runQueueStart(...a);

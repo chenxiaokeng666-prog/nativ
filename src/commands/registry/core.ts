@@ -152,6 +152,12 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     load: async () => (await import('../status.js')).runStatus as Fn,
   }),
   record({
+    id: 'parts', path: ['parts'], usage: 'parts [action] [part]',
+    description: 'List, turn on or turn off the optional parts (db, queue, studio, ...)',
+    options: [{ flags: '--json', help: 'Output the parts as JSON' }],
+    load: async () => (await import('../registry.js')).runParts as Fn,
+  }),
+  record({
     id: 'watch', path: ['watch'], usage: 'watch [targetDir]',
     description: 'Watch agent activity live: lanes, status and recent events',
     options: [
@@ -254,7 +260,7 @@ export const STUDIO_RECORDS: CommandRecord[] = [
       { flags: '-p, --port <port>', help: 'Port to listen on (default 4983)' },
       { flags: '--no-open', help: 'Do not open the browser automatically' },
     ],
-    load: async () => (await import('../registry.js')).runDbUi as Fn,
+    load: async () => (await import('../registry.js')).runStudio as Fn,
   }),
 ];
 
