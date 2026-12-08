@@ -1,6 +1,7 @@
 import { detectEngine, maskConnectionString, MASK, parseFirestoreUrl, sqlitePathFromUrl } from './env-parser.js';
 import type { DatabaseEngine } from './types.js';
 import { loadSqlite } from './sqlite.js';
+import { loadDriver } from './introspector.js';
 
 /**
  * Multi-Engine Live Data Studio Query and Mutation Engine.
@@ -125,7 +126,7 @@ function serializeRow(row: Record<string, unknown>): Record<string, unknown> {
 
 async function postgresFetch(url: string, entity: string, options: FetchDataOptions): Promise<FetchDataResult> {
   assertValidIdentifier(entity, 'table name');
-  const pg = (await import('pg')).default;
+  const pg = (await loadDriver('pg', () => import('pg'))).default;
   const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 8000, statement_timeout: 15000 });
   await client.connect();
 
@@ -200,7 +201,7 @@ async function postgresFetch(url: string, entity: string, options: FetchDataOpti
 
 async function postgresInsert(url: string, entity: string, record: Record<string, unknown>): Promise<InsertRecordResult> {
   assertValidIdentifier(entity, 'table name');
-  const pg = (await import('pg')).default;
+  const pg = (await loadDriver('pg', () => import('pg'))).default;
   const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 8000, statement_timeout: 15000 });
   await client.connect();
 
@@ -230,7 +231,7 @@ async function postgresInsert(url: string, entity: string, record: Record<string
 
 async function postgresUpdate(url: string, entity: string, primaryKey: string | number, updates: Record<string, unknown>): Promise<UpdateRecordResult> {
   assertValidIdentifier(entity, 'table name');
-  const pg = (await import('pg')).default;
+  const pg = (await loadDriver('pg', () => import('pg'))).default;
   const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 8000, statement_timeout: 15000 });
   await client.connect();
 
@@ -269,7 +270,7 @@ async function postgresUpdate(url: string, entity: string, primaryKey: string | 
 
 async function postgresDelete(url: string, entity: string, primaryKey: string | number): Promise<DeleteRecordResult> {
   assertValidIdentifier(entity, 'table name');
-  const pg = (await import('pg')).default;
+  const pg = (await loadDriver('pg', () => import('pg'))).default;
   const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 8000, statement_timeout: 15000 });
   await client.connect();
 
@@ -300,7 +301,7 @@ async function postgresDelete(url: string, entity: string, primaryKey: string | 
 
 async function mysqlFetch(url: string, entity: string, options: FetchDataOptions): Promise<FetchDataResult> {
   assertValidIdentifier(entity, 'table name');
-  const mysql = await import('mysql2/promise');
+  const mysql = await loadDriver('mysql2/promise', () => import('mysql2/promise'));
   const conn = await mysql.createConnection({ uri: url, connectTimeout: 8000 });
 
   try {
@@ -376,7 +377,7 @@ async function mysqlFetch(url: string, entity: string, options: FetchDataOptions
 
 async function mysqlInsert(url: string, entity: string, record: Record<string, unknown>): Promise<InsertRecordResult> {
   assertValidIdentifier(entity, 'table name');
-  const mysql = await import('mysql2/promise');
+  const mysql = await loadDriver('mysql2/promise', () => import('mysql2/promise'));
   const conn = await mysql.createConnection({ uri: url, connectTimeout: 8000 });
 
   try {
@@ -402,7 +403,7 @@ async function mysqlInsert(url: string, entity: string, record: Record<string, u
 
 async function mysqlUpdate(url: string, entity: string, primaryKey: string | number, updates: Record<string, unknown>): Promise<UpdateRecordResult> {
   assertValidIdentifier(entity, 'table name');
-  const mysql = await import('mysql2/promise');
+  const mysql = await loadDriver('mysql2/promise', () => import('mysql2/promise'));
   const conn = await mysql.createConnection({ uri: url, connectTimeout: 8000 });
 
   try {
@@ -447,7 +448,7 @@ async function mysqlUpdate(url: string, entity: string, primaryKey: string | num
 
 async function mysqlDelete(url: string, entity: string, primaryKey: string | number): Promise<DeleteRecordResult> {
   assertValidIdentifier(entity, 'table name');
-  const mysql = await import('mysql2/promise');
+  const mysql = await loadDriver('mysql2/promise', () => import('mysql2/promise'));
   const conn = await mysql.createConnection({ uri: url, connectTimeout: 8000 });
 
   try {
@@ -651,7 +652,7 @@ function resolveMongoId(id: string | number, ObjectIdClass?: any): any {
 
 async function mongoFetch(url: string, entity: string, options: FetchDataOptions): Promise<FetchDataResult> {
   assertValidIdentifier(entity, 'collection name');
-  const { MongoClient } = await import('mongodb');
+  const { MongoClient } = await loadDriver('mongodb', () => import('mongodb'));
   const client = new MongoClient(url, { serverSelectionTimeoutMS: 8000, connectTimeoutMS: 8000, appName: 'nativ-data' });
   await client.connect();
 
@@ -706,7 +707,7 @@ async function mongoFetch(url: string, entity: string, options: FetchDataOptions
 
 async function mongoInsert(url: string, entity: string, record: Record<string, unknown>): Promise<InsertRecordResult> {
   assertValidIdentifier(entity, 'collection name');
-  const { MongoClient } = await import('mongodb');
+  const { MongoClient } = await loadDriver('mongodb', () => import('mongodb'));
   const client = new MongoClient(url, { serverSelectionTimeoutMS: 8000, connectTimeoutMS: 8000, appName: 'nativ-data' });
   await client.connect();
 
@@ -724,7 +725,7 @@ async function mongoInsert(url: string, entity: string, record: Record<string, u
 
 async function mongoUpdate(url: string, entity: string, primaryKey: string | number, updates: Record<string, unknown>): Promise<UpdateRecordResult> {
   assertValidIdentifier(entity, 'collection name');
-  const { MongoClient, ObjectId } = await import('mongodb');
+  const { MongoClient, ObjectId } = await loadDriver('mongodb', () => import('mongodb'));
   const client = new MongoClient(url, { serverSelectionTimeoutMS: 8000, connectTimeoutMS: 8000, appName: 'nativ-data' });
   await client.connect();
 
@@ -751,7 +752,7 @@ async function mongoUpdate(url: string, entity: string, primaryKey: string | num
 
 async function mongoDelete(url: string, entity: string, primaryKey: string | number): Promise<DeleteRecordResult> {
   assertValidIdentifier(entity, 'collection name');
-  const { MongoClient, ObjectId } = await import('mongodb');
+  const { MongoClient, ObjectId } = await loadDriver('mongodb', () => import('mongodb'));
   const client = new MongoClient(url, { serverSelectionTimeoutMS: 8000, connectTimeoutMS: 8000, appName: 'nativ-data' });
   await client.connect();
 
@@ -775,7 +776,7 @@ async function mongoDelete(url: string, entity: string, primaryKey: string | num
 async function firestoreFetch(url: string, entity: string, options: FetchDataOptions): Promise<FetchDataResult> {
   assertValidIdentifier(entity, 'collection name');
   const config = parseFirestoreUrl(url);
-  const { Firestore } = await import('@google-cloud/firestore');
+  const { Firestore } = await loadDriver('@google-cloud/firestore', () => import('@google-cloud/firestore'));
   const firestore = new Firestore({
     projectId: config.projectId,
     ...(config.databaseId ? { databaseId: config.databaseId } : {}),
@@ -820,7 +821,7 @@ async function firestoreFetch(url: string, entity: string, options: FetchDataOpt
 async function firestoreInsert(url: string, entity: string, record: Record<string, unknown>): Promise<InsertRecordResult> {
   assertValidIdentifier(entity, 'collection name');
   const config = parseFirestoreUrl(url);
-  const { Firestore } = await import('@google-cloud/firestore');
+  const { Firestore } = await loadDriver('@google-cloud/firestore', () => import('@google-cloud/firestore'));
   const firestore = new Firestore({
     projectId: config.projectId,
     ...(config.databaseId ? { databaseId: config.databaseId } : {}),
@@ -838,7 +839,7 @@ async function firestoreInsert(url: string, entity: string, record: Record<strin
 async function firestoreUpdate(url: string, entity: string, primaryKey: string | number, updates: Record<string, unknown>): Promise<UpdateRecordResult> {
   assertValidIdentifier(entity, 'collection name');
   const config = parseFirestoreUrl(url);
-  const { Firestore } = await import('@google-cloud/firestore');
+  const { Firestore } = await loadDriver('@google-cloud/firestore', () => import('@google-cloud/firestore'));
   const firestore = new Firestore({
     projectId: config.projectId,
     ...(config.databaseId ? { databaseId: config.databaseId } : {}),
@@ -860,7 +861,7 @@ async function firestoreUpdate(url: string, entity: string, primaryKey: string |
 async function firestoreDelete(url: string, entity: string, primaryKey: string | number): Promise<DeleteRecordResult> {
   assertValidIdentifier(entity, 'collection name');
   const config = parseFirestoreUrl(url);
-  const { Firestore } = await import('@google-cloud/firestore');
+  const { Firestore } = await loadDriver('@google-cloud/firestore', () => import('@google-cloud/firestore'));
   const firestore = new Firestore({
     projectId: config.projectId,
     ...(config.databaseId ? { databaseId: config.databaseId } : {}),

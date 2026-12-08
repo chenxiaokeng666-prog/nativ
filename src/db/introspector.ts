@@ -19,6 +19,17 @@ import { loadSqlite } from './sqlite.js';
  *
  * Drivers are imported lazily so plain CLI commands don't pay for pg/mysql2 load time
  * or trigger node:sqlite's ExperimentalWarning.
+
+/** Loads a database driver; a missing package gives a plain message. */
+export async function loadDriver<T>(name: string, loader: () => Promise<T>): Promise<T> {
+  try {
+    return await loader();
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') throw err;
+    throw new Error(`The database driver "${name}" is not installed. Run: nativ parts on db`);
+  }
+}
  */
 
 const CONNECT_TIMEOUT_MS = 8000;
@@ -101,7 +112,7 @@ function formatPgType(row: {
 }
 
 async function createPostgresDriver(url: string): Promise<Driver> {
-  const pg = (await import('pg')).default;
+  const pg = (await loadDriver('pg', () => import('pg'))).default;
   const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: CONNECT_TIMEOUT_MS, statement_timeout: 15000 });
   await client.connect();
 
@@ -218,7 +229,7 @@ async function createPostgresDriver(url: string): Promise<Driver> {
 // ─── MySQL / MariaDB ──────────────────────────────────────────────────────────
 
 async function createMysqlDriver(url: string): Promise<Driver> {
-  const mysql = (await import('mysql2/promise')).default;
+  const mysql = (await loadDriver('mysql2/promise', () => import('mysql2/promise'))).default;
   const normalizedUrl = url.replace(/^(mysql2|mariadb):\/\//i, 'mysql://');
   const conn = await mysql.createConnection({ uri: normalizedUrl, connectTimeout: CONNECT_TIMEOUT_MS });
 
@@ -729,7 +740,7 @@ function firestoreType(value: unknown): string {
 // ─── MongoDB ───────────────────────────────────────────────────────────────────
 
 async function createMongoDriver(url: string): Promise<Driver> {
-  const { MongoClient } = await import('mongodb');
+  const { MongoClient } = await loadDriver('mongodb', () => import('mongodb'));
   const client = new MongoClient(url, {
     serverSelectionTimeoutMS: CONNECT_TIMEOUT_MS,
     connectTimeoutMS: CONNECT_TIMEOUT_MS,
@@ -790,7 +801,7 @@ async function createMongoDriver(url: string): Promise<Driver> {
 
 async function createFirestoreDriver(url: string): Promise<Driver> {
   const config = parseFirestoreUrl(url);
-  const { Firestore } = await import('@google-cloud/firestore');
+  const { Firestore } = await loadDriver('@google-cloud/firestore', () => import('@google-cloud/firestore'));
   // Emulator: plain-text gRPC with the emulator's owner token. Real projects: Application
   // Default Credentials resolved by the SDK — nativ never reads or stores key files.
   const firestore = new Firestore({
