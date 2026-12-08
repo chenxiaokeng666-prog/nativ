@@ -35,3 +35,32 @@ export function enabledParts(parts: readonly string[] | undefined): PartId[] {
 export function isPartEnabled(parts: readonly string[] | undefined, id: PartId): boolean {
   return enabledParts(parts).includes(id);
 }
+
+export function partOffMessage(id: PartId): string {
+  return `The ${id} part is off for this project. Turn it on: nativ parts on ${id}`;
+}
+
+// MCP tools that belong to an optional part; other tools are core.
+export const TOOL_PARTS: Readonly<Record<string, PartId>> = {
+  db_status: 'db',
+  db_inspect: 'db',
+  db_diff: 'db',
+  queue_stop: 'queue',
+  queue_status: 'queue',
+  review: 'review',
+};
+
+// Returns the "part is off" text for a tool, or null when it may run.
+export function toolPartError(parts: readonly string[] | undefined, toolName: string): string | null {
+  const id = TOOL_PARTS[toolName];
+  if (!id) return null;
+  if (isPartEnabled(parts, id)) return null;
+  return partOffMessage(id);
+}
+
+// Command gate: prints the message and exits 1 when the part is off.
+export function requirePart(parts: readonly string[] | undefined, id: PartId): void {
+  if (isPartEnabled(parts, id)) return;
+  console.error(partOffMessage(id));
+  process.exit(1);
+}
