@@ -1,7 +1,6 @@
 {
   "about": "Boundary violations known today. This list may only shrink.",
   "violations": [
-    "core-to-optional: src/core/harness-integrity.ts -> src/core/style/style-store.ts",
     "deep: src/commands/check.ts -> src/core/checks/docs-check.ts",
     "deep: src/commands/check.ts -> src/core/env-reads.ts",
     "deep: src/commands/check.ts -> src/core/root-resolver.ts",
@@ -153,7 +152,6 @@
     "deep: src/core/harness-integrity.ts -> src/core/enforcement.ts",
     "deep: src/core/harness-integrity.ts -> src/core/learnings.ts",
     "deep: src/core/harness-integrity.ts -> src/core/plan-changes.ts",
-    "deep: src/core/harness-integrity.ts -> src/core/style/style-store.ts",
     "deep: src/core/hooks/helper-model.ts -> src/core/activity/event-log.ts",
     "deep: src/core/hooks/helper-model.ts -> src/core/activity/event-types.ts",
     "deep: src/core/hooks/helper-model.ts -> src/core/activity/normalize.ts",
@@ -567,7 +565,6 @@
     "forbidden: execution -> cli (src/runner/milestone-finish.ts -> src/commands/task/task-add.ts)",
     "forbidden: execution -> cli (src/runner/pause-resume.ts -> src/commands/task/task-lifecycle.ts)",
     "forbidden: execution -> db (src/runner/transcript.ts -> src/db/env-parser.ts)",
-    "forbidden: setup -> contracts (src/core/harness-integrity.ts -> src/core/style/style-store.ts)",
     "forbidden: setup -> governance (src/core/harness-integrity.ts -> src/core/plan-changes.ts)",
     "forbidden: setup -> governance (src/core/setup/session-context.ts -> src/governor/store.ts)",
     "forbidden: setup -> guards (src/core/harness-integrity.ts -> src/core/enforcement.ts)",

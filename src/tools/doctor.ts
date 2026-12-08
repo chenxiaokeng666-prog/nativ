@@ -8,6 +8,7 @@ import {
   applySetup, defaultHasBinary, planSetup, checkCliHooks, checkHarnessIntegrity,
 } from '../modules/setup/index.js';
 import type { SetupOptions, CheckStatus } from '../modules/setup/index.js';
+import { loadCodeStyle, styleStaleness } from '../modules/contracts/index.js';
 import { createProviders, providerCooldownRemaining } from '../modules/execution/index.js';
 import type { ProviderDeps } from '../modules/execution/index.js';
 import {
@@ -17,6 +18,32 @@ import type { DoctorCheck } from './doctor-checks.js';
 
 export { analyzeMcpList, checkAntigravityHooks } from './doctor-checks.js';
 export type { DoctorCheck, CheckStatus };
+
+interface StyleFinding { id: string; status: CheckStatus; message: string }
+
+function checkCodeStyle(root: string): StyleFinding[] {
+  const mk = (id: string, status: CheckStatus, message: string): StyleFinding[] =>
+    [{ id: `style:${id}`, status, message }];
+  const { file, unreadable, problems } = loadCodeStyle(root);
+  if (unreadable) {
+    return mk('invalid', 'warn', `.ai/code_style.json cannot be used (${problems[0]}). `
+      + 'Fix it or run `nativ style scan` again.');
+  }
+  if (!file) return [];
+  const findings: StyleFinding[] = [];
+  const age = styleStaleness(root, file);
+  if (age?.stale) {
+    const why = age.gone ? 'its scanned commit is no longer in history' : `it is ${age.behind} commits behind HEAD`;
+    findings.push(...mk('stale', 'info', `The code style scan is stale: ${why}. Run \`nativ style scan\`.`));
+  }
+  const pending = file.decisions.filter((d) => d.status === 'pending');
+  if (pending.length) {
+    const rules = pending.map((d) => d.rule).join(', ');
+    findings.push(...mk('pending', 'info', `${pending.length} code style decisions are pending (${rules}): `
+      + 'nativ style decide <rule> --follow nativ|codebase'));
+  }
+  return findings;
+}
 
 export interface DoctorReport {
   ok: boolean;
@@ -119,6 +146,7 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
 
   // The harness itself: guardrail overrides, secrets in agent-read files, role guides, waiting lessons
   for (const f of checkHarnessIntegrity(root, { templatesDir: options.templatesDir })) add(f.id, f.status, f.message);
+  for (const f of checkCodeStyle(root)) add(f.id, f.status, f.message);
 
   // nativ hooks on every installed CLI
   for (const f of checkCliHooks(root, hasBinary)) add(f.id, f.status, f.message);
