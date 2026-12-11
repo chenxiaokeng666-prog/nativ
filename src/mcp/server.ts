@@ -5,7 +5,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { packageVersion } from '../core/version.js';
-import { MCP_TOOLS } from '../modules/state/index.js';
+import { MCP_TOOLS, resolveState, worktreeDirFor } from '../modules/state/index.js';
 import { loadSettings, toolPartError } from '../modules/settings/index.js';
 import { registerMcpResources, MCP_RESOURCES } from './resources.js';
 import { registerTaskTools } from './tools-task.js';
@@ -19,18 +19,20 @@ export { registerMcpResources, MCP_RESOURCES } from './resources.js';
 export { ESCALATION_TYPES } from './tools-parts.js';
 
 /**
- * Resolve the one worktree a task may be gated in: <root>/.worktrees/task-<taskId>.
+ * Resolve the one worktree a task may be gated in: the resolver's task worktree.
  * Any other path, a missing folder or a symlink escape is refused.
  */
 export function resolveTaskWorktree(root: string, taskId: string, requested: string): string {
-  const expected = path.join(path.resolve(root), '.worktrees', `task-${taskId}`);
+  const loc = resolveState(root);
+  const expected = worktreeDirFor(loc, taskId);
   if (path.resolve(root, requested) !== expected) {
     throw new Error(`worktree must be ${expected}`);
   }
   if (!fs.existsSync(expected)) {
     throw new Error(`worktree does not exist: ${expected}`);
   }
-  if (fs.realpathSync(expected) !== path.join(fs.realpathSync(root), '.worktrees', `task-${taskId}`)) {
+  const realBase = fs.realpathSync(loc.worktreesDir);
+  if (fs.realpathSync(expected) !== path.join(realBase, `task-${taskId}`)) {
     throw new Error('worktree resolves outside the project');
   }
   return expected;
@@ -43,7 +45,7 @@ export function resolveTaskWorktree(root: string, taskId: string, requested: str
 export function chooseCompleteDir(root: string, taskId: string, requested?: string): string {
   if (requested) return resolveTaskWorktree(root, taskId, requested);
   try {
-    return resolveTaskWorktree(root, taskId, path.join('.worktrees', `task-${taskId}`));
+    return resolveTaskWorktree(root, taskId, worktreeDirFor(resolveState(root), taskId));
   } catch {
     return path.resolve(root);
   }

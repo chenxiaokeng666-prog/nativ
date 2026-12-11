@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { resolveState } from '../modules/state/index.js';
 import { settingsWrite } from '../modules/settings/index.js';
 import { planStore } from '../modules/plan/index.js';
 import { linkWorktreeAiDirectory, linkWorktreeNodeModules } from '../core/root-resolver.js';
@@ -80,7 +81,7 @@ export function ensureMilestoneBranch(
     const made = git(root, ['branch', branch, createdFrom]);
     if (!made.ok) throw new Error(`Milestone branch ${branch} failed: ${made.out}`);
   }
-  const worktreeDir = path.join(root, '.worktrees', `milestone-${milestoneId}`);
+  const worktreeDir = path.join(resolveState(root).worktreesDir, `milestone-${milestoneId}`);
   ensureWorktree(root, worktreeDir, branch);
   state.branches = { ...state.branches, [milestoneId]: branch };
   return { branch, worktreeDir, createdFrom };

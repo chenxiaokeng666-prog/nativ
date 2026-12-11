@@ -7,6 +7,9 @@ import { ensureProjectId, registerProject, resolveState, worktreeDirFor }
   from '../src/modules/state/index.ts';
 import { startCheckout } from '../src/app/task-shared.ts';
 import { taskChanges } from '../src/core/activity/git-changes.ts';
+import { resolveTaskWorktree, chooseCompleteDir } from '../src/mcp/server.ts';
+import { toProjectRelative } from '../src/core/path-match.ts';
+import { worktreeList } from '../src/runner/worktree-list.ts';
 import { fromToolCall } from '../src/core/activity/normalize.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-markers-'));
@@ -42,6 +45,23 @@ const checks = {
     const ev = fromToolCall({ name: 'Bash' }, { root: repo, runId: 'r', cwd });
     assert.equal(ev.task?.id, 'x1');
     assert.equal(ev.task?.via, 'worktree');
+  },
+  mcpGateAcceptsOnlyResolverWorktree() {
+    assert.equal(resolveTaskWorktree(repo, 'x1', wt).toLowerCase(), wt.toLowerCase());
+    assert.equal(chooseCompleteDir(repo, 'x1').toLowerCase(), wt.toLowerCase());
+    assert.throws(() => resolveTaskWorktree(repo, 'x1', path.join(repo, '.worktrees', 'task-x1')));
+    assert.equal(chooseCompleteDir(repo, 'nope'), path.resolve(repo));
+  },
+  pathMatchMapsExternalWorktree() {
+    const rel = toProjectRelative(repo, path.join(wt, 'src', 'a.ts'), repo);
+    assert.equal(rel, 'src/a.ts');
+    assert.equal(toProjectRelative(repo, path.join(repo, 'b.ts'), repo), 'b.ts');
+  },
+  async worktreeListMarksExternalAgent() {
+    const { result } = await worktreeList(repo, { json: true });
+    const agent = result.find((w) => w.branch === 'agent/x1');
+    assert.equal(agent?.isAgentWorktree, true);
+    assert.equal(result.find((w) => w.branch !== 'agent/x1')?.isAgentWorktree, false);
   },
 };
 

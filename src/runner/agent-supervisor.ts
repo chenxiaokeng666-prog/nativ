@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveState, statePath } from '../modules/state/index.js';
+import { resolveState, statePath, worktreeDirFor } from '../modules/state/index.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { createPinnedAnthropicClient } from '../providers/claude-api.js';
 import { loadMasterPlan } from '../core/verifier.js';
@@ -259,7 +259,7 @@ export class AgentSupervisor extends EventEmitter {
     const requestedModel = explicitModel ?? (routedModel && engine === 'cli' ? routedModel : null);
     const timeoutSeconds = this.normalizeTimeout(options.timeoutSeconds);
     const useWorktree = options.useWorktree !== false;
-    const worktreeDir = useWorktree ? path.join(this.rootDir, '.worktrees', `task-${taskId}`) : this.rootDir;
+    const worktreeDir = useWorktree ? worktreeDirFor(resolveState(this.rootDir), taskId) : this.rootDir;
 
     const roleName = roleForTask(task);
     const runId = options.runId ?? randomUUID();
@@ -657,7 +657,7 @@ export class AgentSupervisor extends EventEmitter {
     }
   }
 
-  /** Creates `.worktrees/task-<id>` on `agent/task-<id>`, reusing an existing one. */
+  /** Creates the resolver's task worktree on `agent/task-<id>`, reusing an existing one. */
   private provisionWorktree(record: RunnerRecord, baseRef?: string): void {
     const worktreeDir = record.worktreeDir;
     const branch = record.branch!;
@@ -682,7 +682,7 @@ export class AgentSupervisor extends EventEmitter {
       } catch {}
     }
 
-    fs.mkdirSync(path.join(this.rootDir, '.worktrees'), { recursive: true });
+    fs.mkdirSync(path.dirname(worktreeDir), { recursive: true });
 
     // `-b` fails when the agent branch survived a previous run; reuse it instead.
     const addArgs = ['worktree', 'add', worktreeDir, '-b', branch, ...(baseRef ? [baseRef] : [])];
