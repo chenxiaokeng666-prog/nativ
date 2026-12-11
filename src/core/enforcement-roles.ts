@@ -3,7 +3,7 @@
  * researcher and documenter scope, and the PreToolUse payload reader.
  */
 
-import { resolveState, statePath, ROLE_TABLE } from '../modules/state/index.js';
+import { resolveState, statePath, worktreeDirFor, ROLE_TABLE } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveProjectRoot } from './root-resolver.js';
@@ -77,7 +77,7 @@ export function removeTaskUnlock(root: string, taskId: string): boolean {
 /** Whether a task works in its own worktree: the folder exists, or the writer's env says so. */
 function holdsWorktree(mainRoot: string, taskId: string): boolean {
   if (process.env.NATIV_TASK_ID === taskId && process.env.NATIV_WORKTREE) return true;
-  return fs.existsSync(path.join(mainRoot, '.worktrees', `task-${taskId}`));
+  return fs.existsSync(worktreeDirFor(resolveState(mainRoot), taskId));
 }
 
 /** A task agent is a non-architect subagent, or runs in a worktree or has the worktree env. */
@@ -97,12 +97,14 @@ export function checkWorktreeEscape(input: WriteCheckInput, mainRoot: string): W
   const rel = path.relative(path.resolve(mainRoot), path.resolve(input.cwd, input.filePath));
   if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
   const relPath = normalizeSlashes(rel);
-  if (/^\.worktrees(\/|$)/i.test(relPath)) return null;
+  const loc = resolveState(mainRoot);
+  const inWorktrees = path.relative(loc.worktreesDir, path.resolve(input.cwd, input.filePath));
+  if (!inWorktrees.startsWith('..') && !path.isAbsolute(inWorktrees)) return null;
   const held = loadInProgressTasks(mainRoot).filter(
     (t) => holdsWorktree(mainRoot, t.id) && t.targetFiles.some((target) => matchesTarget(relPath, target)),
   );
   if (!held.length) return null;
-  const dirs = held.map((t) => path.join(mainRoot, '.worktrees', `task-${t.id}`, relPath));
+  const dirs = held.map((t) => path.join(worktreeDirFor(loc, t.id), relPath));
   const reason = `${relPath} is the main-checkout copy of a file a worktree task owns. ` +
     `Write ${dirs.join(' or ')} instead.`;
   const taskIds = held.map((t) => t.id);
@@ -203,6 +205,38 @@ function denyOutput(reason: string): Record<string, unknown> {
   return { hookSpecificOutput: output };
 }
 
+function askOutput(reason: string): Record<string, unknown> {
+  const output = { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: reason };
+  return { hookSpecificOutput: output };
+}
+
+const SHELL_WRITE_VERB_RE =
+  /\b(tee|cp|mv|rm|touch|ln|Out-File|Set-Content|Add-Content|Remove-Item|Move-Item|Copy-Item)\b|\bsed\s+-\S*i/i;
+
+function escapeRe(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Text check only: a command naming the state folder by its full path with a write verb or a
+ * redirect. A path built from variables or encoded slips past it (a recorded residual risk).
+ */
+export function stateShellWriteReason(command: string, root: string): string | null {
+  const loc = resolveState(root);
+  const flat = command.replace(/\\/g, '/');
+  for (const dir of [loc.stateDir, loc.settingsDir]) {
+    const forms = [dir.replace(/\\/g, '/'), dir];
+    const named = forms.some((f) => flat.includes(f.replace(/\\/g, '/')) || command.includes(f));
+    if (!named) continue;
+    const redirect = new RegExp(`>>?\\s*['"]?${escapeRe(dir.replace(/\\/g, '/'))}`, 'i').test(flat);
+    if (redirect || SHELL_WRITE_VERB_RE.test(command)) {
+      return `nativ state enforcement: a shell command may not write into the state folder (${dir}). ` +
+        'Use nativ commands, or ask the human.';
+    }
+  }
+  return null;
+}
+
 /** Denies plan edit and escalation resolve from anyone but the architect, in every mode. */
 function checkArchitectVerbs(p: Record<string, unknown>): Record<string, unknown> | null {
   const input = p.tool_input as { command?: unknown } | null;
@@ -274,6 +308,9 @@ export function evaluateHookPayload(
   const reason = `nativ role enforcement: ${result.reason}`;
   if (result.decision === 'deny') {
     return { output: denyOutput(reason), result };
+  }
+  if (result.decision === 'ask') {
+    return { output: askOutput(reason), result };
   }
   return {
     output: {
