@@ -1,7 +1,7 @@
 // Where and forget use cases: report the state location, remove external state on purpose.
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveState, unregisterProject, clearProjectId } from '../modules/state/index.js';
+import { resolveState, unregisterProject, clearProjectId, LEGACY_DIRS } from '../modules/state/index.js';
 import type { StateLocation } from '../modules/state/index.js';
 import { planStore } from '../modules/plan/index.js';
 
@@ -28,7 +28,8 @@ export function folderSize(dir: string): number {
 
 export function whereReport(startDir?: string, home?: string): WhereReport {
   const loc = resolveState(startDir, { home });
-  const legacy = ['.ai', '.nativ'].some((d) => fs.existsSync(path.join(loc.projectRoot, d)));
+  const legacyDirs = [LEGACY_DIRS.state, LEGACY_DIRS.settings];
+  const legacy = legacyDirs.some((d) => fs.existsSync(path.join(loc.projectRoot, d)));
   return {
     mode: loc.mode,
     projectRoot: loc.projectRoot,
