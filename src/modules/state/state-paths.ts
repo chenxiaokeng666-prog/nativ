@@ -1,6 +1,10 @@
 // One resolver for state locations. Legacy mode only: .ai/, .nativ/ and .worktrees.
 import path from 'node:path';
-import { resolveMainRoot } from '../../core/root-resolver.js';
+import fs from 'node:fs';
+import { resolveGitMainRoot, resolveMainRoot } from '../../core/root-resolver.js';
+import { readProjectId } from './project-id.js';
+import { checkProject } from './project-registry.js';
+import { resolveStateHome } from './state-home.js';
 import { LEGACY_DIRS, STATE_NAMES, type StateKind, type StateName } from './state-names.js';
 
 export interface StateLocation {
@@ -12,8 +16,39 @@ export interface StateLocation {
   worktreesDir: string;
 }
 
-export function resolveState(startDir?: string): StateLocation {
+export interface ResolveOptions {
+  home?: string; // the nativ home; defaults to resolveStateHome()
+}
+
+function hasInTreeState(root: string): boolean {
+  return [LEGACY_DIRS.state, LEGACY_DIRS.settings].some((dir) => fs.existsSync(path.join(root, dir)));
+}
+
+// External mode needs a registered id for this exact checkout; otherwise null.
+function resolveExternal(startDir: string | undefined, home?: string): StateLocation | null {
+  const root = resolveGitMainRoot(startDir);
+  if (!root) return null;
+  const id = readProjectId(root);
+  if (!id) return null;
+  const nativHome = home ?? resolveStateHome();
+  if (checkProject(nativHome, id, root).status !== 'same') return null;
+  const stateDir = path.join(nativHome, 'projects', id);
+  return {
+    mode: 'external',
+    projectRoot: root,
+    projectId: id,
+    stateDir,
+    settingsDir: path.join(stateDir, 'local'),
+    worktreesDir: path.join(nativHome, 'worktrees', id),
+  };
+}
+
+export function resolveState(startDir?: string, options: ResolveOptions = {}): StateLocation {
   const projectRoot = resolveMainRoot(startDir);
+  if (!hasInTreeState(projectRoot)) {
+    const external = resolveExternal(startDir, options.home);
+    if (external) return external;
+  }
   return {
     mode: 'legacy',
     projectRoot,

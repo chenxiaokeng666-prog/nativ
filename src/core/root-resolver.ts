@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { LEGACY_DIRS } from '../modules/state/state-names.js';
 
 const { state: STATE_DIR, worktrees: WORKTREES_DIR } = LEGACY_DIRS;
@@ -77,6 +78,21 @@ export function resolveMainRoot(startDirArg?: string): string {
   if (idx !== -1 && fs.existsSync(path.join(start.slice(0, idx), STATE_DIR))) return start.slice(0, idx);
   const linked = linkedWorktreeMain(start);
   return linked ?? resolveProjectRoot(start);
+}
+
+/** Git top-level of the common dir: a linked worktree gives its main checkout. Null outside git. */
+export function resolveGitMainRoot(startDirArg?: string): string | null {
+  const cwd = path.resolve(startDirArg || process.cwd());
+  try {
+    const out = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return path.basename(out) === '.git' ? path.dirname(path.resolve(out)) : null;
+  } catch {
+    return null; // not a git repository, or git is missing
+  }
 }
 
 const isInside = (parent: string, child: string): boolean => {
