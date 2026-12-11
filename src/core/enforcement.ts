@@ -191,11 +191,38 @@ function verdict(
   return { decision: mode === 'block' ? 'deny' : 'warn', mode, rule, reason, root, relPath, taskIds };
 }
 
+function isUnderDir(dir: string, target: string): boolean {
+  const rel = path.relative(path.resolve(dir), target);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/** Local settings, and any key or certificate file under the state or worktrees folders. */
+function isStateSecret(root: string, abs: string): boolean {
+  const loc = resolveState(root);
+  if (isStatePath(loc, abs) === 'secret') return true;
+  const base = path.basename(abs).toLowerCase();
+  if (!base.endsWith('.key') && !base.endsWith('.pem')) return false;
+  return [loc.stateDir, loc.settingsDir, loc.worktreesDir].some((d) => isUnderDir(d, abs));
+}
+
+/** Reads and writes of state credentials are denied for every agent, tool and mode. */
+export function checkStateSecretAccess(input: WriteCheckInput): WriteCheckResult | null {
+  const root = resolveProjectRoot(input.cwd);
+  const abs = path.resolve(input.cwd, input.filePath);
+  if (!isStateSecret(root, abs)) return null;
+  const mode = input.mode ?? loadEnforcementMode(resolveMainRoot(input.cwd));
+  const reason = `${abs} is nativ credential state, which agents never read or write.`;
+  const relPath = toProjectRelative(root, abs, input.cwd);
+  return { decision: 'deny', mode, rule: 'secret_path', reason, root, relPath, taskIds: [] };
+}
+
 /** Judges a write by absolute path, so state kept outside the project is guarded like in-tree state. */
 function checkStateFolder(
   input: WriteCheckInput, root: string, mode: EnforcementMode, isArchitect: boolean,
 ): WriteCheckResult | null {
   const abs = path.resolve(input.cwd, input.filePath);
+  const secret = checkStateSecretAccess(input);
+  if (secret) return { ...secret, mode };
   const kind = isStatePath(resolveState(root), abs);
   if (!kind) return null;
   const base = { mode, root, relPath: toProjectRelative(root, abs, input.cwd), taskIds: [] as string[] };
