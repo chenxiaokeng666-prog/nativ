@@ -3,6 +3,7 @@ import { isNativRole } from './nativ-roles.js';
 import { toProjectRelative } from '../path-match.js';
 import { redactSecrets } from '../redact.js';
 import { resolveMainRoot } from '../root-resolver.js';
+import { resolveState, taskOfWorktree } from '../../modules/state/index.js';
 import {
   EVENT_LOG_VERSION,
   type ActivityEvent,
@@ -183,8 +184,7 @@ function toolData(
 }
 
 function worktreeTask(cwd: string): string | undefined {
-  const match = /(?:^|\/)\.worktrees\/task-([^/]+)/.exec(cwd.replace(/\\/g, '/'));
-  return match ? match[1] : undefined;
+  return taskOfWorktree(resolveState(cwd), cwd) ?? undefined;
 }
 
 function taskRef(id: string | undefined, via: EventTaskRef['via']): EventTaskRef | undefined {

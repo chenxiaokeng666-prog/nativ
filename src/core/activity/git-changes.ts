@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { ledgerBaseline } from '../task-ledger.js';
+import { resolveState, worktreeDirFor } from '../../modules/state/index.js';
 
 const DIFF_LIMIT = 1024 * 1024;
 
@@ -133,7 +134,7 @@ function countLines(file: string): number {
 }
 
 async function resolveBase(root: string, taskId: string) {
-  const wt = path.join(root, '.worktrees', `task-${taskId}`);
+  const wt = worktreeDirFor(resolveState(root), taskId);
   if (fs.existsSync(wt)) {
     const mainHead = (await git(root, ['rev-parse', 'HEAD'])).trim();
     const base = (await git(wt, ['merge-base', 'HEAD', mainHead])).trim();

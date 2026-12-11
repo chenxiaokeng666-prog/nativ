@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, worktreeDirFor } from '../../modules/state/index.js';
 import { taskChanges } from './git-changes.js';
 
 export interface AttemptFacts {
@@ -15,7 +16,8 @@ export interface AttemptFacts {
 export async function attemptFacts(root: string, taskId: string): Promise<AttemptFacts | null> {
   try {
     const changes = await taskChanges(root, taskId);
-    const cwd = changes.scope === 'worktree' ? path.join(root, '.worktrees', `task-${taskId}`) : root;
+    const wt = changes.scope === 'worktree';
+    const cwd = wt ? worktreeDirFor(resolveState(root), taskId) : root;
     const hash = createHash('sha256');
     let lines = 0;
     const files = [...changes.files].sort((a, b) => a.path.localeCompare(b.path));
