@@ -1,11 +1,11 @@
 import fs from 'node:fs';
-import { resolveState, statePath } from '../modules/state/index.js';
+import { LEGACY_DIRS, resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
 import { loadPlan } from '../core/lock-manager.js';
 import type { MasterPlan, MasterPlanMilestone, MasterPlanTask } from '../scanner/types.js';
 import { HttpError } from './http-utils.js';
 
-export const AI_DIR = '.ai'; // nativ-allow-state-literal: kept for older importers
+export const AI_DIR = LEGACY_DIRS.state; // kept for older importers
 export const TASK_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 export function readPlan(root: string): MasterPlan | null {
