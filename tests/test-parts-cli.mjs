@@ -9,7 +9,7 @@ import { projectConfigPath } from '../src/modules/settings/settings-write.ts';
 
 const parts = ALL_RECORDS.find((r) => r.id === 'parts');
 assert.ok(parts, 'parts command is registered');
-assert.equal(parts.cli.usage, 'parts [action] [part]');
+assert.equal(parts.cli.usage, 'parts [action] [part] [targetDir]');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'parts-cli-'));
 const file = projectConfigPath(root);
