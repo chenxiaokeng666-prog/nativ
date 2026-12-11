@@ -185,7 +185,7 @@ function verdict(
   return { decision: mode === 'block' ? 'deny' : 'warn', mode, rule, reason, root, relPath, taskIds };
 }
 
-/** Judges a write by absolute path, so state kept outside the project is guarded like `.ai/`. */
+/** Judges a write by absolute path, so state kept outside the project is guarded like in-tree state. */
 function checkStateFolder(
   input: WriteCheckInput, root: string, mode: EnforcementMode, isArchitect: boolean,
 ): WriteCheckResult | null {
