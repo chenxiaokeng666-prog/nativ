@@ -1,7 +1,6 @@
 // Shared types and plan helpers for the task use cases.
 import fs from 'node:fs';
-import path from 'node:path';
-import { resolvePerson } from '../modules/state/index.js';
+import { resolvePerson, resolveState, worktreeDirFor } from '../modules/state/index.js';
 import type { MasterPlan, MasterPlanTask, TaskOverride, TaskOverrideAction } from '../modules/state/index.js';
 import { resolveAgentId, planStore } from '../modules/plan/index.js';
 import { appendEvent, cleanText } from '../modules/insights/index.js';
@@ -36,7 +35,7 @@ export function editPlan(root: string, fn: (plan: MasterPlan, ctx: { abort(): vo
 
 /** The task's worktree when it has one, so its start commit is that branch's HEAD. */
 export function startCheckout(targetDir: string, taskId: string): string {
-  const worktree = path.join(targetDir, '.worktrees', `task-${taskId}`);
+  const worktree = worktreeDirFor(resolveState(targetDir), taskId);
   return fs.existsSync(worktree) ? worktree : targetDir;
 }
 
