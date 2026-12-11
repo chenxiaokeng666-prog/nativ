@@ -158,6 +158,17 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     load: async () => (await import('../registry.js')).runParts as Fn,
   }),
   record({
+    id: 'where', path: ['where'], usage: 'where [targetDir]',
+    description: 'Show where the project state lives, its size and mode',
+    options: [{ flags: '--json', help: 'Output the location as JSON' }],
+    load: async () => (await import('../state.js')).runWhere as Fn,
+  }),
+  record({
+    id: 'forget', path: ['forget'], usage: 'forget [targetDir]',
+    description: 'Remove the state kept outside the project (human only, interactive)',
+    load: async () => (await import('../state.js')).runForget as Fn,
+  }),
+  record({
     id: 'watch', path: ['watch'], usage: 'watch [targetDir]',
     description: 'Watch agent activity live: lanes, status and recent events',
     options: [
