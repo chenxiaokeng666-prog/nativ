@@ -91,7 +91,7 @@ const TSX_SUITES = [
   'studio-models', 'studio-plan-decide', 'studio-review-bulk-api', 'studio-right-panel', 'studio-settings-api',
   'studio-tiles', 'studio-transcript-api', 'studio-transcript',
   'studio-bento-responsive', 'studio-home-queue', 'plan-check',
-  'validate-strict', 'plan-check-refusal', 'module-boundaries', 'state-paths', 'state-home',
+  'validate-strict', 'plan-check-refusal', 'module-boundaries', 'state-paths', 'state-home', 'project-id',
   'undo-owners', 'entry-exports', 'app-task', 'app-plan-tools', 'app-task-actions', 'app-task-read',
   'app-usecases', 'page-registry', 'palette-commands',
 ];
