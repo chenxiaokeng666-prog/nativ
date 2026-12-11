@@ -10,6 +10,7 @@ export * from '../../scanner/detector.js';
 export * from '../../scanner/types.js';
 export * from './state-names.js';
 export * from './state-paths.js';
+export * from './state-home.js';
 export * from './command-policy.js';
 export { resolvePerson } from '../../core/identity.js';
 export { resolveGitHead } from '../../core/git-head.js';
