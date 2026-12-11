@@ -118,7 +118,9 @@ async function record(targetDir?: string, cli?: string): Promise<void> {
   await withTranscript(event, payload);
   const cwd = payloadCwd(payload) ? payloadCwd(payload) : process.cwd();
   const main = resolveMainRoot(targetDir ?? cwd);
-  if (appendEvent(main, event)) pruneDaily(main);
+  // No state of either kind: record nothing and create nothing.
+  if (!appendEvent(main, event)) return;
+  pruneDaily(main);
   captureToolEvent(main, event);
 }
 
