@@ -203,6 +203,11 @@ function denyOutput(reason: string): Record<string, unknown> {
   return { hookSpecificOutput: output };
 }
 
+function askOutput(reason: string): Record<string, unknown> {
+  const output = { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: reason };
+  return { hookSpecificOutput: output };
+}
+
 /** Denies plan edit and escalation resolve from anyone but the architect, in every mode. */
 function checkArchitectVerbs(p: Record<string, unknown>): Record<string, unknown> | null {
   const input = p.tool_input as { command?: unknown } | null;
@@ -274,6 +279,9 @@ export function evaluateHookPayload(
   const reason = `nativ role enforcement: ${result.reason}`;
   if (result.decision === 'deny') {
     return { output: denyOutput(reason), result };
+  }
+  if (result.decision === 'ask') {
+    return { output: askOutput(reason), result };
   }
   return {
     output: {

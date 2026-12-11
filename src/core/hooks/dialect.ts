@@ -25,6 +25,7 @@ export interface NormalizedHookInput {
 export type HookAnswer =
   | { kind: 'allow' }
   | { kind: 'deny'; reason: string }
+  | { kind: 'ask'; reason: string }
   | { kind: 'context'; text: string; event: HookEvent };
 
 const CLAUDE_EVENTS: Record<string, HookEvent> = {
@@ -179,6 +180,19 @@ function formatDeny(dialect: string, reason: string): object {
   };
 }
 
+// Gemini and Codex have no ask, so they get a deny that carries the reason.
+function formatAsk(dialect: string, reason: string): object {
+  if (dialect === 'antigravity') return { decision: 'ask', reason };
+  if (dialect === 'gemini' || dialect === 'codex') return formatDeny(dialect, reason);
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'ask',
+      permissionDecisionReason: reason,
+    },
+  };
+}
+
 function formatContext(dialect: string, event: HookEvent, body: string): object | null {
   if (!CONTEXT_EVENTS[dialect]?.includes(event)) return null;
   if (dialect === 'antigravity') return { injectSteps: [{ systemMessage: { systemMessage: body } }] };
@@ -192,9 +206,9 @@ export function formatHookAnswer(dialect: string, answer: HookAnswer): string | 
   if (answer.kind === 'allow') {
     return dialect === 'antigravity' ? JSON.stringify({ decision: 'auto_approve' }) : null;
   }
-  const out =
-    answer.kind === 'deny'
-      ? formatDeny(dialect, answer.reason)
-      : formatContext(dialect, answer.event, answer.text);
+  let out: object | null;
+  if (answer.kind === 'deny') out = formatDeny(dialect, answer.reason);
+  else if (answer.kind === 'ask') out = formatAsk(dialect, answer.reason);
+  else out = formatContext(dialect, answer.event, answer.text);
   return out ? JSON.stringify(out) : null;
 }

@@ -10,7 +10,7 @@
  * cannot understand is allowed.
  */
 
-import { resolveState, statePath, ROLE_TABLE } from '../modules/state/index.js';
+import { resolveState, statePath, isStatePath, LEGACY_DIRS, ROLE_TABLE } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isSecretPath } from './redact.js';
@@ -31,7 +31,7 @@ export type { EnforcementMode };
 export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
   | 'worktree_escape'
   | 'helper_model';
-export type EnforcementDecision = 'allow' | 'warn' | 'deny';
+export type EnforcementDecision = 'allow' | 'warn' | 'deny' | 'ask';
 
 export const DEFAULT_ENFORCEMENT_MODE: EnforcementMode = 'warn';
 
@@ -137,13 +137,16 @@ function underDir(relPath: string, dirRel: string): boolean {
 
 export function isNativSettingsPath(relPath: string, root: string = process.cwd()): boolean {
   const loc = resolveState(root);
-  return underDir(relPath, normalizeSlashes(path.relative(loc.projectRoot, loc.settingsDir)));
+  const current = normalizeSlashes(path.relative(loc.projectRoot, loc.settingsDir));
+  // The in-tree folder stays protected after the state moves out, so a planted copy is never trusted.
+  return underDir(relPath, current) || underDir(relPath, LEGACY_DIRS.settings);
 }
 
 /** Everything in the contract folder is written by nativ commands or the architect, never by a worker's file tools. */
 export function isProtectedContractPath(relPath: string, root: string = process.cwd()): boolean {
   const loc = resolveState(root);
-  return underDir(relPath, normalizeSlashes(path.relative(loc.projectRoot, loc.stateDir)));
+  const current = normalizeSlashes(path.relative(loc.projectRoot, loc.stateDir));
+  return underDir(relPath, current) || underDir(relPath, LEGACY_DIRS.state);
 }
 
 export function loadInProgressTasks(root: string): PlanTaskLite[] {
@@ -182,6 +185,27 @@ function verdict(
   return { decision: mode === 'block' ? 'deny' : 'warn', mode, rule, reason, root, relPath, taskIds };
 }
 
+/** Judges a write by absolute path, so state kept outside the project is guarded like `.ai/`. */
+function checkStateFolder(
+  input: WriteCheckInput, root: string, mode: EnforcementMode, isArchitect: boolean,
+): WriteCheckResult | null {
+  const abs = path.resolve(input.cwd, input.filePath);
+  const kind = isStatePath(resolveState(root), abs);
+  if (!kind) return null;
+  const base = { mode, root, relPath: toProjectRelative(root, abs, input.cwd), taskIds: [] as string[] };
+  if (kind === 'secret' || kind === 'settings') {
+    const what = kind === 'secret' ? 'credential' : 'settings';
+    const reason = `${abs} is nativ ${what} state, which agents never write. Ask the human to change it.`;
+    const rule = kind === 'secret' ? 'secret_path' : 'protected_path';
+    return { ...base, decision: 'deny', rule, reason };
+  }
+  const reason = `${abs} is protected nativ state (${kind}). Only the architect edits it, with the human's yes. ` +
+    'Propose a change with `nativ task propose-patch` or escalate with `nativ task escalate`.';
+  if (isArchitect) return { ...base, decision: 'ask', rule: 'protected_path', reason };
+  const decision = mode === 'block' ? 'deny' : 'ask';
+  return { ...base, decision, rule: 'protected_path', reason };
+}
+
 /**
  * Judges one file write. Never throws: unreadable state means "allow".
  * Order: secrets (everyone), `.ai/` contracts (non-architects), then the active task's target files.
@@ -205,6 +229,16 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
   const escape = checkWorktreeEscape(input, mainRoot);
   if (escape) return escape;
 
+  const role = (input.role ?? process.env[ROLE_ENV] ?? '').toLowerCase();
+  const isArchitect = ARCHITECT_ROLES.has(role);
+  // Paths the project-relative rules below already judge keep their messages.
+  const judgedBelow = relPath !== null
+    && (isSecretPath(relPath) || isNativSettingsPath(relPath, root) || isProtectedContractPath(relPath, root));
+  if (mode !== 'off' && !judgedBelow) {
+    const stateHit = checkStateFolder(input, root, mode, isArchitect);
+    if (stateHit) return stateHit;
+  }
+
   if (mode === 'off' || relPath === null) return allow;
 
   if (isSecretPath(relPath)) {
@@ -218,9 +252,6 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
         'or use `nativ db` for structure-only access.',
     );
   }
-
-  const role = (input.role ?? process.env[ROLE_ENV] ?? '').toLowerCase();
-  const isArchitect = ARCHITECT_ROLES.has(role);
 
   // The settings decide what the gate runs and how strict the hook is, so no agent edits them.
   if (isNativSettingsPath(relPath, root)) {

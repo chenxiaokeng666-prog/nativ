@@ -133,7 +133,8 @@ async function scopeAnswer(payload: Raw, fallbackCwd: string, options: HookCheck
     const input = target ? { ...asRaw(payload.tool_input), file_path: target } : payload.tool_input;
     const answer = await scopeOne({ ...payload, tool_input: input }, fallbackCwd, options);
     if (answer.kind === 'deny') return answer;
-    if (answer.kind === 'context') warning = answer;
+    if (answer.kind === 'ask') warning = answer;
+    if (answer.kind === 'context' && warning.kind !== 'ask') warning = answer;
   }
   return warning;
 }
@@ -155,7 +156,9 @@ async function scopeOne(payload: Raw, fallbackCwd: string, options: HookCheckOpt
 // Turns the Claude-shaped enforcement output into a shared answer.
 function answerFromOutput(output: object | null): HookAnswer {
   const out = asRaw(asRaw(output).hookSpecificOutput);
-  if (out.permissionDecision === 'deny') return deny(String(out.permissionDecisionReason ?? ''));
+  const reason = String(out.permissionDecisionReason ?? '');
+  if (out.permissionDecision === 'deny') return deny(reason);
+  if (out.permissionDecision === 'ask') return { kind: 'ask', reason };
   if (typeof out.additionalContext === 'string') {
     return { kind: 'context', text: out.additionalContext, event: 'pre-tool' };
   }
