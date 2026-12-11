@@ -1,9 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { LEGACY_DIRS } from '../modules/state/state-names.js';
+import {
+  LEGACY_DIRS,
+  checkProject,
+  readProjectId,
+  resolveStateHome,
+} from '../modules/state/index.js';
 
-const { state: STATE_DIR, worktrees: WORKTREES_DIR } = LEGACY_DIRS;
+// Read lazily: this file and the state index import each other.
+const dirs = () => LEGACY_DIRS;
 
 /**
  * Resolves the primary project root containing the .ai/ contract specifications.
@@ -15,15 +21,15 @@ export function resolveProjectRoot(startDirArg?: string): string {
   let current = path.resolve(startDirArg || process.cwd());
 
   // 1. Direct hit: .ai exists in the current directory
-  if (fs.existsSync(path.join(current, STATE_DIR))) {
+  if (fs.existsSync(path.join(current, dirs().state))) {
     return current;
   }
 
   // 2. Worktree directory convention (.worktrees/task-*)
-  const worktreeIdx = current.indexOf(path.join(WORKTREES_DIR));
+  const worktreeIdx = current.indexOf(path.join(dirs().worktrees));
   if (worktreeIdx !== -1) {
     const candidate = current.substring(0, worktreeIdx).replace(/[\\/]$/, '');
-    if (fs.existsSync(path.join(candidate, STATE_DIR))) {
+    if (fs.existsSync(path.join(candidate, dirs().state))) {
       return candidate;
     }
   }
@@ -44,7 +50,7 @@ export function resolveProjectRoot(startDirArg?: string): string {
           // gitDir points to /path/to/repo/.git/worktrees/task-xxx
           // Main repo is 2 levels up from the worktrees metadata folder
           const mainRepo = path.resolve(gitDir, '..', '..');
-          if (fs.existsSync(path.join(mainRepo, STATE_DIR))) {
+          if (fs.existsSync(path.join(mainRepo, dirs().state))) {
             return mainRepo;
           }
         }
@@ -57,14 +63,14 @@ export function resolveProjectRoot(startDirArg?: string): string {
   // 4. Upward traversal fallback (climb until we find .ai or filesystem root)
   let prev = '';
   while (current && current !== prev) {
-    if (fs.existsSync(path.join(current, STATE_DIR))) {
+    if (fs.existsSync(path.join(current, dirs().state))) {
       return current;
     }
     prev = current;
     current = path.dirname(current);
   }
 
-  return path.resolve(startDirArg || process.cwd());
+  return registeredGitRoot(startDirArg) ?? path.resolve(startDirArg || process.cwd());
 }
 
 /**
@@ -73,11 +79,20 @@ export function resolveProjectRoot(startDirArg?: string): string {
  */
 export function resolveMainRoot(startDirArg?: string): string {
   const start = path.resolve(startDirArg || process.cwd());
-  const marker = `${path.sep}${WORKTREES_DIR}${path.sep}`;
+  const marker = `${path.sep}${dirs().worktrees}${path.sep}`;
   const idx = `${start}${path.sep}`.indexOf(marker);
-  if (idx !== -1 && fs.existsSync(path.join(start.slice(0, idx), STATE_DIR))) return start.slice(0, idx);
+  if (idx !== -1 && fs.existsSync(path.join(start.slice(0, idx), dirs().state))) return start.slice(0, idx);
   const linked = linkedWorktreeMain(start);
   return linked ?? resolveProjectRoot(start);
+}
+
+/** The git main checkout when it carries an id registered for exactly that folder. */
+function registeredGitRoot(startDirArg?: string): string | null {
+  const root = resolveGitMainRoot(startDirArg);
+  if (!root) return null;
+  const id = readProjectId(root);
+  if (!id) return null;
+  return checkProject(resolveStateHome(), id, root).status === 'same' ? root : null;
 }
 
 /** Git top-level of the common dir: a linked worktree gives its main checkout. Null outside git. */
@@ -119,7 +134,7 @@ function linkedWorktreeMain(start: string): string | null {
     const gitDir = path.resolve(top, gitDirRaw);
     const common = fs.readFileSync(path.join(gitDir, 'commondir'), 'utf8').trim();
     const mainRepo = path.dirname(path.resolve(gitDir, common));
-    return isInside(mainRepo, top) && fs.existsSync(path.join(mainRepo, STATE_DIR)) ? mainRepo : null;
+    return isInside(mainRepo, top) && fs.existsSync(path.join(mainRepo, dirs().state)) ? mainRepo : null;
   } catch {
     // No commondir (a submodule, or not a worktree): not a linked worktree.
     return null;
@@ -132,8 +147,8 @@ function linkedWorktreeMain(start: string): string | null {
  * agent tools continue to work seamlessly.
  */
 export function linkWorktreeAiDirectory(worktreeDir: string, rootDir: string): boolean {
-  const rootAi = path.join(rootDir, STATE_DIR);
-  const targetAi = path.join(worktreeDir, STATE_DIR);
+  const rootAi = path.join(rootDir, dirs().state);
+  const targetAi = path.join(worktreeDir, dirs().state);
 
   if (!fs.existsSync(rootAi) || fs.existsSync(targetAi)) {
     return false;
@@ -156,7 +171,7 @@ export function linkWorktreeAiDirectory(worktreeDir: string, rootDir: string): b
  * delete original files in the project root. This guarantees only the link itself is removed.
  */
 export function safeUnlinkWorktreeAiDirectory(worktreeDir: string): boolean {
-  const targetAi = path.join(worktreeDir, STATE_DIR);
+  const targetAi = path.join(worktreeDir, dirs().state);
   try {
     const stat = fs.lstatSync(targetAi);
     if (stat.isSymbolicLink() || (process.platform === 'win32' && stat.isDirectory())) {
