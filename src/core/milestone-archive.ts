@@ -151,7 +151,7 @@ function resolveSuite(targetDir: string, check?: string): string {
   }
   if (CHECK_OVERRIDE_NAMES.test(command)) {
     throw new ArchiveRefusal(
-      'The check command must not set NATIV_CI_OVERRIDE or NATIV_HEADLESS_OVERRIDE.',
+      'The check command must not set NATIV_CI_OVERRIDE, NATIV_HEADLESS_OVERRIDE or NATIV_HOME.',
     );
   }
   return command;

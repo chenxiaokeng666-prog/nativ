@@ -125,7 +125,7 @@ export const TASK_VERIFICATION_KINDS: readonly VerificationKind[] = [
 ];
 
 /** Names that lift the human gate; a check command must never set them. */
-export const CHECK_OVERRIDE_NAMES = /NATIV_(CI|HEADLESS)_OVERRIDE/;
+export const CHECK_OVERRIDE_NAMES = /NATIV_(CI_OVERRIDE|HEADLESS_OVERRIDE|HOME\b)/;
 
 /** Lists every structural problem with a task; empty when the task is valid. */
 export const FIX_REASONS = ['regression', 'finding', 'gap'] as const;
@@ -154,7 +154,7 @@ export function validateMasterPlanTask(task: unknown): string[] {
   if (typeof t.description !== 'string') errors.push(`${label}: "description" must be a string`);
   if (typeof t.verificationCommand !== 'string') errors.push(`${label}: "verificationCommand" must be a string`);
   if (typeof t.verificationCommand === 'string' && CHECK_OVERRIDE_NAMES.test(t.verificationCommand)) {
-    errors.push(`${label}: "verificationCommand" must not set NATIV_CI_OVERRIDE or NATIV_HEADLESS_OVERRIDE`);
+    errors.push(`${label}: "verificationCommand" must not set NATIV_CI_OVERRIDE, NATIV_HEADLESS_OVERRIDE or NATIV_HOME`);
   }
   if (typeof t.assignedSubagent !== 'string' || !isSubagentType(t.assignedSubagent)) {
     errors.push(`${label}: "assignedSubagent" must be one of ${SUBAGENT_TYPES.join(', ')}`);

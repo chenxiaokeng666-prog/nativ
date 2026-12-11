@@ -272,8 +272,35 @@ function readsKey(simple: string): boolean {
   return PRINTER.test(simple) || SECRET_FILE.test(simple) || SEARCH_ALL.test(simple);
 }
 
+// An agent shell may not point nativ at another state folder.
+const HOME_ASSIGN = /NATIV_HOME\b["']?\s*[=,]/i;
+const SETTERS = 'export|setx?|set-item|new-item|setenvironmentvariable|env|declare|typeset';
+const HOME_SETTER = new RegExp(`\\b(${SETTERS})\\b[^;|&]*NATIV_HOME\\b`, 'i');
+const HOME_DRIVE = /\benv:\\?NATIV_HOME\b[^;|&]*=/i;
+
+function setsStateHome(command: string): boolean {
+  const flat = command.replace(/\s+/g, ' ');
+  const bare = flat.replace(/[`'"^]/g, '');
+  return [flat, bare].some((t) => HOME_ASSIGN.test(t) || HOME_SETTER.test(t) || HOME_DRIVE.test(t));
+}
+
+// Local settings and key files are never read or copied by an agent shell.
+const READERS = '(cat|type|get-content|gc|more|less|head|tail|cp|copy|copy-item|mv|move|move-item|sed|awk'
+  + '|grep|egrep|rg|select-string|sls|base64|xxd|od|strings|openssl|curl|scp|tar|zip|findstr|certutil'
+  + '|readfile\\w*|get-item|gi|iex|source)';
+const READER_RE = new RegExp(`(^|[\\s(\`/\\\\.])${READERS}(\\.exe)?(?=[\\s(]|$)`, 'i');
+const STATE_SECRET_FILE = /\.local\.json\b|\.pem\b|\.key\b/i;
+const REDIRECT_IN = /<\s*\S*(\.local\.json|\.pem|\.key)\b/i;
+
+function readsStateSecret(simple: string): boolean {
+  if (!STATE_SECRET_FILE.test(simple)) return false;
+  return READER_RE.test(simple) || REDIRECT_IN.test(simple);
+}
+
 export function credentialReadReason(command: string): string | null {
   const raw = command.replace(/\s+/g, ' ').trim();
+  if (setsStateHome(command)) return because('NATIV_HOME may not be set in an agent shell');
+  if (raw.split(/[;&|]+/).some(readsStateSecret)) return because('local settings or key file read');
   const full = normalize(command);
   if (STORE_PATTERNS.some((p) => p.test(full) || p.test(raw))) {
     return because('credential store command');
