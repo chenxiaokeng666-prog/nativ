@@ -86,3 +86,16 @@ export function isStatePath(loc: StateLocation, absPath: string): StateKind | nu
   }
   return best ? best.kind : null;
 }
+
+// Worktree folder of a task; the same shape in both layouts.
+export function worktreeDirFor(loc: StateLocation, taskId: string): string {
+  return path.join(loc.worktreesDir, `task-${taskId}`);
+}
+
+// Task id of a path inside a task worktree, or null when it is not in one.
+export function taskOfWorktree(loc: StateLocation, absPath: string): string | null {
+  const rel = path.relative(loc.worktreesDir, path.resolve(absPath));
+  if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  const first = rel.split(path.sep)[0];
+  return first.startsWith('task-') && first.length > 5 ? first.slice(5) : null;
+}

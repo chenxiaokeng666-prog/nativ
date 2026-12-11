@@ -7,6 +7,7 @@ import {
   safeUnlinkWorktreeAiDirectory,
   safeUnlinkWorktreeNodeModules,
 } from './root-resolver.js';
+import { resolveState, worktreeDirFor } from '../modules/state/index.js';
 
 export interface WorktreeMergeOutcome {
   merged: boolean;
@@ -36,7 +37,7 @@ function git(cwd: string, args: string[]): { ok: boolean; out: string } {
 }
 
 function remount(worktreeDir: string, rootDir: string): void {
-  linkWorktreeAiDirectory(worktreeDir, rootDir);
+  if (resolveState(rootDir).mode === 'legacy') linkWorktreeAiDirectory(worktreeDir, rootDir);
   linkWorktreeNodeModules(worktreeDir, rootDir);
 }
 
@@ -58,7 +59,8 @@ export function mergeAgentWorktree(
   options: { intoDir?: string } = {},
 ): WorktreeMergeOutcome {
   const mergeDir = options.intoDir ?? rootDir;
-  const worktreeDir = path.join(rootDir, '.worktrees', `task-${taskId}`);
+  const loc = resolveState(rootDir);
+  const worktreeDir = worktreeDirFor(loc, taskId);
   const branch = `agent/task-${taskId}`;
   const hasWorktree = fs.existsSync(path.join(worktreeDir, '.git'));
 

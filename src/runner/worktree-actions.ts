@@ -5,6 +5,8 @@ import pc from 'picocolors';
 import type { MasterPlan } from '../modules/state/index.js';
 import {
   resolveProjectRoot,
+  resolveState,
+  worktreeDirFor,
   linkWorktreeAiDirectory,
   safeUnlinkWorktreeAiDirectory,
   linkWorktreeNodeModules,
@@ -13,6 +15,11 @@ import {
 import { planStore } from '../modules/plan/index.js';
 
 export { worktreeList, type WorktreeInfo } from './worktree-list.js';
+
+// The .ai junction exists only in legacy mode; external state is found through git config.
+function mountAi(external: boolean, worktreeDir: string, rootDir: string): boolean {
+  return external ? false : linkWorktreeAiDirectory(worktreeDir, rootDir);
+}
 
 export function isGitRepo(targetDir: string): boolean {
   try {
@@ -109,12 +116,14 @@ export async function worktreeCreate(
     }
   }
 
-  const worktreeDir = path.join(rootDir, '.worktrees', `task-${taskId}`);
+  const loc = resolveState(rootDir);
+  const external = loc.mode === 'external';
+  const worktreeDir = worktreeDirFor(loc, taskId);
   const branchName = `agent/task-${taskId}`;
 
   if (fs.existsSync(path.join(worktreeDir, '.git'))) {
     // A real worktree: make sure its mounts survived (they are the first thing a manual cleanup removes).
-    const aiMounted = linkWorktreeAiDirectory(worktreeDir, rootDir);
+    const aiMounted = mountAi(external, worktreeDir, rootDir);
     linkWorktreeNodeModules(worktreeDir, rootDir);
     const msg = `Worktree already exists at: ${worktreeDir}`;
     if (options.json) {
@@ -152,7 +161,7 @@ export async function worktreeCreate(
       o.log(pc.cyan(`\n🌿 Spawning isolated Git Worktree for Task [${taskId}]...`));
     }
 
-    fs.mkdirSync(path.join(rootDir, '.worktrees'), { recursive: true });
+    fs.mkdirSync(loc.worktreesDir, { recursive: true });
 
     // Prune stale git worktrees so git worktree add does not fail on orphaned records
     try {
@@ -176,7 +185,7 @@ export async function worktreeCreate(
     }
 
     // Link/mount .ai contract directory into the worktree
-    const aiMounted = linkWorktreeAiDirectory(worktreeDir, rootDir);
+    const aiMounted = mountAi(external, worktreeDir, rootDir);
     linkWorktreeNodeModules(worktreeDir, rootDir);
 
     const result: WorktreeCreateResult = {
@@ -238,7 +247,9 @@ export async function worktreeRemove(
     return o.done(null);
   }
 
-  const worktreeDir = path.join(rootDir, '.worktrees', `task-${taskId}`);
+  const loc = resolveState(rootDir);
+  const external = loc.mode === 'external';
+  const worktreeDir = worktreeDirFor(loc, taskId);
   const branchName = `agent/task-${taskId}`;
 
   try {

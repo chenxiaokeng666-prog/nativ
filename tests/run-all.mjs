@@ -41,7 +41,7 @@ const NODE_SUITES = [
   'scorecard-fold', 'scorecard-refresh', 'scorecard-rollup', 'status-scorecard', 'stop-flag',
   'studio-scorecard-api', 'supervisor-pause', 'task-fixes', 'telemetry-attempts', 'triage-calibration',
   'undo-combined', 'verify-attempt-facts', 'verify-timeout-wiring', 'verify-timeout',
-  'violation-attribution', 'worktree-escape',
+  'violation-attribution', 'worktree-escape', 'worktree-outside',
   'usage-window', 'scorecard-unstarted', 'scorecard-not-recorded', 'helper-attribution',
   'helper-lanes', 'score-tasks-completed', 'queue-owner-controls',
   'holder-preference', 'model-discovery', 'model-prices', 'model-tiers', 'models-command',

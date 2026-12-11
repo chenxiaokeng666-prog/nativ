@@ -1,7 +1,7 @@
 import path from 'node:path';
 import pc from 'picocolors';
 import type { MasterPlanTask } from '../modules/state/index.js';
-import { resolveProjectRoot } from '../modules/state/index.js';
+import { resolveProjectRoot, resolveState, worktreeDirFor } from '../modules/state/index.js';
 import { CircuitBreaker } from '../modules/contracts/index.js';
 import { mergeAgentWorktree, WorktreeMergeError } from '../core/worktree-merge.js';
 import { Out, isGitRepo, loadPlan, type WorktreeOutcome } from './worktree-actions.js';
@@ -85,7 +85,7 @@ export async function worktreeMerge(
     o.log(pc.yellow(`⚠ Safe Merge Gatekeeper bypassed via --force.`));
   }
 
-  const worktreeDir = path.join(rootDir, '.worktrees', `task-${taskId}`);
+  const worktreeDir = worktreeDirFor(resolveState(rootDir), taskId);
   const branchName = `agent/task-${taskId}`;
 
   try {
