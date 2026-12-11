@@ -10,7 +10,7 @@
  * cannot understand is allowed.
  */
 
-import { resolveState, statePath, isStatePath, LEGACY_DIRS, ROLE_TABLE } from '../modules/state/index.js';
+import { resolveState, statePath, isStatePath, taskOfWorktree, LEGACY_DIRS, ROLE_TABLE } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isSecretPath } from './redact.js';
@@ -21,7 +21,7 @@ import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
 import { checkWorktreeEscape, isTaskUnlocked } from './enforcement-roles.js';
 
 export {
-  addTaskUnlock, evaluateHookPayload, extractWritePath, isTaskUnlocked, removeTaskUnlock,
+  addTaskUnlock, evaluateHookPayload, stateShellWriteReason, extractWritePath, isTaskUnlocked, removeTaskUnlock,
   type HookCheck,
 } from './enforcement-roles.js';
 
@@ -114,17 +114,23 @@ export function loadSafePeripherals(root: string): string[] {
 
 // ─── Path handling ─────────────────────────────────────────────────────────────────────────────────
 
-/** The task a working directory belongs to when it is inside `.worktrees/task-<id>`, else null. */
+/** The task a working directory belongs to when it is inside a task worktree, else null. */
 export function worktreeTaskId(root: string, cwd: string): string | null {
-  const rel = normalizeSlashes(path.relative(path.resolve(root), path.resolve(cwd)));
-  const match = /^\.worktrees\/task-([^/]+)/.exec(rel);
-  if (match) return match[1];
-  return worktreeTaskFromPath(cwd);
+  return worktreeTaskFromPath(cwd, root);
 }
 
-/** The task of a `.worktrees/task-<id>` folder anywhere in an absolute path, else null. */
-export function worktreeTaskFromPath(p: string): string | null {
-  const match = /\/\.worktrees\/task-([^/]+)/.exec(normalizeSlashes(path.resolve(p)));
+const LEGACY_WORKTREES_RE = new RegExp(`/${LEGACY_DIRS.worktrees.replace('.', '\\.')}/task-([^/]+)`);
+
+/**
+ * The task of a task worktree folder holding `p`, in either layout, else null. Without a root, only
+ * the in-tree layout can be told from the path alone.
+ */
+export function worktreeTaskFromPath(p: string, root?: string): string | null {
+  if (root) {
+    const found = taskOfWorktree(resolveState(root), p);
+    if (found) return found;
+  }
+  const match = LEGACY_WORKTREES_RE.exec(normalizeSlashes(path.resolve(p)));
   return match ? match[1] : null;
 }
 
@@ -276,7 +282,7 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
   if (isArchitect) return allow;
 
   const fromWorktree =
-    worktreeTaskId(root, input.cwd) ?? worktreeTaskFromPath(path.resolve(input.cwd, input.filePath));
+    worktreeTaskId(root, input.cwd) ?? worktreeTaskFromPath(path.resolve(input.cwd, input.filePath), root);
   let tasks: PlanTaskLite[];
   if (fromWorktree) {
     // Judge by the worktree's own task whatever its status; an unknown id has no scope.

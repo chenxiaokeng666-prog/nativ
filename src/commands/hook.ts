@@ -7,6 +7,7 @@ import {
   ARCHITECT_ROLE,
   ROLE_ENV,
   evaluateHookPayload,
+  stateShellWriteReason,
   isTaskUnlocked,
   loadInProgressTasks,
   worktreeTaskId,
@@ -113,7 +114,7 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
 // Every rule in order: stop flag, web, secret read, helper model, then file scope.
 async function decide(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
   const early = stopReason(payload, fallbackCwd) ?? webReason(payload, fallbackCwd)
-    ?? secretReason(payload, fallbackCwd);
+    ?? secretReason(payload, fallbackCwd) ?? stateShellReason(payload, fallbackCwd, options);
   if (early) return deny(early);
   const helper = await helperAnswer(payload, fallbackCwd, options);
   if (helper) return helper;
@@ -177,7 +178,7 @@ function stopReason(p: Raw, fallbackCwd: string): string | null {
   const root = resolveProjectRoot(cwd);
   const input = asRaw(p.tool_input);
   const written = typeof input.file_path === 'string' ? path.resolve(cwd, input.file_path) : null;
-  const worktreeTask = worktreeTaskId(root, cwd) ?? (written ? worktreeTaskFromPath(written) : null);
+  const worktreeTask = worktreeTaskId(root, cwd) ?? (written ? worktreeTaskFromPath(written, root) : null);
   const laneTasks = worktreeTask ? [worktreeTask] : loadInProgressTasks(root).map((t) => t.id);
   const flag = stopDenies(root, p.tool_name, laneTasks);
   return flag ? denyMessage(flag, laneTasks[0]) : null;
@@ -194,6 +195,16 @@ function webReason(p: Raw, fallbackCwd: string): string | null {
     emitViolationEvent(root, p, { rule: 'web_leak', mode: 'deny', tool, path: verdict.check });
   }
   return verdict.message;
+}
+
+/** A shell command that writes into the state folder is denied for every role while enforcement is on. */
+function stateShellReason(p: Raw, fallbackCwd: string, options: HookCheckOptions): string | null {
+  if (p.tool_name !== 'Bash' && p.tool_name !== 'PowerShell') return null;
+  const command = asRaw(p.tool_input).command;
+  if (typeof command !== 'string') return null;
+  const root = rootOf(p, fallbackCwd);
+  if ((options.mode ?? loadEnforcementMode(root)) === 'off') return null;
+  return stateShellWriteReason(command, root);
 }
 
 /** A shell command that reads the secret store is denied for every role and mode. */
