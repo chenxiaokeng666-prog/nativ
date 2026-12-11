@@ -152,7 +152,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     load: async () => (await import('../status.js')).runStatus as Fn,
   }),
   record({
-    id: 'parts', path: ['parts'], usage: 'parts [action] [part]',
+    id: 'parts', path: ['parts'], usage: 'parts [action] [part] [targetDir]',
     description: 'List, turn on or turn off the optional parts (db, queue, studio, ...)',
     options: [{ flags: '--json', help: 'Output the parts as JSON' }],
     load: async () => (await import('../registry.js')).runParts as Fn,
