@@ -47,8 +47,8 @@ const SECRET_SHAPES: Array<{ kind: string; pattern: RegExp; severity: 'fail' | '
 ];
 
 const SETTINGS_FILES = ['.claude/settings.json', '.claude/settings.local.json'];
-const AGENT_READ_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.mcp.json', '.nativ/config.json', ...SETTINGS_FILES]; /* nativ-allow-state-literal */
-const AGENT_READ_DIRS = ['.claude/agents', '.ai']; /* nativ-allow-state-literal */
+const AGENT_READ_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.mcp.json', ...SETTINGS_FILES];
+const AGENT_READ_DIRS = ['.claude/agents'];
 const SCANNED_EXT = new Set(['.md', '.json', '.html', '.txt', '.yaml', '.yml']);
 const MAX_SCAN_BYTES = 1_000_000;
 
@@ -126,9 +126,12 @@ function scanFile(root: string, file: string): IntegrityFinding[] {
 }
 
 function checkSecrets(root: string): IntegrityFinding[] {
+  const loc = resolveState(root);
   const files = [
     ...AGENT_READ_FILES.map((rel) => path.join(root, rel)),
+    statePath(loc, 'config'),
     ...AGENT_READ_DIRS.flatMap((rel) => listFiles(path.join(root, rel))),
+    ...listFiles(loc.stateDir),
   ];
   return files.flatMap((file) => scanFile(root, file));
 }
