@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { resolveState } from '../modules/state/index.js';
 /** Path normalising and target matching shared by the guards. */
 
 export const CASE_INSENSITIVE = process.platform === 'win32' || process.platform === 'darwin';
@@ -40,16 +41,25 @@ export function matchesTarget(relPath: string, target: string): boolean {
   return file === dir || (entry.endsWith('/') && file.startsWith(`${dir}/`));
 }
 
+// Path inside a worktree folder of the resolver, relative to that worktree; else null.
+function worktreeRelative(root: string, absolute: string): string | null {
+  const rel = path.relative(resolveState(root).worktreesDir, absolute);
+  if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  const parts = normalizeSlashes(rel).split('/');
+  return parts.length > 1 ? parts.slice(1).join('/') : null;
+}
+
 /**
- * Path relative to the project root with forward slashes. A path inside `.worktrees/task-<id>/` maps
+ * Path relative to the project root with forward slashes. A path inside a task worktree maps
  * to the same relative path in the main tree, so a worktree agent is judged by the same target files.
  * Returns null for paths outside the project.
  */
 export function toProjectRelative(root: string, filePath: string, cwd: string): string | null {
   const absolute = path.resolve(cwd, filePath);
+  const inWorktree = worktreeRelative(root, absolute);
+  if (inWorktree) return inWorktree;
   let rel = path.relative(path.resolve(root), absolute);
   if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
   rel = normalizeSlashes(rel);
-  const worktree = /^\.worktrees\/[^/]+\/(.+)$/.exec(rel);
-  return worktree ? worktree[1] : rel;
+  return rel;
 }

@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process';
 import pc from 'picocolors';
-import { resolveProjectRoot } from '../modules/state/index.js';
+import { resolveProjectRoot, resolveState, taskOfWorktree } from '../modules/state/index.js';
 import { Out, isGitRepo, type WorktreeOutcome } from './worktree-actions.js';
 
 export interface WorktreeInfo {
@@ -31,6 +31,7 @@ export async function worktreeList(
   try {
     const raw = execSync('git worktree list --porcelain', { cwd: rootDir, encoding: 'utf8' });
     const worktrees: WorktreeInfo[] = [];
+    const loc = resolveState(rootDir);
 
     const blocks = raw.trim().split('\n\n');
     for (const block of blocks) {
@@ -46,7 +47,7 @@ export async function worktreeList(
       }
 
       if (wtPath) {
-        const isAgent = wtPath.includes('.worktrees') || branch.startsWith('agent/task-');
+        const isAgent = taskOfWorktree(loc, wtPath) !== null || branch.startsWith('agent/task-');
         const match = branch.match(/^agent\/task-(.+)$/);
         worktrees.push({
           path: wtPath,
