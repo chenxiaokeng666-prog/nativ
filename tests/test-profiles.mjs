@@ -19,17 +19,20 @@ const dir = createTempProject();
 
 // Test 1: Default profile is enterprise
 assert.equal(loadProfile(dir), 'enterprise', 'default profile is enterprise');
-assert.equal(loadEnforcementMode(dir), 'warn', 'default enforcement in enterprise is warn');
+assert.equal(loadEnforcementMode(dir), 'block', 'default enforcement in enterprise is block');
+assert.equal(PROFILE_DEFAULTS.enterprise.enforcement, 'block', 'profile enforcement modes');
+assert.equal(PROFILE_DEFAULTS.solo.enforcement, 'block', 'profile enforcement modes');
+assert.equal(PROFILE_DEFAULTS.prototype.enforcement, 'warn', 'profile enforcement modes');
 
 // Test 2: Switch to prototype profile
 const protoSettings = setProfile(dir, 'prototype');
 assert.equal(protoSettings.profile, 'prototype');
-assert.equal(protoSettings.enforcement, 'off');
+assert.equal(protoSettings.enforcement, 'warn');
 assert.equal(protoSettings.governorMode, 'auto_adopt');
 assert.equal(protoSettings.testIntegrity, 'off');
 
 assert.equal(loadProfile(dir), 'prototype');
-assert.equal(loadEnforcementMode(dir), 'off', 'prototype mode relaxes enforcement to off');
+assert.equal(loadEnforcementMode(dir), 'warn', 'prototype mode relaxes enforcement to warn');
 
 // Test 3: TestIntegrityGuard respects prototype mode / testIntegrity: off
 const integrityReport = TestIntegrityGuard.evaluate(dir, 'task-01');
@@ -39,9 +42,9 @@ assert.match(integrityReport.message, /Test integrity check disabled/);
 // Test 4: Switch to solo profile
 const soloSettings = setProfile(dir, 'solo');
 assert.equal(soloSettings.profile, 'solo');
-assert.equal(soloSettings.enforcement, 'warn');
+assert.equal(soloSettings.enforcement, 'block');
 assert.equal(soloSettings.governorMode, 'auto_adopt');
-assert.equal(loadEnforcementMode(dir), 'warn', 'solo mode uses advisory warn enforcement');
+assert.equal(loadEnforcementMode(dir), 'block', 'solo mode blocks');
 
 // Test 5: CI Headless overrides
 // CI=true no longer opens the gate; only the explicit override does

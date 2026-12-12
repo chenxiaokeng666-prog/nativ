@@ -21,7 +21,7 @@ export interface ProfileSettings {
 export const PROFILE_DEFAULTS: Record<NativProfile, ProfileSettings> = {
   prototype: {
     profile: 'prototype',
-    enforcement: 'off',
+    enforcement: 'warn',
     governorMode: 'auto_adopt',
     testIntegrity: 'off',
     allowHeadlessBypass: true,
@@ -32,7 +32,7 @@ export const PROFILE_DEFAULTS: Record<NativProfile, ProfileSettings> = {
   },
   solo: {
     profile: 'solo',
-    enforcement: 'warn',
+    enforcement: 'block',
     governorMode: 'auto_adopt',
     testIntegrity: 'warn',
     allowHeadlessBypass: true,
@@ -45,7 +45,7 @@ export const PROFILE_DEFAULTS: Record<NativProfile, ProfileSettings> = {
   },
   enterprise: {
     profile: 'enterprise',
-    enforcement: 'warn',
+    enforcement: 'block',
     governorMode: 'guard',
     testIntegrity: 'block',
     allowHeadlessBypass: false,
@@ -83,9 +83,8 @@ export function resolveActiveProfileSettings(root: string): ProfileSettings {
       skippedCheck?: unknown;
     }>(fs.readFileSync(projectConfigPath(root), 'utf8'));
 
-    if (raw.enforcement === 'off' || raw.enforcement === 'warn' || raw.enforcement === 'block') {
-      base.enforcement = raw.enforcement;
-    }
+    if (raw.enforcement === 'off' || raw.enforcement === 'warn') base.enforcement = 'warn';
+    if (raw.enforcement === 'block') base.enforcement = 'block';
     if (raw.governorMode === 'auto_adopt' || raw.governorMode === 'guard') {
       base.governorMode = raw.governorMode;
     }
