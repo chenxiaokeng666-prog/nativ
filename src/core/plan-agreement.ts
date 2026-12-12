@@ -1,13 +1,26 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { parseJsonLoose, resolveState, statePath, type MasterPlan } from '../modules/state/index.js';
+import {
+  matchesTarget,
+  parseJsonLoose,
+  resolveState,
+  statePath,
+  type MasterPlan,
+} from '../modules/state/index.js';
+
+/** A goal the human agreed to, with the file areas it may change. */
+export interface PlanGoal {
+  id: string;
+  text: string;
+  areas: string[];
+}
 
 /** What the human agreed to: the milestones and, per milestone, its task ids. */
 export interface PlanAgreement {
   planHash: string;
   milestoneIds: string[];
   taskIds: Record<string, string[]>;
-  goals: unknown[];
+  goals: PlanGoal[];
   at: string;
   by: string | null;
 }
@@ -38,4 +51,34 @@ export function isInsideAgreement(root: string, taskId: string): boolean {
   const agreement = readAgreement(root);
   if (!agreement) return false;
   return Object.values(agreement.taskIds).some((ids) => ids.includes(taskId));
+}
+
+/** Parses `G1=<text>@<glob,glob>`; the last `@` splits text from areas. Throws on a bad value. */
+export function parseGoal(value: string): PlanGoal {
+  const eq = value.indexOf('=');
+  const at = value.lastIndexOf('@');
+  const id = eq > 0 ? value.slice(0, eq).trim() : '';
+  if (!/^G\d+$/.test(id)) throw new Error(`Goal id must look like G1: "${value}".`);
+  if (at < eq) throw new Error(`Goal ${id} needs "@<areas>" after its text.`);
+  const areas = value.slice(at + 1).split(',').map((a) => a.trim()).filter(Boolean);
+  if (!areas.length) throw new Error(`Goal ${id} needs at least one area.`);
+  return { id, text: value.slice(eq + 1, at).trim(), areas };
+}
+
+/** Parses every --goal value; goal ids must be unique. */
+export function parseGoals(values: string[]): PlanGoal[] {
+  const goals = values.map(parseGoal);
+  const seen = new Set<string>();
+  for (const goal of goals) {
+    if (seen.has(goal.id)) throw new Error(`Goal id ${goal.id} is given twice.`);
+    seen.add(goal.id);
+  }
+  return goals;
+}
+
+/** True when every file is inside at least one area of the goal. */
+export function goalCoversFiles(root: string, goalId: string, files: string[]): boolean {
+  const goal = readAgreement(root)?.goals.find((g) => g.id === goalId);
+  if (!goal) return false;
+  return files.every((file) => goal.areas.some((area) => matchesTarget(file, area)));
 }
