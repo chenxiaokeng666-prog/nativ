@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeExternalProject } from './helpers/external-project.mjs';
 
+for (const k of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY',
+  'NATIV_ANTHROPIC_API_KEY', 'NATIV_OPENAI_API_KEY', 'NATIV_GEMINI_API_KEY']) delete process.env[k];
+process.env.NATIV_PROVIDER_CHILD = '1';
+
 const project = makeExternalProject({ register: false });
 const { repo, home } = project;
 const { clearProjectId, readProjectId, readRegistry, LEGACY_DIRS, STATE_NAMES } =
@@ -36,21 +40,25 @@ assert.deepEqual(listing.blockers, []);
 assert.equal(readProjectId(repo), null);
 assert.ok(listing.targetDir.startsWith(path.join(home, 'projects')));
 
-// Blockers: task in progress, active worktree, running queue, Studio.
+// Blockers: dry-run lists them and --copy refuses, copying and registering nothing.
+const refuseCopy = (pattern) => {
+  assert.match(migrateDryRun(repo, home).blockers.join(), pattern);
+  assert.throws(() => migrateCopy(repo, home), pattern);
+  assert.equal(readProjectId(repo), null);
+  assert.equal(fs.existsSync(path.join(home, 'projects')), false);
+};
 writePlan('in_progress');
-assert.match(migrateDryRun(repo, home).blockers.join(), /Task in progress: t1/);
-assert.throws(() => migrateCopy(repo, home), /blocked/i);
-assert.equal(readProjectId(repo), null);
+refuseCopy(/Task in progress: t1/);
 writePlan('pending');
 const wtDir = path.join(repo, LEGACY_DIRS.worktrees, 'task-1');
 fs.mkdirSync(wtDir, { recursive: true });
-assert.match(migrateDryRun(repo, home).blockers.join(), /worktrees/i);
+refuseCopy(/worktrees/i);
 fs.rmSync(path.join(repo, LEGACY_DIRS.worktrees), { recursive: true });
 const queueFile = path.join(nativ, STATE_NAMES.queue.rel);
 fs.writeFileSync(queueFile, JSON.stringify({ pid: process.pid, host: 'cli' }));
-assert.match(migrateDryRun(repo, home).blockers.join(), /queue is running/);
+refuseCopy(/queue is running/);
 fs.writeFileSync(queueFile, JSON.stringify({ pid: process.pid, host: 'studio' }));
-assert.match(migrateDryRun(repo, home).blockers.join(), /Studio is running/);
+refuseCopy(/Studio is running/);
 fs.rmSync(queueFile);
 
 // Copy: id, registry, copied files, manifest with hashes and verified false.

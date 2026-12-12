@@ -11,7 +11,7 @@ process.env.NATIV_PROVIDER_CHILD = '1';
 const project = makeExternalProject({ register: false });
 const { repo, home } = project;
 const state = await import('../src/modules/state/index.ts');
-const { migrateCopy, planRemoveOld, applyRemoveOld, defaultTrash, makeTrash } = await import('../src/app/index.ts');
+const { migrateCopy, planRemoveOld, applyRemoveOld, defaultTrash, makeTrash, moveInto } = await import('../src/app/index.ts');
 const { applyBlock, removeBlock } = await import('../src/core/setup/gitignore-block.ts');
 const { LEGACY_DIRS, STATE_NAMES, clearProjectId, resolveState } = state;
 
@@ -35,6 +35,30 @@ assert.throws(() => planRemoveOld(repo, home), /--copy/);
 assert.ok(fs.existsSync(ai) && fs.existsSync(nativ));
 
 migrateCopy(repo, home);
+// Each blocker makes remove-old refuse with the list, and nothing is moved.
+const blockedBy = (pattern) => {
+  const refused = planRemoveOld(repo, home);
+  assert.equal(refused.ok, false);
+  assert.match(refused.reason, pattern);
+  assert.ok(fs.existsSync(ai) && fs.existsSync(nativ));
+};
+const planFile = path.join(ai, STATE_NAMES.plan.rel);
+const writePlan = (status) => fs.writeFileSync(planFile,
+  JSON.stringify({ milestones: [{ id: 'm', tasks: [{ id: 't1', status }] }] }));
+writePlan('in_progress');
+blockedBy(/Task in progress: t1/);
+fs.writeFileSync(planFile, JSON.stringify({ milestones: [] }));
+const wtDir = path.join(repo, LEGACY_DIRS.worktrees);
+fs.mkdirSync(path.join(wtDir, 'task-1'), { recursive: true });
+blockedBy(/worktrees/i);
+fs.rmSync(wtDir, { recursive: true });
+const queueFile = path.join(nativ, STATE_NAMES.queue.rel);
+fs.writeFileSync(queueFile, JSON.stringify({ pid: process.pid, host: 'cli' }));
+blockedBy(/queue is running/);
+fs.writeFileSync(queueFile, JSON.stringify({ pid: process.pid, host: 'studio' }));
+blockedBy(/Studio is running/);
+fs.rmSync(queueFile);
+
 // A change after the copy fails the re-verify; everything stays in place.
 fs.writeFileSync(path.join(nativ, 'config.json'), '{"x":2}');
 const bad = planRemoveOld(repo, home);
@@ -68,6 +92,22 @@ const [stamp] = fs.readdirSync(path.join(home, 'trash', 'pid'));
 assert.equal(fs.readFileSync(path.join(home, 'trash', 'pid', stamp, 'stray', 'f.txt'), 'utf8'), 'kept');
 assert.equal(fs.existsSync(stray), false);
 assert.equal(typeof defaultTrash, 'function');
+
+// Across drives a failed copy keeps the original; the original goes only after the copy exists.
+const exdev = () => Object.assign(new Error('cross-device'), { code: 'EXDEV' });
+const keep = path.join(project.tmp, 'keep');
+fs.mkdirSync(keep);
+fs.writeFileSync(path.join(keep, 'f.txt'), 'safe');
+const failing = { rename: () => { throw exdev(); }, copy: () => { throw new Error('disk full'); } };
+assert.throws(() => moveInto(keep, path.join(project.tmp, 'dest1'), failing), /disk full/);
+assert.equal(fs.readFileSync(path.join(keep, 'f.txt'), 'utf8'), 'safe');
+const silent = { rename: failing.rename, copy: () => {} };
+assert.throws(() => moveInto(keep, path.join(project.tmp, 'dest2'), silent), /original was kept/);
+assert.ok(fs.existsSync(keep));
+const copying = { rename: failing.rename, copy: (from, to) => fs.cpSync(from, to, { recursive: true }) };
+moveInto(keep, path.join(project.tmp, 'dest3'), copying);
+assert.equal(fs.readFileSync(path.join(project.tmp, 'dest3', 'keep', 'f.txt'), 'utf8'), 'safe');
+assert.equal(fs.existsSync(keep), false);
 
 // Policy: the option is human-only.
 assert.ok(state.HUMAN_ONLY_OPTIONS.some((o) => o.command === 'migrate' && o.flag === '--remove-old'));

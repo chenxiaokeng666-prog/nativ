@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { LEGACY_DIRS, readProjectId, resolveState, resolveStateHome } from '../modules/state/index.js';
 import { removeBlock } from '../modules/setup/index.js';
-import { migrateVerify } from './migrate.js';
+import { findBlockers, migrateVerify } from './migrate.js';
 
 export type TrashFn = (paths: string[], id: string, home: string) => void;
 
@@ -13,20 +13,11 @@ export type RemovePlan =
   | { ok: false; reason: string }
   | { ok: true; projectRoot: string; projectId: string; paths: string[]; checked: number };
 
-function psQuote(p: string): string {
-  return `'${p.replace(/'/g, "''")}'`;
-}
-
 function systemTrash(file: string): boolean {
-  const isDir = fs.statSync(file).isDirectory();
   const run = (cmd: string, args: string[]): boolean =>
     spawnSync(cmd, args, { stdio: 'ignore' }).status === 0;
-  if (process.platform === 'win32') {
-    const call = isDir ? 'DeleteDirectory' : 'DeleteFile';
-    const script = `Add-Type -AssemblyName Microsoft.VisualBasic; `
-      + `[Microsoft.VisualBasic.FileIO.FileSystem]::${call}(${psQuote(file)}, 'OnlyErrorDialogs', 'SendToRecycleBin')`;
-    return run('powershell', ['-NoProfile', '-Command', script]);
-  }
+  // Windows has no safe system call: it can delete outright, so it uses the trash folder move.
+  if (process.platform === 'win32') return false;
   if (process.platform === 'darwin') {
     const script = `tell application "Finder" to delete POSIX file "${file.replace(/"/g, '\\"')}"`;
     return run('osascript', ['-e', script]);
@@ -35,14 +26,26 @@ function systemTrash(file: string): boolean {
 }
 
 // Rename first; across drives copy and then remove the original, so it is a move, never a loss.
-function moveInto(file: string, dir: string): void {
+export interface MoveOps {
+  rename: (from: string, to: string) => void;
+  copy: (from: string, to: string) => void;
+}
+
+const realOps: MoveOps = {
+  rename: fs.renameSync,
+  copy: (from, to) => fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true }),
+};
+
+export function moveInto(file: string, dir: string, ops: MoveOps = realOps): void {
   fs.mkdirSync(dir, { recursive: true });
   const to = path.join(dir, path.basename(file));
   try {
-    fs.renameSync(file, to);
+    ops.rename(file, to);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err;
-    fs.cpSync(file, to, { recursive: true, verbatimSymlinks: true });
+    // A throwing copy leaves the original untouched; it is removed only after the copy exists.
+    ops.copy(file, to);
+    if (!fs.existsSync(to)) throw new Error(`Copy to ${to} is missing; the original was kept.`);
     fs.rmSync(file, { recursive: true, force: true });
   }
 }
@@ -64,6 +67,8 @@ export const defaultTrash: TrashFn = makeTrash(systemTrash);
 export function planRemoveOld(startDir?: string, home = resolveStateHome()): RemovePlan {
   const loc = resolveState(startDir, { home });
   if (loc.mode === 'external') return { ok: false, reason: 'This project already keeps its state outside.' };
+  const blockers = findBlockers(loc);
+  if (blockers.length) return { ok: false, reason: `Migration blocked: ${blockers.join('; ')}` };
   const report = migrateVerify(startDir, home);
   if (!report.ok) return { ok: false, reason: `Verify failed: ${report.problems.join('; ')}` };
   const paths = [LEGACY_DIRS.state, LEGACY_DIRS.settings]

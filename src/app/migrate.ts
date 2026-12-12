@@ -107,7 +107,8 @@ function runningQueue(root: string): QueueRecord | null {
   return pidAlive(record.pid) ? record : null;
 }
 
-function findBlockers(loc: StateLocation): string[] {
+/** What makes copying or removing unsafe right now; empty when nothing is running. */
+export function findBlockers(loc: StateLocation): string[] {
   const blockers: string[] = [];
   const plan = planStore.readPlan(loc.projectRoot);
   const busy = (plan?.milestones ?? []).flatMap((m) => m.tasks).filter((t) => t.status === 'in_progress');
