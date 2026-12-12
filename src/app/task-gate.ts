@@ -10,8 +10,9 @@ import {
 } from '../modules/gate/index.js';
 import type { VerificationResult } from '../modules/gate/index.js';
 import { recordGateResult } from '../modules/governance/index.js';
-import { appendEvent, attemptFacts, cleanText, cleanPath } from '../modules/insights/index.js';
-import type { VerifyData } from '../modules/insights/index.js';
+import { appendEvent, attemptFacts, cleanText, cleanPath, readEvents } from '../modules/insights/index.js';
+import type { VerifyData, ActivityEvent } from '../modules/insights/index.js';
+import { undoLesson, recordDelivery } from '../modules/learning/index.js';
 import { CompleteInput, VerificationNote, CompleteInfo, CompleteResult, VerifyFailure } from './task-shared.js';
 import { blockTask } from './task-block.js';
 
@@ -56,6 +57,29 @@ export async function emitVerifyEvent(root: string, taskId: string, r: Verificat
     laneEvent(root, taskId, 'verify', data);
   } catch {
     // Activity logging is best effort.
+  }
+}
+
+/** Lesson ids the task received at `task next`, from the activity log. */
+function deliveredLessons(events: ActivityEvent[], taskId: string): string[] {
+  const ids = events
+    .filter((e) => e.kind === 'task' && e.task?.id === taskId)
+    .flatMap((e) => (e.data as { learningsDelivered?: string[] }).learningsDelivered ?? []);
+  return [...new Set(ids)];
+}
+
+/** On a task's first checked attempt, feeds its result to each lesson it was given. */
+export function updateLessonEffects(root: string, taskId: string, firstTry: boolean): void {
+  const events = readEvents(root).events;
+  const attempts = events.filter((e) => e.kind === 'verify' && e.task?.id === taskId);
+  if (attempts.length !== 1) return;
+  const at = new Date().toISOString();
+  for (const id of deliveredLessons(events, taskId)) {
+    // undoLesson serves as the locked, status-guarded writer.
+    const refusal = undoLesson(root, id, 'approved', (rec) => {
+      if (rec.effect) rec.effect = recordDelivery(rec.effect, firstTry, at);
+    });
+    if (refusal) process.stderr.write(`lesson effect not updated: ${refusal}\n`);
   }
 }
 
@@ -132,6 +156,7 @@ export async function runGate(
   const vResult = await runTaskVerification(task, { cwd: workDir, timeout: limit.ms, isolation: input.isolation });
   const timedOut = !vResult.success && isTimeout(vResult.error);
   await emitVerifyEvent(targetDir, taskId, vResult);
+  if (!isEarlyAbort(vResult)) updateLessonEffects(targetDir, taskId, vResult.success);
   if (isEarlyAbort(vResult)) {
     const reason = `Verification aborted early (exit code ${vResult.exitCode}) before any test ran.`;
     return { stop: { ok: false, code: 'aborted_early', reason, exitCode: vResult.exitCode } };
