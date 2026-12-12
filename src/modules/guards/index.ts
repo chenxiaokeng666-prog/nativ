@@ -18,3 +18,7 @@ export * from '../../core/style/style-drift.js';
 export * from '../../core/style/style-git.js';
 export * from '../../core/style/style-read.js';
 export * from '../../core/style/style-types.js';
+export * from '../../core/config-safety.js';
+export { checkPluginHooks } from '../../core/config-safety-hooks.js';
+export * from '../../core/secret-coverage.js';
+export * from '../../core/command-paths.js';

@@ -2,13 +2,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { resolveState, statePath } from '../modules/state/index.js';
-import { parseJsonLoose } from '../modules/guards/index.js';
+import { resolveState, statePath, redactSecrets } from '../modules/state/index.js';
+import {
+  parseJsonLoose, loadEnforcementMode, checkConfigSafety, checkPluginHooks, checkSecretCoverage,
+  collectCommandEntries, checkCommandPaths,
+} from '../modules/guards/index.js';
 import {
   SETUP_CLI_BINARIES, ANTIGRAVITY_HOOK_KEY, MCP_SERVER_NAME, AGENT_FILES, PLUGIN_INSTALL_STEP, firstToken,
 } from '../modules/setup/index.js';
 import type { CheckStatus } from '../modules/setup/index.js';
-import { loadSettings } from '../modules/settings/index.js';
+import { loadSettings, loadProfile } from '../modules/settings/index.js';
 import { checkAccess, PROVIDER_IDS, checkRoleModels } from '../modules/execution/index.js';
 import type { AccessResult, AccessMap, ProviderDeps } from '../modules/execution/index.js';
 
@@ -242,4 +245,77 @@ export function claudePluginChecks(root: string): DoctorCheck[] {
     return [{ id: 'claude-plugin', status: 'ok', message: 'The nativ Claude plugin is installed.' }];
   }
   return [{ id: 'claude-plugin', status: 'info', message: PLUGIN_INSTALL_STEP }];
+}
+
+export interface SafetyOptions {
+  /** Home folder holding the user's .claude settings; tests pass a temp folder. */
+  home?: string;
+  /** Folder with hooks/hooks.json of the nativ plugin, when known. */
+  pluginRoot?: string;
+  /** Names of ignored, untracked files; injectable for tests. */
+  listIgnored?: (root: string) => string[] | null;
+}
+
+interface SafetyLike {
+  id: string;
+  severity: string;
+  message: string;
+  fix: string;
+}
+
+export function defaultListIgnored(root: string): string[] | null {
+  const args = ['ls-files', '--others', '--ignored', '--exclude-standard'];
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 20_000 });
+  if (result.status !== 0) return null;
+  return result.stdout.split(/\r?\n/).filter(Boolean);
+}
+
+// Raw command text can hold secrets, so every message is redacted. Fix hints show, never apply.
+function safetyCheck(f: SafetyLike): DoctorCheck {
+  const status: CheckStatus = f.severity === 'ok' ? 'ok' : 'warn';
+  const fix = f.fix ? ` Fix: ${f.fix}` : '';
+  return { id: `safety:${f.id}`, status, message: redactSecrets(`${f.message}${fix}`), fixable: false };
+}
+
+function pluginHooksFile(pluginRoot: string | undefined): unknown {
+  if (!pluginRoot) return null;
+  return readJsonFile(path.join(pluginRoot, 'hooks', 'hooks.json'));
+}
+
+/** Safety group: report only. `doctor --fix` never applies these. */
+export function safetyChecks(root: string, options: SafetyOptions = {}): DoctorCheck[] {
+  const home = options.home ?? os.homedir();
+  const files: Array<[string, string]> = [
+    ['user', path.join(home, '.claude', 'settings.json')],
+    ['project', path.join(root, '.claude', 'settings.json')],
+    ['local', path.join(root, '.claude', 'settings.local.json')],
+  ];
+  const scopes = files.map(([scope, file]) => ({ scope, settings: readJsonFile(file) }));
+  const present = scopes.filter((s) => s.settings !== null);
+  const findings: SafetyLike[] = checkConfigSafety({
+    scopes: present,
+    enforcement: loadEnforcementMode(root),
+    prototype: loadProfile(root) === 'prototype',
+  });
+  const hookFindings = checkPluginHooks({
+    pluginHooks: pluginHooksFile(options.pluginRoot),
+    settings: present.map((s) => s.settings),
+  });
+  // Without a known plugin folder, a missing hooks file proves nothing.
+  findings.push(...hookFindings.filter((f) => options.pluginRoot || f.id !== 'plugin-hooks-missing'));
+
+  const entries = [
+    ...present.flatMap((s) => collectCommandEntries(s.settings, `${s.scope} settings`)),
+    ...collectCommandEntries(readJsonFile(path.join(root, '.mcp.json')), 'project .mcp.json'),
+  ];
+  findings.push(...checkCommandPaths(entries, { projectRoot: root, pluginRoot: options.pluginRoot }));
+
+  const checks = findings.map(safetyCheck);
+  const names = (options.listIgnored ?? defaultListIgnored)(root);
+  if (names === null) {
+    checks.push({ id: 'safety:secret-coverage', status: 'info', message: 'Secret file coverage was not ' +
+      'checked: git could not list ignored files.' });
+    return checks;
+  }
+  return [...checks, ...checkSecretCoverage(names).map(safetyCheck)];
 }

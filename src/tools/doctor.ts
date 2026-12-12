@@ -13,9 +13,9 @@ import { checkCodeStyle } from '../modules/contracts/index.js';
 import { createProviders, providerCooldownRemaining } from '../modules/execution/index.js';
 import type { ProviderDeps } from '../modules/execution/index.js';
 import {
-  accessChecks, checkAntigravityHooks, claudePluginChecks, hasClaudeProjectFiles, defaultMcpList, defaultRunVersion, analyzeMcpList, legacyKeyChecks,
+  safetyChecks, accessChecks, checkAntigravityHooks, claudePluginChecks, hasClaudeProjectFiles, defaultMcpList, defaultRunVersion, analyzeMcpList, legacyKeyChecks,
 } from './doctor-checks.js';
-import type { DoctorCheck } from './doctor-checks.js';
+import type { DoctorCheck, SafetyOptions } from './doctor-checks.js';
 
 export { analyzeMcpList, checkAntigravityHooks } from './doctor-checks.js';
 export type { DoctorCheck, CheckStatus };
@@ -38,6 +38,8 @@ export interface DoctorOptions extends SetupOptions {
   /** Runs `<command> --version`; injectable so tests need no real binaries. */
   runVersion?: (command: string, args: string[]) => { ok: boolean; output: string };
   providerDeps?: ProviderDeps;
+  /** Safety group inputs: home folder, plugin folder, ignored-file lister. */
+  safety?: SafetyOptions;
 }
 
 /** Collects every check without changing anything. */
@@ -162,6 +164,8 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
 
   for (const c of await accessChecks(root, options.providerDeps)) checks.push(c);
   for (const c of legacyKeyChecks(root)) checks.push(c);
+  // Safety findings show fix hints only; they are never fixable by --fix.
+  for (const c of safetyChecks(root, options.safety)) checks.push(c);
 
   const generic = findGenericKeys(root);
   if (generic.length) add('generic-keys', 'warn', genericKeyMessage(generic));
