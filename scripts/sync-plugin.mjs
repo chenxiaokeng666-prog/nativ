@@ -26,6 +26,9 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 export const PLUGIN_NAME = 'nativ';
 export const PLUGIN_DIR = 'plugin';
+// The CLI is bundled in the plugin, so nothing needs a global `nativ`. Quoted for paths with spaces.
+export const PLUGIN_BIN = '${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs';
+export const PLUGIN_CLI_COMMAND = `node "${PLUGIN_BIN}"`;
 
 const AGENT_FILES = ['architect.md', 'worker.md', 'verifier.md', 'explorer.md', 'researcher.md', 'documenter.md'];
 
@@ -69,9 +72,12 @@ function parseRepository(pkg) {
 
 /** One Claude Code hook group. The SessionStart flag keeps the plugin's copy silent when the project has its own. */
 function hookGroup(event, want) {
-  const command = event === 'SessionStart' ? `${want.command} --from-plugin` : want.command;
+  const base = `${PLUGIN_CLI_COMMAND} ${want.command.replace(/^nativ /, '')}`;
+  const command = event === 'SessionStart' ? `${base} --from-plugin` : base;
   const hook = { type: 'command', command, timeout: want.timeout };
   if (want.async !== undefined) hook.async = want.async;
+  // Plugin PreToolUse hooks fail open on a crash unless told to block (Claude Code 2.1.295 or newer).
+  if (event === 'PreToolUse') hook.onFailure = 'block';
   return { matcher: want.matcher, hooks: [hook] };
 }
 
@@ -82,7 +88,7 @@ export async function renderPlugin(root = repoRoot) {
   const { resolveCliInvocation } = await import(dist('setup-assets.js'));
   const { buildDesiredConfig, nativHookGroups } = await import(dist('setup/config-merger.js'));
 
-  // A plugin cannot know where nativ lives, so it always calls the bare `nativ` command (npm i -g @njeybe/nativ).
+  // Hook commands start from the bare `nativ` form; hookGroup swaps it for the bundled CLI.
   const desired = buildDesiredConfig(resolveCliInvocation({ command: 'nativ' }));
   const hookGroups = nativHookGroups(desired);
   const repo = parseRepository(pkg);
@@ -109,7 +115,7 @@ export async function renderPlugin(root = repoRoot) {
   );
   files.set(`${PLUGIN_DIR}/hooks/hooks.json`, json({ hooks: hooksByEvent }));
 
-  files.set(`${PLUGIN_DIR}/.mcp.json`, json({ mcpServers: { [PLUGIN_NAME]: { command: desired.mcpServer.command, args: desired.mcpServer.args } } }));
+  files.set(`${PLUGIN_DIR}/.mcp.json`, json({ mcpServers: { [PLUGIN_NAME]: { command: 'node', args: [PLUGIN_BIN, 'mcp'] } } }));
 
   // Inside a plugin, Claude Code names the MCP server's tools mcp__plugin_<plugin>_<server>__*, not mcp__<server>__*
   // (verified against Claude Code 2.1.284), so the agents' tool lists must use the plugin form.

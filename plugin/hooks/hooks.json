@@ -6,8 +6,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook check --cli claude",
-            "timeout": 10
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs\" hook check --cli claude",
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       }
@@ -18,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook context --cli claude --from-plugin",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs\" hook context --cli claude --from-plugin",
             "timeout": 10
           }
         ]
@@ -30,7 +31,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook inbox --cli claude",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs\" hook inbox --cli claude",
             "timeout": 10
           }
         ]
@@ -42,7 +43,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook event --cli claude",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs\" hook event --cli claude",
             "timeout": 10,
             "async": true
           }
@@ -53,7 +54,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook inbox --cli claude",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs\" hook inbox --cli claude",
             "timeout": 10
           }
         ]
@@ -65,7 +66,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook event --cli claude",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs\" hook event --cli claude",
             "timeout": 10,
             "async": true
           }
@@ -78,7 +79,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nativ hook event --cli claude",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs\" hook event --cli claude",
             "timeout": 10,
             "async": true
           }

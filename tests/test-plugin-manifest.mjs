@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { renderPlugin, findStaleFiles, PLUGIN_NAME, PLUGIN_DIR } from '../scripts/sync-plugin.mjs';
 import { buildDesiredConfig, resolveCliInvocation } from '../dist/core/setup-assets.js';
+import { PRE_TOOL_USE_MATCHER } from '../dist/core/setup/types.js';
 
 console.log('--- Starting Plugin Manifest Tests ---');
 
@@ -77,12 +78,25 @@ const frontmatter = (text) => Object.fromEntries((/^---\n([\s\S]*?)\n---/.exec(t
   const desired = buildDesiredConfig(resolveCliInvocation({ command: 'nativ' }));
   const hooks = readJson(`${PLUGIN_DIR}/hooks/hooks.json`);
   assert.deepEqual(Object.keys(hooks), ['hooks'], 'a plugin hooks file wraps the events in a top-level hooks key');
-  assert.deepEqual(hooks.hooks.PreToolUse, [{ matcher: desired.preToolUse.matcher, hooks: [{ type: 'command', command: 'nativ hook check --cli claude', timeout: 10 }] }]);
-  assert.deepEqual(hooks.hooks.SessionStart, [{ matcher: desired.sessionStart.matcher, hooks: [{ type: 'command', command: 'nativ hook context --cli claude --from-plugin', timeout: 10 }] }]);
-  assert.ok(!JSON.stringify(hooks).includes('CLAUDE_PLUGIN_ROOT'), 'nothing in the plugin depends on files bundled inside it');
+  const bin = '${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs';
+  const pre = hooks.hooks.PreToolUse;
+  assert.equal(pre[0].matcher, PRE_TOOL_USE_MATCHER, 'the matcher still equals PRE_TOOL_USE_MATCHER');
+  assert.equal(pre[0].matcher, desired.preToolUse.matcher);
+  assert.deepEqual(pre[0].hooks, [
+    { type: 'command', command: `node "${bin}" hook check --cli claude`, timeout: 10, onFailure: 'block' },
+  ]);
+  assert.equal(hooks.hooks.SessionStart[0].matcher, desired.sessionStart.matcher);
+  assert.equal(hooks.hooks.SessionStart[0].hooks[0].command, `node "${bin}" hook context --cli claude --from-plugin`);
+  const commands = Object.values(hooks.hooks).flat().flatMap((g) => g.hooks.map((h) => h.command));
+  assert.ok(commands.length >= 7, 'every hook is checked');
+  for (const command of commands) {
+    assert.ok(command.startsWith(`node "${bin}" hook `), `hook uses the bundled CLI: ${command}`);
+    assert.ok(!/(^|[\s"/\\])nativ(\s|$)/.test(command), `no bare nativ binary: ${command}`);
+  }
 
   const mcp = readJson(`${PLUGIN_DIR}/.mcp.json`);
-  assert.deepEqual(mcp, { mcpServers: { nativ: { command: 'nativ', args: ['mcp'] } } });
+  assert.deepEqual(mcp, { mcpServers: { nativ: { command: 'node', args: [bin, 'mcp'] } } });
+  assert.notEqual(mcp.mcpServers.nativ.command, 'nativ', 'the MCP server is not a bare nativ binary');
   console.log('✔ Test 4: hooks.json and .mcp.json match the setup generator');
 }
 
