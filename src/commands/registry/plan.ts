@@ -171,6 +171,15 @@ export const PLAN_RECORDS: CommandRecord[] = [
     },
   }),
   record({
+    id: 'plan.agree', path: ['plan', 'agree'], usage: 'agree [targetDir]',
+    description: 'Agree the plan: record the open milestones and their tasks (interactive terminal only)',
+    options: [
+      { flags: '--milestone <ids>', help: 'Comma-separated milestone ids (default: every open one)' },
+      YES,
+    ],
+    load: async () => (await planMod()).runPlanAgree as Fn,
+  }),
+  record({
     id: 'plan.list', path: ['plan', 'list'], usage: 'list [targetDir]',
     description: 'List plan changes; proposed ones show a fresh check',
     options: [STATUS, { flags: '--task <taskId>', help: 'Only changes to this task' }, JSON_OPT],

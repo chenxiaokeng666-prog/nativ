@@ -1,4 +1,5 @@
-import { resolveState, statePath } from '../modules/state/index.js';
+import { resolvePerson, resolveState, statePath } from '../modules/state/index.js';
+import { readPlanWithHash, writeAgreement } from '../modules/governance/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
@@ -199,6 +200,56 @@ export async function runPlanList(
   const waiting = items.filter((i) => i.status === 'proposed').length;
   if (waiting) console.log(pc.yellow(`\n  ${waiting} waiting for review: nativ review`));
   console.log('');
+}
+
+export interface PlanAgreeOptions {
+  milestone?: string;
+  yes?: boolean;
+}
+
+/** The open milestones to agree: all of them, or the named ones; null after a refusal. */
+function pickMilestones(plan: MasterPlan, wanted?: string): MasterPlan['milestones'] | null {
+  const open = plan.milestones.filter((m) => !m.archived);
+  const named = ids(wanted);
+  if (!named) return open;
+  const unknown = named.filter((id) => !open.some((m) => m.id === id));
+  if (unknown.length) {
+    fail(`Unknown or archived milestone: ${unknown.join(', ')}.`);
+    return null;
+  }
+  return open.filter((m) => named.includes(m.id));
+}
+
+export async function runPlanAgree(targetDirArg?: string, options: PlanAgreeOptions = {}) {
+  if (refuseHeadless('nativ plan agree', 'Ask the owner to run it in a terminal.')) return;
+  const root = rootOf(targetDirArg);
+  const read = readPlanWithHash(root);
+  if (!read) {
+    fail('The plan cannot be read.');
+    return;
+  }
+  const chosen = pickMilestones(read.plan, options.milestone);
+  if (!chosen) return;
+  if (!chosen.length) {
+    fail('There is no open milestone to agree.');
+    return;
+  }
+  console.log(`\n  Agree milestones: ${chosen.map((m) => m.id).join(', ')}`);
+  if (!options.yes && !(await confirm('\n  Agree this plan? [y/N] '))) {
+    console.log(pc.dim('  Nothing changed.\n'));
+    return;
+  }
+  const taskIds: Record<string, string[]> = {};
+  for (const m of chosen) taskIds[m.id] = m.tasks.map((t) => t.id);
+  writeAgreement(root, {
+    planHash: read.hash,
+    milestoneIds: chosen.map((m) => m.id),
+    taskIds,
+    goals: [],
+    at: new Date().toISOString(),
+    by: resolvePerson(root) ?? null,
+  });
+  console.log(pc.green('\n✔ Plan agreed\n'));
 }
 
 export interface PlanEditOptions {
