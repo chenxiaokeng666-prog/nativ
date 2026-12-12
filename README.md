@@ -8,7 +8,7 @@
 
 ```bash
 npm install -g @njeybe/nativ     # the package is @njeybe/nativ, the command is nativ
-cd your-project && nativ init    # scaffold .ai/ and the Claude Code configuration
+cd your-project && nativ init    # scaffold .ai/ and print the Claude Code plugin step
 ```
 
 ---
@@ -52,7 +52,14 @@ nativ --version
 
 Releases after 2.10.0 are published from GitHub Actions with npm provenance. `npm audit signatures` checks one after you install it. [SECURITY.md](SECURITY.md) says what nativ protects and what it does not.
 
-**2. Set up a project.** `init` scaffolds `.ai/` and runs `setup`, which writes the Claude Code configuration. Setup merges: it never overwrites your own settings, hooks, MCP servers or edited files. It also installs hooks for each other supported CLI it finds; see [Hooks on each CLI](#hooks-on-each-cli).
+**2. Set up a project.** `init` scaffolds `.ai/` and the workflow files. For Claude Code it writes no project files: it prints the plugin step, which you do once in Claude Code:
+
+```text
+/plugin marketplace add njeybe/nativ
+/plugin install nativ@nativ
+```
+
+The plugin brings the hooks, the MCP server, the agents and the directive. Use `nativ init --project-files` to write the older Claude project files (`.mcp.json`, hooks, agents, `CLAUDE.md`) instead. Setup merges: it never overwrites your own settings, hooks, MCP servers or edited files. Other supported CLIs get their hooks when found on your PATH; see [Hooks on each CLI](#hooks-on-each-cli).
 
 ```bash
 cd your-project
@@ -60,11 +67,13 @@ nativ init
 nativ doctor          # confirm everything is wired
 ```
 
+`nativ init --lite` sets up state only: an empty plan with no contracts or role guides. Inside Claude Code, `/nativ:init` asks for lite or full and runs the same setup.
+
 **3. Trust the folder.** Open Claude Code in the project once and accept the workspace trust dialog. Until you do, Claude Code ignores the project's `permissions.allow` entries. Codex CLI needs one more step: run /hooks in Codex and choose Trust.
 
 **4. Ask Claude to work.** On existing code, start with the explorer; then the architect designs, workers build, and the verifier checks. See [Everyday workflow](#everyday-workflow).
 
-> **About the Claude Code plugin.** The package also ships a plugin (`plugin/`), but you do not need it: a plugin cannot ship permission rules, so `nativ setup` is the complete route. To try the plugin for one session, point `claude --plugin-dir` at that folder under your global `node_modules` (`npm root -g` prints it).
+> **About the Claude Code plugin.** The plugin runs the nativ CLI from its own folder (`node "${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs"` in its hook and MCP config). A plugin cannot ship permission rules, so `nativ init` and `nativ setup` offer to add the secret-file deny rules to your user-level Claude settings. They write only after an exact `yes` at a terminal. The hook's secret-file checks apply in every project.
 
 ---
 
@@ -147,9 +156,10 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 
 | Command | What it does | Who |
 | :--- | :--- | :--- |
-| [`init`](#nativ-init) | Scaffold `.ai/` and the Claude Code configuration; `--design` picks a design profile | You |
+| [`init`](#nativ-init) | Scaffold `.ai/`; `--design` picks a design profile, `--lite` a state-only plan | You |
 | [`design check`](#nativ-design-check) | Scan UI files for design-rule violations | You, Agent |
-| [`setup`](#nativ-setup) | Write or merge the Claude Code configuration | You |
+| [`setup`](#nativ-setup) | Print the plugin step; `--project-files` writes the Claude Code project files | You |
+| [`unsetup`](#nativ-unsetup) | Remove the project files nativ wrote, after a typed `yes` | *You only* |
 | [`profile`](#nativ-profile) | Inspect or switch ceremony profile (`prototype`, `solo`, `enterprise`) | You, Agent |
 | [`parts`](#nativ-parts) | List, turn on or turn off the optional parts | You, Agent |
 | [`where`](#where-project-state-lives) | Show where the project's state lives, its size and mode | You, Agent |
@@ -251,15 +261,17 @@ Projects set up before this change get the new hook matcher from `nativ update`.
 
 #### `nativ init`
 
-Scaffold the workflow (`.ai/`, `AGENTS.md`, directives), scan the stack into `.ai/context.md`, then run `setup`.
+Scaffold the workflow (`.ai/`, `AGENTS.md`, directives), scan the stack into `.ai/context.md`, then run `setup`. Setup writes no Claude project files by default; it prints the plugin step (see [Quick start](#quick-start)).
 
 ```bash
-nativ init [targetDir] [-f, --force] [--cli <name>]
+nativ init [targetDir] [-f, --force] [--cli <name>] [--lite] [--project-files]
 ```
 
 | Option | Description |
 | :--- | :--- |
 | `-f, --force` | Overwrite existing specification and directive files |
+| `--lite` | State only: an empty plan, with no contracts or role guides. Add them later with `nativ parts on <part>` |
+| `--project-files` | Also write the Claude project files (`.mcp.json`, hooks, agents, `CLAUDE.md`) the plugin would otherwise deliver |
 | `--design <taste-v1|taste-v2>` | Set the design profile in `.ai/ui_specs.md` and install the taste-skill bundle |
 | `--git-visibility <mode>` | `hidden` (default) adds a managed `.gitignore` block listing only nativ's generated files; `shared` ignores only secret and machine files |
 | `--cli <name>` | Also install hooks for `gemini`, `codex` or `antigravity`. Repeatable. `claude` is accepted and adds nothing. See [Hooks on each CLI](#hooks-on-each-cli) |
@@ -279,7 +291,7 @@ nativ design check [paths...] [--profile <id>] [--json]
 
 #### `nativ setup`
 
-Write the Claude Code configuration: `.mcp.json`, `.claude/settings.json` (permissions and hooks), `.claude/agents/`, `AGENTS.md` and `.nativ/config.json`. Safe to run any number of times.
+Write `.nativ/config.json`. For Claude Code it prints the plugin step and writes no project files. With `--project-files` it also writes `.mcp.json`, `.claude/settings.json` (permissions and hooks), `.claude/agents/` and `CLAUDE.md`. Project files that already exist are left as they are; `nativ doctor --fix` and `nativ update` repair or refresh them. Safe to run any number of times.
 
 ```bash
 nativ setup [targetDir] [options]
@@ -287,11 +299,20 @@ nativ setup [targetDir] [options]
 
 | Option | Description |
 | :--- | :--- |
-| `--command <cli>` | How Claude Code should start nativ, e.g. `"npx -y @njeybe/nativ"` (default: `nativ` when installed globally) |
+| `--project-files` | Write the Claude Code project files the plugin would otherwise deliver |
+| `--command <cli>` | How Claude Code should start nativ, e.g. `"npx -y @njeybe/nativ"` (default: `nativ` when installed globally). Used with `--project-files` |
 | `--enforcement <mode>` | `warn` (default), `block` or `off` |
 | `--dry-run` | Show what would change without writing |
 | `-f, --force` | Also replace agent and directive files you edited |
 | `--json` | Output the result as JSON |
+
+#### `nativ unsetup`
+
+*You only, in an interactive terminal.* Removes the Claude Code project files nativ wrote, so the plugin is the only copy. It shows the plan first, then asks you to type exactly `yes`. It removes only content nativ wrote and you have not edited; your own settings, hooks and servers stay. It refuses without a terminal, and the permission rules deny it to agents.
+
+```bash
+nativ unsetup [targetDir]
+```
 
 #### `nativ profile`
 
@@ -348,6 +369,8 @@ nativ doctor [targetDir] [options]
 | `--no-deep` | Skip asking Claude Code (`claude mcp list`) whether the server connects |
 | `--json` | Output the report as JSON |
 
+For Claude Code, when the project has no Claude project files, doctor checks that the plugin is enabled (`nativ@nativ` in `enabledPlugins`) and says how to install it. When project files exist, it checks and, with `--fix`, repairs them as before.
+
 It also warns when the managed `.gitignore` block is missing (`--fix` adds it) and prints the `git rm --cached` command for nativ files already committed. It never runs that command.
 
 For each CLI it finds, doctor checks that nativ's hook entries are present and says how to fix a gap in plain words, usually `nativ update --cli <name>`. For Codex it reminds you to trust the hooks. For Gemini it says nativ cannot confirm that Gemini runs its hooks, because Gemini documents no switch for them.
@@ -390,7 +413,7 @@ Access reads one of: `connected`, `signed out`, `sign-in expired`, `not installe
 
 #### `nativ update`
 
-Refresh directives, role guides, agents and hooks that nativ wrote and you have not edited. Edited files are kept and reported. A directive file that matches any earlier nativ template is refreshed too. Contracts and the plan (`db_schema.json`, `api_contracts.json`, `ui_specs.md`, `master_plan.json`, `context.md`) are never touched.
+Refresh directives, role guides, agents and hooks that nativ wrote and you have not edited. It refreshes only the files that already exist, so it does not add Claude project files to a plugin-only project. Edited files are kept and reported. A directive file that matches any earlier nativ template is refreshed too. Contracts and the plan (`db_schema.json`, `api_contracts.json`, `ui_specs.md`, `master_plan.json`, `context.md`) are never touched.
 
 `update` also installs hooks for each CLI found on your PATH, or named with `--cli <name>` (repeatable). See [Hooks on each CLI](#hooks-on-each-cli).
 
@@ -434,7 +457,7 @@ nativ hook inbox [--cli <name>]           # prints owner messages waiting for th
 
 #### Hooks on each CLI
 
-nativ installs hooks for four agent CLIs. Claude Code always gets them. Gemini CLI, Codex CLI and Antigravity get them when the CLI is found on your PATH, or when you name it with `--cli` on [`init`](#nativ-init) or [`update`](#nativ-update). `--cli` is repeatable, and `--cli claude` adds nothing.
+nativ installs hooks for four agent CLIs. Claude Code gets them from the plugin, or from `.claude/settings.json` with `--project-files`. Gemini CLI, Codex CLI and Antigravity get them when the CLI is found on your PATH, or when you name it with `--cli` on [`init`](#nativ-init) or [`update`](#nativ-update). `--cli` is repeatable, and `--cli claude` adds nothing.
 
 <!-- nativ-check-ignore-start -->
 
@@ -1220,6 +1243,10 @@ Start in `warn`, look at the log, then switch to `block`. Limits: the scope rule
 
 Two role rules hold in every mode, for Claude Code agents: a researcher's writes are denied (`role_scope`), and a documenter's writes outside doc paths are denied (`role_scope`). Only the architect may run `nativ plan edit` and `nativ escalation resolve`; the hook denies both to other agents. The hook sees a role only when the agent reports one, so this covers Claude Code agents only.
 
+### Secret files
+
+In every project, the hook denies agents' reads of `.env`, `.env.*` (except `.env.example`), `*.pem` and `*.key`, through the read tools and common shell readers. It also denies writes to those files outside a project. This is a hook check, not a sandbox, and it works only where the CLI runs the hook.
+
 ### Web guard
 
 Before any scope check, the hook checks every `WebSearch` query and `WebFetch` URL, in every mode, for any agent. A call that carries project details is denied with the failed check named, and the agent is told to ask in generic terms: the library, version and error class. A denial is logged as `web_leak`; the query and URL are never logged.
@@ -1252,7 +1279,7 @@ The hook checks every Bash and PowerShell command, in every mode, before the sco
 | :--- | :--- |
 | Deny `nativ task unlock`, `nativ db sync`, `nativ task complete --no-verify` | Agents cannot lift their own guardrails or rewrite the schema |
 | Deny `nativ learn approve`, `nativ learn reject` | Agents cannot approve their own lessons (the commands also refuse to run without a terminal) |
-| Deny reading `.env*`, `*.pem`, `*.key` | Secrets stay out of agent context |
+| Deny reading `.env*`, `*.pem`, `*.key` | Secrets stay out of agent context (the hook also checks these reads in every project; see [Secret files](#secret-files)) |
 | Ask before `Edit` or `Write` under `.ai/` and `.nativ/` | Every contract or settings change needs your yes |
 
 Studio's native runner runs headless, so the terminal-only commands refuse there too. Its editor cannot write `.ai/` or `.nativ/` (in any letter case), its shell refuses commands that name `.nativ/`, and commands that read the credential store or print nativ's key variables. The shell check is a best-effort guard against mistakes, not a sandbox: a worker that runs `node` or other programs can still reach any file the process can. Run untrusted work in a container or VM.
