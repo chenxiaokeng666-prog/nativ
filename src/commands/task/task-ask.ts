@@ -3,6 +3,7 @@ import { askQuestion, answerQuestion } from '../../modules/plan/index.js';
 import { consumeGrant, credentialStoreKey } from '../../modules/guards/index.js';
 import type { KeyProvider } from '../../modules/guards/index.js';
 import { resolveState, statePath } from '../../modules/state/index.js';
+import { SOURCE_HELP, resolveSourceRef } from '../../modules/governance/index.js';
 import { getPlanPath } from './task-common.js';
 
 export interface TaskAnswerOptions {
@@ -10,6 +11,17 @@ export interface TaskAnswerOptions {
   keyProvider?: KeyProvider;
   /** The words after `task answer`, as the grant was minted for them. */
   args?: string;
+  /** Refuse an answer with no resolving source; on unless `args` is given. */
+  requireSource?: boolean;
+}
+
+function sourceRefusal(root: string, source: string | undefined): string | null {
+  if (!source) {
+    return 'An answer needs --source. Start the architect or open a decision card instead. '
+      + SOURCE_HELP;
+  }
+  const out = resolveSourceRef(root, source);
+  return out.ok ? null : out.reason;
 }
 
 function argsAfterAnswer(): string {
@@ -36,6 +48,13 @@ export async function runTaskAnswer(
   taskId: string, answer: string, targetDirArg?: string, options: TaskAnswerOptions = {},
 ) {
   const { targetDir } = getPlanPath(targetDirArg);
+  // Callers that pass their own grant args (tests) opt in with requireSource.
+  const mustCite = options.requireSource ?? options.args === undefined;
+  const refusal = mustCite ? sourceRefusal(targetDir, options.source) : null;
+  if (refusal) {
+    console.error(pc.red(`\n✖ ${refusal}\n`));
+    return null;
+  }
   const dir = statePath(resolveState(targetDir), 'grants');
   const verdict = consumeGrant({
     dir, verb: 'task answer', args: options.args ?? argsAfterAnswer(),

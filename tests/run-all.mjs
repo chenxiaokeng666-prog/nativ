@@ -13,6 +13,7 @@ const NODE_SUITES = [
   'verify-gatekeeper', 'mcp-server', 'data-studio', 'fragmented-env', 'env-example-detection', 'contract-governor',
   'worktree-lifecycle', 'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',
   'task-claims', 'grants', 'task-questions',
+  'answer-source',
   'telemetry-engine', 'read-output-size', 'benchmark-suite', 'identity', 'activity-spawn-event',
   'event-log', 'activity-normalize', 'hook-event', 'activity-hooks-setup', 'activity-gate-events',
   'activity-bridge', 'activity-lanes', 'activity-git-changes', 'watch-render', 'activity-feed',
