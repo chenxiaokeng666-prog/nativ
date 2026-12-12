@@ -36,6 +36,7 @@ const JSON_RESULT: OptionSpec = { flags: '--json', help: 'Output the result as J
 
 export const CORE_GROUPS: GroupSpec[] = [
   { name: 'hook', description: 'Claude Code hook entry points for role enforcement' },
+  { name: 'checks', description: 'Suggest verification checks from detected check packs' },
 ];
 
 const hasBinary = async () => (await import('../../core/setup/types.js')).defaultHasBinary;
@@ -110,6 +111,21 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
         command: (o as Opts).command,
         json: (o as Opts).json,
         deep: (o as Opts).deep !== false,
+      });
+    },
+  }),
+  record({
+    id: 'checks.suggest', path: ['checks', 'suggest'], usage: 'suggest [targetDir]',
+    description: 'List the checks suggested by the check packs that match this project',
+    options: [
+      { flags: '--files <list>', help: 'Comma-separated files the task touches (fills {testFile})' },
+      { flags: '--json', help: 'Output suggestions as JSON' },
+    ],
+    load: async () => {
+      const { runChecksSuggest } = await import('../checks.js');
+      return (dir, o) => runChecksSuggest(dir as string, {
+        files: (o as Opts).files,
+        json: (o as Opts).json,
       });
     },
   }),
