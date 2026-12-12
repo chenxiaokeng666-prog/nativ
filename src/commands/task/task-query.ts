@@ -1,4 +1,6 @@
+import os from 'node:os';
 import pc from 'picocolors';
+import { skillsForTask, type TaskSkill } from '../../modules/plan/index.js';
 import { loadPlan } from '../../core/lock-manager.js';
 import { listTasks, nextTask, type ListResult, type NextParts, type ListParts } from '../../modules/app/index.js';
 import { resolveSpecSlices, buildStyleSlice } from '../../modules/contracts/index.js';
@@ -115,12 +117,18 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
   if (!r.ok) return failNoPlan(targetDirArg);
   if (r.state === 'ready') {
     const suggestions = readySuggestions(targetDir, r.task);
+    const skills = skillsForTask(r.task, { projectRoot: targetDir, homeDir: os.homedir() });
     if (options.json) console.log(JSON.stringify({
       status: 'ready', milestoneId: r.milestoneId, milestoneName: r.milestoneName,
-      task: suggestions ? { ...r.taskJson, checkSuggestions: suggestions } : r.taskJson,
+      task: {
+        ...r.taskJson,
+        ...(suggestions ? { checkSuggestions: suggestions } : {}),
+        ...(skills.length ? { skills } : {}),
+      },
     }));
     else {
       printReady(r);
+      printTaskSkills(skills);
       printSuggestions(suggestions);
     }
     return;
@@ -134,6 +142,16 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
 function readySuggestions(root: string, task: { verificationCommand?: string; targetFiles: string[] }) {
   if (task.verificationCommand?.trim()) return null;
   return packSuggestions(root, task.targetFiles);
+}
+
+function printTaskSkills(skills: TaskSkill[]) {
+  if (skills.length === 0) return;
+  console.log(pc.bold('  Skills to load (read the SKILL.md at the path):'));
+  for (const s of skills) {
+    console.log(`    ${pc.yellow(s.name)} (${s.source}, ${s.why}): ${s.description}`);
+    console.log(pc.dim(`      ${s.path}`));
+  }
+  console.log();
 }
 
 function printSuggestions(suggestions: SuggestedCheck[] | null) {
