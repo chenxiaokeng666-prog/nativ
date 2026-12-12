@@ -302,7 +302,46 @@
     "description": "Suggest verification checks from detected check packs",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ checks [options] [command]\n\nSuggest verification checks from detected check packs\n\nOptions:\n  -h, --help                     display help for command\n\nCommands:\n  suggest [options] [targetDir]  List the checks suggested by the check packs\n                                 that match this project\n  help [command]                 display help for command\n"
+    "help": "Usage: nativ checks [options] [command]\n\nSuggest verification checks from detected check packs\n\nOptions:\n  -h, --help                        display help for command\n\nCommands:\n  try [options] <spec> [targetDir]  Run one suggested check (<pack>:<check>) in\n                                    a clean copy and record the proof\n  suggest [options] [targetDir]     List the checks suggested by the check\n                                    packs that match this project\n  help [command]                    display help for command\n"
+  },
+  {
+    "name": "nativ checks try",
+    "aliases": [],
+    "description": "Run one suggested check (<pack>:<check>) in a clean copy and record the proof",
+    "arguments": [
+      {
+        "name": "spec",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--files <list>",
+        "description": "Comma-separated files the task touches (fills {testFile})",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ checks try [options] <spec> [targetDir]\n\nRun one suggested check (<pack>:<check>) in a clean copy and record the proof\n\nOptions:\n  --files <list>  Comma-separated files the task touches (fills {testFile})\n  -h, --help      display help for command\n"
   },
   {
     "name": "nativ checks suggest",

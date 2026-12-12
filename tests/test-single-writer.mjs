@@ -15,6 +15,7 @@ const OWNERS = {
   plan: ['src/modules/plan/plan-store.ts'],
   escalations: ['src/modules/governance/escalation-store.ts'],
   config: ['src/modules/settings/settings-write.ts'],
+  checkProofs: ['src/core/packs/pack-proof.ts'],
   learnings: ['src/core/learnings.ts'],
   planChanges: ['src/core/plan-changes.ts'],
   dbSchema: ['src/governor/patch-applier.ts'],
