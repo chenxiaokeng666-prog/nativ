@@ -80,8 +80,11 @@ for (const tool of claimed) assert.ok(registered.has(tool), `MCP tool ${tool} is
 
 // Human-only flags match the deny rules in buildDesiredConfig.
 const deny = buildDesiredConfig({ command: 'nativ', prefixArgs: [] }).deny;
-// The "task complete * --no-verify" rule guards one option, not the whole command.
-const OPTION_RULES = new Set(['task complete']);
+// Option-only rules (task complete --no-verify, migrate --remove-old) guard one flag, not the command.
+const { HUMAN_ONLY_OPTIONS } = await import(
+  pathToFileURL(path.join(repoRoot, 'dist', 'modules', 'state', 'index.js')).href
+);
+const OPTION_RULES = new Set(HUMAN_ONLY_OPTIONS.map((o) => o.command));
 const deniedPaths = new Set(
   deny.map((d) => /^Bash\(nativ ([a-z ]+?) \*/.exec(d)?.[1]).filter((p) => p && !OPTION_RULES.has(p)),
 );
