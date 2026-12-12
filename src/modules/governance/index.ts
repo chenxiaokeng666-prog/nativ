@@ -11,6 +11,7 @@ export * from '../../core/drift-budget.js';
 export * from '../../core/canaries.js';
 export * from '../../core/pm-review.js';
 export * from '../../core/attention.js';
+export * from '../../core/evals/judge.js';
 export * from '../../core/review/bulk.js';
 export * from '../../core/review/hard-rules.js';
 export * from '../../core/review/rubric.js';

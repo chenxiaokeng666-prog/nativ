@@ -1,0 +1,154 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { resolveState } from '../../modules/state/index.js';
+import { TASK_RUBRIC, parseTaskJudgement } from '../review/rubric.js';
+
+/**
+ * nativ · Eval judge (design section 14). Judges a sample of finished tasks with a model that
+ * differs from the doer's. It never affects completion; results go to <state>/judgements.json.
+ */
+
+export interface JudgeTask {
+  id: string;
+  title: string;
+  description?: string;
+  targetFiles?: string[];
+}
+
+export interface Judgement {
+  taskId: string;
+  status: 'judged' | 'not_measured';
+  score?: number;
+  note?: string;
+  judge?: { provider: string; model: string | null };
+  at: string;
+}
+
+type JudgeRole = 'architect' | 'verifier';
+
+export interface JudgeRequest {
+  system: string;
+  prompt: string;
+  json: boolean;
+}
+
+export interface RoleChoice {
+  provider: string;
+  model: string | null;
+}
+
+export interface JudgeDeps {
+  /** Required: the role settings lookup, passed by the caller. */
+  resolve?: (role: 'worker' | 'architect' | 'verifier') => RoleChoice;
+  /** Required to judge: the caller passes the provider chain call (core may not import providers). */
+  complete?: (role: JudgeRole, root: string, req: JudgeRequest) => Promise<{
+    provider: string; model: string; text: string;
+  }>;
+  now?: () => Date;
+}
+
+/** Decision O12: a fifth of finished tasks, never paid overage. */
+export const DEFAULT_SAMPLE_RATE = 0.2;
+const JUDGE_ROLES = ['architect', 'verifier'] as const;
+
+export const judgementsPath = (root: string): string =>
+  path.join(resolveState(root).stateDir, 'judgements.json');
+
+export function loadJudgements(root: string): Judgement[] {
+  const file = judgementsPath(root);
+  if (!fs.existsSync(file)) return [];
+  return JSON.parse(fs.readFileSync(file, 'utf8')).judgements as Judgement[];
+}
+
+/** Same task id always gives the same pick, so a rerun does not change the sample. */
+export function inSample(taskId: string, rate: number = DEFAULT_SAMPLE_RATE): boolean {
+  const digest = crypto.createHash('sha256').update(taskId).digest();
+  return digest.readUInt16BE(0) / 0x10000 < rate;
+}
+
+function modelFamily(model: string | null): string | null {
+  return model ? model.split(/[-/:]/)[0].toLowerCase() : null;
+}
+
+const FAMILY_PREFIX: Record<string, string> = { codex: 'openai', openai: 'openai' };
+
+function providerKind(provider: string): string {
+  const prefix = provider.split('-')[0];
+  return FAMILY_PREFIX[prefix] ?? prefix;
+}
+
+/** True when the judge shares both provider family and model family with the doer. */
+export function sameFamily(doer: RoleChoice, judge: RoleChoice): boolean {
+  if (providerKind(doer.provider) !== providerKind(judge.provider)) return false;
+  const a = modelFamily(doer.model);
+  const b = modelFamily(judge.model);
+  return a === null || b === null || a === b;
+}
+
+/** First configured judging role that differs from the doer, or null (not measured). */
+export function pickJudgeRole(
+  doer: RoleChoice,
+  resolve: NonNullable<JudgeDeps['resolve']>,
+): 'architect' | 'verifier' | null {
+  return JUDGE_ROLES.find((role) => !sameFamily(doer, resolve(role))) ?? null;
+}
+
+function packet(task: JudgeTask): string {
+  const files = (task.targetFiles ?? []).join(', ');
+  return `Task ${task.id}: ${task.title}\n${task.description ?? ''}\nTarget files: ${files}`;
+}
+
+function notMeasured(taskId: string, at: string): Judgement {
+  return { taskId, status: 'not_measured', at };
+}
+
+/** Judges one task. Provider failures propagate; the caller decides to stop the run. */
+export async function judgeTask(root: string, task: JudgeTask, deps: JudgeDeps = {}): Promise<Judgement> {
+  const resolve = deps.resolve;
+  if (!resolve) throw new Error('judgeTask needs deps.resolve (the role settings lookup).');
+  const complete = deps.complete;
+  if (!complete) throw new Error('judgeTask needs deps.complete (the provider chain call).');
+  const at = (deps.now ?? (() => new Date()))().toISOString();
+  const doer = resolve('worker');
+  const role = pickJudgeRole(doer, resolve);
+  if (!role) return notMeasured(task.id, at);
+  const reply = await complete(role, root, { system: TASK_RUBRIC, prompt: packet(task), json: true });
+  // The chain may fall back to the doer's own model; that is never a judgement.
+  if (sameFamily(doer, reply)) return notMeasured(task.id, at);
+  const parsed = parseTaskJudgement(reply.text);
+  if (!parsed) return notMeasured(task.id, at);
+  const judge = { provider: reply.provider, model: reply.model };
+  return { taskId: task.id, status: 'judged', ...parsed, judge, at };
+}
+
+function save(root: string, kept: Judgement[]): void {
+  fs.mkdirSync(path.dirname(judgementsPath(root)), { recursive: true });
+  const tmp = `${judgementsPath(root)}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ version: 1, judgements: kept }, null, 2));
+  fs.renameSync(tmp, judgementsPath(root));
+}
+
+const STOP_CODES = new Set(['NO_CREDENTIALS', 'RATE_LIMITED']);
+
+/** Judges the sampled tasks not yet judged; stops quietly at a usage limit or missing login. */
+export async function runJudge(
+  root: string,
+  tasks: JudgeTask[],
+  deps: JudgeDeps = {},
+  rate: number = DEFAULT_SAMPLE_RATE,
+): Promise<Judgement[]> {
+  const kept = loadJudgements(root);
+  const seen = new Set(kept.map((j) => j.taskId));
+  for (const task of tasks.filter((t) => inSample(t.id, rate) && !seen.has(t.id))) {
+    try {
+      kept.push(await judgeTask(root, task, deps));
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (!code || !STOP_CODES.has(code)) throw err;
+      break;
+    }
+  }
+  save(root, kept);
+  return kept;
+}
