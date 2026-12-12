@@ -4,8 +4,8 @@
  * Pure checks over already-parsed Claude settings objects. Report only; nothing here edits a file.
  */
 
-import { redactSecrets } from './redact.js';
-import type { EnforcementMode } from './profiles.js';
+import { redactSecrets } from '../modules/state/index.js';
+import type { EnforcementMode } from '../modules/settings/index.js';
 
 export type SafetySeverity = 'ok' | 'warn' | 'risk';
 
