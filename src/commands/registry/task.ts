@@ -132,6 +132,17 @@ export const TASK_RECORDS: CommandRecord[] = [
     load: async () => (await taskMod()).runTaskAdd as Fn,
   }),
   record({
+    id: 'task.quick', path: ['task', 'quick'], usage: 'quick <goal> [targetDir]',
+    description: 'Add a fast-path task with its files and check, and start it in one step',
+    options: [
+      { flags: '-f, --files <globs>', help: 'Comma-separated target files (required)' },
+      { flags: '-c, --check <command>', help: 'Verification command run by the gate (required)' },
+      { flags: '-a, --agent <role>', help: 'Assigned sub-agent (default backend)' },
+      JSON_OPT,
+    ],
+    load: async () => (await import('../task/task-quick.js')).runTaskQuick as Fn,
+  }),
+  record({
     id: 'task.next', path: ['task', 'next'], usage: 'next [targetDir]',
     description: 'Inspect the next executable task and its JIT contract slice',
     options: [{ flags: '--json', help: 'Output task information as JSON' }],
