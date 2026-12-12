@@ -1,4 +1,9 @@
-import { LEGACY_DIRS, resolveState, resolveStateHome, statePath } from '../modules/state/index.js';
+import {
+  LEGACY_DIRS, callerOf, resolveState, resolveStateHome, statePath,
+} from '../modules/state/index.js';
+import {
+  REFUSAL, credentialStoreKey, mintGrant, pmVerbOf, type KeyProvider,
+} from '../modules/guards/index.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,6 +54,10 @@ export interface HookCheckOptions {
   cli?: string;
   /** Replaces the static stage; tests use it to prove a throw denies. */
   staticStage?: (payload: Record<string, unknown>) => StaticVerdict | null;
+  /** Process environment for caller identity; tests inject it. */
+  env?: Record<string, string | undefined>;
+  /** Key for signing grants; tests inject a fixed one. */
+  grantKey?: KeyProvider;
 }
 
 type Raw = Record<string, unknown>;
@@ -112,12 +121,34 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
     const normalized = normalizeHookInput(dialect, withEvent(dialect, parsed));
     if (!normalized || normalized.event === 'post-tool') return;
     const fallbackCwd = targetDirArg ? path.resolve(targetDirArg) : process.env.CLAUDE_PROJECT_DIR || process.cwd();
-    const answer = await decide(toClaudeShape(normalized, fallbackCwd), fallbackCwd, options);
+    const shaped = toClaudeShape(normalized, fallbackCwd);
+    const answer = grantDenial(shaped, dialect, fallbackCwd, options)
+      ?? await decide(shaped, fallbackCwd, options);
     const line = formatHookAnswer(dialect, answer);
     if (line) write(line);
   } catch (err) {
     process.stderr.write(`nativ hook check: ${err instanceof Error ? err.message : String(err)}; allowing.\n`);
   }
+}
+
+// A PM-only verb gets a grant for the PM and a denial for every other caller. Fails closed.
+function grantDenial(
+  payload: Raw,
+  dialect: Parameters<typeof callerOf>[2],
+  fallbackCwd: string,
+  options: HookCheckOptions,
+): HookAnswer | null {
+  const command = asRaw(payload.tool_input).command;
+  if (payload.tool_name !== 'Bash' && payload.tool_name !== 'PowerShell') return null;
+  const hit = typeof command === 'string' ? pmVerbOf(command) : null;
+  if (!hit) return null;
+  const caller = callerOf(payload, options.env ?? process.env, dialect);
+  const dir = statePath(resolveState(rootOf(payload, fallbackCwd)), 'grants');
+  const file = mintGrant({
+    ...hit, dir, caller, keyProvider: options.grantKey ?? credentialStoreKey,
+    sessionId: String(payload.session_id ?? ''),
+  });
+  return file ? null : deny(REFUSAL);
 }
 
 // Every rule in order: stop flag, web, secret read, helper model, then file scope.
