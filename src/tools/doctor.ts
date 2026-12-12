@@ -8,7 +8,7 @@ import {
   applySetup, defaultHasBinary, planSetup, checkCliHooks, checkHarnessIntegrity,
 } from '../modules/setup/index.js';
 import type { SetupOptions, CheckStatus } from '../modules/setup/index.js';
-import { loadSettings, enabledParts, isPartEnabled, PART_IDS } from '../modules/settings/index.js';
+import { loadSettings, loadProfile, enabledParts, isPartEnabled, PART_IDS } from '../modules/settings/index.js';
 import { checkCodeStyle } from '../modules/contracts/index.js';
 import { createProviders, providerCooldownRemaining } from '../modules/execution/index.js';
 import type { ProviderDeps } from '../modules/execution/index.js';
@@ -122,8 +122,16 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
 
   // Enforcement
   const storedOff = readStoredEnforcement(root) === 'off';
-  add('enforcement', storedOff ? 'warn' : 'ok', storedOff ? 'Role enforcement is off: nothing stops an ' +
-    'agent editing outside its task.' : `Role enforcement is ${loadEnforcementMode(root)}`);
+  const mode = loadEnforcementMode(root);
+  const warnOutsidePrototype = mode === 'warn' && loadProfile(root) !== 'prototype';
+  if (storedOff) {
+    add('enforcement', 'warn', 'Role enforcement is off: nothing stops an agent editing outside its task.');
+  } else if (warnOutsidePrototype) {
+    add('enforcement', 'warn', 'Role enforcement is warn: edits outside a task are only reported. ' +
+      'Only the prototype profile expects this; set enforcement to block.');
+  } else {
+    add('enforcement', 'ok', `Role enforcement is ${mode}`);
+  }
 
   // The harness itself: guardrail overrides, secrets in agent-read files, role guides, waiting lessons
   const parts = loadSettings(root).parts;
