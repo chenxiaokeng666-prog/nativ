@@ -1,6 +1,5 @@
 import path from 'node:path';
-import { loadShippedPacks, suggestChecks } from '../modules/gate/index.js';
-import { tryCheck } from '../core/packs/pack-proof.js';
+import { loadShippedPacks, suggestChecks, tryCheck } from '../modules/gate/index.js';
 
 export interface ChecksSuggestOptions {
   files?: string;
