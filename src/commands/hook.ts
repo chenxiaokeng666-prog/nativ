@@ -1,4 +1,4 @@
-import { resolveState, statePath } from '../modules/state/index.js';
+import { LEGACY_DIRS, resolveState, statePath } from '../modules/state/index.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -121,10 +121,54 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
 async function decide(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
   const verdict = runStaticStage(payload, options);
   if (verdict?.kind === 'deny' || verdict?.kind === 'ask') return verdict;
+  const outside = outsideProjectAnswer(payload, fallbackCwd);
+  if (outside) return outside;
   const rest = await decideRest(payload, fallbackCwd, options);
   // A static allow only stands when no later rule has something to say.
   if (rest.kind === 'allow' && verdict?.kind === 'allow') return verdict;
   return rest;
+}
+
+// Walks up from a folder; returns the first folder where the test holds.
+function findUp(start: string, test: (dir: string) => boolean): string | null {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (test(dir)) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+// A project id sits in the repository's git config; reading the file avoids spawning git.
+function gitConfigHasId(gitDir: string): boolean {
+  try {
+    return /projectId/i.test(fs.readFileSync(path.join(gitDir, 'config'), 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+/** False only when the folder has no in-tree state and no git project id. Cheap: no spawns. */
+function isNativProject(cwd: string): boolean {
+  const names = [LEGACY_DIRS.state, LEGACY_DIRS.settings];
+  if (findUp(cwd, (d) => names.some((n) => fs.existsSync(path.join(d, n))))) return true;
+  const repo = findUp(cwd, (d) => fs.existsSync(path.join(d, '.git')));
+  if (!repo) return false;
+  const gitPath = path.join(repo, '.git');
+  if (!fs.statSync(gitPath).isDirectory()) return true; // a linked worktree: take the full path
+  return gitConfigHasId(gitPath);
+}
+
+/**
+ * Outside a nativ project the hook says nothing, without touching the disk. The credential-store
+ * command denial still applies; the other rules need project state, which is absent there.
+ */
+function outsideProjectAnswer(payload: Raw, fallbackCwd: string): HookAnswer | null {
+  const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : fallbackCwd;
+  if (isNativProject(cwd)) return null;
+  const reason = secretReason(payload, fallbackCwd);
+  return reason ? deny(reason) : { kind: 'allow' };
 }
 
 // A throw in the static stage denies; every other stage keeps failing open.
