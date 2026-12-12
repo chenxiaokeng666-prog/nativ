@@ -18,7 +18,7 @@ The format is defined in `src/core/packs/pack-schema.ts`. It is strict: a field 
 
 Top level fields (all required):
 
-- `id`: lowercase letters, digits and `-`, starting with a letter or digit. It must equal the file name without `.json`.
+- `id`: lowercase letters, digits and `-`, starting with a letter or digit. It must equal the file name without its json extension.
 - `name`: a readable name.
 - `formatVersion`: must be the number `1`.
 - `detect`: when the pack applies (see below).
@@ -32,7 +32,7 @@ All fields are optional.
 - `anyFiles`: at least one listed file must exist.
 - `packageJson.anyDependency`: `package.json` lists at least one of these dependencies.
 - `packageJson.scripts`: `package.json` has these scripts.
-- `pyproject.anyDependency`: `pyproject.toml` lists at least one of these dependencies.
+- `pyproject.anyDependency`: the project's pyproject file lists at least one of these dependencies.
 
 ### checks
 
@@ -48,7 +48,7 @@ Each check has:
 
 Commands may hold two placeholders. `nativ checks suggest` fills them:
 
-- `{pm}`: the package manager from the lockfile. `pnpm-lock.yaml` gives pnpm, `yarn.lock` gives yarn, `bun.lockb` gives bun, `package-lock.json` gives npm. With no lockfile it is npm.
+- `{pm}`: the package manager from the lockfile. a pnpm lock file gives pnpm, a yarn lock file gives yarn, a bun lock file gives bun, an npm lock file gives npm. With no lock file it is npm.
 - `{testFile}`: the first file passed with `--files` that looks like a test file. A check that needs `{testFile}` is skipped when none is given.
 
 The schema itself does not check placeholders. They are plain text in `command`.
@@ -83,6 +83,12 @@ This lists the checks from every pack that matches the project.
 
 To try a new pack on a project, run `nativ checks suggest <dir>` and read the list.
 
-## Planned
+## Try a check
 
-A `nativ checks try` command is planned. It does not exist yet.
+```bash
+nativ checks try <pack>:<check> [targetDir] [--files <list>]
+```
+
+This runs one suggested check once in a clean copy of the project. It records a proof: pack, check, command hash, commit, pass or fail, duration and time. A later run of the same check replaces its proof.
+
+If a clean copy is not available, the check runs in place, a warning is printed and no proof is recorded. The command exits with 1 when the check fails.
