@@ -31,6 +31,7 @@ const parts = {
   style: () => ({ warnings: [] }),
   priorEscalations: () => [],
   model: async () => 'm-model',
+  brief: async () => ({ worktree: null, rules: [] }),
 };
 
 const archived = {
