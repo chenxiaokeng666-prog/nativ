@@ -52,12 +52,7 @@ nativ --version
 
 Releases after 2.10.0 are published from GitHub Actions with npm provenance. `npm audit signatures` checks one after you install it. [SECURITY.md](SECURITY.md) says what nativ protects and what it does not.
 
-**2. Set up a project.** `init` scaffolds `.ai/` and the workflow files. For Claude Code it writes no project files: it prints the plugin step, which you do once in Claude Code:
-
-```text
-/plugin marketplace add njeybe/nativ
-/plugin install nativ@nativ
-```
+**2. Set up a project.** `init` scaffolds `.ai/` and the workflow files. For Claude Code it writes no project files: `nativ init` prints the one-time plugin step to run inside Claude Code.
 
 The plugin brings the hooks, the MCP server, the agents and the directive. Use `nativ init --project-files` to write the older Claude project files (`.mcp.json`, hooks, agents, `CLAUDE.md`) instead. Setup merges: it never overwrites your own settings, hooks, MCP servers or edited files. Other supported CLIs get their hooks when found on your PATH; see [Hooks on each CLI](#hooks-on-each-cli).
 
