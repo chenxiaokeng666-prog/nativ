@@ -11,7 +11,7 @@ const policy = await load('modules/state/command-policy.js');
 
 const HUMAN_WORDS = [
   'task unlock', 'learn approve', 'learn reject', 'plan approve', 'plan reject',
-  'style decide', 'digest undo', 'digest seen', 'db sync', 'forget', 'unsetup',
+  'plan agree', 'style decide', 'digest undo', 'digest seen', 'db sync', 'forget', 'unsetup',
 ];
 const SECRETS = [
   'Read(./.env)', 'Read(./.env.local)', 'Read(./.env.development)', 'Read(./.env.development.local)',
@@ -30,12 +30,12 @@ const block = (p) => [
 const plain = buildDesiredConfig({ command: 'nativ', prefixArgs: [] }).deny;
 assert.deepEqual(plain, [...block('nativ'), ...SECRETS], 'deny list for the nativ command');
 assert.equal(plain[0], 'Bash(nativ task unlock *)');
-assert.equal(plain.length, 24);
+assert.equal(plain.length, 25);
 const wrapped = buildDesiredConfig({ command: 'node', prefixArgs: ['bin/cli.js'] }).deny;
 assert.deepEqual(wrapped, [...block('node bin/cli.js'), ...block('nativ'), ...SECRETS], 'two prefixes');
 
 const TOOLS = [
-  'bench', 'db_diff', 'db_inspect', 'db_status', 'digest', 'doctor', 'finding_add', 'init', 'inbox',
+  'bench', 'db_diff', 'db_inspect', 'db_status', 'decide', 'digest', 'doctor', 'finding_add', 'init', 'inbox',
   'learn_propose', 'milestone_archive', 'plan_propose', 'queue_status', 'queue_stop', 'review',
   'scorecard', 'status', 'task_add', 'task_block', 'task_complete', 'task_escalate', 'task_list',
   'task_next', 'task_propose_patch', 'task_reclaim', 'task_show', 'task_start', 'test_gen', 'triage',
