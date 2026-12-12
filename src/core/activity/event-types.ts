@@ -83,6 +83,7 @@ export interface VerifyData {
   cause?: 'timeout';
   filesHash?: string;
   lines?: number;
+  codes?: string[];
   shape?: { issues: number; byKind: Record<string, number> };
 }
 
