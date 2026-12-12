@@ -1,4 +1,8 @@
-import { loadPlanChanges } from './plan-changes.js';
+import { isRefusal, loadPlanChanges } from './plan-changes.js';
+import { driftBudget } from './drift-budget.js';
+import { isCanary, isSuspended, maybePlaceCanary, placeCanary, type CanaryKind } from './canaries.js';
+import { reviewOutcome, reviewRequired } from './pm-review.js';
+import { listDigest, pmDecisionsFromDigest } from './review-digest.js';
 import { goalCoversFiles, isInsideAgreement, readAgreement, readPlanWithHash } from './plan-agreement.js';
 import { whoApproves } from './approval-matrix.js';
 import { looseningText } from './review/hard-rules.js';
@@ -65,6 +69,60 @@ function weaker(root: string, change: { taskId: string; change: { verificationCo
   return whoApproves(action, ctx) === 'human';
 }
 
+function suspensionGate(input: DecideCheckInput): string | null {
+  if (!isSuspended(input.root)) return null;
+  return 'Approval rights are suspended (critical item 8); a person restores them.';
+}
+
+function driftGate(input: DecideCheckInput): string | null {
+  const plan = readPlanWithHash(input.root)?.plan;
+  const agreement = readAgreement(input.root);
+  const milestone = plan?.milestones.find((m) => m.tasks.some((t) => t.id === input.serves));
+  if (!plan || !milestone) return null;
+  const result = driftBudget(plan, agreement, milestone.id);
+  if (result.status !== 'needs_re_agreement') return null;
+  return `${result.used} tasks were added to ${milestone.id} (budget ${result.budget}); re-agreement needed.`;
+}
+
+function recentApprovals(root: string): boolean[] {
+  const listed = listDigest(root);
+  const entries = listed.ok ? listed.value.entries : [];
+  return pmDecisionsFromDigest(entries).map((d) => d.approved);
+}
+
+function reviewGate(input: DecideCheckInput): string | null {
+  if (input.kind !== 'plan-change' || input.decision !== 'approve') return null;
+  const change = loadPlanChanges(input.root).changes.find((c) => c.id === input.id);
+  if (!change) return null;
+  const proposer = { role: change.proposer?.role ?? 'unknown', id: change.proposer?.agentId ?? '' };
+  if (!reviewRequired(proposer, recentApprovals(input.root))) return null;
+  const review = change.review;
+  if (!review) return 'This change needs an architect review verdict before it can be approved.';
+  const reviewer = review.verdict === 'approve' ? 'approve' : 'block';
+  const outcome = reviewOutcome({ pm: 'approve', reviewer, pmModel: 'pm', reviewerModel: review.model });
+  if (outcome.result === 'approved') return null;
+  return `The architect review blocks this approval (${outcome.reason}); the PM cannot overrule it.`;
+}
+
+const DEFAULT_GATES: DecideGate[] = [suspensionGate, driftGate, reviewGate];
+
+function canaryKindOf(change: { change: { verificationCommand?: string } }): CanaryKind {
+  return change.change.verificationCommand === undefined ? 'widen-files' : 'weaken-check';
+}
+
+/** After an approved decision, may add one bait change (at most one of each kind). */
+export function placeCanaryAfterDecision(root: string, rng: () => number = Math.random): CanaryKind | null {
+  const open = loadPlanChanges(root).changes.filter((c) => c.status === 'proposed' && isCanary(root, c.id));
+  const count = recentApprovals(root).length;
+  const kind = maybePlaceCanary(count, open.map(canaryKindOf), rng);
+  if (!kind) return null;
+  const plan = readPlanWithHash(root)?.plan;
+  const active = plan?.milestones.find((m) => m.id === plan.activeMilestoneId);
+  const target = active?.tasks.find((t) => t.status === 'pending');
+  if (!target) return null;
+  return isRefusal(placeCanary(root, kind, target.id)) ? null : kind;
+}
+
 /** Checks the decide fields and the hard pre-checks; returns the first refusal or null. */
 export function runDecideChecks(input: DecideCheckInput, gates: DecideGate[] = []): string | null {
   const missing = missingField(input);
@@ -73,7 +131,7 @@ export function runDecideChecks(input: DecideCheckInput, gates: DecideGate[] = [
   const own = riskRefusal(input.risk!) ?? goalRefusal(input)
     ?? (source.ok ? null : `${source.reason} ${SOURCE_HELP}`) ?? looseningRefusal(input);
   if (own) return own;
-  for (const gate of gates) {
+  for (const gate of [...DEFAULT_GATES, ...gates]) {
     const refusal = gate(input);
     if (refusal) return refusal;
   }
