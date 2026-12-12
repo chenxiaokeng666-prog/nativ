@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { eventsDir, readEvents } from '../core/activity/event-log.js';
 import type { ActivityEvent } from '../core/activity/event-types.js';
 import { foldLanes, type Lane } from '../core/activity/lanes.js';
+import { completeWithChain } from '../modules/execution/index.js';
 import { mineThenPrune } from '../modules/app/index.js';
 import type { MasterPlan } from '../scanner/types.js';
 import { readPlan } from './plan-utils.js';
@@ -45,6 +46,12 @@ function isAfter(a: { name: string; offset: number }, b: { name: string; offset:
 }
 
 /** In-memory view of the last 24 hours of the event log, kept fresh by a watcher plus polling. */
+
+/** Drafting uses the architect role's configured provider and model. */
+function draftComplete(root: string) {
+  return async (prompt: string): Promise<string> => (await completeWithChain('architect', root, { prompt })).text;
+}
+
 export class ActivityFeed {
   private lastPruneError: string | null = null;
   private held: Held[] = [];
@@ -157,7 +164,7 @@ export class ActivityFeed {
   private pruneLog(): void {
     try {
       const plan = readPlan(this.root) ?? ({ milestones: [] } as unknown as MasterPlan);
-      mineThenPrune(this.root, plan);
+      mineThenPrune(this.root, plan, draftComplete(this.root));
       this.lastPruneError = null;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
