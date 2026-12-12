@@ -10,6 +10,16 @@ const REJECT_MS = 90 * DAY;
 export interface Evidence {
   taskId: string;
   eventId: string;
+  at?: string;
+}
+
+export const THRESHOLD = 0.5;
+const BONUS = 0.1;
+
+export interface ConfidenceOpts {
+  answerAreas?: string[];
+  /** Other candidates, to find settled escalations in the same area. */
+  others?: Candidate[];
 }
 
 export interface Candidate {
@@ -50,7 +60,7 @@ function newCandidate(fp: string, sig: FingerprintInput, ev: Evidence, now: numb
   const at = new Date(now).toISOString();
   return {
     id: `lc-${fp}`, fingerprint: fp, kind: sig.kind, area: sig.area ?? '', role: sig.role ?? '',
-    codes: [...new Set<string>(sig.codes ?? [])].sort().slice(0, 5), evidence: [ev],
+    codes: [...new Set<string>(sig.codes ?? [])].sort().slice(0, 5), evidence: [{ ...ev, at: ev.at ?? at }],
     confidence: 0, firstAt: at, lastAt: at, status: 'open',
   };
 }
@@ -69,9 +79,30 @@ export function addEvidence(
     if (store.candidates.filter(isOpen).length >= MAX_OPEN) return store;
     return { rejected, candidates: [...store.candidates, newCandidate(fp, sig, ev, now)] };
   }
-  const evidence = [...existing.evidence, ev].slice(-MAX_EVIDENCE);
+  const stamped = { ...ev, at: ev.at ?? new Date(now).toISOString() };
+  const evidence = [...existing.evidence, stamped].slice(-MAX_EVIDENCE);
   const updated = { ...existing, evidence, lastAt: new Date(now).toISOString() };
   return { rejected, candidates: store.candidates.map((c) => (c === existing ? updated : c)) };
+}
+
+function hasAnswerInArea(c: Candidate, opts: ConfidenceOpts): boolean {
+  if (opts.answerAreas?.includes(c.area)) return true;
+  return (opts.others ?? []).some(
+    (o) => o !== c && o.kind.startsWith('escalate') && o.area === c.area);
+}
+
+/** 0.2 for one task, 0.5 for two, 0.8 for three or more within 30 days; +0.1 with an answer. */
+export function confidenceOf(c: Candidate, now: number, opts: ConfidenceOpts = {}): number {
+  const recent = c.evidence.filter((e) => now - Date.parse(e.at ?? c.lastAt) <= EXPIRE_MS);
+  const tasks = new Set(recent.map((e) => e.taskId)).size;
+  if (tasks === 0) return 0;
+  const base = tasks >= 3 ? 0.8 : tasks === 2 ? 0.5 : 0.2;
+  return Math.min(1, hasAnswerInArea(c, opts) ? base + BONUS : base);
+}
+
+/** Open candidates whose confidence reaches the threshold. */
+export function overThreshold(store: CandidateStore): Candidate[] {
+  return store.candidates.filter((c) => isOpen(c) && c.confidence >= THRESHOLD);
 }
 
 /** Marks the candidate rejected and remembers its fingerprint. */

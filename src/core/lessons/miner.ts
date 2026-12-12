@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveState, statePath } from '../../modules/state/index.js';
 import {
-  addEvidence, expireCandidates, loadCandidates, saveCandidates, type CandidateStore,
+  addEvidence, confidenceOf, expireCandidates, loadCandidates, saveCandidates, type CandidateStore,
 } from './candidates.js';
 import { areaOf, type FingerprintInput } from './fingerprint.js';
 
@@ -56,7 +56,14 @@ export function mineEvents(
     seen.add(id);
     next = addEvidence(next, sig, { taskId: ev.task.id, eventId: id }, now);
   }
-  return expireCandidates(next, now);
+  return withConfidence(expireCandidates(next, now), now);
+}
+
+function withConfidence(store: CandidateStore, now: number): CandidateStore {
+  const others = store.candidates;
+  const candidates = store.candidates.map((c) =>
+    c.status === 'open' ? { ...c, confidence: confidenceOf(c, now, { others }) } : c);
+  return { ...store, candidates };
 }
 
 export function candidatesFile(root: string): string {
