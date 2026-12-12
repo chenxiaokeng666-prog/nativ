@@ -18,6 +18,8 @@ const plan = { milestones: [{ id: 'm1', title: 'm', tasks: [
   task('task-2', 'completed'),
   task('task-3', 'in_progress', { claimedBy: 'worker-a' }),
   task('task-4', 'pending', { assignedSubagent: 'documenter' }),
+  task('task-5', 'pending', { assignedSubagent: 'frontend' }),
+  task('task-6', 'pending', { assignedSubagent: 'qa-tester' }),
 ] }] };
 fs.writeFileSync(path.join(proj, '.ai', 'master_plan.json'), JSON.stringify(plan));
 
@@ -31,7 +33,7 @@ async function spawn(input, env = {}) {
   return out ? JSON.parse(out) : null;
 }
 const denied = (r) => r?.hookSpecificOutput?.permissionDecision === 'deny';
-const worker = (prompt, extra = {}) => ({ subagent_type: 'backend', prompt, ...extra });
+const worker = (prompt, extra = {}) => ({ subagent_type: 'worker', prompt, ...extra });
 
 // free-form brief denied
 assert.ok(denied(await spawn(worker('Please build the login page and tell me when done'))), 'free-form brief denied');
@@ -45,7 +47,14 @@ assert.ok(denied(await spawn(worker('Implement task-3.'), { NATIV_AGENT_ID: 'wor
 assert.ok(!denied(await spawn(worker('Implement task-3.'), { NATIV_AGENT_ID: 'worker-a' })), 'own claim allowed');
 
 // subagent type
-assert.ok(denied(await spawn({ subagent_type: 'frontend', prompt: 'Implement task-1.' })), 'wrong type denied');
+for (const type of ['nativ:worker', 'worker']) {
+  assert.ok(!denied(await spawn({ subagent_type: type, prompt: 'Implement task-1.' })), `${type} allowed`);
+}
+assert.ok(!denied(await spawn({ subagent_type: 'nativ:worker', prompt: 'Implement task-5.' })), 'frontend role');
+assert.ok(!denied(await spawn({ subagent_type: 'worker', prompt: 'Implement task-6.' })), 'qa-tester role');
+assert.ok(denied(await spawn({ subagent_type: 'documenter', prompt: 'Implement task-1.' })), 'wrong type denied');
+assert.ok(denied(await spawn({ subagent_type: 'worker', prompt: 'Implement task-4.' })), 'documenter task needs documenter');
+assert.ok(denied(await spawn({ subagent_type: 'frontend', prompt: 'Implement task-1.' })), 'role name is not an agent');
 assert.ok(!denied(await spawn({ subagent_type: 'documenter', prompt: 'Implement task-4.' })), 'right type allowed');
 
 // model: no recommendation means the model must be absent or equal
@@ -57,6 +66,12 @@ assert.ok(!denied(await role('verifier', 'm1')), 'milestone id allowed');
 assert.ok(!denied(await role('architect', 'task-1')), 'task id allowed');
 assert.ok(!denied(await role('architect', 'esc-12')), 'escalation id allowed');
 assert.ok(denied(await role('verifier', 'Check everything and report back')), 'free text denied');
+
+// the architect template says it looks ids up itself
+for (const file of ['templates/claude-agents/architect.md', 'plugin/agents/architect.md']) {
+  const body = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+  assert.ok(body.includes('## Your brief is an id'), `${file} explains id briefs`);
+}
 
 // matcher
 for (const tool of ['Agent', 'Task']) {

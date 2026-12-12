@@ -23,10 +23,20 @@ function stateReason(task: MasterPlanTask, agentId?: string): string | null {
   return `Task ${task.id} is ${task.status}; only a pending task or your own claim can be delegated.`;
 }
 
+// Plan roles such as backend or qa-tester all run as the worker agent.
+const AGENT_ROLES = ID_ROLES;
+
+function agentFor(task: MasterPlanTask): string {
+  const role = task.assignedSubagent;
+  return role && AGENT_ROLES.includes(role) ? role : 'worker';
+}
+
+const bareType = (type: string): string => type.replace(/^nativ:/, '');
+
 function taskReason(task: MasterPlanTask, input: DelegationInput): string | null {
   const type = text(input.toolInput.subagent_type);
-  const want = task.assignedSubagent || 'worker';
-  if (type !== want) return `Task ${task.id} goes to subagent_type "${want}", not "${type}".`;
+  const want = agentFor(task);
+  if (bareType(type) !== want) return `Task ${task.id} goes to subagent_type "${want}", not "${type}".`;
   const model = text(input.toolInput.model);
   const rec = input.modelOf(task);
   if (model && model !== rec) {
@@ -37,13 +47,13 @@ function taskReason(task: MasterPlanTask, input: DelegationInput): string | null
 
 // A worker type is "worker" or any specialist a task is assigned to.
 function isWorkerType(type: string, plan: MasterPlan | null): boolean {
-  if (type === 'worker') return true;
+  if (bareType(type) === 'worker') return true;
   return !!plan?.milestones.some((m) => m.tasks.some((t) => t.assignedSubagent === type));
 }
 
 /** Why an Agent/Task spawn is refused, or null when it may run. */
 export function delegationReason(input: DelegationInput): string | null {
-  const type = text(input.toolInput.subagent_type);
+  const type = bareType(text(input.toolInput.subagent_type));
   const prompt = text(input.toolInput.prompt);
   const id = BRIEF.exec(prompt)?.[1];
   if (!id && ID_ROLES.includes(type)) {
