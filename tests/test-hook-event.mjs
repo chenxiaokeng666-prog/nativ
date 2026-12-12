@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 for (const k of ['GEMINI', 'GOOGLE', 'ANTHROPIC', 'OPENAI']) delete process.env[`${k}_API_KEY`];
 for (const k of ['ANTHROPIC', 'OPENAI', 'GEMINI']) delete process.env[`NATIV_${k}_API_KEY`];
@@ -24,7 +24,15 @@ function runEvent(dir, input, env = {}) {
   const clean = { ...process.env, ...env };
   if (!('NATIV_RUN_ID' in env)) delete clean.NATIV_RUN_ID;
   const started = Date.now();
-  const res = spawnSync(process.execPath, [cli, 'hook', 'event', dir], {
+  // Runs the source entry; tsx (the parent runner) loads it, so no build output is needed.
+  const entry = pathToFileURL(path.join(repo, 'src', 'commands', 'hook-event.ts')).href;
+  const runner = path.join(tmp, 'run-event.mjs');
+  const code = `const m = await import(${JSON.stringify(entry)});\n`
+    + 'await m.runHookEvent(process.argv[2]);\nprocess.exit(0);\n';
+  fs.writeFileSync(runner, code);
+  const res = spawnSync('npx', ['tsx', runner, dir], {
+    cwd: repo,
+    shell: process.platform === 'win32',
     input,
     env: clean,
     encoding: 'utf8',
@@ -150,10 +158,10 @@ function walk(file) {
   const specs = [...src.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
   for (const spec of specs) {
     assert.ok(!banned.test(spec), `${path.basename(file)} imports ${spec}`);
-    if (spec.startsWith('.')) walk(path.resolve(path.dirname(file), spec));
+    if (spec.startsWith('.')) walk(path.resolve(path.dirname(file), spec.replace(/\.js$/, '.ts')));
   }
 }
-walk(path.join(repo, 'dist', 'commands', 'hook-event.js'));
+walk(path.join(repo, 'src', 'commands', 'hook-event.ts'));
 assert.ok(seen.size > 3);
 
 // bin/cli.js routes it without loading the full program.
