@@ -81,7 +81,7 @@ const TSX_SUITES = [
   'part-gate-all', 'parts-command', 'pm-scaffold', 'pm-score', 'canaries',
   'parts-templates', 'init-lite', 'caller',
   'parts-cli', 'session-parts', 'db-driver-missing',
-  'playbook-parts-text',
+  'playbook-parts-text', 'task-size-warning',
   'db-driver-prefix',
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
   'studio-team', 'studio-e2e-shell', 'studio-e2e-tasks', 'studio-e2e-flow', 'studio-e2e-home', 'studio-e2e-agents',

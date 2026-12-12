@@ -39,6 +39,24 @@ function printVerifySuggestions(root: string, files?: string | string[]) {
   for (const line of lines) console.log(line);
 }
 
+const MAX_TARGET_FILES = 5;
+
+function isBroadGlob(file: string): boolean {
+  if (file === '*' || file.includes('**')) return true;
+  return /^[^/]+\/\*$/.test(file);
+}
+
+/** Advisory size warning for a task's target files, or null when it looks small enough. */
+export function taskSizeWarning(files: string[]): string | null {
+  if (files.length > MAX_TARGET_FILES) {
+    const n = files.length;
+    return `Warning: task has ${n} target files (over ${MAX_TARGET_FILES}). Consider splitting the task.`;
+  }
+  const broad = files.find(isBroadGlob);
+  if (!broad) return null;
+  return `Warning: target file glob '${broad}' is very broad. Consider splitting the task.`;
+}
+
 /** Appends a task to the plan; the use case decides, this prints. */
 export async function runTaskAdd(
   title: string,
@@ -54,6 +72,8 @@ export async function runTaskAdd(
   const out = await addTask({ title, root: targetDir, options }, { planCheck: planCheckRefusal });
   printRendered(renderAdd(out, options.json === true, getRoleGuide));
   if (!out.ok) return null;
+  const sizeWarning = taskSizeWarning(splitFiles(options.files));
+  if (sizeWarning) console.error(sizeWarning);
   if (!options.verify && !options.json) printVerifySuggestions(targetDir, options.files);
   return out.retires ? { ...out.result, retires: out.retires } : out.result;
 }
