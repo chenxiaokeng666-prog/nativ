@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { offerUserDenyMirror } from '../dist/commands/init.js';
+import { runSetup } from '../dist/commands/setup.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-mirror-'));
 const settingsOf = (home) => path.join(home, '.claude', 'settings.json');
@@ -62,5 +63,40 @@ const refused = await quietly(() =>
 assert.equal(bad.calls.length, 0, 'no question for a refused file');
 assert.equal(fs.readFileSync(settingsOf(badHome), 'utf8'), '{ not json');
 assert.match(refused.err, /not valid JSON.*left untouched/);
+
+// nativ setup makes the same offer, plain and with --project-files.
+const project = () => tmp();
+for (const extra of [{}, { projectFiles: true }]) {
+  const label = JSON.stringify(extra);
+  const sYesHome = tmp();
+  const sYes = ask('yes');
+  await quietly(() => runSetup(project(),
+    { ...base, ...extra, interactive: true, askYesNo: sYes.fn, home: sYesHome }));
+  assert.equal(sYes.calls.length, 1, `setup ${label} asks once`);
+  const sWritten = JSON.parse(fs.readFileSync(settingsOf(sYesHome), 'utf8'));
+  assert.ok(sWritten.permissions.deny.length > 0, `setup ${label} yes writes rules`);
+
+  const sNoHome = tmp();
+  await quietly(() => runSetup(project(),
+    { ...base, ...extra, interactive: true, askYesNo: ask('no').fn, home: sNoHome }));
+  assert.equal(fs.existsSync(settingsOf(sNoHome)), false, `setup ${label} no writes nothing`);
+
+  const sNonHome = tmp();
+  const sNever = ask('yes');
+  await quietly(() => runSetup(project(),
+    { ...base, ...extra, interactive: false, askYesNo: sNever.fn, home: sNonHome }));
+  assert.equal(sNever.calls.length, 0, `setup ${label} non-interactive never asks`);
+  assert.equal(fs.existsSync(settingsOf(sNonHome)), false);
+}
+
+// --json, --dry-run and --quiet never ask.
+for (const flag of [{ json: true }, { dryRun: true }, { quiet: true }]) {
+  const home = tmp();
+  const never2 = ask('yes');
+  await quietly(() => runSetup(project(),
+    { ...base, ...flag, interactive: true, askYesNo: never2.fn, home }));
+  assert.equal(never2.calls.length, 0, `${JSON.stringify(flag)} never asks`);
+  assert.equal(fs.existsSync(settingsOf(home)), false);
+}
 
 console.log('setup user deny mirror ok');
