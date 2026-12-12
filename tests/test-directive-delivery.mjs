@@ -7,11 +7,15 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = (f) => pathToFileURL(path.join(root, 'dist', 'core', f)).href;
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n');
 
-const { DIRECTIVE_TEXT, renderRoleSlice } = await import(dist('setup/directive.js'));
+const { directiveText, renderDirective, renderRoleSlice } = await import(dist('setup/directive.js'));
 const { renderPlugin } = await import(pathToFileURL(path.join(root, 'scripts', 'sync-plugin.mjs')).href);
 
-// The template text and the source are one text.
-assert.equal(DIRECTIVE_TEXT, read('templates', 'AGENTS.md'));
+// The rendered text comes from the template file, not an embedded copy.
+const DIRECTIVE_TEXT = directiveText();
+const template = read('templates', 'AGENTS.md');
+assert.ok(template.includes(renderDirective().trim()));
+assert.ok(renderDirective().includes('## Roles'));
+assert.ok(!read('src', 'core', 'setup', 'directive.ts').includes('## Roles'));
 
 // The source holds the role table, task loop and air-gap.
 for (const heading of ['## Roles', '## Task loop', '## Air-gap (critical)']) {
@@ -21,7 +25,7 @@ for (const heading of ['## Roles', '## Task loop', '## Air-gap (critical)']) {
 // SessionStart delivers the source text for the project manager.
 const src = read('src', 'core', 'setup', 'session-context.ts');
 assert.ok(src.includes("from './directive.js'"));
-assert.ok(src.includes('DIRECTIVE_TEXT'));
+assert.ok(src.includes('directiveText()'));
 
 // Every plugin agent body, as generated, carries its role slice; the checked-in file matches.
 const files = await renderPlugin(root);
