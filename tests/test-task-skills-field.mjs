@@ -8,6 +8,7 @@ import { listDigest } from '../dist/core/review-digest.js';
 import { undoDigestEntry } from '../dist/core/review/undo.js';
 import { validateMasterPlanTask } from '../dist/scanner/types.js';
 import { addTask } from '../dist/app/index.js';
+import { runPlanEdit } from '../dist/commands/plan.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-skills-'));
 fs.mkdirSync(path.join(root, '.ai'));
@@ -42,6 +43,21 @@ try {
   const clearEntry = listDigest(root, {}).value.entries[0];
   assert.equal(undoDigestEntry(root, clearEntry.id, 'Ann').ok, true);
   assert.deepEqual(readPlan()[1].skills, ['pdf']);
+
+  const exitBefore = process.exitCode;
+  const log = console.log;
+  console.log = () => {};
+  try {
+    await runPlanEdit('t1', root, { skills: ' pdf, xlsx ,,', reason: 'parse' });
+    assert.deepEqual(readPlan()[0].skills, ['pdf', 'xlsx']);
+    await runPlanEdit('t1', root, { notes: 'n', reason: 'untouched' });
+    assert.deepEqual(readPlan()[0].skills, ['pdf', 'xlsx']);
+    await runPlanEdit('t1', root, { skills: '', reason: 'clear' });
+    assert.equal('skills' in readPlan()[0], false);
+  } finally {
+    console.log = log;
+    process.exitCode = exitBefore;
+  }
 
   const add = await addTask(
     { title: 'New', root, options: { verify: 'true', skills: 'pdf, xlsx,pdf' } },
