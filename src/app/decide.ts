@@ -126,6 +126,15 @@ function applyKind(root: string, kind: DecideKind, i: DecideInput): Outcome {
   return res.ok ? { summary: `Resolved ${i.id}` } : { error: res.message };
 }
 
+/** Closes the open decision wait for this proposal, on the task that opened it. */
+function closeDecisionWait(root: string, id: string): void {
+  const open = readEvents(root).events.find((e) => (
+    e.kind === 'wait' && e.data?.what === 'decision' && e.data?.phase === 'open' && e.data?.ref === id
+  ));
+  if (!open?.task?.id) return;
+  emitWaitEvent(root, open.task.id, 'decision', 'close', id);
+}
+
 /** The PM approves or rejects one proposal; a grant from the hook proves the caller is the PM. */
 export function decideProposal(input: DecideInput): Rendered {
   if (!(DECIDE_KINDS as readonly string[]).includes(input.kind)) {
@@ -149,7 +158,7 @@ export function decideProposal(input: DecideInput): Rendered {
   if (!grant.ok) return fail(REFUSAL.replace(/^Only/, 'only'));
   const out = applyKind(root, input.kind as DecideKind, input);
   if ('error' in out) return fail(out.error);
-  emitWaitEvent(root, input.id, 'decision', 'close', input.id);
+  closeDecisionWait(root, input.id);
   const lines = [{ text: `✔ ${out.summary}` }] as Rendered['lines'];
   if (out.digestKind) recordDigest(root, input, out.summary, out.digestKind, lines);
   if (input.decision === 'approve') placeCanaryAfterDecision(root, input.rng);

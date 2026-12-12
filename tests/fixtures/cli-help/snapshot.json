@@ -4537,6 +4537,32 @@
         "choices": null
       },
       {
+        "flags": "--proposal <id>",
+        "description": "Proposal id this card waits on",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--task <id>",
+        "description": "Task that owns the proposal",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--dir <dir>",
         "description": "Project directory",
         "required": true,
@@ -4550,7 +4576,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ card open [options]\n\nPM only: open a decision card that names a critical item (1 to 9)\n\nOptions:\n  --item <n>       Critical item number, 1 to 9\n  --reason <text>  Why the owner must decide (max 300 characters)\n  --dir <dir>      Project directory\n  -h, --help       display help for command\n"
+    "help": "Usage: nativ card open [options]\n\nPM only: open a decision card that names a critical item (1 to 9)\n\nOptions:\n  --item <n>       Critical item number, 1 to 9\n  --reason <text>  Why the owner must decide (max 300 characters)\n  --proposal <id>  Proposal id this card waits on\n  --task <id>      Task that owns the proposal\n  --dir <dir>      Project directory\n  -h, --help       display help for command\n"
   },
   {
     "name": "nativ review",

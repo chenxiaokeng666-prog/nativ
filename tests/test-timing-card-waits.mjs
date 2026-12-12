@@ -1,4 +1,4 @@
-// Decision waits: a card open writes a wait open event; a decision writes the close event.
+// Decision waits: a linked card open and its decision write paired open and close events.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -38,26 +38,36 @@ const quiet = async (fn) => {
   try { return await fn(); } finally { Object.assign(console, { log, error }); }
 };
 
-mint('card open', '--item 6 --reason ship');
 const notify = async () => ({ sent: true, errors: [] });
-const card = await quiet(() => runCardOpen(
-  { item: 6, reason: 'ship', dir: root }, { keyProvider: key, args: '--item 6 --reason ship', notify },
-));
-assert.ok(card, 'card opened');
-assert.deepEqual(waits().map((e) => [e.data.what, e.data.phase]), [['decision', 'open']]);
-console.log('  ok card open writes a wait open event');
+const open = (extra, args) => {
+  mint('card open', args);
+  return quiet(() => runCardOpen(
+    { item: 6, reason: 'ship', dir: root, ...extra }, { keyProvider: key, args, notify },
+  ));
+};
+const decide = (id) => {
+  mint('decide', `lesson ${id} approve`);
+  return decideProposal({
+    kind: 'lesson', id, decision: 'approve', dir: root, grantKey: key, args: `lesson ${id} approve`,
+    goal: 'G1', serves: 't1', source: 'plan:plan.md', risk: 'low', reason: 'ok',
+  });
+};
+
+const plain = await open({}, '--item 6 --reason ship');
+assert.ok(plain, 'card opened');
+assert.equal(waits().length, 0);
+console.log('  ok an unlinked card writes no wait');
 
 const lesson = proposeLearning(root, { insight: 'one' });
-mint('decide', `lesson ${lesson.id} approve`);
-const res = decideProposal({
-  kind: 'lesson', id: lesson.id, decision: 'approve', dir: root, grantKey: key,
-  args: `lesson ${lesson.id} approve`,
-  goal: 'G1', serves: 't1', source: 'plan:plan.md', risk: 'low', reason: 'ok',
-});
-assert.equal(res.failed, false);
-const closes = waits().filter((e) => e.data.phase === 'close');
-assert.equal(closes.length, 1);
-assert.equal(closes[0].data.what, 'decision');
-assert.equal(closes[0].data.ref, lesson.id);
-console.log('  ok a decision writes a wait close event');
+const args = `--item 6 --reason ship --proposal ${lesson.id} --task t1`;
+await open({ proposal: lesson.id, task: 't1' }, args);
+assert.equal(decide(lesson.id).failed, false);
+const pair = waits().map((e) => [e.data.phase, e.data.ref, e.task.id]);
+assert.deepEqual(pair, [['open', lesson.id, 't1'], ['close', lesson.id, 't1']]);
+console.log('  ok a filed then decided item pairs open and close');
+
+const other = proposeLearning(root, { insight: 'two' });
+assert.equal(decide(other.id).failed, false);
+assert.equal(waits().length, 2);
+console.log('  ok a decision with no open writes no close');
 fs.rmSync(root, { recursive: true, force: true });

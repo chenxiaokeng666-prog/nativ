@@ -55,6 +55,8 @@ export const REVIEW_RECORDS: CommandRecord[] = [
     options: [
       { flags: '--item <n>', help: 'Critical item number, 1 to 9', parser: (v: string) => Number(v) },
       { flags: '--reason <text>', help: 'Why the owner must decide (max 300 characters)' },
+      { flags: '--proposal <id>', help: 'Proposal id this card waits on' },
+      { flags: '--task <id>', help: 'Task that owns the proposal' },
       DIR,
     ],
     load: async () => {

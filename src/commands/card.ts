@@ -10,6 +10,9 @@ const MAX_REASON = 300;
 export interface CardOpenOptions {
   item?: unknown;
   reason?: string;
+  /** Proposal id the card waits on; with task it opens a decision wait. */
+  proposal?: string;
+  task?: string;
   dir?: string;
 }
 
@@ -54,7 +57,10 @@ export async function runCardOpen(options: CardOpenOptions, deps: CardOpenDeps =
   }
 
   const card = appendCard(targetDir, options.item as number, reason);
-  emitWaitEvent(targetDir, `card-${card.id}`, 'decision', 'open', String(card.id));
+  // Only a card linked to a proposal and a task can pair with a close.
+  if (options.proposal && options.task) {
+    emitWaitEvent(targetDir, options.task, 'decision', 'open', options.proposal);
+  }
   await (deps.notify ?? notifyHuman)(targetDir, {
     event: 'human_decision', taskId: `card-${card.id}`, summary: `${itemText}: ${reason}`,
   });
