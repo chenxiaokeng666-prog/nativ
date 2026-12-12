@@ -5,7 +5,7 @@ import path from 'node:path';
 
 console.log('--- Starting Skill Discovery Tests ---');
 
-const { discoverSkills, parseFrontmatter } = await import('../dist/core/skills/discover.js');
+const { discoverSkills, parseFrontmatter, installedPluginSkillDirs } = await import('../dist/core/skills/discover.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-skills-'));
 
 function skill(base, folder, text) {
@@ -43,6 +43,30 @@ try {
   assert.equal(again.find((s) => s.name === 'big').description, 'ok');
 
   assert.deepEqual(discoverSkills({ projectRoot: path.join(tmp, 'missing') }), []);
+
+  // paths as string and as list
+  assert.deepEqual(parseFrontmatter('---\nname: p\npaths: "a/**", b\n---\n').paths, ['a/**', 'b']);
+  assert.deepEqual(parseFrontmatter('---\nname: p\npaths: [a, "b"]\n---\n').paths, ['a', 'b']);
+  assert.deepEqual(parseFrontmatter('---\nname: p\npaths:\n  - a\n  - \'b\'\n---\n').paths, ['a', 'b']);
+  assert.equal(parseFrontmatter('---\nname: p\npaths:\n---\n').paths, undefined);
+
+  // installed plugins: newest version wins, override respected
+  const pcache = path.join(home, '.claude', 'plugins', 'cache', 'mk', 'pl');
+  skill(path.join(pcache, '1.0.0', 'skills'), 'old', '---\nname: old\n---\n');
+  skill(path.join(pcache, '2.0.0', 'skills'), 'new', '---\nname: new\n---\n');
+  fs.utimesSync(path.join(pcache, '1.0.0'), new Date(1000), new Date(1000));
+  assert.deepEqual(installedPluginSkillDirs(home), [path.join(pcache, '2.0.0', 'skills')]);
+  const override = path.join(tmp, 'ocache');
+  skill(path.join(override, 'm', 'p', '1', 'skills'), 'z', '---\nname: z\n---\n');
+  assert.deepEqual(installedPluginSkillDirs(home, override), [path.join(override, 'm', 'p', '1', 'skills')]);
+  assert.deepEqual(installedPluginSkillDirs(path.join(tmp, 'nohome')), []);
+
+  // unreadable SKILL.md is skipped, sibling still found
+  const bad = path.join(tmp, 'bad');
+  fs.mkdirSync(path.join(bad, 'x', 'SKILL.md'), { recursive: true });
+  skill(bad, 'good', '---\nname: good\n---\n');
+  assert.deepEqual(discoverSkills({ pluginSkillDirs: [bad] }).map((s) => s.name), ['good']);
+
   console.log('PASS: skill discovery');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

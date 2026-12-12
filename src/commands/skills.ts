@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {
   discoverSkills,
+  installedPluginSkillDirs,
   mapSkill,
   readSkillMap,
   unmapSkill,
@@ -19,9 +20,11 @@ function rootOf(dir?: string): string {
   return path.resolve(dir || process.cwd());
 }
 
-// Only the plugin this install ships; other installed plugins are not searched.
+// The plugin this install ships, then the installed plugins' skills folders.
 function pluginSkillDirs(): string[] {
-  return [path.join(resolveAssetDir(import.meta.url, 'plugin'), 'skills')];
+  const bundled = path.join(resolveAssetDir(import.meta.url, 'plugin'), 'skills');
+  const installed = installedPluginSkillDirs(os.homedir(), process.env.CLAUDE_PLUGIN_CACHE_DIR);
+  return [bundled, ...installed];
 }
 
 export function runSkillsList(dir?: string, options: SkillsOptions = {}) {
@@ -45,7 +48,8 @@ export function runSkillsList(dir?: string, options: SkillsOptions = {}) {
 
 export function runSkillsMap(skill: string, dir?: string, options: SkillsOptions = {}) {
   const files = (options.files ?? '').split(',').map((f) => f.trim()).filter(Boolean);
-  const map = mapSkill(rootOf(dir), { skill, files, ...(options.role ? { role: options.role } : {}) });
+  const rule = { skill, files, ...(options.role ? { role: options.role } : {}) };
+  const map = mapSkill(rootOf(dir), rule);
   console.log(`Mapped ${skill} to ${files.join(', ')}`);
   return map;
 }

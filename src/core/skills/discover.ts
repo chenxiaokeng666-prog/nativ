@@ -8,6 +8,7 @@ export interface SkillInfo {
   description: string;
   source: SkillSource;
   path: string;
+  paths?: string[];
 }
 
 export interface SkillRoots {
@@ -39,29 +40,52 @@ function unquote(value: string): string {
   return quoted ? v.slice(1, -1) : v;
 }
 
-/** Parses `name` and `description` from a leading `---` block; null when absent. */
-export function parseFrontmatter(text: string): { name: string; description: string } | null {
-  const lines = text.replace(/^﻿/, '').split(/\r?\n/);
+function splitPaths(value: string): string[] {
+  const inner = /^\[(.*)\]$/.exec(value.trim());
+  const body = inner ? inner[1] : value;
+  return body.split(',').map(unquote).filter(Boolean);
+}
+
+/** Parses `name`, `description` and `paths` from a leading `---` block; null when no name. */
+export function parseFrontmatter(
+  text: string,
+): { name: string; description: string; paths?: string[] } | null {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   if (lines[0]?.trim() !== '---') return null;
   const found: Record<string, string> = {};
+  const paths: string[] = [];
+  let inPaths = false;
   for (const line of lines.slice(1)) {
     if (line.trim() === '---') break;
-    const m = /^(name|description):\s*(.*)$/.exec(line);
-    if (m) found[m[1]] = unquote(m[2]);
+    const item = /^\s*-\s+(.*)$/.exec(line);
+    if (inPaths && item) {
+      paths.push(...splitPaths(item[1]));
+      continue;
+    }
+    const m = /^(name|description|paths):\s*(.*)$/.exec(line);
+    inPaths = m?.[1] === 'paths';
+    if (!m) continue;
+    if (inPaths) paths.push(...splitPaths(m[2]));
+    else found[m[1]] = unquote(m[2]);
   }
   if (!found.name) return null;
   const description = (found.description ?? '').slice(0, MAX_DESCRIPTION);
-  return { name: found.name, description };
+  return { name: found.name, description, ...(paths.length ? { paths } : {}) };
 }
 
 function readSkill(file: string, source: SkillSource): SkillInfo | null {
-  const mtimeMs = fs.statSync(file).mtimeMs;
-  const hit = cache.get(file);
-  if (hit && hit.mtimeMs === mtimeMs) return hit.info;
-  const meta = parseFrontmatter(readHead(file));
-  const info = meta ? { ...meta, source, path: file } : null;
-  cache.set(file, { mtimeMs, info });
-  return info;
+  try {
+    const mtimeMs = fs.statSync(file).mtimeMs;
+    const hit = cache.get(file);
+    if (hit && hit.mtimeMs === mtimeMs) return hit.info;
+    const meta = parseFrontmatter(readHead(file));
+    const info = meta ? { ...meta, source, path: file } : null;
+    cache.set(file, { mtimeMs, info });
+    return info;
+  } catch {
+    // An unreadable file is skipped alone; it is not cached so a fix is seen.
+    return null;
+  }
 }
 
 function scanDir(dir: string, source: SkillSource): SkillInfo[] {
@@ -76,15 +100,43 @@ function scanDir(dir: string, source: SkillSource): SkillInfo[] {
   return found;
 }
 
+function newestByMtime(dirs: string[]): string | undefined {
+  const dated = dirs.map((d) => ({ d, t: fs.statSync(d).mtimeMs }));
+  return dated.sort((x, y) => y.t - x.t)[0]?.d;
+}
+
+function subDirs(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => path.join(dir, e.name));
+}
+
+/** Skills folders of installed plugins: the newest version of each plugin only. */
+export function installedPluginSkillDirs(homeDir: string, cacheDirOverride?: string): string[] {
+  const cache = cacheDirOverride || path.join(homeDir, '.claude', 'plugins', 'cache');
+  const result: string[] = [];
+  for (const market of subDirs(cache)) {
+    for (const plugin of subDirs(market)) {
+      const newest = newestByMtime(subDirs(plugin));
+      const skills = newest && path.join(newest, 'skills');
+      if (skills && fs.existsSync(skills)) result.push(skills);
+    }
+  }
+  return result;
+}
+
 /** Skills from project, user and plugin folders; frontmatter only. */
 export function discoverSkills(roots: SkillRoots): SkillInfo[] {
-  const found: SkillInfo[] = [];
+  const all: SkillInfo[] = [];
   if (roots.projectRoot) {
-    found.push(...scanDir(path.join(roots.projectRoot, '.claude', 'skills'), 'project'));
+    all.push(...scanDir(path.join(roots.projectRoot, '.claude', 'skills'), 'project'));
   }
   if (roots.homeDir) {
-    found.push(...scanDir(path.join(roots.homeDir, '.claude', 'skills'), 'user'));
+    all.push(...scanDir(path.join(roots.homeDir, '.claude', 'skills'), 'user'));
   }
-  for (const dir of roots.pluginSkillDirs ?? []) found.push(...scanDir(dir, 'plugin'));
-  return found;
+  for (const dir of roots.pluginSkillDirs ?? []) all.push(...scanDir(dir, 'plugin'));
+  const seen = new Set<string>();
+  return all.filter((s) => !seen.has(s.name) && seen.add(s.name));
 }
