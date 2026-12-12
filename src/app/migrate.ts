@@ -1,0 +1,194 @@
+// Migration steps 1-3: list what moves, copy it with a SHA-256 manifest, verify the copy.
+// Nothing is deleted here; the in-tree folders keep winning until the later remove step.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  resolveState, resolveStateHome, ensureProjectId, readProjectId, registerProject, withFileLockSync,
+  writeJsonAtomicSync, LEGACY_DIRS, STATE_NAMES,
+} from '../modules/state/index.js';
+import type { StateLocation } from '../modules/state/index.js';
+import { planStore } from '../modules/plan/index.js';
+
+export type MigrateSide = 'state' | 'local';
+
+export interface MigrateFile {
+  side: MigrateSide;
+  path: string; // relative to its side, forward slashes
+  size: number;
+}
+
+export interface MigrateListing {
+  projectRoot: string;
+  projectId: string | null;
+  targetDir: string;
+  files: MigrateFile[];
+  totalBytes: number;
+  blockers: string[];
+}
+
+export interface ManifestFile extends MigrateFile {
+  sha256: string;
+}
+
+export interface MigrationManifest {
+  projectId: string;
+  createdAt: string;
+  verified: boolean;
+  files: ManifestFile[];
+}
+
+export interface VerifyReport {
+  ok: boolean;
+  checked: number;
+  problems: string[];
+}
+
+const SKIPPED = /\.(lock|tmp)$/;
+
+function targetFor(home: string, id: string | null): string {
+  return path.join(home, 'projects', id ?? '<assigned-on-copy>');
+}
+
+function sourceDir(root: string, side: MigrateSide): string {
+  return path.join(root, side === 'state' ? LEGACY_DIRS.state : LEGACY_DIRS.settings);
+}
+
+function copyDir(target: string, side: MigrateSide): string {
+  return side === 'state' ? target : path.join(target, 'local');
+}
+
+function manifestFile(target: string): string {
+  return path.join(target, STATE_NAMES.migration.rel);
+}
+
+// Regular files only: links and junctions are never followed.
+function walk(base: string, rel = ''): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(path.join(base, rel), { withFileTypes: true })) {
+    if (entry.isSymbolicLink() || SKIPPED.test(entry.name)) continue;
+    const next = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...walk(base, next));
+    else if (entry.isFile()) out.push(next);
+  }
+  return out;
+}
+
+function listSide(root: string, side: MigrateSide): MigrateFile[] {
+  const base = sourceDir(root, side);
+  if (!fs.existsSync(base)) return [];
+  return walk(base).map((p) => ({ side, path: p, size: fs.statSync(path.join(base, p)).size }));
+}
+
+function hashFile(file: string): string {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+interface QueueRecord {
+  pid: number;
+  host?: string;
+}
+
+// A live queue process; a Studio host means the Studio is running it.
+function runningQueue(root: string): QueueRecord | null {
+  const file = path.join(sourceDir(root, 'local'), STATE_NAMES.queue.rel);
+  if (!fs.existsSync(file)) return null;
+  const record = JSON.parse(fs.readFileSync(file, 'utf8')) as QueueRecord;
+  return pidAlive(record.pid) ? record : null;
+}
+
+function findBlockers(loc: StateLocation): string[] {
+  const blockers: string[] = [];
+  const plan = planStore.readPlan(loc.projectRoot);
+  const busy = (plan?.milestones ?? []).flatMap((m) => m.tasks).filter((t) => t.status === 'in_progress');
+  if (busy.length) blockers.push(`Task in progress: ${busy.map((t) => t.id).join(', ')}`);
+  if (fs.existsSync(loc.worktreesDir) && fs.readdirSync(loc.worktreesDir).length) {
+    blockers.push(`Active worktrees in ${loc.worktreesDir}`);
+  }
+  const queue = runningQueue(loc.projectRoot);
+  if (queue) blockers.push('The queue is running');
+  if (queue?.host === 'studio') blockers.push('The Studio is running');
+  return blockers;
+}
+
+function requireLegacy(startDir?: string, home?: string): StateLocation {
+  const loc = resolveState(startDir, { home });
+  if (loc.mode === 'external') throw new Error('This project already keeps its state outside; nothing to migrate.');
+  return loc;
+}
+
+/** Step 1: lists every file, the target and the blockers. Changes nothing. */
+export function migrateDryRun(startDir?: string, home = resolveStateHome()): MigrateListing {
+  const loc = requireLegacy(startDir, home);
+  const files = [...listSide(loc.projectRoot, 'state'), ...listSide(loc.projectRoot, 'local')];
+  const projectId = readProjectId(loc.projectRoot);
+  return {
+    projectRoot: loc.projectRoot,
+    projectId,
+    targetDir: targetFor(home, projectId),
+    files,
+    totalBytes: files.reduce((sum, f) => sum + f.size, 0),
+    blockers: findBlockers(loc),
+  };
+}
+
+function copyAll(listing: MigrateListing, target: string): ManifestFile[] {
+  return listing.files.map((f) => {
+    const from = path.join(sourceDir(listing.projectRoot, f.side), f.path);
+    const to = path.join(copyDir(target, f.side), f.path);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+    return { ...f, sha256: hashFile(from) };
+  });
+}
+
+/** Step 2: assigns the id, copies under the plan lock and writes the manifest (verified false). */
+export function migrateCopy(startDir?: string, home = resolveStateHome()): MigrationManifest {
+  const listing = migrateDryRun(startDir, home);
+  if (listing.blockers.length) throw new Error(`Migration blocked: ${listing.blockers.join('; ')}`);
+  const projectId = ensureProjectId(listing.projectRoot);
+  registerProject(home, projectId, listing.projectRoot);
+  const target = targetFor(home, projectId);
+  const planFile = path.join(sourceDir(listing.projectRoot, 'state'), STATE_NAMES.plan.rel);
+  const files = withFileLockSync(planFile, () => copyAll(listing, target));
+  const manifest: MigrationManifest = { projectId, createdAt: new Date().toISOString(), verified: false, files };
+  writeJsonAtomicSync(manifestFile(target), manifest);
+  return manifest;
+}
+
+function checkFile(root: string, target: string, f: ManifestFile): string | null {
+  const from = path.join(sourceDir(root, f.side), f.path);
+  const to = path.join(copyDir(target, f.side), f.path);
+  if (!fs.existsSync(from)) return `${f.side}/${f.path}: missing in the project`;
+  if (!fs.existsSync(to)) return `${f.side}/${f.path}: missing in the copy`;
+  const original = hashFile(from);
+  if (original !== f.sha256) return `${f.side}/${f.path}: changed since the copy`;
+  return hashFile(to) === original ? null : `${f.side}/${f.path}: copy differs`;
+}
+
+/** Step 3: re-hashes both sides; verified becomes true only on an exact match. Repeatable. */
+export function migrateVerify(startDir?: string, home = resolveStateHome()): VerifyReport {
+  const loc = requireLegacy(startDir, home);
+  const projectId = readProjectId(loc.projectRoot);
+  const target = targetFor(home, projectId);
+  const file = manifestFile(target);
+  if (!projectId || !fs.existsSync(file)) throw new Error('No migration copy found; run --copy first.');
+  const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as MigrationManifest;
+  const problems = manifest.files.map((f) => checkFile(loc.projectRoot, target, f)).filter((p): p is string => !!p);
+  const known = new Set(manifest.files.map((f) => `${f.side}/${f.path}`));
+  const extra = [...listSide(loc.projectRoot, 'state'), ...listSide(loc.projectRoot, 'local')]
+    .filter((f) => !known.has(`${f.side}/${f.path}`));
+  problems.push(...extra.map((f) => `${f.side}/${f.path}: not in the copy`));
+  const ok = problems.length === 0;
+  writeJsonAtomicSync(file, { ...manifest, verified: ok });
+  return { ok, checked: manifest.files.length, problems };
+}

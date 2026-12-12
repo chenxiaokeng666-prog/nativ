@@ -38,6 +38,7 @@ export const STATE_NAMES = {
   checkProofs: state('record', 'check_proofs.json'),
   skillMap: state('record', 'skill_map.json'),
   grants: settings('record', 'grants', true),
+  migration: state('record', 'migration.json'),
   planAgreement: state('record', 'plan_agreement.json'),
   judgements: state('record', 'judgements.json'),
   ratings: state('record', 'ratings.json'),
