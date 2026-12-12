@@ -11,7 +11,7 @@ import {
   deciderLabel, deciderVia, personFromBy, proposerFromEnv,
   type DecidedVia, type Decider, type Proposer, type ReviewState,
 } from './decider.js';
-import { checkPlanChange as checkBase, indexPlan } from './plan-change-checks.js';
+import { checkPlanChange as checkBase, indexPlan, LIVE_PLAN_KEYS } from './plan-change-checks.js';
 import { isSettled } from './plan-status.js';
 import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
@@ -46,7 +46,7 @@ export function checkPlanChange(
   const task = indexPlan(plan).live.get(taskId);
   if (task && !Object.keys(rest).length) return { rewired: [] };
   if (task?.status === 'in_progress') {
-    const live = Object.keys(rest).every((k) => ['notes', 'addTargetFiles', 'skills'].includes(k));
+    const live = Object.keys(rest).every((k) => LIVE_PLAN_KEYS.includes(k));
     if (!live) return `${taskId} is in progress; only its notes, files and retired tests can change.`;
   }
   return checkBase(plan, taskId, rest);

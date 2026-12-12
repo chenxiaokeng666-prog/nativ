@@ -4,6 +4,9 @@ import type { PlanChangeBody, Rewire } from './plan-changes.js';
 
 /** The checks a plan change must pass against the live plan, with no I/O. */
 
+// Plan edit keys that may change on an in-progress task.
+export const LIVE_PLAN_KEYS = ['notes', 'addTargetFiles', 'skills'];
+
 export interface PlanIndex {
   live: Map<string, MasterPlanTask>;
   archivedIn: Map<string, string>;
@@ -103,7 +106,7 @@ export function checkPlanChange(
     return m ? `${taskId} is archived in ${m}; restore it first.` : `No task ${taskId} in the plan.`;
   }
   if (isSettled(task)) return `${taskId} is ${task.status}, so its plan can no longer change.`;
-  const live = Object.keys(c).every((k) => ['notes', 'addTargetFiles', 'skills'].includes(k));
+  const live = Object.keys(c).every((k) => LIVE_PLAN_KEYS.includes(k));
   if (task.status === 'in_progress' && !live) return `${taskId} is in progress; only its notes and files can change.`;
   if (c.release && task.status !== 'blocked') return `${taskId} is ${task.status}, not blocked; it cannot be released.`;
   const refusal = checkDeps(idx, task, c) ?? checkFiles(task, c) ?? checkDrop(idx, task, c);
