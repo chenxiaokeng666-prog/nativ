@@ -6,6 +6,7 @@ import path from 'node:path';
 console.log('--- Starting Skill Map Tests ---');
 
 const { mapSkill, unmapSkill, readSkillMap, matchSkillMap } = await import('../dist/core/skills/skill-map.js');
+const { resolveState, statePath } = await import('../dist/modules/state/index.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-skillmap-'));
 
 try {
@@ -30,6 +31,12 @@ try {
   assert.equal(unmapSkill(tmp, 'ui'), 1);
   assert.equal(unmapSkill(tmp, 'ui'), 0);
   assert.equal(readSkillMap(tmp).length, 1);
+  assert.deepEqual(matchSkillMap(readSkillMap(tmp), ['src/'], 'database'), [{ skill: 'db', glob: 'src/db/' }], 'wide target');
+  const mf = statePath(resolveState(tmp), 'skillMap');
+  fs.writeFileSync(mf, JSON.stringify([{ skill: 'ok', files: ['a'] }, { skill: '', files: ['a'] }]));
+  assert.throws(() => readSkillMap(tmp), /entry 1/);
+  fs.writeFileSync(mf, JSON.stringify([{ skill: 'x', files: [1] }]));
+  assert.throws(() => readSkillMap(tmp), /entry 0/);
   console.log('skill map ok');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
