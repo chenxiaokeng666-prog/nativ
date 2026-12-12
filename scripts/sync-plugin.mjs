@@ -87,6 +87,7 @@ export async function renderPlugin(root = repoRoot) {
   const dist = (file) => pathToFileURL(path.join(root, 'dist', 'core', file)).href;
   const { resolveCliInvocation } = await import(dist('setup-assets.js'));
   const { buildDesiredConfig, nativHookGroups } = await import(dist('setup/config-merger.js'));
+  const { renderDirective, renderRoleSlice } = await import(dist('setup/directive.js'));
 
   // Hook commands start from the bare `nativ` form; hookGroup swaps it for the bundled CLI.
   const desired = buildDesiredConfig(resolveCliInvocation({ command: 'nativ' }));
@@ -121,11 +122,14 @@ export async function renderPlugin(root = repoRoot) {
   // (verified against Claude Code 2.1.284), so the agents' tool lists must use the plugin form.
   for (const file of AGENT_FILES) {
     const template = readLf(path.join(root, 'templates', 'claude-agents', file));
-    files.set(`${PLUGIN_DIR}/agents/${file}`, template.replace(/\bmcp__nativ(?=__|\b)/g, `mcp__plugin_${PLUGIN_NAME}_${PLUGIN_NAME}`));
+    const body = template.replace(/\bmcp__nativ(?=__|\b)/g, `mcp__plugin_${PLUGIN_NAME}_${PLUGIN_NAME}`);
+    // Subagents get no SessionStart context, so each body carries its role's slice of the directive.
+    const slice = renderRoleSlice(path.basename(file, '.md'));
+    files.set(`${PLUGIN_DIR}/agents/${file}`, `${body.trimEnd()}\n\n## Directive\n\n${slice}\n`);
   }
 
   // The skill is the canonical directive, so an installed plugin and `nativ setup` teach the same rules.
-  const directive = readLf(path.join(root, 'templates', 'AGENTS.md')).replace(/^# .*\n+/, '');
+  const directive = renderDirective();
   files.set(
     `${PLUGIN_DIR}/skills/nativ/SKILL.md`,
     [

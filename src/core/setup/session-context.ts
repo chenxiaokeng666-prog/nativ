@@ -11,6 +11,7 @@ import { detectDialect, formatHookAnswer } from '../hooks/dialect.js';
 import { normalizeHookInput } from '../hooks/dialect.js';
 import { recordConversation } from '../hooks/conversation-map.js';
 import { buildPlaybook } from './pm-playbook.js';
+import { DIRECTIVE_TEXT } from './directive.js';
 import { isPartEnabled, loadSettings } from '../../modules/settings/index.js';
 
 interface PlanTask {
@@ -126,6 +127,7 @@ export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = proces
     const parts = enabledPartsSetting(root);
     if (isPartEnabled(parts, 'roles')) lines.push('', roleTable(root));
     lines.push('', buildPlaybook(parts));
+    lines.push('', DIRECTIVE_TEXT.trimEnd());
   }
   return lines.join('\n');
 }

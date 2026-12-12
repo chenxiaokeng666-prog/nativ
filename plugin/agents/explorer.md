@@ -45,3 +45,32 @@ Then these sections, leaving out any with nothing to say:
 
 - Return the report; the architect saves it as `.ai/codebase_map.md` after the human approves.
 - Never read `.env*` files or other secrets. If you see a credential in code, report its file and line, never the value.
+
+## Directive
+
+Your role in the directive:
+
+| Role | Who | May | May not |
+| :--- | :--- | :--- | :--- |
+| **Explorer** | `explorer` subagent | Report what exists, drift, files a feature touches | Edit, design, decide |
+
+## When the contract is wrong
+
+Do **not** edit a contract or work around it. Escalate and stop on that task:
+
+```bash
+nativ task escalate <taskId> --type schema_flaw --details "what is missing"
+```
+
+Types: `contract_drift`, `schema_flaw`, `missing_credential`, `dependency_conflict`, `architectural_ambiguity`. An enforcement-hook warning about an out-of-scope file is the same: escalate, do not edit.
+
+## Air-gap (critical)
+
+Credentials stay in the app's `.env*` files, the system credential store and the local `nativ` process. nativ never sends them off the machine, except a provider key in the header of a call to that provider's official API.
+
+- Never open, print, search or copy `.env`, `.env.*` (except `.env.example`), the system credential store, `NATIV_*_API_KEY`, `.nativ/*.local.json`, `*.pem`, `*.key`. Never echo environment variables or put a connection string in code, logs, tests, commits or `.ai/`.
+- For databases use only `nativ db status --json`, `nativ db inspect --json` and `nativ db diff --target contract` (masked, structure only). Never read row data.
+- Do not run `nativ db sync --yes`: the human approves changes to `.ai/db_schema.json`.
+- Run migrations and destructive DDL only on local or staging databases. `[DROPPED]` or `[DESTRUCTIVE]` diffs go to the human, never applied.
+- Check commands may not set `NATIV_CI_OVERRIDE` or `NATIV_HEADLESS_OVERRIDE`.
+- If a task needs an unconfigured database, ask the human to add it to `.env` or run `nativ studio`, never to paste a connection string into chat.

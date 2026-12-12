@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { renderPlugin, findStaleFiles, PLUGIN_NAME, PLUGIN_DIR } from '../scripts/sync-plugin.mjs';
 import { buildDesiredConfig, resolveCliInvocation } from '../dist/core/setup-assets.js';
+import { renderRoleSlice } from '../dist/core/setup/directive.js';
 import { PRE_TOOL_USE_MATCHER } from '../dist/core/setup/types.js';
 
 console.log('--- Starting Plugin Manifest Tests ---');
@@ -112,7 +113,9 @@ const frontmatter = (text) => Object.fromEntries((/^---\n([\s\S]*?)\n---/.exec(t
       assert.match(fm.tools, /mcp__plugin_nativ_nativ(?=__|\b)/, `${file} uses the plugin's MCP tool prefix (mcp__plugin_<plugin>_<server>)`);
     }
     assert.ok(!/\bmcp__nativ(?=__|\b)/.test(fm.tools), `${file} must not use the project-scope prefix, which matches nothing inside a plugin`);
-    assert.equal(agent, template.replace(/\bmcp__nativ(?=__|\b)/g, 'mcp__plugin_nativ_nativ'), `${file} differs from its template only by the tool prefix`);
+    const slice = renderRoleSlice(file.replace('.md', ''));
+    const expected = `${template.trimEnd()}\n\n## Directive\n\n${slice}\n`;
+    assert.equal(agent, expected.replace(/\bmcp__nativ(?=__|\b)/g, 'mcp__plugin_nativ_nativ'), `${file} is its template plus the directive slice, tool prefix aside`);
   }
   for (const agent of ['verifier', 'explorer']) {
     const tools = frontmatter(read(`${PLUGIN_DIR}/agents/${agent}.md`)).tools;
