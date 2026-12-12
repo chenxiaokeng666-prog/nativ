@@ -4,6 +4,7 @@ import { loadPlan, resolveState, statePath } from '../modules/state/index.js';
 import type { MasterPlan, MasterPlanMilestone, MasterPlanTask } from '../modules/state/index.js';
 import { claimConflict, doneTaskIds, planStore, resolveAgentId } from '../modules/plan/index.js';
 import { learningsForTask } from '../modules/learning/index.js';
+import { appendEvent } from '../modules/insights/index.js';
 import type { Learning } from '../modules/learning/index.js';
 import { findTask, refused, type Refused } from './task-shared.js';
 
@@ -156,6 +157,21 @@ function askedTask(plan: MasterPlan, taskId: string, agent: string | undefined, 
   return { task, milestone };
 }
 
+/** Logs which lessons this task received; no event when there were none. */
+function recordDelivery(root: string, taskId: string, learnings: Learning[]): void {
+  if (!learnings.length) return;
+  const by = resolveAgentId();
+  appendEvent(root, {
+    v: 1,
+    at: new Date().toISOString(),
+    src: 'cli',
+    lane: { id: `cli:${by ?? 'terminal'}` },
+    task: { id: taskId, via: 'command' },
+    kind: 'task',
+    data: { action: 'next', learningsDelivered: learnings.map((l) => l.id) },
+  });
+}
+
 export async function nextTask(input: NextInput, parts: NextParts): Promise<NextResult> {
   const planPath = statePath(resolveState(path.resolve(input.root)), 'plan');
   const plan = loadPlan(planPath, { silent: true });
@@ -191,10 +207,11 @@ export async function nextTask(input: NextInput, parts: NextParts): Promise<Next
   const ready: ReadyParts = {
     roleGuide: parts.roleGuide(task),
     contractSlice: parts.contractSlice(task),
-    learnings: learningsForTask(root, task),
+    learnings: learningsForTask(path.resolve(input.root), task),
     priorEscalations: parts.priorEscalations(root, task.id),
     style: parts.style(root, task),
   };
+  recordDelivery(path.resolve(input.root), task.id, ready.learnings);
   const taskJson = input.json ? await taskJsonOf(root, task, parts, ready) : undefined;
   const named = { milestoneId: milestone.id, milestoneName: milestone.name };
   return { ok: true, state: 'ready', ...named, task, ...ready, taskJson };
