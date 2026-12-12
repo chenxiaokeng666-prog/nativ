@@ -83,7 +83,7 @@ const TSX_SUITES = [
   'scorecard-effort', 'scorecard-effort-wiring', 'check-quick-followups', 'scorecard-trends',
   'parts-cli', 'session-parts', 'db-driver-missing',
   'playbook-parts-text', 'task-size-warning',
-  'db-driver-prefix', 'eval-judge', 'eval-calibration',
+  'db-driver-prefix', 'eval-judge', 'eval-calibration', 'benchmark-evals',
   'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
   'studio-team', 'studio-e2e-shell', 'studio-e2e-tasks', 'studio-e2e-flow', 'studio-e2e-home', 'studio-e2e-agents',
   'studio-brand', 'studio-topbar', 'studio-frame', 'studio-inspector', 'studio-worktrees',

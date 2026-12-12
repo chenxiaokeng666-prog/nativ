@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { resolveAssetDir } from '../modules/state/index.js';
 import { planStore } from '../modules/plan/index.js';
-import { escalationStore } from '../modules/governance/index.js';
+import { escalationStore, loadJudgements, Judgement } from '../modules/governance/index.js';
 import { seedContract } from '../modules/contracts/index.js';
 import { seedContext } from '../modules/setup/index.js';
 import pc from 'picocolors';
@@ -46,6 +46,12 @@ export interface BenchmarkSummary {
   averageThroughputOpsPerSec: number;
 }
 
+export interface BenchmarkMeasures {
+  outputTimeMs: number;
+  effort: string;
+  judgeScore: number | 'not measured';
+}
+
 export interface BenchmarkReport {
   version: string;
   timestamp: string;
@@ -56,6 +62,7 @@ export interface BenchmarkReport {
     arch: string;
   };
   summary: BenchmarkSummary;
+  measures: BenchmarkMeasures;
   scenarios: BenchmarkScenarioResult[];
 }
 
@@ -65,6 +72,34 @@ export interface BenchmarkOptions {
   output?: string;
   json?: boolean;
   verbose?: boolean;
+  effort?: string;
+  /** Project root whose judgements feed the judge score. */
+  root?: string;
+}
+
+/** Mean judge score of judged tasks, or 'not measured' when none were judged. */
+export function measuresFor(
+  outputTimeMs: number,
+  effort: string | undefined,
+  judgements: Judgement[],
+): BenchmarkMeasures {
+  const scores = judgements
+    .filter((j) => j.status === 'judged' && typeof j.score === 'number')
+    .map((j) => j.score as number);
+  const mean = scores.reduce((a, b) => a + b, 0) / (scores.length || 1);
+  return {
+    outputTimeMs,
+    effort: effort ?? 'not measured',
+    judgeScore: scores.length > 0 ? Math.round(mean * 100) / 100 : 'not measured',
+  };
+}
+
+export function formatBenchmarkMeasures(m: BenchmarkMeasures): string {
+  return [
+    `Output time: ${(m.outputTimeMs / 1000).toFixed(2)}s`,
+    `Effort: ${m.effort}`,
+    `Judge score: ${m.judgeScore}`,
+  ].join(' | ');
 }
 
 function getTemplatesDir(): string {
@@ -829,6 +864,7 @@ export async function runBenchmarks(options: BenchmarkOptions = {}): Promise<Ben
       totalOperations: totalOps,
       averageThroughputOpsPerSec: avgThroughput,
     },
+    measures: measuresFor(totalDurationMs, options.effort, loadJudgements(options.root ?? process.cwd())),
     scenarios: results,
   };
 
@@ -906,6 +942,7 @@ export function formatBenchmarkReport(report: BenchmarkReport): string {
     pc.bold('Total Elapsed Time: ') +
       pc.white(`${(report.summary.totalDurationMs / 1000).toFixed(2)}s (${report.summary.totalDurationMs}ms)`)
   );
+  lines.push(pc.bold('Measures:           ') + pc.white(formatBenchmarkMeasures(report.measures)));
   lines.push(pc.bold(pc.cyan('============================================================\n')));
 
   return lines.join('\n');
