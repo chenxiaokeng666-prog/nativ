@@ -3887,6 +3887,19 @@
         "choices": null
       },
       {
+        "flags": "--goal <G1=text@areas>",
+        "description": "Goal with comma-separated file areas, e.g. \"G1=Fix login@src/auth/\"; repeatable",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "-y, --yes",
         "description": "Skip the confirmation question (still needs a terminal)",
         "required": false,
@@ -3900,7 +3913,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ plan agree [options] [targetDir]\n\nAgree the plan: record the open milestones and their tasks (interactive\nterminal only)\n\nOptions:\n  --milestone <ids>  Comma-separated milestone ids (default: every open one)\n  -y, --yes          Skip the confirmation question (still needs a terminal)\n  -h, --help         display help for command\n"
+    "help": "Usage: nativ plan agree [options] [targetDir]\n\nAgree the plan: record the open milestones and their tasks (interactive\nterminal only)\n\nOptions:\n  --milestone <ids>       Comma-separated milestone ids (default: every open\n                          one)\n  --goal <G1=text@areas>  Goal with comma-separated file areas, e.g. \"G1=Fix\n                          login@src/auth/\"; repeatable\n  -y, --yes               Skip the confirmation question (still needs a\n                          terminal)\n  -h, --help              display help for command\n"
   },
   {
     "name": "nativ plan list",

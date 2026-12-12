@@ -30,7 +30,7 @@ const NODE_SUITES = [
   'gate-attempts', 'gate-encoding', 'decider-records', 'activity-decision-event', 'plan-change-files', 'review-digest',
   'review-packet', 'review-packet-gate', 'review-run', 'review-undo', 'review-command', 'triage-digest',
   'studio-digest-api', 'studio-decide-api', 'review-wording', 'style-decider', 'plan-change-proposer',
-  'release-attempts', 'triage-digest-read-error', 'plan-edit', 'plan-agree',
+  'release-attempts', 'triage-digest-read-error', 'plan-edit', 'plan-agree', 'plan-goals',
   'escalation-resolve', 'milestone-activate', 'architect-verbs-guard', 'documenter-role',
   'documenter-validate', 'role-scopes', 'web-guard', 'playbook', 'review-split',
   'review-consistency', 'approval-policy','runner-prompt-delivery', 'style-slice',
