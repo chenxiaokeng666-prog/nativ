@@ -50,6 +50,16 @@ try {
   assert.deepEqual(parseFrontmatter('---\nname: p\npaths:\n  - a\n  - \'b\'\n---\n').paths, ['a', 'b']);
   assert.equal(parseFrontmatter('---\nname: p\npaths:\n---\n').paths, undefined);
 
+  // brace globs stay whole
+  assert.deepEqual(parseFrontmatter('---\nname: p\npaths: src/{a,b}/**, c\n---\n').paths, ['src/{a,b}/**', 'c']);
+
+  // version number beats mtime: 10.0.0 is newer than 9.0.0
+  const vcache = path.join(tmp, 'vcache', 'm', 'p');
+  skill(path.join(vcache, '9.0.0', 'skills'), 's', '---\nname: s9\n---\n');
+  skill(path.join(vcache, '10.0.0', 'skills'), 's', '---\nname: s10\n---\n');
+  fs.utimesSync(path.join(vcache, '10.0.0'), new Date(1000), new Date(1000));
+  assert.deepEqual(installedPluginSkillDirs(home, path.join(tmp, 'vcache')), [path.join(vcache, '10.0.0', 'skills')]);
+
   // installed plugins: newest version wins, override respected
   const pcache = path.join(home, '.claude', 'plugins', 'cache', 'mk', 'pl');
   skill(path.join(pcache, '1.0.0', 'skills'), 'old', '---\nname: old\n---\n');

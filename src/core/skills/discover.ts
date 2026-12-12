@@ -40,10 +40,29 @@ function unquote(value: string): string {
   return quoted ? v.slice(1, -1) : v;
 }
 
+/** Splits on commas outside braces, so `src/{a,b}/**` stays one glob. */
+function splitTopLevel(body: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (const ch of body) {
+    if (ch === '{') depth++;
+    if (ch === '}') depth = Math.max(0, depth - 1);
+    if (ch === ',' && depth === 0) {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  parts.push(current);
+  return parts;
+}
+
 function splitPaths(value: string): string[] {
   const inner = /^\[(.*)\]$/.exec(value.trim());
   const body = inner ? inner[1] : value;
-  return body.split(',').map(unquote).filter(Boolean);
+  return splitTopLevel(body).map(unquote).filter(Boolean);
 }
 
 /** Parses `name`, `description` and `paths` from a leading `---` block; null when no name. */
@@ -82,9 +101,11 @@ function readSkill(file: string, source: SkillSource): SkillInfo | null {
     const info = meta ? { ...meta, source, path: file } : null;
     cache.set(file, { mtimeMs, info });
     return info;
-  } catch {
-    // An unreadable file is skipped alone; it is not cached so a fix is seen.
-    return null;
+  } catch (err) {
+    // Only unreadable files are skipped (not cached, so a fix is seen); other errors surface.
+    const code = (err as NodeJS.ErrnoException).code ?? '';
+    if (['ENOENT', 'EACCES', 'EPERM', 'EISDIR', 'ENOTDIR'].includes(code)) return null;
+    throw err;
   }
 }
 
@@ -100,9 +121,27 @@ function scanDir(dir: string, source: SkillSource): SkillInfo[] {
   return found;
 }
 
-function newestByMtime(dirs: string[]): string | undefined {
-  const dated = dirs.map((d) => ({ d, t: fs.statSync(d).mtimeMs }));
-  return dated.sort((x, y) => y.t - x.t)[0]?.d;
+function versionParts(dir: string): number[] | null {
+  const m = /^v?(\d+(?:\.\d+)*)/.exec(path.basename(dir));
+  return m ? m[1].split('.').map(Number) : null;
+}
+
+function compareVersions(a: number[], b: number[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+// Version folders are not guaranteed semver; fall back to mtime when one is not numeric.
+function newestVersion(dirs: string[]): string | undefined {
+  const dated = dirs.map((d) => ({ d, v: versionParts(d), t: fs.statSync(d).mtimeMs }));
+  const byNewest = (x: (typeof dated)[number], y: (typeof dated)[number]): number => {
+    if (x.v && y.v) return compareVersions(y.v, x.v) || y.t - x.t;
+    return y.t - x.t;
+  };
+  return dated.sort(byNewest)[0]?.d;
 }
 
 function subDirs(dir: string): string[] {
@@ -119,7 +158,7 @@ export function installedPluginSkillDirs(homeDir: string, cacheDirOverride?: str
   const result: string[] = [];
   for (const market of subDirs(cache)) {
     for (const plugin of subDirs(market)) {
-      const newest = newestByMtime(subDirs(plugin));
+      const newest = newestVersion(subDirs(plugin));
       const skills = newest && path.join(newest, 'skills');
       if (skills && fs.existsSync(skills)) result.push(skills);
     }
