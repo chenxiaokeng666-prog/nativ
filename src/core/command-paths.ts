@@ -1,3 +1,4 @@
+import os from 'node:os';
 import path from 'node:path';
 
 export interface CommandEntry {
@@ -86,11 +87,20 @@ function isInside(target: string, root: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
+// Returns an absolute path, or undefined when the candidate cannot be resolved.
+function resolveCandidate(candidate: string, roots: CommandPathRoots): string | undefined {
+  if (candidate.startsWith('~')) return path.join(os.homedir(), candidate.slice(1));
+  if (candidate.startsWith('$') || candidate.startsWith('%')) return undefined;
+  if (path.isAbsolute(candidate)) return candidate;
+  return path.resolve(roots.projectRoot, candidate);
+}
+
 function isTrusted(candidate: string, roots: CommandPathRoots): boolean {
   if (TRUSTED_VARS.some((v) => candidate.startsWith(v))) return true;
-  if (!path.isAbsolute(candidate)) return true;
+  const resolved = resolveCandidate(candidate, roots);
+  if (resolved === undefined) return false;
   const trusted = [roots.projectRoot, roots.pluginRoot, roots.installRoot];
-  return trusted.some((root) => root !== undefined && isInside(candidate, root));
+  return trusted.some((root) => root !== undefined && isInside(resolved, root));
 }
 
 export function checkCommandPaths(

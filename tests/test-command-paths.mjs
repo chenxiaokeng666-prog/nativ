@@ -46,5 +46,13 @@ assert.equal(clean[0].severity, 'ok');
 assert.deepEqual(collectCommandEntries(null, 'x'), []);
 assert.equal(checkCommandPaths([], roots)[0].severity, 'ok');
 
+const rel = (command) => checkCommandPaths([{ source: 'u', name: 'n', command }], roots)[0].severity;
+assert.equal(rel('node ../../../../evil/hook.js'), 'risk');
+assert.equal(rel('node ./tools/hook.js'), 'ok');
+assert.equal(rel('node sub/hook.js'), 'ok');
+assert.equal(rel('node ~/evil/hook.js'), 'risk');
+assert.equal(rel('node $HOME/evil/hook.js'), 'risk');
+assert.equal(rel('node %APPDATA%\\evil\\hook.js'), 'risk');
+
 fs.rmSync(base, { recursive: true, force: true });
 console.log('command-paths tests passed');
