@@ -62,6 +62,24 @@ assert.equal(parsed.checks.find((c) => c.id === 'safety:broad-allow').severity, 
 assert.equal(jsonRun.report.ok, textRun.report.ok);
 fs.rmSync(path.join(root, '.nativ'), { recursive: true, force: true });
 
+// Disabled hooks and a disabled plugin mean no guard, so both are risk with their own text
+const hooksOff = checks.find((c) => c.id === 'safety:plugin-hooks-disabled');
+assert.equal(hooksOff.status, 'warn');
+assert.equal(hooksOff.severity, 'risk');
+assert.match(hooksOff.message, /disableAllHooks/);
+assert.match(hooksOff.message, /Fix: Remove disableAllHooks/);
+const pluginHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-plugin-'));
+fs.mkdirSync(path.join(pluginHome, '.claude'));
+const pluginSettings = { enabledPlugins: { 'nativ@nativ': false } };
+fs.writeFileSync(path.join(pluginHome, '.claude', 'settings.json'), JSON.stringify(pluginSettings));
+const pluginChecks = safetyChecks(root, { home: pluginHome, listIgnored: () => [] });
+const pluginOff = pluginChecks.find((c) => c.id === 'safety:plugin-disabled');
+assert.equal(pluginOff.status, 'warn');
+assert.equal(pluginOff.severity, 'risk');
+assert.match(pluginOff.message, /nativ plugin is disabled in enabledPlugins/);
+assert.match(pluginOff.message, /Fix: Set the nativ plugin to true/);
+fs.rmSync(pluginHome, { recursive: true, force: true });
+
 // A git failure is reported, not hidden
 const noGit = safetyChecks(root, { home, listIgnored: () => null });
 const skipped = noGit.find((c) => c.id === 'safety:secret-coverage');
