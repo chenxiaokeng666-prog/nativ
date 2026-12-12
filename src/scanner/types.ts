@@ -257,6 +257,8 @@ export interface EscalationRecord {
   details?: string;
   affectedContracts: string[];
   recommendedAction?: string;
+  /** Who handles it next; a record with no stage counts as architect. */
+  stage?: 'pm' | 'architect';
   status: 'pending_review' | 'resolved' | 'dismissed';
   resolutionNotes?: string;
   resolvedAt?: string;
