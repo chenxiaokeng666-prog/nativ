@@ -1078,7 +1078,7 @@
     "description": "Manage task lifecycle and JIT context slicing in .ai/master_plan.json",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ task [options] [command]\n\nManage task lifecycle and JIT context slicing in .ai/master_plan.json\n\nOptions:\n  -h, --help                                    display help for command\n\nCommands:\n  list [options] [targetDir]                    List all project tasks with optional filters (--available, --status, --milestone, --json)\n  add [options] <title> [targetDir]             Append a task to .ai/master_plan.json with an auto-incremented ID (planned or --fast-path track)\n  next [options] [targetDir]                    Inspect the next executable task and its JIT contract slice\n  show [options] <taskId> [targetDir]           Show one task in full, from the plan or from its archive file\n  start [options] <taskId> [targetDir]          Claim a pending task whose dependencies are done and mark it in_progress\n  complete [options] <taskId> [targetDir]       Mark a task as completed (executes verification command unless --no-verify is passed)\n  verify [options] [taskId] [targetDir]         Execute task verification commands to prevent regressions and validate build health\n  reclaim [options] [taskId] [targetDir]        Put in_progress tasks whose agent stopped back to pending (claims older than --older-than hours)\n  block [options] <taskId> [targetDir]          Mark a task as blocked with a required reason\n  escalate [options] <taskId> [targetDir]       Escalate an architectural/contract blocker to the Architect role (.ai/escalation.json)\n  propose-patch [options] <taskId> [targetDir]  Propose a modification to .ai/db_schema.json or .ai/api_contracts.json through the Contract Governor\n  unlock [options] <taskId> [targetDir]         Emergency override: let the task edit files outside its targetFiles (contracts and secrets stay protected)\n  help [command]                                display help for command\n"
+    "help": "Usage: nativ task [options] [command]\n\nManage task lifecycle and JIT context slicing in .ai/master_plan.json\n\nOptions:\n  -h, --help                                    display help for command\n\nCommands:\n  list [options] [targetDir]                    List all project tasks with optional filters (--available, --status, --milestone, --json)\n  add [options] <title> [targetDir]             Append a task to .ai/master_plan.json with an auto-incremented ID (planned or --fast-path track)\n  quick [options] <goal> [targetDir]            Add a fast-path task with its files and check, and start it in one step\n  next [options] [targetDir]                    Inspect the next executable task and its JIT contract slice\n  show [options] <taskId> [targetDir]           Show one task in full, from the plan or from its archive file\n  start [options] <taskId> [targetDir]          Claim a pending task whose dependencies are done and mark it in_progress\n  complete [options] <taskId> [targetDir]       Mark a task as completed (executes verification command unless --no-verify is passed)\n  verify [options] [taskId] [targetDir]         Execute task verification commands to prevent regressions and validate build health\n  reclaim [options] [taskId] [targetDir]        Put in_progress tasks whose agent stopped back to pending (claims older than --older-than hours)\n  block [options] <taskId> [targetDir]          Mark a task as blocked with a required reason\n  escalate [options] <taskId> [targetDir]       Escalate an architectural/contract blocker to the Architect role (.ai/escalation.json)\n  propose-patch [options] <taskId> [targetDir]  Propose a modification to .ai/db_schema.json or .ai/api_contracts.json through the Contract Governor\n  unlock [options] <taskId> [targetDir]         Emergency override: let the task edit files outside its targetFiles (contracts and secrets stay protected)\n  help [command]                                display help for command\n"
   },
   {
     "name": "nativ task list",
@@ -1448,6 +1448,84 @@
       }
     ],
     "help": "Usage: nativ task add [options] <title> [targetDir]\n\nAppend a task to .ai/master_plan.json with an auto-incremented ID (planned or\n--fast-path track)\n\nOptions:\n  -m, --milestone <id>      Target milestone ID or name (default: active\n                            milestone, or the fast-path milestone with\n                            --fast-path)\n  -a, --agent <name>        Assigned sub-agent (default backend)\n  -v, --verify <command>    Verification command run by the task complete\n                            gatekeeper\n  -f, --files <paths>       Comma-separated target files\n  -d, --description <text>  Task description\n  --fast-path               Route to the fast-path milestone (created on first\n                            use) and flag the task as fast path\n  --deps <ids>              Comma-separated dependency task IDs\n  --spec-refs <refs>        Comma-separated spec anchors, e.g.\n                            ui_specs.md#appointment-list\n  --complexity <level>      Task complexity: simple, standard or complex\n  --kind <kind>             Verification kind: unit, integration,\n                            static-config, docs, probe or manual\n  --notes <text>            Task notes (required with --kind manual)\n  --accept <text>           Acceptance (\"done when\") line; repeatable, each\n                            value kept whole\n  --fixes <taskId:reason>   Task this one fixes, reason regression, finding or\n                            gap; repeatable\n  --retires-tests <paths>   Comma-separated tests/ files to retire; filed as a\n                            plan change, so deleting them stays blocked until\n                            approved\n  --new-milestone <name>    Create the next milestone with this name and add\n                            the task to it\n  --force                   With --new-milestone, allow it while a planned\n                            milestone is still open\n  --verify-timeout <ms>     Gate time limit in ms, 1000 to 3600000\n  --skip-plan-check         Person only: start or add the task even though the\n                            plan check refuses it\n  --json                    Output the created task as JSON\n  -h, --help                display help for command\n"
+  },
+  {
+    "name": "nativ task quick",
+    "aliases": [],
+    "description": "Add a fast-path task with its files and check, and start it in one step",
+    "arguments": [
+      {
+        "name": "goal",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-f, --files <globs>",
+        "description": "Comma-separated target files (required)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-c, --check <command>",
+        "description": "Verification command run by the gate (required)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "-a, --agent <role>",
+        "description": "Assigned sub-agent (default backend)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task quick [options] <goal> [targetDir]\n\nAdd a fast-path task with its files and check, and start it in one step\n\nOptions:\n  -f, --files <globs>    Comma-separated target files (required)\n  -c, --check <command>  Verification command run by the gate (required)\n  -a, --agent <role>     Assigned sub-agent (default backend)\n  --json                 Output as JSON\n  -h, --help             display help for command\n"
   },
   {
     "name": "nativ task next",

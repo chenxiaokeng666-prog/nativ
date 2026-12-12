@@ -75,6 +75,8 @@ export interface MasterPlanTask {
    * (e.g. via `nativ task add --fast-path`). Absent or false means a planned task.
    */
   fastPath?: boolean;
+  /** Set by `nativ task quick`; absent for every other task. */
+  origin?: 'quick';
   /** Spec anchors, e.g. "ui_specs.md#appointment-list" or "api_contracts.json#/paths/~1appointments". */
   specRefs?: string[];
   complexity?: TaskComplexity;
@@ -166,6 +168,7 @@ export function validateMasterPlanTask(task: unknown): string[] {
   if (!isStringArray(t.targetFiles)) errors.push(`${label}: "targetFiles" must be an array of paths`);
   if (t.notes !== undefined && typeof t.notes !== 'string') errors.push(`${label}: "notes" must be a string`);
   if (t.fastPath !== undefined && typeof t.fastPath !== 'boolean') errors.push(`${label}: "fastPath" must be a boolean`);
+  if (t.origin !== undefined && t.origin !== 'quick') errors.push(`${label}: "origin" must be "quick"`);
   for (const field of ['specRefs', 'acceptanceCriteria'] as const) {
     if (t[field] !== undefined && !isStringArray(t[field])) errors.push(`${label}: "${field}" must be an array of strings`);
   }

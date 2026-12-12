@@ -15,6 +15,7 @@ export interface AddTaskOptions {
   files?: string | string[];
   description?: string;
   fastPath?: boolean;
+  origin?: 'quick';
   deps?: string | string[];
   notes?: string;
   specRefs?: string | string[];
@@ -264,6 +265,7 @@ export function buildTask(
     verificationCommand: verify,
     notes,
     ...(o.fastPath === true ? { fastPath: true } : {}),
+    ...(o.origin === 'quick' ? { origin: 'quick' as const } : {}),
     ...(links.timeout !== undefined ? { verifyTimeoutMs: links.timeout } : {}),
     ...(specRefs.length ? { specRefs } : {}),
     ...(complexity ? { complexity: complexity as TaskComplexity } : {}),
