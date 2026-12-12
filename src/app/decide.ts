@@ -1,5 +1,5 @@
 import { resolveMainRoot, resolveState, statePath, ROLE_TABLE } from '../modules/state/index.js';
-import { appendDigest, decidePlanChange, isRefusal, resolveEscalation } from '../modules/governance/index.js';
+import { appendDigest, decidePlanChange, isRefusal, resolveEscalation, runDecideChecks } from '../modules/governance/index.js';
 import type { DigestKind } from '../modules/governance/index.js';
 import { consumeGrant, credentialStoreKey, REFUSAL } from '../modules/guards/index.js';
 import type { KeyProvider } from '../modules/guards/index.js';
@@ -82,6 +82,10 @@ export function decideProposal(input: DecideInput): Rendered {
     return fail(`--reason is over ${MAX_DECIDE_REASON} characters; shorten it.`);
   }
   const root = resolveMainRoot(input.dir);
+  // Checked here so every caller is covered and a refusal leaves the grant unused.
+  const { kind, id, decision, goal, serves, source, risk, reason } = input;
+  const refusal = runDecideChecks({ root, kind, id, decision, goal, serves, source, risk, reason });
+  if (refusal) return fail(refusal);
   const grant = consumeGrant({
     dir: statePath(resolveState(root), 'grants'), verb: 'decide',
     args: grantArgs(input), keyProvider: input.grantKey ?? credentialStoreKey,

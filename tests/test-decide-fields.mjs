@@ -60,7 +60,14 @@ try {
   const errs = [];
   const orig = console.error;
   console.error = (m) => errs.push(String(m));
-  await runDecide('lesson', l.id, 'approve', { grantKey, ...good, risk: 'high' }, undefined, true);
+  await runDecide('lesson', l.id, 'approve', { grantKey });
+  console.error = orig;
+  process.exitCode = 0;
+  assert.ok(errs.join(' ').includes('--goal'), 'an injected grant key still runs the checks');
+  assert.equal(loadLearnings(root).learnings.find((x) => x.id === l.id).status, 'proposed');
+  errs.length = 0;
+  console.error = (m) => errs.push(String(m));
+  await runDecide('lesson', l.id, 'approve', { grantKey, ...good, risk: 'high' });
   console.error = orig;
   process.exitCode = 0;
   assert.ok(errs.join(' ').includes('risk'), 'refusal printed');
@@ -71,12 +78,12 @@ try {
   });
   grant(`plan-change ${pc.id} approve`);
   console.error = (m) => errs.push(String(m));
-  await runDecide('plan-change', pc.id, 'approve', { grantKey, ...good }, undefined, true);
+  await runDecide('plan-change', pc.id, 'approve', { grantKey, ...good });
   console.error = orig;
   process.exitCode = 0;
   assert.equal(loadPlanChanges(root).changes.find((c) => c.id === pc.id).status, 'proposed',
     'pre-check leaves grant unused');
-  const again = await runDecide('lesson', l.id, 'approve', { grantKey, ...good }, undefined, true);
+  const again = await runDecide('lesson', l.id, 'approve', { grantKey, ...good });
   void again;
   assert.equal(loadLearnings(root).learnings.find((x) => x.id === l.id).status, 'approved',
     'grant minted earlier was still unused');
