@@ -134,12 +134,19 @@ function compareVersions(a: number[], b: number[]): number {
   return 0;
 }
 
-// Version folders are not guaranteed semver; fall back to mtime when one is not numeric.
+function isPrerelease(dir: string): boolean {
+  return /^v?\d+(?:\.\d+)*-/.test(path.basename(dir));
+}
+
+// Parsed versions rank above unparsed; mtime only breaks ties or ranks unparsed folders.
 function newestVersion(dirs: string[]): string | undefined {
   const dated = dirs.map((d) => ({ d, v: versionParts(d), t: fs.statSync(d).mtimeMs }));
   const byNewest = (x: (typeof dated)[number], y: (typeof dated)[number]): number => {
-    if (x.v && y.v) return compareVersions(y.v, x.v) || y.t - x.t;
-    return y.t - x.t;
+    if (x.v && !y.v) return -1;
+    if (!x.v && y.v) return 1;
+    if (!x.v || !y.v) return y.t - x.t;
+    const pre = Number(isPrerelease(x.d)) - Number(isPrerelease(y.d));
+    return compareVersions(y.v, x.v) || pre || y.t - x.t;
   };
   return dated.sort(byNewest)[0]?.d;
 }
