@@ -3,9 +3,13 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+for (const k of ['GEMINI', 'GOOGLE', 'ANTHROPIC', 'OPENAI']) delete process.env[`${k}_API_KEY`];
+for (const k of ['ANTHROPIC', 'OPENAI', 'GEMINI']) delete process.env[`NATIV_${k}_API_KEY`];
+process.env.NATIV_PROVIDER_CHILD = '1';
+
+const repo =path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = path.join(repo, 'bin', 'cli.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-hook-event-'));
 
@@ -20,7 +24,15 @@ function runEvent(dir, input, env = {}) {
   const clean = { ...process.env, ...env };
   if (!('NATIV_RUN_ID' in env)) delete clean.NATIV_RUN_ID;
   const started = Date.now();
-  const res = spawnSync(process.execPath, [cli, 'hook', 'event', dir], {
+  // Runs the source entry; tsx (the parent runner) loads it, so no build output is needed.
+  const entry = pathToFileURL(path.join(repo, 'src', 'commands', 'hook-event.ts')).href;
+  const runner = path.join(tmp, 'run-event.mjs');
+  const code = `const m = await import(${JSON.stringify(entry)});\n`
+    + 'await m.runHookEvent(process.argv[2]);\nprocess.exit(0);\n';
+  fs.writeFileSync(runner, code);
+  const res = spawnSync('npx', ['tsx', runner, dir], {
+    cwd: repo,
+    shell: process.platform === 'win32',
     input,
     env: clean,
     encoding: 'utf8',
@@ -109,6 +121,33 @@ const gone = project('gone');
 runEvent(gone, stopPayload(gone, path.join(tmp, 'missing.jsonl')));
 assert.equal(events(gone)[0].data.phase, 'stop');
 
+// An event too large to append still captures its transcript line in a nativ project.
+const big = project('big');
+const ctl = '\u0001'.repeat(64);
+const bigPayload = JSON.stringify({
+  hook_event_name: 'PostToolUse',
+  session_id: ctl,
+  agent_id: ctl,
+  agent_type: ctl,
+  tool_name: ctl,
+  tool_input: { file_path: path.join(big, 'a.txt') },
+  cwd: big,
+});
+const bigRun = runEvent(big, bigPayload, { NATIV_HOME: path.join(tmp, 'home') });
+assert.equal(bigRun.status, 0);
+assert.equal(events(big).length, 0);
+const captured = fs.readdirSync(path.join(big, '.nativ'), { recursive: true })
+  .filter((n) => String(n).endsWith('.jsonl') && String(n).includes('transcripts'));
+assert.equal(captured.length, 1);
+
+// A repo without nativ state gets no state folder.
+const plain = project('plain', false);
+const plainRun = runEvent(plain, stopPayload(plain, path.join(tmp, 'missing.jsonl')), {
+  NATIV_HOME: path.join(tmp, 'home'),
+});
+assert.equal(plainRun.status, 0);
+assert.equal(fs.existsSync(path.join(plain, '.nativ')), false);
+
 // The module reaches no framework, driver, plan or telemetry code.
 const seen = new Set();
 const banned = /commander|[\\/]pg[\\/]|postgres|mysql|sqlite|mongo|master-plan|plan-|telemetry/i;
@@ -119,10 +158,10 @@ function walk(file) {
   const specs = [...src.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
   for (const spec of specs) {
     assert.ok(!banned.test(spec), `${path.basename(file)} imports ${spec}`);
-    if (spec.startsWith('.')) walk(path.resolve(path.dirname(file), spec));
+    if (spec.startsWith('.')) walk(path.resolve(path.dirname(file), spec.replace(/\.js$/, '.ts')));
   }
 }
-walk(path.join(repo, 'dist', 'commands', 'hook-event.js'));
+walk(path.join(repo, 'src', 'commands', 'hook-event.ts'));
 assert.ok(seen.size > 3);
 
 // bin/cli.js routes it without loading the full program.

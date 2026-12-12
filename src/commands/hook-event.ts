@@ -103,6 +103,11 @@ function payloadCwd(payload: any): string {
   return typeof payload?.cwd === 'string' ? payload.cwd : '';
 }
 
+function hasState(main: string): boolean {
+  const loc = resolveState(main);
+  return [loc.stateDir, loc.settingsDir].some((dir) => fs.existsSync(dir));
+}
+
 async function record(targetDir?: string, cli?: string): Promise<void> {
   if (process.env.NATIV_RUN_ID) return;
   const text = await readStdin();
@@ -119,8 +124,9 @@ async function record(targetDir?: string, cli?: string): Promise<void> {
   const cwd = payloadCwd(payload) ? payloadCwd(payload) : process.cwd();
   const main = resolveMainRoot(targetDir ?? cwd);
   // No state of either kind: record nothing and create nothing.
-  if (!appendEvent(main, event)) return;
-  pruneDaily(main);
+  if (!hasState(main)) return;
+  // An event too large to append still gets its transcript line.
+  if (appendEvent(main, event)) pruneDaily(main);
   captureToolEvent(main, event);
 }
 
