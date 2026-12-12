@@ -51,6 +51,9 @@ const OWNERS = {
   cards: ['src/core/cards.ts'],
   grants: ['src/core/grants.ts'],
   migration: ['src/app/migrate.ts'],
+  canaries: ['src/core/canaries.ts'],
+  planAgreement: ['src/core/plan-agreement.ts'],
+  answers: ['src/core/questions.ts'],
   prodAudit: ['src/server/routes/db-routes.ts'],
 };
 const WRITE_CALLS = [

@@ -7,6 +7,7 @@ import {
   statePath,
   type MasterPlan,
 } from '../modules/state/index.js';
+import { planStore } from '../modules/plan/index.js';
 
 /** A goal the human agreed to, with the file areas it may change. */
 export interface PlanGoal {
@@ -29,7 +30,7 @@ const agreementFile = (root: string): string => statePath(resolveState(root), 'p
 
 /** The plan file text and its hash; null when the plan cannot be read. */
 export function readPlanWithHash(root: string): { plan: MasterPlan; hash: string } | null {
-  const text = fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8');
+  const text = fs.readFileSync(planStore.planStorePath(root), 'utf8');
   const plan = parseJsonLoose<MasterPlan>(text);
   if (!plan || !Array.isArray(plan.milestones)) return null;
   return { plan, hash: crypto.createHash('sha256').update(text).digest('hex').slice(0, 16) };

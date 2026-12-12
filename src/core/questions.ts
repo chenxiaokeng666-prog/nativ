@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import {
-  redactSecrets, resolveState, statePath, withPlanLock, writeJsonAtomicSync,
+  redactSecrets, resolveState, statePath, writeJsonAtomicSync,
 } from '../modules/state/index.js';
+import { planStore } from '../modules/plan/index.js';
 import type { MasterPlanTask } from '../modules/state/index.js';
 
 export const MAX_QUESTION_CHARS = 500;
@@ -54,8 +55,7 @@ export async function askQuestion(
 ): Promise<QuestionResult<NonNullable<MasterPlanTask['pendingQuestion']>>> {
   const refusal = questionRefusal(question);
   if (refusal) return fail(refusal);
-  const planFile = statePath(resolveState(root), 'plan');
-  const out = await withPlanLock(planFile, (plan, ctx) => {
+  const out = planStore.editSync(root, (plan, ctx) => {
     const task = plan.milestones.flatMap((m) => m.tasks).find((t) => t.id === taskId);
     if (!task) return ctx.abort(), fail(`Task [${taskId}] not found in the plan.`);
     const pending = { id: randomUUID(), question, askedAt: new Date().toISOString(), askedBy };
@@ -70,8 +70,7 @@ export async function answerQuestion(
   root: string, taskId: string, answer: string, source: string | undefined, answeredBy: string,
 ): Promise<QuestionResult<AnswerRecord>> {
   if (!answer.trim()) return fail('An answer cannot be empty.');
-  const planFile = statePath(resolveState(root), 'plan');
-  const out = await withPlanLock(planFile, (plan, ctx) => {
+  const out = planStore.editSync(root, (plan, ctx) => {
     const task = plan.milestones.flatMap((m) => m.tasks).find((t) => t.id === taskId);
     if (!task) return ctx.abort(), fail(`Task [${taskId}] not found in the plan.`);
     const pending = task.pendingQuestion;
