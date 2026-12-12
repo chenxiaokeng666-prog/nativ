@@ -70,9 +70,9 @@ function emitIntegrityViolations(root: string, taskId: string, paths: string[]):
 }
 
 export function checkIntegrity(
-  input: CompleteInput, taskId: string, targetDir: string,
+  input: CompleteInput, taskId: string, targetDir: string, workDir: string = targetDir,
 ): CompleteResult | CompleteInfo | null {
-  const integrity = TestIntegrityGuard.evaluate(targetDir, taskId);
+  const integrity = TestIntegrityGuard.evaluate(workDir, taskId);
   if (integrity.approved) return null;
   if (input.skipVerify && input.humanTerminal) {
     return { integrityOverride: { taskId, details: integrity.findings.map((f) => f.detail) } };
@@ -114,7 +114,9 @@ export function checkIntegrity(
 
 type Gate = { stop: CompleteResult } | { vResult: VerificationResult; note?: VerificationNote };
 
-export async function runGate(input: CompleteInput, task: MasterPlanTask, targetDir: string): Promise<Gate> {
+export async function runGate(
+  input: CompleteInput, task: MasterPlanTask, targetDir: string, workDir: string = targetDir,
+): Promise<Gate> {
   const taskId = task.id;
   if (input.skipVerify) {
     const vResult: VerificationResult = {
@@ -125,7 +127,7 @@ export async function runGate(input: CompleteInput, task: MasterPlanTask, target
   }
   const profile = resolveActiveProfileSettings(resolveMainRoot(path.resolve(input.root)));
   const limit = resolveVerifyTimeout(targetDir, task, input.timeout);
-  const vResult = await runTaskVerification(task, { cwd: targetDir, timeout: limit.ms, isolation: input.isolation });
+  const vResult = await runTaskVerification(task, { cwd: workDir, timeout: limit.ms, isolation: input.isolation });
   const timedOut = !vResult.success && isTimeout(vResult.error);
   await emitVerifyEvent(targetDir, taskId, vResult);
   if (isEarlyAbort(vResult)) {

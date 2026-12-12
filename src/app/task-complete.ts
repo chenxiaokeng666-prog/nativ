@@ -10,9 +10,10 @@ import { CircuitBreaker } from '../modules/gate/index.js';
 import { closeEscalationsForTask } from '../modules/governance/index.js';
 import { recordTaskComplete } from '../modules/insights/index.js';
 import {
-  findTask, editPlan, emitTaskEvent, recordOverride, refused, CompleteInput, CompleteInfo, CompleteResult,
+  findTask, editPlan, emitTaskEvent, startCheckout, recordOverride, refused, CompleteInput, CompleteInfo, CompleteResult,
 } from './task-shared.js';
 import { checkIntegrity, runGate } from './task-gate.js';
+import { checkTaskChange } from './task-change-check.js';
 
 /** Why completion must not write: the task changed under us while verification ran. */
 function changedDuringVerification(
@@ -96,11 +97,16 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   const seen = { status: task.status, claimedBy: task.claimedBy };
 
   const info: CompleteInfo = {};
-  const guard = checkIntegrity(input, taskId, targetDir);
+  const workDir = startCheckout(targetDir, taskId);
+  const guard = checkIntegrity(input, taskId, targetDir, workDir);
   if (guard && 'ok' in guard) return guard;
   if (guard) Object.assign(info, guard);
 
-  const gate = await runGate(input, task, targetDir);
+  if (!input.skipVerify) {
+    const unchanged = await checkTaskChange(targetDir, task, workDir);
+    if (unchanged) return unchanged as CompleteResult;
+  }
+  const gate = await runGate(input, task, targetDir, workDir);
   if ('stop' in gate) return gate.stop;
   info.verification = gate.note;
 
