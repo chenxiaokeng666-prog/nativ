@@ -723,6 +723,9 @@ try {
 
   // 8. complete runs the verification gatekeeper — passing command completes, failing command is rejected
   {
+    // The no-change gate needs a real edit to the task's target file.
+    fs.mkdirSync(path.join(fullDir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(fullDir, 'src', 'task-c.ts'), 'export const c = 1;\n', 'utf8');
     const completed = await requestJson(studio.url, 'POST', '/api/pipeline/tasks/action',
       { action: 'complete', taskId: 'task-c' });
     assert.equal(
