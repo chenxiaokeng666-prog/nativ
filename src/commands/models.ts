@@ -6,6 +6,11 @@ import { resolveRole, type ResolvedRole } from '../core/model-routing.js';
 import { listModels, type DiscoveryDeps, type ModelList } from '../providers/discovery.js';
 import { apiKeyVariable } from '../providers/access.js';
 import { disconnect } from '../providers/connect.js';
+import { loadPlan, resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
+import { scoreTasksOf } from '../modules/gate/index.js';
+import {
+  readEvents, foldScorecard, recordedDoers, suggestModels, formatSuggestions,
+} from '../modules/insights/index.js';
 import { PROVIDER_IDS, type CurrentProviderId } from '../providers/types.js';
 
 export interface ModelsOptions {
@@ -100,4 +105,35 @@ export async function runModelsDisconnect(provider: string, targetDirArg?: strin
   const result = await disconnect(root, provider as CurrentProviderId);
   console.log(result.message);
   if (!result.ok) process.exitCode = 1;
+}
+
+export interface ModelsSuggestOptions {
+  role?: string;
+  kind?: string;
+  json?: boolean;
+}
+
+// Read-only: folds the scorecard and prints advice; never writes config or plan.
+export async function runModelsSuggest(targetDirArg?: string, options: ModelsSuggestOptions = {}) {
+  const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
+  const plan = loadPlan(statePath(resolveState(root), 'plan'));
+  if (!plan) {
+    console.error('No master plan found');
+    process.exitCode = 1;
+    return;
+  }
+  const kinds = new Map(plan.milestones.flatMap((m) => m.tasks.map((t) => [t.id, t.verificationKind])));
+  const { minRate, fewTasks } = loadSettings(root).benchmarks;
+  const { tasks } = foldScorecard(
+    readEvents(root).events, scoreTasksOf(plan), 'both', recordedDoers(root), { minRate, fewTasks },
+  );
+  const attempts = tasks.map((t) => ({
+    role: t.doer.role === 'main' ? 'pm' : t.doer.role,
+    model: t.doer.model,
+    kind: kinds.get(t.taskId) ?? 'unspecified',
+    firstTry: t.firstTry,
+    costUsd: t.costUsd,
+  }));
+  const rows = suggestModels(attempts, { role: options.role, kind: options.kind });
+  console.log(options.json ? JSON.stringify(rows, null, 2) : formatSuggestions(rows));
 }

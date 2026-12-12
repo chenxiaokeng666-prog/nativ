@@ -92,6 +92,7 @@
         "src/core/activity/normalize.ts",
         "src/core/scorecard/**",
         "src/core/telemetry.ts",
+        "src/core/models-suggest.ts",
         "src/golden/**",
         "src/modules/insights/**"
       ]

@@ -164,6 +164,21 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     },
   }),
   record({
+    id: 'models.suggest', path: ['models', 'suggest'], usage: 'suggest [targetDir]',
+    description: 'Advise the cheapest model that passes first try per role and task kind',
+    options: [
+      { flags: '--role <role>', help: 'Only this role' },
+      { flags: '--kind <kind>', help: 'Only this task kind' },
+      JSON_RESULT,
+    ],
+    load: async () => {
+      const { runModelsSuggest } = await import('../models.js');
+      return (dir, o) => runModelsSuggest(dir as string, {
+        role: (o as Opts).role, kind: (o as Opts).kind, json: (o as Opts).json,
+      });
+    },
+  }),
+  record({
     id: 'update', path: ['update'], usage: 'update [targetDir]',
     description: 'Refresh directives, role guides and the Claude Code configuration to the latest '
       + 'templates. Files you edited are kept; contracts and the plan are never touched',

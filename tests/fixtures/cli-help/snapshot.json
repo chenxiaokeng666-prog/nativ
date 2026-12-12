@@ -442,7 +442,64 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ models [options] [targetDir]\n\nShow provider access, available models and the model for each role\n\nOptions:\n  --refresh                Ask the providers again instead of using the cache\n  --json                   Output the result as JSON\n  --disconnect <provider>  Remove the saved API key for a provider\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ models [options] [command] [targetDir]\n\nShow provider access, available models and the model for each role\n\nOptions:\n  --refresh                      Ask the providers again instead of using the\n                                 cache\n  --json                         Output the result as JSON\n  --disconnect <provider>        Remove the saved API key for a provider\n  -h, --help                     display help for command\n\nCommands:\n  suggest [options] [targetDir]  Advise the cheapest model that passes first\n                                 try per role and task kind\n"
+  },
+  {
+    "name": "nativ models suggest",
+    "aliases": [],
+    "description": "Advise the cheapest model that passes first try per role and task kind",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--role <role>",
+        "description": "Only this role",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--kind <kind>",
+        "description": "Only this task kind",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ models suggest [options] [targetDir]\n\nAdvise the cheapest model that passes first try per role and task kind\n\nOptions:\n  --role <role>  Only this role\n  --kind <kind>  Only this task kind\n  --json         Output the result as JSON\n  -h, --help     display help for command\n"
   },
   {
     "name": "nativ update",
