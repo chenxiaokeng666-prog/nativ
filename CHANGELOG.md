@@ -62,6 +62,7 @@
 - **`nativ task quick <goal>`.** Adds and starts a one-off fast-path task in one step. It needs `--files` and `--check`; without `--check` it prints check commands, taken from a matching check pack when one applies. Tasks it creates carry `origin: "quick"`.
 - **Roles part ships six guides.** Architect, documenter, database, backend, frontend and qa-tester. `nativ validate` requires all six when `roles` is on.
 - **Turning a part on later.** `nativ parts on <part>` adds that part's template files and leaves the plan and your own files alone, so a lite project can move to full.
+- **Check packs.** Data-only JSON packs in `packs/` (Node and TypeScript, Python, Go, JavaScript web, Flutter) detect a project type and suggest verification commands. `nativ checks suggest [targetDir] [--files <list>] [--json]` lists them, and `nativ checks try <pack>:<check>` runs one once in a clean copy and records a proof. Suggestions are never applied automatically. See [docs/check-packs.md](docs/check-packs.md) and the README `checks` section.
 
 ### Changed
 

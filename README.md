@@ -181,6 +181,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`milestone archive` / `restore`](#nativ-milestone-archive--restore) | Move a finished milestone out of the plan, or bring it back | You, Agent (`restore` by CLI) |
 | [`milestone activate`](#nativ-milestone-activate) | Make an open milestone the one new tasks join | You, Architect |
 | [`verify`](#nativ-verify) | Run verification for a task, a milestone or all | You, Agent |
+| [`checks suggest` / `try`](#nativ-checks) | List the checks that match the project's check packs; run one and record a proof | You, Agent |
 | [`style scan` / `show` / `decide`](#nativ-style) | Learn the project's code style, show it, settle rule conflicts | You, Agent (`decide`: *You only*) |
 | [`learn propose`](#nativ-learn-propose) | Propose a lesson for later workers | Agent |
 | [`learn list`](#nativ-learn-list) | List lessons | You, Agent |
@@ -794,6 +795,20 @@ nativ check docs README.md CHANGELOG.md [--json]
 ```
 
 Skip a line with `<!-- nativ-check-ignore -->`, or wrap a block in `<!-- nativ-check-ignore-start -->` and `<!-- nativ-check-ignore-end -->`.
+
+#### `nativ checks`
+
+A check pack is a JSON file in `packs/` that detects a kind of project and suggests verification commands. Packs ship for Node and TypeScript, Python, Go, JavaScript web projects and Flutter. Packs are data only; see [docs/check-packs.md](docs/check-packs.md) for the format.
+
+```bash
+nativ checks suggest [targetDir] [--files <list>] [--json]
+nativ checks try <pack>:<check> [targetDir] [--files <list>]
+```
+
+- `suggest` lists the checks from every matching pack. `{pm}` is filled from the lockfile and `{testFile}` from the first test file in `--files`. Nothing is applied to a task.
+- `try` runs one suggested check once in a clean copy and records a proof: pack, check, command hash, commit, result, duration and time. A rerun replaces the proof. With uncommitted changes, or without a clean copy, the check still runs, but no proof is recorded and a warning is printed. It exits 1 when the check fails.
+
+`task add` without `--verify`, `task quick` without `--check` and `task next` for a task with no check print the suggested checks. A `package.json` that cannot be read is reported as a warning that names the file. A missing `packs/` folder is an error that names the paths it looked in.
 
 #### Test integrity
 
