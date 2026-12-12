@@ -34,4 +34,22 @@ assert.ok(!has(cl, '.claude/settings.json'), 'claude is delivered by the plugin,
 
 const bad = tmp();
 await assert.rejects(parse('init', bad, '--cli', 'nope'), /Unknown --cli nope.*gemini, codex, antigravity/);
+// off is refused and the message names the allowed values
+const offRoot = tmp();
+const err = console.error;
+const errors = [];
+console.error = (m) => errors.push(String(m));
+const prevExit = process.exitCode;
+await parse('setup', offRoot, '--enforcement', 'off');
+console.error = err;
+process.exitCode = prevExit;
+assert.ok(errors.some((m) => /warn, block/.test(m) && !/off/.test(m)), 'off is refused');
+
+// warn and block are accepted
+for (const mode of ['warn', 'block']) {
+  const dir = tmp();
+  const before = process.exitCode;
+  await parse('setup', dir, '--enforcement', mode, '--dry-run');
+  assert.equal(process.exitCode, before, `${mode} accepted`);
+}
 console.log('setup cli options ok');
