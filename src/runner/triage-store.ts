@@ -81,6 +81,9 @@ export function triageBlocker(root: string, escalationId: string): string | null
     .escalations.find((e) => e?.id === escalationId);
   if (!record) return `Escalation "${escalationId}" not found in .ai/escalation.json`;
   if (record.status !== 'pending_review') return `Escalation "${escalationId}" is already ${record.status}`;
+  if ((record.stage ?? 'architect') !== 'architect') {
+    return `Escalation "${escalationId}" is stage ${record.stage}: the PM settles it first (settle step), not triage`;
+  }
   return null;
 }
 
