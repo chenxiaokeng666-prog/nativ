@@ -54,5 +54,12 @@ assert.equal(rel('node ~/evil/hook.js'), 'risk');
 assert.equal(rel('node $HOME/evil/hook.js'), 'risk');
 assert.equal(rel('node %APPDATA%\\evil\\hook.js'), 'risk');
 
+assert.equal(rel('node ..foo/hook.js'), 'ok');
+assert.equal(rel('node ${CLAUDE_PLUGIN_ROOT}/../../evil/hook.js'), 'risk');
+assert.equal(rel('node "${CLAUDE_PROJECT_DIR}\\..\\evil.js"'), 'risk');
+assert.equal(rel('node ${CLAUDE_PLUGIN_ROOT}evil/hook.js'), 'risk');
+assert.equal(rel('node ${CLAUDE_PLUGIN_ROOT}/a/..foo/hook.js'), 'ok');
+assert.equal(rel('node ${CLAUDE_PLUGIN_ROOT}/bin/x.mjs'), 'ok');
+
 fs.rmSync(base, { recursive: true, force: true });
 console.log('command-paths tests passed');

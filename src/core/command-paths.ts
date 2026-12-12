@@ -84,7 +84,18 @@ function pathCandidates(command: string): string[] {
 
 function isInside(target: string, root: string): boolean {
   const rel = path.relative(path.resolve(root), path.resolve(target));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  const escapes = rel === '..' || rel.startsWith('..' + path.sep);
+  return !escapes && !path.isAbsolute(rel);
+}
+
+// A trusted variable must end at a separator and the rest must not climb with '..'.
+function startsWithTrustedVar(candidate: string): boolean {
+  return TRUSTED_VARS.some((variable) => {
+    if (!candidate.startsWith(variable)) return false;
+    const rest = candidate.slice(variable.length);
+    if (rest !== '' && !/^[\\/]/.test(rest)) return false;
+    return !rest.split(/[\\/]/).includes('..');
+  });
 }
 
 // Returns an absolute path, or undefined when the candidate cannot be resolved.
@@ -96,7 +107,7 @@ function resolveCandidate(candidate: string, roots: CommandPathRoots): string | 
 }
 
 function isTrusted(candidate: string, roots: CommandPathRoots): boolean {
-  if (TRUSTED_VARS.some((v) => candidate.startsWith(v))) return true;
+  if (startsWithTrustedVar(candidate)) return true;
   const resolved = resolveCandidate(candidate, roots);
   if (resolved === undefined) return false;
   const trusted = [roots.projectRoot, roots.pluginRoot, roots.installRoot];
