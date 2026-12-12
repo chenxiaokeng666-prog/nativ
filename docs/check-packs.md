@@ -83,6 +83,16 @@ This lists the checks from every pack that matches the project.
 
 To try a new pack on a project, run `nativ checks suggest <dir>` and read the list.
 
+Checks marked `perFile: true` are never suggested by `nativ checks suggest`, because their command holds a literal `{files}` placeholder.
+
+## Run per-file checks
+
+```bash
+nativ check quick [targetDir] [--files a,b] [--json]
+```
+
+This runs only the `perFile` checks of matching packs, with `{files}` replaced by the changed files (quoted for the shell). The default files are the git changed files. It prints pass or fail for each check and exits nonzero when one fails. It is a quick local check: it never completes a task or writes proof, and the task's full `verificationCommand` still gates. When no per-file check applies, it says so.
+
 ## Try a check
 
 ```bash
