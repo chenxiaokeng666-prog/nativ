@@ -13,4 +13,16 @@ assert.equal(byRole.get('qa') ?? null, null);
 assert.equal(medianWallByKey(scores, 'model').get('m-a'), 2000);
 assert.ok(summaryScript.includes('medianWallMs'));
 assert.ok(summaryScript.includes('not measured'));
+const Studio = {
+  ui: { esc: (s) => s },
+  names: { role: (s) => s, provider: () => 'u', model: (s) => s, unknown: 'u' },
+};
+const mergeRows = new Function('Studio', `${summaryScript}; return mergeRows;`)(Studio);
+const merged = mergeRows([
+  { label: 'a', passed: 1, total: 1, medianWallMs: 100 },
+  { label: 'a', passed: 1, total: 1, medianWallMs: 300 },
+  { label: 'b', passed: 1, total: 1, medianWallMs: null },
+]);
+assert.equal(merged[0].wall, 200);
+assert.equal(merged[1].wall, null);
 console.log('  ok  scorecard time view');

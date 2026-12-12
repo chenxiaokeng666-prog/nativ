@@ -60,12 +60,22 @@ export const summaryScript = String.raw`  var esc = Studio.ui.esc;
     var order = [];
     (rows || []).forEach(function (r) {
       var name = rowName(r.label);
-      if (!byName[name]) { byName[name] = { label: name, passed: 0, total: 0, wall: null }; order.push(name); }
+      if (!byName[name]) { byName[name] = { label: name, passed: 0, total: 0, walls: [] }; order.push(name); }
       byName[name].passed += r.passed || 0;
       byName[name].total += r.total || 0;
-      if (r.medianWallMs != null) byName[name].wall = r.medianWallMs;
+      if (r.medianWallMs != null) byName[name].walls.push(r.medianWallMs);
     });
-    return order.map(function (name) { return byName[name]; });
+    return order.map(function (name) {
+      var row = byName[name];
+      return { label: row.label, passed: row.passed, total: row.total, wall: medianOf(row.walls) };
+    });
+  }
+
+  function medianOf(values) {
+    if (!values.length) return null;
+    var sorted = values.slice().sort(function (a, b) { return a - b; });
+    var mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   }
 
   function firstTryTarget(d) {
