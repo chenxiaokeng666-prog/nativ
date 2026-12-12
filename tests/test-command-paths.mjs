@@ -66,5 +66,10 @@ assert.equal(rel('tsx --loader ./x.mjs ../../../../evil.ts'), 'risk');
 assert.equal(rel('node --require=../../../../evil.js ./ok.js'), 'risk');
 assert.equal(rel('node -r ./a.js ./b.js'), 'ok');
 
+assert.equal(rel('node --require="C:\\evil dir\\x.js" ./ok.js'), 'risk');
+assert.equal(rel("node --require='../../../../evil dir/x.js' ./ok.js"), 'risk');
+assert.equal(rel('node --import="../../../../evil dir/x.js" ./ok.js'), 'risk');
+assert.equal(rel('node --require="./in project/x.js" ./ok.js'), 'ok');
+
 fs.rmSync(base, { recursive: true, force: true });
 console.log('command-paths tests passed');
