@@ -2,6 +2,12 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { pmDigestSection, loadRatings, loadJudgements } from '../modules/governance/index.js';
 import { resolveMainRoot } from '../modules/state/index.js';
+import { loadPlan, resolveState, statePath } from '../modules/state/index.js';
+import { scoreTasksOf } from '../modules/gate/index.js';
+import { loadSettings } from '../modules/settings/index.js';
+import {
+  readEvents, scoresWithRollup, scorecardTrend, type ScorecardTrend, type Scorecard,
+} from '../modules/insights/index.js';
 import { buildScorecard, type ScorecardOptions, type ScorecardResult } from '../modules/app/index.js';
 import { loadLearnings } from '../modules/learning/index.js';
 import { lessonEffectRows, renderLessonEffect } from '../modules/insights/index.js';
@@ -20,6 +26,29 @@ export type { ScorecardOptions, ScorecardResult };
 /** The PM section: approval rate, flags and score from the PM's digest decisions. */
 export function pmScorecardText(root: string): string {
   return `PM score\n${pmDigestSection(root)}`;
+}
+
+const TREND_WINDOW = 5;
+
+/** One trend line: the first-try change, or a note when there are too few tasks. */
+export function trendText(trend: ScorecardTrend): string {
+  if (trend.fewTasks) return 'too few tasks';
+  if (trend.delta === null) return 'no first-try data';
+  const sign = trend.delta > 0 ? '+' : '';
+  return `first try ${sign}${trend.delta} points vs the 5 before`;
+}
+
+/** A trend line per scorecard group. */
+export function trendLines(root: string, scorecard: Scorecard): string {
+  const plan = loadPlan(statePath(resolveState(root), 'plan'));
+  if (!plan) return '';
+  const tasks = scoresWithRollup(root, readEvents(root).events, scoreTasksOf(plan));
+  const { fewTasks } = loadSettings(root).benchmarks;
+  const lines = scorecard.groups.map((g) => {
+    const trend = scorecardTrend(tasks, g.key, TREND_WINDOW, fewTasks);
+    return `${g.key.role} ${g.key.model}: ${trendText(trend)}`;
+  });
+  return `Trend\n${lines.join('\n')}`;
 }
 
 /** Lesson effect section from the stored delivery records. */
@@ -48,6 +77,8 @@ export function runScorecard(
     return;
   }
   console.log(renderScorecard(result.scorecard));
+  const trend = trendLines(root, result.scorecard);
+  if (trend) console.log(`\n${trend}`);
   const line = agreementLine(agreement);
   if (line) console.log(`\n${line}`);
   console.log(`\n${lessonEffectText(root)}`);
