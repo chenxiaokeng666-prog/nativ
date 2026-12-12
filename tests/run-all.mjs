@@ -57,7 +57,7 @@ const NODE_SUITES = [
   'test-integrity-retire', 'store-block', 'resolve-keeps-notes', 'skip-plan-check-flag',
   'claude-plugins', 'skill-discover','skill-map', 'task-skills-field', 'task-next-skills', 'task-next-worktree','task-next-plugin-skills',
   'agent-frontmatter', 'doctor-providers', 'native-model-defaults', 'no-hardcoded-models',
-  'queue-resume-claim', 'role-model-callers', 'role-run-provider', 'scorecard-group-keys',
+  'queue-resume-claim', 'role-model-callers', 'role-run-env', 'role-run-provider','scorecard-group-keys',
   'scorecard-no-unknown', 'settings-consumers', 'settings-cooldown', 'settings-timeouts',
   'antigravity-hooks-setup', 'antigravity-session-map', 'codex-hooks-setup', 'doctor-antigravity',
   'doctor-hooks', 'gemini-hooks-setup', 'hook-check-dialects', 'hook-context-dialects',
