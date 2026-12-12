@@ -206,6 +206,25 @@ export const TASK_RECORDS: CommandRecord[] = [
     load: async () => (await import('../verify.js')).runVerify as Fn,
   }),
   record({
+    id: 'task.ask', path: ['task', 'ask'], usage: 'ask <taskId> <question> [targetDir]',
+    description: 'Record a question on a task you are working on and wait for the answer',
+    load: async () => {
+      const { runTaskAsk } = await import('../task/task-ask.js');
+      return (id, question, dir) => runTaskAsk(id as string, question as string, dir as string);
+    },
+  }),
+  record({
+    id: 'task.answer', path: ['task', 'answer'], usage: 'answer <taskId> <answer> [targetDir]',
+    description: 'PM only: answer the pending question of a task',
+    options: [{ flags: '--source <source>', help: 'Where the answer came from' }],
+    load: async () => {
+      const { runTaskAnswer } = await import('../task/task-ask.js');
+      return (id, answer, dir, o) => runTaskAnswer(
+        id as string, answer as string, dir as string, { source: (o as any).source },
+      );
+    },
+  }),
+  record({
     id: 'task.reclaim', path: ['task', 'reclaim'], usage: 'reclaim [taskId] [targetDir]',
     description: 'Put in_progress tasks whose agent stopped back to pending '
       + '(claims older than --older-than hours)',
