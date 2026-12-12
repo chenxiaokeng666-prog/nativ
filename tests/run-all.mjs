@@ -37,7 +37,7 @@ const NODE_SUITES = [
   'activity-queue-events', 'activity-scorecard-events', 'complete-blocked', 'documenter-tools',
   'finding-command', 'h9-paths', 'mcp-complete-worktree', 'milestone-branch', 'milestone-check-findings',
   'milestone-check', 'milestone-finish', 'module-split', 'orchestrator', 'queue-command',
-  'queue-pause-handoff', 'queue-runner', 'runner-limit', 'runner-verify-event', 'scorecard-command',
+  'queue-pause-handoff', 'queue-questions', 'queue-runner', 'runner-limit', 'runner-verify-event', 'scorecard-command',
   'scorecard-fold', 'scorecard-refresh', 'scorecard-rollup', 'status-scorecard', 'stop-flag',
   'studio-scorecard-api', 'supervisor-pause', 'task-fixes', 'telemetry-attempts', 'triage-calibration',
   'undo-combined', 'verify-attempt-facts', 'verify-timeout-wiring', 'verify-timeout',
