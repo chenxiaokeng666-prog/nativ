@@ -1,0 +1,22 @@
+import { draftLessons, type Complete } from '../core/lessons/draft.js';
+import { candidatesFile } from '../modules/learning/index.js';
+import { loadCandidates, saveCandidates, type CandidateStore } from '../core/lessons/candidates.js';
+
+export type { Complete };
+
+/** Drafts suggested lessons for the mined store and saves the drafted marks. */
+export async function draftAfterMining(
+  root: string,
+  store: CandidateStore,
+  taskFiles: Map<string, string[]>,
+  complete: Complete,
+): Promise<void> {
+  const filesOf = (id: string): string[] => taskFiles.get(id) ?? [];
+  const drafted = await draftLessons(store, { root, complete, filesOf });
+  // Reload so candidates mined meanwhile are kept; apply only the drafted marks.
+  const file = candidatesFile(root);
+  const latest = loadCandidates(file);
+  const marks = new Map(drafted.candidates.filter((c) => c.status === 'drafted').map((c) => [c.id, c]));
+  const candidates = latest.candidates.map((c) => marks.get(c.id) ?? c);
+  saveCandidates(file, { ...latest, candidates });
+}
