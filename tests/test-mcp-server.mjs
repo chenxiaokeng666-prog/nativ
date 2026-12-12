@@ -300,7 +300,7 @@ try {
   assert.equal(toolText(incomplete).match(/failed/gi).length, 1, 'the verdict is stated once');
   fs.writeFileSync(path.join(projectDir, '.ai', 'ui_specs.md'), '# UI\n');
   fs.mkdirSync(path.join(projectDir, '.ai', 'subagents'), { recursive: true });
-  for (const guide of ['database', 'backend', 'frontend', 'qa-tester']) fs.writeFileSync(path.join(projectDir, '.ai', 'subagents', `${guide}.md`), `# ${guide}\n`);
+  for (const guide of ['database', 'backend', 'frontend', 'qa-tester', 'architect', 'documenter']) fs.writeFileSync(path.join(projectDir, '.ai', 'subagents', `${guide}.md`), `# ${guide}\n`);
   const valid = await server.callTool('nativ_validate', {});
   assert.notEqual(valid.result.isError, true, toolText(valid));
   assert.match(toolText(valid), /All contracts are valid\.$/);

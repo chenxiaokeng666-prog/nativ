@@ -43,7 +43,7 @@ function fixture(archived, withFile = true) {
   for (const f of ['context.md', 'ui_specs.md']) fs.writeFileSync(path.join(dir, AI, f), '# x');
   for (const f of ['db_schema.json', 'api_contracts.json']) fs.writeFileSync(path.join(dir, AI, f), '{}');
   fs.mkdirSync(path.join(dir, AI, 'subagents'));
-  for (const f of ['database', 'backend', 'frontend', 'qa-tester']) {
+  for (const f of ['database', 'backend', 'frontend', 'qa-tester', 'architect', 'documenter']) {
     fs.writeFileSync(path.join(dir, AI, 'subagents', `${f}.md`), '# x');
   }
   if (archived && withFile) {

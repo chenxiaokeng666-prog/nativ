@@ -22,7 +22,7 @@ const task = (id, status, verificationCommand) => ({
 function setup(tasks) {
   for (const f of ['context.md', 'ui_specs.md']) write(`.ai/${f}`, '# x\n');
   for (const f of ['db_schema.json', 'api_contracts.json']) write(`.ai/${f}`, '{}');
-  for (const f of ['database', 'backend', 'frontend', 'qa-tester']) write(`.ai/subagents/${f}.md`, '# x\n');
+  for (const f of ['database', 'backend', 'frontend', 'qa-tester', 'architect', 'documenter']) write(`.ai/subagents/${f}.md`, '# x\n');
   write('.ai/master_plan.json', JSON.stringify({
     version: '1', projectName: 'p', lastUpdated: '', overallStatus: 'in_progress', activeMilestoneId: 'm1',
     milestones: [{ id: 'm1', name: 'm1', status: 'in_progress', tasks }],
