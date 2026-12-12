@@ -67,8 +67,15 @@ export function collectCommandEntries(config: unknown, source: string): CommandE
 
 // Splits a command line into tokens, keeping quoted parts together.
 function tokenize(command: string): string[] {
-  const tokens = command.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
-  return tokens.map((t) => t.replace(/^["']|["']$/g, ''));
+  const tokens = command.match(/--?[^=\s]+=(?:"[^"]*"|'[^']*'|\S+)|"[^"]*"|'[^']*'|\S+/g) ?? [];
+  return tokens.map(unquoteToken);
+}
+
+// Drops quotes around a token, or around the value of a --flag=value token.
+function unquoteToken(token: string): string {
+  const flag = token.match(/^(--?[^=\s]+=)(["'])(.*)\2$/);
+  if (flag) return flag[1] + flag[3];
+  return token.replace(/^["']|["']$/g, '');
 }
 
 // The executable, plus the script when a launcher such as node runs one.
