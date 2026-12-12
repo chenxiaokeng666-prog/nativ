@@ -2,9 +2,9 @@
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import pc from 'picocolors';
-import { refuseHeadless } from '../core/human-gate.js';
-import { planUnsetup, applyUnsetup } from '../core/setup/unsetup-planner.js';
-import type { UnsetupPlan } from '../core/setup/unsetup-planner.js';
+import { refuseHeadless } from '../modules/gate/index.js';
+import { planUnsetup, applyUnsetup } from '../modules/setup/index.js';
+import type { UnsetupPlan } from '../modules/setup/index.js';
 import { isTypedYes } from './migrate.js';
 
 /** Test hooks: a fixed terminal flag and answer instead of the real terminal. */

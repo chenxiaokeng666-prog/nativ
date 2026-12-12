@@ -14,3 +14,4 @@ export * from '../../core/legacy-templates.js';
 export * from '../../core/setup/project-seed.js';
 export { checkCliHooks, checkHarnessIntegrity, type CheckStatus } from '../../core/harness-integrity.js';
 export * from '../../core/setup/part-templates.js';
+export * from '../../core/setup/unsetup-planner.js';
