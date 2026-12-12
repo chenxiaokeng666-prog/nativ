@@ -16,6 +16,7 @@ export * from '../../core/scorecard/lesson-baseline.js';
 export * from '../../core/scorecard/lesson-effect.js';
 export * from '../../core/scorecard/rollup.js';
 export * from '../../core/scorecard/time.js';
+export * from '../../core/scorecard/trends.js';
 export * from '../../core/scorecard/types.js';
 export * from '../../core/scorecard/usage-window.js';
 export * from '../../core/scorecard/watermark.js';
