@@ -35,6 +35,9 @@ assert.ok(PM_PLAYBOOK.includes('A usage limit is a wait'), 'usage limit is a wai
 const workerText = fs.readFileSync('templates/claude-agents/worker.md', 'utf8');
 assert.ok(workerText.includes('never delegate'), 'worker never delegates');
 assert.ok(workerText.includes('nativ task ask'), 'worker asks');
+assert.ok(workerText.includes('nativ task next --task <taskId>'), 'worker asks for its own id');
+assert.ok(workerText.includes('inside that folder'), 'worker stays in its worktree');
+assert.ok(workerText.includes('never edit the main checkout'), 'worker never edits main');
 const registry = fs.readdirSync('src/commands/registry').map((f) => fs.readFileSync(`src/commands/registry/${f}`, 'utf8')).join('\n');
 for (const verb of ["['task', 'ask']", "['decide']", "['escalation', 'settle']"]) {
   assert.ok(registry.includes(`path: ${verb}`), `verb exists ${verb}`);

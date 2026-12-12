@@ -11,7 +11,9 @@ You are given one task id. Do that task and nothing else.
 
 ## Steps
 
-1. `nativ task start <taskId>` if the project manager has not already started it. Then `nativ task next --json` (or `nativ_task_next`) to see the task, its `targetFiles`, its `verificationCommand` and its role guide.
+1. Your brief names one task id. Run `nativ task next --task <taskId> --json` (or `nativ_task_next` with `taskId`) for that id, never a bare `task next`. Then `nativ task start <taskId>` if the project manager has not already started it. The result gives the task, its `targetFiles`, its `verificationCommand` and its role guide.
+   - If the result has a `worktree`, every file you read or write and every command's working directory sits inside that folder; never edit the main checkout.
+   - If `task next` refuses the id, stop and report its reason; do not pick up another task.
 2. Load only what the task needs, in the order `AGENTS.md` "Orientation" gives. If the task has `specSlices`, read those first, then the role guide; open a whole contract only if a slice falls short. Follow `priorEscalations` and `learnings`.
 3. Change **only** the files in `targetFiles`. Follow contracts (table/column names, routes, design tokens) and surrounding code style.
    Follow `## Code style` in `AGENTS.md`: short lines, small functions, pure props-driven UI components reusing catalog primitives, brief plain comments.
