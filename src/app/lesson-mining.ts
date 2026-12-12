@@ -1,8 +1,47 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { readEvents } from '../modules/insights/index.js';
-import { mineLessons } from '../modules/learning/index.js';
+import { mineLessons, candidatesFile } from '../modules/learning/index.js';
+import { requireCriticalItem, resolveState, statePath } from '../modules/state/index.js';
 import { pruneWithRollup } from '../modules/gate/index.js';
 import type { MasterPlan } from '../modules/state/index.js';
 import { draftAfterMining, type Complete } from './lesson-draft.js';
+import { fileRoutedCandidates, type CardInput, type RouteDeps, type RouteResult } from './lesson-routes.js';
+
+export { draftAfterMining };
+export type { Complete, RouteDeps };
+
+interface StoredCard { id: string; item: number; itemText: string; reason: string; openedAt: string }
+
+/** Writes a decision card straight to the cards file; the owner sees it in nativ card list. */
+function openCardFile(root: string, input: CardInput): void {
+  const file = statePath(resolveState(root), 'cards');
+  const parsed = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { cards: [] };
+  const card: StoredCard = {
+    id: crypto.randomUUID(), item: input.item, itemText: requireCriticalItem(input.item),
+    reason: input.reason, openedAt: new Date().toISOString(),
+  };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ cards: [...parsed.cards, card] }, null, 2));
+}
+
+export function defaultRouteDeps(): RouteDeps {
+  return { openCard: openCardFile };
+}
+
+export interface TaskFiles { id: string; targetFiles: string[] }
+
+export function planTasks(plan: MasterPlan): TaskFiles[] {
+  return plan.milestones.flatMap((m) =>
+    m.tasks.map((t) => ({ id: t.id, targetFiles: t.targetFiles ?? [] })));
+}
+
+/** Files architect and human routes for the mined candidates. */
+export function routeMined(root: string, tasks: TaskFiles[], deps: RouteDeps): RouteResult {
+  const taskFiles = new Map(tasks.map((t) => [t.id, t.targetFiles]));
+  return fileRoutedCandidates(root, candidatesFile(root), (id) => taskFiles.get(id) ?? [], deps);
+}
 
 function reportFailure(what: string, err: unknown): void {
   const message = err instanceof Error ? err.message : String(err);
@@ -13,11 +52,17 @@ function reportFailure(what: string, err: unknown): void {
  * Mines lessons from the event log, then prunes it; a mining or drafting failure
  * never stops the prune. Drafting runs in the background when `complete` is given.
  */
-export function mineThenPrune(root: string, plan: MasterPlan, complete?: Complete): string[] {
-  const tasks = plan.milestones.flatMap((m) =>
-    m.tasks.map((t) => ({ id: t.id, targetFiles: t.targetFiles ?? [] })));
+export function mineThenPrune(
+  root: string, plan: MasterPlan, complete?: Complete, routeDeps: RouteDeps = defaultRouteDeps(),
+): string[] {
+  const tasks = planTasks(plan);
   try {
     const store = mineLessons(root, tasks, readEvents(root).events);
+    try {
+      routeMined(root, tasks, routeDeps);
+    } catch (err) {
+      reportFailure('lesson routing skipped', err);
+    }
     if (complete) {
       const taskFiles = new Map(tasks.map((t) => [t.id, t.targetFiles]));
       draftAfterMining(root, store, taskFiles, complete)

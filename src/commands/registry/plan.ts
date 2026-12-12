@@ -69,11 +69,13 @@ export const PLAN_GROUPS: GroupSpec[] = [
     name: 'learn',
     description: 'Project lessons the contracts do not capture: agents propose, a human approves',
   },
+  { name: 'lessons', description: 'Mine recent work into lessons' },
   { name: 'plan', description: 'Changes to the plan: agents propose, a human approves' },
   { name: 'style', description: 'The learned code style of this project' },
 ];
 
 const learnMod = () => import('../learn.js');
+const lessonsMod = () => import('../lessons.js');
 const planMod = () => import('../plan.js');
 const styleMod = () => import('../style.js');
 
@@ -120,6 +122,11 @@ export const LEARN_RECORDS: CommandRecord[] = [
       JSON_OPT,
     ],
     load: async () => (await learnMod()).runLearnList as Fn,
+  }),
+  record({
+    id: 'lessons.mine', path: ['lessons', 'mine'], usage: 'mine [targetDir]',
+    description: 'Mine recent work, draft lessons and file architect and owner routes',
+    load: async () => (await lessonsMod()).runLessonsMine as Fn,
   }),
 ];
 
