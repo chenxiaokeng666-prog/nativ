@@ -143,6 +143,7 @@
       "owns": [
         "src/core/notify.ts",
         "src/core/grants.ts",
+        "src/core/cards.ts",
         "src/core/hooks/delegation-guard.ts",
         "src/core/enforcement.ts",
         "src/core/enforcement-roles.ts",

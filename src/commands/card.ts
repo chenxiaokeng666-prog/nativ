@@ -1,10 +1,7 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import pc from 'picocolors';
 import { requireCriticalItem, resolveState, statePath } from '../modules/state/index.js';
-import { consumeGrant, credentialStoreKey, notifyHuman } from '../modules/guards/index.js';
-import type { KeyProvider } from '../modules/guards/index.js';
+import { appendCard, consumeGrant, credentialStoreKey, notifyHuman } from '../modules/guards/index.js';
+import type { DecisionCard, KeyProvider } from '../modules/guards/index.js';
 import { getPlanPath } from './task/task-common.js';
 
 const MAX_REASON = 300;
@@ -22,29 +19,11 @@ export interface CardOpenDeps {
   notify?: typeof notifyHuman;
 }
 
-export interface DecisionCard {
-  id: string;
-  item: number;
-  itemText: string;
-  reason: string;
-  openedAt: string;
-}
+export type { DecisionCard };
 
 function argsAfterOpen(): string {
   const argv = process.argv.slice(2);
   return argv.slice(argv.indexOf('open') + 1).join(' ');
-}
-
-function readCards(file: string): DecisionCard[] {
-  if (!fs.existsSync(file)) return [];
-  const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (!Array.isArray(parsed?.cards)) throw new Error(`Invalid cards file: ${file}`);
-  return parsed.cards;
-}
-
-function writeCards(file: string, cards: DecisionCard[]): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ cards }, null, 2));
 }
 
 function fail(message: string): null {
@@ -73,12 +52,7 @@ export async function runCardOpen(options: CardOpenOptions, deps: CardOpenDeps =
     return fail(`The reason is required and at most ${MAX_REASON} characters.`);
   }
 
-  const card: DecisionCard = {
-    id: crypto.randomUUID(), item: options.item as number, itemText, reason,
-    openedAt: new Date().toISOString(),
-  };
-  const file = statePath(state, 'cards');
-  writeCards(file, [...readCards(file), card]);
+  const card = appendCard(targetDir, options.item as number, reason);
   await (deps.notify ?? notifyHuman)(targetDir, {
     event: 'human_decision', taskId: `card-${card.id}`, summary: `${itemText}: ${reason}`,
   });

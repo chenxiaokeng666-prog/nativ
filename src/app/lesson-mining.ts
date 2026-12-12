@@ -1,11 +1,8 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
+import { appendCard } from '../modules/guards/index.js';
 import { readEvents } from '../modules/insights/index.js';
 import {
   mineLessons, candidatesFile, loadLearnings, decideLearning, expireReason,
 } from '../modules/learning/index.js';
-import { requireCriticalItem, resolveState, statePath } from '../modules/state/index.js';
 import { pruneWithRollup } from '../modules/gate/index.js';
 import type { MasterPlan } from '../modules/state/index.js';
 import { draftAfterMining, type Complete } from './lesson-draft.js';
@@ -14,18 +11,9 @@ import { fileRoutedCandidates, type CardInput, type RouteDeps, type RouteResult 
 export { draftAfterMining };
 export type { Complete, RouteDeps };
 
-interface StoredCard { id: string; item: number; itemText: string; reason: string; openedAt: string }
-
-/** Writes a decision card straight to the cards file; the owner sees it in nativ card list. */
+/** Opens a decision card; the owner sees it in nativ card list. */
 function openCardFile(root: string, input: CardInput): void {
-  const file = statePath(resolveState(root), 'cards');
-  const parsed = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { cards: [] };
-  const card: StoredCard = {
-    id: crypto.randomUUID(), item: input.item, itemText: requireCriticalItem(input.item),
-    reason: input.reason, openedAt: new Date().toISOString(),
-  };
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ cards: [...parsed.cards, card] }, null, 2));
+  appendCard(root, input.item, input.reason);
 }
 
 export function defaultRouteDeps(): RouteDeps {
