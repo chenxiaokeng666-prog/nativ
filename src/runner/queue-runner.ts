@@ -1,5 +1,6 @@
 import { clearStopFlag, setStopFlag } from '../core/stop-flag.js';
 import { matchesTarget } from '../core/enforcement.js';
+import { pickDisjoint } from './parallel-picks.js';
 import type { NotifyEvent } from '../core/notify.js';
 import type { QueueData } from '../core/activity/event-types.js';
 import { MAX_PROBE_WAIT_MS, probeWaitMs, type LimitDetection } from './limit.js';
@@ -421,12 +422,12 @@ export class QueueRunner {
     const done = new Set(m.tasks.filter((t) => SETTLED.includes(t.status)).map((t) => t.id));
     const unmerged = new Set(state.unmerged ?? []);
     const busy = [...this.active.values()];
-    return m.tasks
+    const ready = m.tasks
       .filter((t) => t.status === 'pending' && !(state.aborted ?? []).includes(t.id))
       .filter((t) => !isDoc(t) || this.checked.has(m.id))
       .filter((t) => t.dependencies.every((d) => (done.has(d) || !this.inPlan(m, d)) && !unmerged.has(d)))
-      .filter((t) => !busy.some((b) => sharesTarget(t, b)))
       .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+    return pickDisjoint(ready, busy, ready.length, sharesTarget);
   }
 
   /** A dependency outside this milestone was settled in an earlier one. */

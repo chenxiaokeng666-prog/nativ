@@ -79,7 +79,7 @@ const TSX_SUITES = [
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
   'plan-store', 'escalation-store', 'settings-write', 'parts', 'part-gate',
   'part-gate-all', 'parts-command', 'pm-scaffold', 'pm-score', 'canaries',
-  'parts-templates', 'init-lite', 'caller',
+  'parts-templates', 'init-lite', 'caller', 'parallel-picks',
   'parts-cli', 'session-parts', 'db-driver-missing',
   'playbook-parts-text', 'task-size-warning',
   'db-driver-prefix',
