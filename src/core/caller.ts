@@ -1,2 +1,27 @@
-// Filled in by an m48 task. Empty so the module map and barrel are final.
-export {};
+import type { HookDialect } from './hooks/dialect.js';
+
+export type Caller = 'subagent' | 'worker-run' | 'pm' | 'unknown';
+
+// The one list of verbs only the project manager may run.
+export const PM_ONLY_VERBS = [
+  'decide', 'task answer', 'escalation settle', 'card open',
+  'skills map', 'parts on', 'parts off', 'release prepare',
+] as const;
+
+// Dialects whose payload names the subagent (agent_type).
+const AGENT_IDENTITY: HookDialect[] = ['claude', 'codex'];
+
+// Identity comes only from the hook payload and process env, never flags or argv.
+export function callerOf(
+  payload: Record<string, unknown>,
+  env: Record<string, string | undefined>,
+  dialect: HookDialect,
+): Caller {
+  const role = (env.NATIV_ROLE ?? '').trim();
+  const hasIdentity = AGENT_IDENTITY.includes(dialect);
+  const agentType = typeof payload.agent_type === 'string' ? payload.agent_type.trim() : '';
+  if (hasIdentity && agentType) return 'subagent';
+  if (role && role !== 'pm') return 'worker-run';
+  if (role === 'pm') return 'pm';
+  return hasIdentity ? 'pm' : 'unknown';
+}
