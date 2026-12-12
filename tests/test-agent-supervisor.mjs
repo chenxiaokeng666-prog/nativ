@@ -104,6 +104,7 @@ function createFixture() {
     [
       "process.stdout.write(`CWD:${process.cwd()}\\n`);",
       "process.stdout.write(`TASK:${process.env.NATIV_TASK_ID}\\n`);",
+      "process.stdout.write(`ROLE:${process.env.NATIV_ROLE}\\n`);",
       "process.stderr.write('agent: warning line\\n');",
       "process.stdout.write('agent: done\\n');",
     ].join('\n'),
@@ -415,6 +416,7 @@ try {
   assert.ok(echoLogs.log.includes('agent: done'), 'stdout must reach the log buffer');
   assert.ok(echoLogs.log.includes('agent: warning line'), 'stderr must reach the log buffer');
   assert.ok(echoLogs.log.includes('TASK:task-echo'), 'Runner receives NATIV_TASK_ID in its environment');
+  assert.ok(echoLogs.log.includes('ROLE:worker'), 'Headless runs carry a worker role, never the PM');
   assert.ok(echoLogs.totalBytes > 0, 'totalBytes must report the full captured size');
 
   const logFile = path.join(dir, '.nativ', 'runs', 'task-echo.log');
