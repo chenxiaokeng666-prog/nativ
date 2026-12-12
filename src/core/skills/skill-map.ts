@@ -1,8 +1,11 @@
 import fs from 'node:fs';
-import { writeJsonAtomicSync } from '../lock-manager.js';
-import { matchesTarget } from '../path-match.js';
-import { parseJsonLoose } from '../json-loose.js';
-import { resolveState, statePath } from '../../modules/state/index.js';
+import {
+  matchesTarget,
+  parseJsonLoose,
+  resolveState,
+  statePath,
+  writeJsonAtomicSync,
+} from '../../modules/state/index.js';
 
 export interface SkillMapEntry {
   skill: string;
