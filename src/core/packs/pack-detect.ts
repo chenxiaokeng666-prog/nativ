@@ -87,6 +87,7 @@ export function suggestChecks(
   const out: SuggestedCheck[] = [];
   for (const pack of detectPacks(root, packs)) {
     for (const check of pack.checks) {
+      if (check.perFile) continue;
       if (check.requires && !matchesDetect(root, check.requires)) continue;
       if (check.command.includes('{testFile}') && !testFile) continue;
       const command = check.command.replaceAll('{pm}', pm).replaceAll('{testFile}', testFile ?? '');

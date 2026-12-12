@@ -13,6 +13,7 @@ export * from '../../core/verifier/types.js';
 export * from '../../core/verifier/verify-env.js';
 export * from '../../core/checks/docs-check.js';
 export * from '../../core/packs/pack-schema.js';
+export * from '../../core/packs/check-quick.js';
 export * from '../../core/packs/pack-loader.js';
 export * from '../../core/packs/pack-detect.js';
 export * from '../../core/packs/pack-proof.js';
