@@ -1,4 +1,4 @@
-import { runTaskAdd } from './task-add.js';
+import { runTaskAdd, packSuggestions, splitFiles, formatSuggestions } from './task-add.js';
 import { runTaskStart } from './task-lifecycle.js';
 import { getPlanPath } from './task-common.js';
 
@@ -9,13 +9,20 @@ export interface TaskQuickOptions {
   json?: boolean;
 }
 
-// Static until the check packs land; then this prints the detected suggestions.
+// Used when no pack matches the project.
 const CHECK_HINT = [
   'Pass the command that proves the change with --check, for example:',
   '  --check "npx tsc --noEmit"   (type check)',
   '  --check "npm test"           (test suite)',
   '  --check "npm run build"      (build smoke)',
 ].join('\n');
+
+function checkHint(root: string, files: string): string {
+  const lines = formatSuggestions(packSuggestions(root, splitFiles(files)));
+  if (lines.length === 0) return CHECK_HINT;
+  const asCheck = lines.map((l) => l.replace('--verify', '--check'));
+  return ['Pass the command that proves the change with --check. Suggested:', ...asCheck].join('\n');
+}
 
 function refuse(message: string, extra = ''): null {
   console.error(`task quick: ${message}${extra ? `\n${extra}` : ''}`);
@@ -27,8 +34,10 @@ function refuse(message: string, extra = ''): null {
 export async function runTaskQuick(goal: string, targetDirArg?: string, options: TaskQuickOptions = {}) {
   if (!goal?.trim()) return refuse('a goal is required.');
   if (!options.files?.trim()) return refuse('--files is required and must not be empty.');
-  if (!options.check?.trim()) return refuse('--check is required and must not be empty.', CHECK_HINT);
   const { targetDir } = getPlanPath(targetDirArg);
+  if (!options.check?.trim()) {
+    return refuse('--check is required and must not be empty.', checkHint(targetDir, options.files));
+  }
   const added = await runTaskAdd(goal.trim(), targetDir, {
     files: options.files,
     verify: options.check,

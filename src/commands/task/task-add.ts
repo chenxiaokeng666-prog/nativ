@@ -1,4 +1,5 @@
-import { refuseHeadless } from '../../modules/gate/index.js';
+import { refuseHeadless, loadShippedPacks, suggestChecks } from '../../modules/gate/index.js';
+import type { SuggestedCheck } from '../../modules/gate/index.js';
 import { addTask, renderAdd } from '../../modules/app/index.js';
 import type { RetiresOutcome } from '../../modules/app/index.js';
 import { printRendered } from './task-lifecycle.js';
@@ -7,6 +8,36 @@ import { getPlanPath, getRoleGuide, planCheckRefusal, TaskAddOptions, TaskAddRes
 // Old import paths keep working; the id helpers and types now live in the app module.
 export { FAST_PATH_MILESTONE_NAME, generateNextTaskId, generateNextMilestoneId } from '../../modules/app/index.js';
 export type { RetiresOutcome };
+
+/**
+ * Pack suggestions for the given files. A broken package.json is reported as a warning on
+ * stderr naming the file; suggestions are advisory, so the command goes on without them.
+ */
+export function packSuggestions(root: string, files: string[]): SuggestedCheck[] {
+  try {
+    return suggestChecks(root, loadShippedPacks(), files);
+  } catch (err) {
+    console.error(`Warning: check suggestions skipped. ${(err as Error).message}`);
+    return [];
+  }
+}
+
+export function splitFiles(files?: string | string[]): string[] {
+  const list = Array.isArray(files) ? files : (files ?? '').split(',');
+  return list.map((f) => f.trim()).filter(Boolean);
+}
+
+export function formatSuggestions(suggestions: SuggestedCheck[]): string[] {
+  return suggestions.map((s) => `  --verify "${s.command}"   (${s.pack}:${s.check}, ${s.kind})`);
+}
+
+/** Printed only; a suggestion is never applied to the task. */
+function printVerifySuggestions(root: string, files?: string | string[]) {
+  const lines = formatSuggestions(packSuggestions(root, splitFiles(files)));
+  if (lines.length === 0) return;
+  console.log('No --verify given. Suggested checks (not applied):');
+  for (const line of lines) console.log(line);
+}
 
 /** Appends a task to the plan; the use case decides, this prints. */
 export async function runTaskAdd(
@@ -23,5 +54,6 @@ export async function runTaskAdd(
   const out = await addTask({ title, root: targetDir, options }, { planCheck: planCheckRefusal });
   printRendered(renderAdd(out, options.json === true, getRoleGuide));
   if (!out.ok) return null;
+  if (!options.verify && !options.json) printVerifySuggestions(targetDir, options.files);
   return out.retires ? { ...out.result, retires: out.retires } : out.result;
 }
