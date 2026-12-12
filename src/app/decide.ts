@@ -6,7 +6,9 @@ import {
 import type { DigestKind } from '../modules/governance/index.js';
 import { consumeGrant, credentialStoreKey, REFUSAL } from '../modules/guards/index.js';
 import type { KeyProvider } from '../modules/guards/index.js';
-import { decideLearning } from '../modules/learning/index.js';
+import {
+  candidatesFile, decideLearning, loadCandidates, loadLearnings, rejectCandidate, saveCandidates,
+} from '../modules/learning/index.js';
 import type { Rendered } from './task-text.js';
 
 type Decider = NonNullable<Parameters<typeof decideLearning>[6]>;
@@ -29,6 +31,18 @@ export interface DecideInput {
   args?: string;
   /** Random source for canary placement; tests pass a fixed one. */
   rng?: () => number;
+}
+
+/** Rejecting a suggested lesson remembers its fingerprint so the miner stays quiet for 90 days. */
+export function settleCandidate(root: string, learningId: string, decision: string, now = Date.now()): void {
+  if (decision !== 'reject') return;
+  const learning = loadLearnings(root).learnings.find((l) => l.id === learningId);
+  if (!learning?.candidateId) return;
+  const file = candidatesFile(root);
+  const store = loadCandidates(file);
+  const cand = store.candidates.find((c) => c.id === learning.candidateId);
+  if (!cand) return;
+  saveCandidates(file, rejectCandidate(store, cand.fingerprint, now));
 }
 
 type Outcome = { error: string } | { summary: string; digestKind?: DigestKind };
@@ -60,6 +74,7 @@ function applyKind(root: string, kind: DecideKind, i: DecideInput): Outcome {
   if (kind === 'lesson') {
     const res = decideLearning(root, i.id, status, i.reason, undefined, undefined, decider);
     if (typeof res === 'string') return { error: res };
+    settleCandidate(root, i.id, i.decision);
     return { summary: `${status} lesson: ${res.insight}`, digestKind: 'lesson' };
   }
   if (kind === 'plan-change') {

@@ -82,6 +82,7 @@ import {
 } from './routes/triage-routes.js';
 import {
   createAutoReview, handleDigest, handleDigestSeen, handleDigestUndo, handleReviewRun,
+  handleSuggestedLessons,
 } from './routes/digest-routes.js';
 import { handleFont, isFontPath } from './routes/font-routes.js';
 import {
@@ -359,6 +360,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, handleUsage(root));
         case 'GET /api/pipeline/digest':
           return sendJson(res, 200, handleDigest(root, url.searchParams));
+        case 'GET /api/pipeline/lessons/suggested':
+          return sendJson(res, 200, handleSuggestedLessons(root));
         case 'POST /api/pipeline/digest/undo':
           requireHuman(req, human);
           return sendJson(res, 200, handleDigestUndo(root, await readJsonBody(req)));
@@ -482,6 +485,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/transcripts/lane',
           '/api/pipeline/session', '/api/pipeline/plan-changes', '/api/pipeline/plan-changes/decide',
           '/api/pipeline/digest', '/api/pipeline/digest/undo', '/api/pipeline/digest/seen',
+          '/api/pipeline/lessons/suggested',
           '/api/pipeline/review/run', '/api/pipeline/learnings', '/api/pipeline/learnings/decide',
           '/api/pipeline/style/decide', '/api/pipeline/tasks/release',
           '/api/pipeline/scorecard', '/api/pipeline/scorecard/task', '/api/pipeline/usage',
