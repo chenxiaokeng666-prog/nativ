@@ -128,11 +128,18 @@ function applyKind(root: string, kind: DecideKind, i: DecideInput): Outcome {
 
 /** Closes the open decision wait for this proposal, on the task that opened it. */
 function closeDecisionWait(root: string, id: string): void {
-  const open = readEvents(root).events.find((e) => (
-    e.kind === 'wait' && e.data?.what === 'decision' && e.data?.phase === 'open' && e.data?.ref === id
-  ));
-  if (!open?.task?.id) return;
-  emitWaitEvent(root, open.task.id, 'decision', 'close', id);
+  try {
+    const waits = readEvents(root).events.filter((e) => (
+      e.kind === 'wait' && e.data?.what === 'decision' && e.data?.ref === id
+    ));
+    const phaseOf = (e: (typeof waits)[number]) => (e.data as { phase?: string }).phase;
+    if (waits.some((e) => phaseOf(e) === 'close')) return;
+    const open = waits.find((e) => phaseOf(e) === 'open');
+    if (!open?.task?.id) return;
+    emitWaitEvent(root, open.task.id, 'decision', 'close', id);
+  } catch {
+    // The decision is already saved; a timing event must not change the result.
+  }
 }
 
 /** The PM approves or rejects one proposal; a grant from the hook proves the caller is the PM. */
