@@ -4,6 +4,9 @@
 
 ### Added
 
+- **Time per task.** nativ records when each check attempt runs (`nativ task complete` and the runner), when a worker waits for a question to be answered, and when a decision card waits for you. Each task then gets a wall time, an active time (wall time minus checks and waits) and the time spent in checks, PM questions and your decisions. A task with no timing events shows "not measured", never zero. The events stay in `.nativ/events/` like the rest of the activity log.
+- **Scorecard time.** `nativ scorecard` shows the median wall and active time per group and the time breakdown for each task in `--task <id>`. The Studio Scorecard API carries the same time, and the Studio benchmarks summary shows a median wall time per row. Rows that share a display name show the median of their values.
+- **Decision waits need a link.** `nativ card open --proposal <id> --task <taskId>` links a card to its proposal and task, so its wait can be paired when you decide it. A card opened without both options records no wait.
 - **Claude Code plugin.** The plugin runs the nativ CLI from its own folder (`node "${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs"` in its hooks and MCP config). Install it once with the plugin step that `nativ init` prints.
 - **`/nativ:init` plugin command.** Asks for lite or full, then runs the `nativ_init` MCP tool with that mode.
 - **`nativ init --lite`.** Sets up state only: an empty plan, with no contracts or role guides.

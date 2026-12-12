@@ -1038,6 +1038,8 @@ nativ scorecard [targetDir] [--by role|model|both] [--milestone <id>] [--since <
 
 `--task <id>` lists every attempt for one task. The Studio Scorecard page shows the same numbers.
 
+Time: each task gets a wall time (first to last recorded event), an active time (wall time minus check attempts and waits), and the time in checks, PM questions and your decisions. Groups show the median wall and active time. A task with no timing events reads "not measured", never 0. A decision wait is recorded only for a card opened with `--proposal <id> --task <taskId>`; a card without both is not timed.
+
 Who gets credit:
 
 - A task that never started (no claim, no activity and no check) is left out of every group.
