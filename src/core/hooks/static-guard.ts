@@ -1,4 +1,6 @@
-import { HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS, isSecretPath } from '../../modules/state/index.js';
+import {
+  HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS, PM_ONLY_VERBS, callerOf, isSecretPath,
+} from '../../modules/state/index.js';
 import { isReadTool, readTargets } from './dialect.js';
 
 /** A pure verdict on one tool call; `null` means the static stage has no opinion. */
@@ -52,6 +54,16 @@ function humanOnlyHit(args: string[]): string | null {
     if (flagged && startsWithWords(args, o.command)) return `nativ ${o.command} ${o.flag}`;
   }
   return null;
+}
+
+// The PM-only verb a call runs, or null. Only the project manager may run these.
+function pmOnlyHit(args: string[]): string | null {
+  const verb = PM_ONLY_VERBS.find((v) => startsWithWords(args, v));
+  return verb ? `nativ ${verb}` : null;
+}
+
+function isPmCaller(payload: Record<string, unknown>): boolean {
+  return callerOf(payload, process.env, 'claude') === 'pm';
 }
 
 function gitNativConfig(tokens: string[]): boolean {
@@ -120,7 +132,7 @@ function secretReadInCommand(command: string): string | null {
 const secretReason = (target: string): string =>
   `${target} holds credentials. Agents never read secret files; ask the user.`;
 
-function denyForCommand(command: string): string | null {
+function denyForCommand(command: string, pm: boolean): string | null {
   const secret = secretReadInCommand(command);
   if (secret) return secretReason(secret);
   for (const segment of command.split(OPERATOR_SPLIT)) {
@@ -128,6 +140,8 @@ function denyForCommand(command: string): string | null {
     const args = nativArgs(tokens);
     const hit = args && humanOnlyHit(args);
     if (hit) return denyReason(hit);
+    const pmHit = !pm && args && pmOnlyHit(args);
+    if (pmHit) return `${pmHit} is reserved for the project manager; ask the PM to run it.`;
     if (gitNativConfig(tokens)) return 'Changing nativ settings in git config is reserved for a person.';
   }
   return null;
@@ -154,7 +168,7 @@ export function staticGuard(payload: Record<string, unknown>): StaticVerdict | n
   const input = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   if (SHELL_TOOLS.has(tool)) {
     const command = typeof input.command === 'string' ? input.command : '';
-    const reason = denyForCommand(command);
+    const reason = denyForCommand(command, isPmCaller(payload));
     if (reason) return { kind: 'deny', reason };
     return isPlainNativCall(command) ? { kind: 'allow' } : null;
   }
