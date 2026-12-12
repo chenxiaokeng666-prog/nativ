@@ -84,6 +84,15 @@ const bundleLayout = pathToFileURL(path.join(layoutTmp, 'bin', 'nativ.mjs')).hre
 assert.equal(shippedPacksDir(bundleLayout), layoutPacks);
 fs.rmSync(layoutTmp, { recursive: true, force: true });
 
-const shippedIds = loadShippedPacks().map((p) => p.id).sort();
+// A module URL with no packs folder anywhere fails loudly, naming packs.
+const emptyTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-none-'));
+const lonely = pathToFileURL(path.join(emptyTmp, 'a', 'b', 'c', 'd', 'pack-loader.js')).href;
+fs.mkdirSync(path.join(emptyTmp, 'a', 'b', 'c', 'd'), { recursive: true });
+assert.throws(() => loadShippedPacks(lonely), /packs/);
+assert.throws(() => shippedPacksDir(lonely), /packs/);
+assert.deepEqual(loadPacksFrom(path.join(emptyTmp, 'missing')), []);
+fs.rmSync(emptyTmp, { recursive: true, force: true });
+
+const shippedIds =loadShippedPacks().map((p) => p.id).sort();
 assert.deepEqual(shippedIds, ['flutter', 'go', 'js-web', 'node-typescript', 'python']);
 console.log('pack-schema ok');

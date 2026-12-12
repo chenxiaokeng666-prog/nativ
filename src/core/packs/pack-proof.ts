@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { executeVerification, openIsolation, suggestChecks } from '../../modules/gate/index.js';
 import type { CheckPack } from './pack-schema.js';
@@ -39,6 +40,14 @@ export function recordProof(root: string, proof: CheckProof): void {
   writeJsonAtomicSync(file, [...rest, proof]);
 }
 
+// Tracked files only: untracked ones never reach the isolated copy.
+function hasUncommittedChanges(root: string): boolean {
+  const out = execFileSync('git', ['status', '--porcelain', '--untracked-files=no'], {
+    cwd: root, encoding: 'utf8', windowsHide: true,
+  });
+  return out.trim().length > 0;
+}
+
 /** Runs one suggested check in a clean copy of the project and records the proof. */
 export async function tryCheck(
   root: string,
@@ -50,6 +59,7 @@ export async function tryCheck(
   if (!packId || !checkId) throw new Error(`Check "${spec}" must look like <pack>:<check>`);
   const found = suggestChecks(root, packs, files).find((s) => s.pack === packId && s.check === checkId);
   if (!found) throw new Error(`No suggested check ${spec} for this project`);
+  const dirty = hasUncommittedChanges(root);
   const plan = await openIsolation(root, root, 'clean');
   try {
     const timeoutMs = found.timeoutSeconds ? found.timeoutSeconds * 1000 : undefined;
@@ -63,6 +73,9 @@ export async function tryCheck(
       durationMs: res.durationMs,
       at: new Date().toISOString(),
     };
+    if (dirty) {
+      return { proof, warnings: ['Proof skipped because of uncommitted changes: commit them first.'] };
+    }
     if (plan.mode === 'clean') recordProof(root, proof);
     const warnings = plan.mode === 'clean' ? [] : [...plan.warnings, 'Not a clean copy: no proof recorded.'];
     return { proof, warnings };

@@ -26,19 +26,14 @@ function readPack(file: string): CheckPack {
   return pack;
 }
 
-/** Folder of shipped packs (repo or plugin bundle), or null when none ships. */
-export function shippedPacksDir(moduleUrl: string = import.meta.url): string | null {
-  try {
-    const dir = resolveAssetDir(moduleUrl, 'packs');
-    if (dir !== path.dirname(fileURLToPath(moduleUrl))) return dir;
-    // dist/core/packs holds this module, not packs: resolve from its parent folder instead
-    return resolveAssetDir(new URL('../pack-loader.js', moduleUrl).href, 'packs');
-  } catch {
-    return null;
-  }
+/** Folder of shipped packs (repo or plugin bundle). Throws, naming the paths, when missing. */
+export function shippedPacksDir(moduleUrl: string = import.meta.url): string {
+  const dir = resolveAssetDir(moduleUrl, 'packs');
+  if (dir !== path.dirname(fileURLToPath(moduleUrl))) return dir;
+  // dist/core/packs holds this module, not packs: resolve from its parent folder instead
+  return resolveAssetDir(new URL('../pack-loader.js', moduleUrl).href, 'packs');
 }
 
 export function loadShippedPacks(moduleUrl: string = import.meta.url): CheckPack[] {
-  const dir = shippedPacksDir(moduleUrl);
-  return dir ? loadPacksFrom(dir) : [];
+  return loadPacksFrom(shippedPacksDir(moduleUrl));
 }

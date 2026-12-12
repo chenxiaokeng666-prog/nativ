@@ -58,6 +58,23 @@ try {
   const replaced = readProbeEntries();
   assert.equal(replaced.length, 1, 'second run replaces, not appends');
   assert.equal(replaced[0].pass, false);
+
+  // Dirty tracked file: the check runs, no proof is written, a warning says so.
+  const before = readProbeEntries();
+  fs.writeFileSync(path.join(project, 'go.mod'), 'module changed\n');
+  const dirty = await tryCheck(project, [pack('node -e "process.exit(0)"')], 'go:probe');
+  assert.equal(dirty.proof.pass, true, 'check still runs on a dirty tree');
+  assert.ok(dirty.warnings.some((w) => /uncommitted changes/.test(w)), 'warns about uncommitted changes');
+  assert.deepEqual(readProbeEntries(), before, 'no proof recorded for a dirty tree');
+  git('checkout', '--', 'go.mod');
+
+  // Clean again: the proof is written with the HEAD commit.
+  const head = git('rev-parse', 'HEAD').stdout.trim();
+  await tryCheck(project, [pack('node -e "process.exit(0)"')], 'go:probe');
+  const clean = readProbeEntries();
+  assert.equal(clean.length, 1);
+  assert.equal(clean[0].commit, head);
+  assert.equal(clean[0].pass, true);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
