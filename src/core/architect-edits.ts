@@ -78,6 +78,49 @@ function markResolved(root: string, input: ResolveEscalationInput): [ResolveDone
   return [{ ok: true, escalation: out.value!, released: false }, { before, raw: out.saved! }];
 }
 
+export interface SettleInput { escalationId: string; notes?: string; to?: 'architect' }
+
+const PM_DECIDER = {
+  kind: 'agent', role: 'pm', provider: 'cli', model: 'unknown', claimed: true,
+} as Decider;
+
+function settleGuard(input: SettleInput, rec?: EscalationRecord): string | null {
+  if (!input.notes?.trim()) return 'Settling an escalation needs --notes.';
+  if (!rec) return `No escalation ${input.escalationId}.`;
+  if (rec.status !== 'pending_review') return `${rec.id} is ${rec.status}, not pending review.`;
+  if ((rec.stage ?? 'architect') !== 'pm') return `${rec.id} is for the architect, not the PM.`;
+  if (rec.type === 'missing_credential') return `${rec.id} needs the owner; the PM cannot settle it.`;
+  return null;
+}
+
+/** PM stage: settle an escalation the plan covers, or pass it on to the architect. */
+export function settleEscalation(root: string, input: SettleInput): ResolveDone | ResolveRefusal {
+  let before: object = {};
+  const out = escalationStore.resolveRecord<EscalationRecord>(root, input.escalationId, (found) => {
+    const rec = found as EscalationRecord | undefined;
+    const blocked = settleGuard(input, rec);
+    if (blocked || !rec) return { refusal: blocked ?? 'No escalation.' };
+    if (input.to === 'architect') {
+      rec.stage = 'architect';
+      return { value: rec };
+    }
+    before = { status: rec.status };
+    rec.status = 'resolved';
+    rec.resolutionNotes = input.notes!.trim();
+    rec.resolvedAt = new Date().toISOString();
+    return { value: rec };
+  });
+  if (out.refusal !== undefined) return refuse(out.refusal);
+  const rec = out.value!;
+  if (input.to === 'architect') return { ok: true, escalation: rec, released: false };
+  appendDigest(root, {
+    kind: 'escalation', ref: rec.id, taskId: rec.taskId, decision: 'applied', decider: PM_DECIDER,
+    summary: `PM settled ${rec.id}: ${rec.resolutionNotes}`,
+    undo: { before },
+  });
+  return { ok: true, escalation: rec, released: false };
+}
+
 export function resolveEscalation(root: string, input: ResolveEscalationInput): ResolveDone | ResolveRefusal {
   const [out, saved] = markResolved(root, input);
   if (!out.ok) return out;
