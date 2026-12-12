@@ -41,6 +41,7 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
   const remove = cleanIds(input.removeDependencies);
   const files = cleanPaths(input.addTargetFiles);
   const retires = input.retiresTests ? cleanPathList(input.retiresTests) : undefined;
+  const skills = input.skills ? cleanIds(input.skills) ?? [] : undefined;
   const notes = clean(input.notes, MAX_NOTES, true);
   const limit = input.verifyTimeoutMs;
   if (limit !== undefined && !isVerifyTimeout(limit)) {
@@ -50,7 +51,7 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
   if (input.verificationCommand !== undefined && !command) return no('The verify command cannot be empty.');
   if (command && command.length > MAX_COMMAND) return no(`The verify command is over ${MAX_COMMAND} characters.`);
   if (input.drop) {
-    const others = add || remove || files || retires || notes !== undefined || limit !== undefined
+    const others = add || remove || files || retires || skills || notes !== undefined || limit !== undefined
       || command || input.release;
     if (others) return no('--drop excludes every other change option.');
     const reason = clean(input.drop.reason, MAX_REASON);
@@ -63,6 +64,7 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
     ...(remove ? { removeDependencies: remove } : {}),
     ...(files ? { addTargetFiles: files } : {}),
     ...(retires ? { retiresTests: retires } : {}),
+    ...(skills ? { skills } : {}),
     ...(notes !== undefined ? { notes } : {}),
     ...(limit !== undefined ? { verifyTimeoutMs: limit } : {}),
     ...(command ? { verificationCommand: command } : {}),
@@ -79,6 +81,7 @@ export function inEffect(task: MasterPlanTask | undefined, r: PlanChange): boole
   if (c.release && task.status !== 'pending') return false;
   if (c.notes !== undefined && task.notes !== c.notes) return false;
   if (c.retiresTests && JSON.stringify(task.retiresTests ?? []) !== JSON.stringify(c.retiresTests)) return false;
+  if (c.skills && JSON.stringify(task.skills ?? []) !== JSON.stringify(c.skills)) return false;
   if (c.verifyTimeoutMs !== undefined && task.verifyTimeoutMs !== c.verifyTimeoutMs) return false;
   if (c.verificationCommand !== undefined && task.verificationCommand !== c.verificationCommand) return false;
   if (!(c.addTargetFiles ?? []).every((f) => task.targetFiles.includes(f))) return false;
@@ -90,6 +93,11 @@ export function inEffect(task: MasterPlanTask | undefined, r: PlanChange): boole
 function setRetires(task: MasterPlanTask, list: string[]): void {
   if (list.length) task.retiresTests = list;
   else delete task.retiresTests;
+}
+
+function setSkills(task: MasterPlanTask, list: string[]): void {
+  if (list.length) task.skills = list;
+  else delete task.skills;
 }
 
 function unclaim(task: MasterPlanTask): void {
@@ -106,6 +114,7 @@ export function applyChange(plan: MasterPlan, r: PlanChange, rewired: Rewire[]):
   task.targetFiles = [...new Set([...task.targetFiles, ...(c.addTargetFiles ?? [])])];
   if (c.notes !== undefined) task.notes = c.notes;
   if (c.retiresTests) setRetires(task, c.retiresTests);
+  if (c.skills) setSkills(task, c.skills);
   if (c.verifyTimeoutMs !== undefined) task.verifyTimeoutMs = c.verifyTimeoutMs;
   if (c.verificationCommand !== undefined) task.verificationCommand = c.verificationCommand;
   if (c.release) {
@@ -135,6 +144,7 @@ export interface EditPlanInput {
   setDependencies?: string[];
   addTargetFiles?: string[];
   retiresTests?: string[];
+  skills?: string[];
   notes?: string;
   verifyTimeoutMs?: number;
   verificationCommand?: string;
@@ -222,6 +232,7 @@ function applyEdit(root: string, item: PlanChange): Record<string, unknown> | Pl
       ...(task.notes !== undefined ? { notes: task.notes } : {}),
       ...(task.verifyTimeoutMs !== undefined ? { verifyTimeoutMs: task.verifyTimeoutMs } : {}),
       ...(task.retiresTests ? { retiresTests: [...task.retiresTests] } : {}),
+      ...(task.skills ? { skills: [...task.skills] } : {}),
       verificationCommand: task.verificationCommand,
       targetFiles: [...task.targetFiles],
       dependencies: [...task.dependencies],

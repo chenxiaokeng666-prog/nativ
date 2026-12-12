@@ -55,6 +55,11 @@ function restoreRetires(task: MasterPlanTask, before: Json): void {
   else delete task.retiresTests;
 }
 
+function restoreSkills(task: MasterPlanTask, before: Json): void {
+  if (Array.isArray(before.skills)) task.skills = [...before.skills];
+  else delete task.skills;
+}
+
 function reopenMilestone(plan: MasterPlan, taskId: string): void {
   const m = plan.milestones.find((x) => x.tasks.some((t) => t.id === taskId));
   if (!m || m.status !== 'completed') return;
@@ -106,6 +111,7 @@ function revertInPlan(plan: MasterPlan, rec: Json, before: Json): string | null 
   if (refusal) return refusal;
   if (c.notes !== undefined || c.release) restoreNotes(task, before);
   if (c.retiresTests !== undefined) restoreRetires(task, before);
+  if (c.skills !== undefined) restoreSkills(task, before);
   if (c.verifyTimeoutMs !== undefined) restoreTimeout(task, before);
   if (c.verificationCommand !== undefined) restoreCommand(task, before);
   if (c.release) task.status = 'blocked';

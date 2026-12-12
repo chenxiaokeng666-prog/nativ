@@ -79,6 +79,8 @@ export interface MasterPlanTask {
   origin?: 'quick';
   /** Spec anchors, e.g. "ui_specs.md#appointment-list" or "api_contracts.json#/paths/~1appointments". */
   specRefs?: string[];
+  /** Names of skills the worker should load for this task. */
+  skills?: string[];
   complexity?: TaskComplexity;
   /** What kind of check proves the task; absent means unspecified. */
   verificationKind?: VerificationKind;
@@ -169,7 +171,7 @@ export function validateMasterPlanTask(task: unknown): string[] {
   if (t.notes !== undefined && typeof t.notes !== 'string') errors.push(`${label}: "notes" must be a string`);
   if (t.fastPath !== undefined && typeof t.fastPath !== 'boolean') errors.push(`${label}: "fastPath" must be a boolean`);
   if (t.origin !== undefined && t.origin !== 'quick') errors.push(`${label}: "origin" must be "quick"`);
-  for (const field of ['specRefs', 'acceptanceCriteria'] as const) {
+  for (const field of ['specRefs', 'skills', 'acceptanceCriteria'] as const) {
     if (t[field] !== undefined && !isStringArray(t[field])) errors.push(`${label}: "${field}" must be an array of strings`);
   }
   if (t.fixes !== undefined && !(Array.isArray(t.fixes) && t.fixes.every(isTaskFix))) {

@@ -46,7 +46,7 @@ export function checkPlanChange(
   const task = indexPlan(plan).live.get(taskId);
   if (task && !Object.keys(rest).length) return { rewired: [] };
   if (task?.status === 'in_progress') {
-    const live = Object.keys(rest).every((k) => k === 'notes' || k === 'addTargetFiles');
+    const live = Object.keys(rest).every((k) => ['notes', 'addTargetFiles', 'skills'].includes(k));
     if (!live) return `${taskId} is in progress; only its notes, files and retired tests can change.`;
   }
   return checkBase(plan, taskId, rest);
@@ -63,6 +63,7 @@ export interface PlanChangeBody {
   removeDependencies?: string[];
   addTargetFiles?: string[];
   retiresTests?: string[];
+  skills?: string[];
   notes?: string;
   verifyTimeoutMs?: number;
   verificationCommand?: string;
@@ -109,6 +110,7 @@ export interface ProposePlanChangeInput {
   removeDependencies?: string[];
   addTargetFiles?: string[];
   retiresTests?: string[];
+  skills?: string[];
   notes?: string;
   verifyTimeoutMs?: number;
   verificationCommand?: string;
@@ -154,7 +156,8 @@ function isPlanChange(r: unknown): r is PlanChange {
   if (!(PLAN_CHANGE_STATUSES as readonly string[]).includes(c.status)) return false;
   const b = c.change;
   if (!b || typeof b !== 'object' || !isIds(b.addDependencies) || !isIds(b.removeDependencies)
-    || !isIds(b.addTargetFiles) || !isIds(b.retiresTests)) return false;
+    || !isIds(b.addTargetFiles) || !isIds(b.retiresTests)
+    || !isIds(b.skills)) return false;
   return !b.drop || typeof b.drop.reason === 'string';
 }
 
@@ -230,6 +233,7 @@ function equivalentKey(c: PlanChangeBody): string {
   return JSON.stringify([
     sorted(c.addDependencies), sorted(c.removeDependencies), sorted(c.addTargetFiles),
     c.retiresTests ? sorted(c.retiresTests) : null,
+    c.skills ? sorted(c.skills) : null,
     !!c.release, c.verifyTimeoutMs ?? null, c.verificationCommand ?? null, c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
     Object.keys(c).every((k) => k === 'notes') ? c.notes : null,
   ]);

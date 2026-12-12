@@ -60,6 +60,7 @@ function undoBefore(ctx: Ctx, r: ReviewRecord, follow?: string): Json {
   };
   if (typeof task.notes === 'string') before.notes = task.notes;
   if (task.retiresTests) before.retiresTests = [...task.retiresTests];
+  if (task.skills) before.skills = [...task.skills];
   return before;
 }
 
