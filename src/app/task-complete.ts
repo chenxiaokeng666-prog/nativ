@@ -1,7 +1,9 @@
 // Complete use case.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadPlan } from '../modules/state/index.js';
+import { loadPlan, resolveMainRoot } from '../modules/state/index.js';
+import { resolveActiveProfileSettings } from '../modules/settings/index.js';
+import { evaluateSkip } from '../modules/gate/index.js';
 import type { MasterPlan, MasterPlanTask } from '../modules/state/index.js';
 import {
   claimConflict, droppedRefusal, resolveAgentId, isSettled, settleMilestone, planStore,
@@ -103,6 +105,9 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   if (guard) Object.assign(info, guard);
 
   if (!input.skipVerify) {
+    // A missing real check is the more basic fault and needs no git read
+    const noCheck = missingCheckRefusal(task, targetDir);
+    if (noCheck) return noCheck;
     const unchanged = await checkTaskChange(targetDir, task, workDir);
     if (unchanged) return unchanged as CompleteResult;
   }
@@ -122,6 +127,16 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
     // Non-fatal telemetry recording
   }
   return { ok: true, task, info, milestone: done.milestone, closed };
+}
+
+function missingCheckRefusal(task: MasterPlanTask, targetDir: string): CompleteResult | null {
+  const command = (task.verificationCommand ?? '').trim().toLowerCase();
+  if (command && command !== 'none' && command !== 'skip') return null;
+  const profile = resolveActiveProfileSettings(resolveMainRoot(targetDir));
+  const skip = evaluateSkip(task, profile.skippedCheck);
+  if (skip.action !== 'block') return null;
+  const reason = `Task [${task.id}] cannot complete: ${skip.message}`;
+  return { ok: false, code: 'skip_blocked', reason, status: task.status };
 }
 
 function blockedRefusal(task: MasterPlanTask): string | null {

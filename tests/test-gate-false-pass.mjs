@@ -56,6 +56,12 @@ try {
   assert.equal(done.ok, true, JSON.stringify(done));
   console.log('  ok an uncommitted edit passes');
 
+  const noCheck = makeRepo({ targetFiles: ['a.txt'], verificationCommand: 'none', verificationKind: 'integration' });
+  const basic = await completeTask({ taskId: 'task-x', root: noCheck, isolation: 'none' });
+  assert.equal(basic.code, 'skip_blocked', JSON.stringify(basic));
+  assert.match(basic.reason, /no real check/);
+  console.log('  ok a missing real check is reported before a missing change');
+
   const empty = makeRepo({ targetFiles: [], ...pass });
   assert.equal((await completeTask({ taskId: 'task-x', root: empty, isolation: 'none' })).ok, true);
   const plain = makeRepo({ targetFiles: ['a.txt'], ...pass }, false);
