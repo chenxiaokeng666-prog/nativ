@@ -51,6 +51,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       GIT_VIS,
       CLI_NAMES,
       PROJECT_FILES,
+      { flags: '--lite', help: 'Core only: empty plan, no contracts or guides (add with nativ parts on)' },
     ],
     load: async () => {
       const { runInit } = await import('../init.js');

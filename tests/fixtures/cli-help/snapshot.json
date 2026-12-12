@@ -100,9 +100,22 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--lite",
+        "description": "Core only: empty plan, no contracts or guides (add with nativ parts on)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ init [options] [targetDir]\n\nScaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code\nconfiguration in the target directory\n\nOptions:\n  -f, --force              Overwrite existing specification and directive files\n  --design <profile>       Design profile: nativ, taste-v1 or taste-v2\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex or\n                           antigravity); repeatable (default: [])\n  --project-files          Also write the Claude project files (.mcp.json,\n                           hooks, agents, CLAUDE.md) the plugin delivers\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ init [options] [targetDir]\n\nScaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code\nconfiguration in the target directory\n\nOptions:\n  -f, --force              Overwrite existing specification and directive files\n  --design <profile>       Design profile: nativ, taste-v1 or taste-v2\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex or\n                           antigravity); repeatable (default: [])\n  --project-files          Also write the Claude project files (.mcp.json,\n                           hooks, agents, CLAUDE.md) the plugin delivers\n  --lite                   Core only: empty plan, no contracts or guides (add\n                           with nativ parts on)\n  -h, --help               display help for command\n"
   },
   {
     "name": "nativ setup",

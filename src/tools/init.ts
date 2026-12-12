@@ -8,6 +8,7 @@ import {
   seedContext, seedSubagentGuides, seedUiSpecs,
 } from '../modules/setup/index.js';
 import type { SetupResult } from '../modules/setup/index.js';
+import { writeSettings } from '../modules/settings/index.js';
 import { planStore } from '../modules/plan/index.js';
 import {
   DESIGN_PROFILES, scanStyle, isCodebase, listStyleSources, seedContract,
@@ -23,6 +24,8 @@ export interface InitOptions {
   cli?: string[];
   /** Also write the Claude project files the plugin now delivers. */
   projectFiles?: boolean;
+  /** Core parts only: empty plan, no contracts or guides, `parts: []`. */
+  lite?: boolean;
   detectBinary?: (binary: string) => boolean;
 }
 
@@ -92,6 +95,29 @@ function scanCodeStyle(say: Say, targetDir: string): string[] {
   }
 }
 
+interface LiteSeed {
+  templatesDir: string;
+  targetDir: string;
+  projectInfo: { projectName: string; verificationCommand: string };
+  timestamp: string;
+  force?: boolean;
+}
+
+// Lite: an empty plan and `parts: []`; contracts and guides come later with `nativ parts on`.
+function seedLite(say: Say, seed: LiteSeed): void {
+  const template = readStateTemplate(seed.templatesDir, seed.targetDir, 'plan')
+    .replace(/\{\{PROJECT_NAME\}\}/g, seed.projectInfo.projectName)
+    .replace(/\{\{TIMESTAMP\}\}/g, seed.timestamp)
+    .replace(/\{\{VERIFICATION_COMMAND\}\}/g, seed.projectInfo.verificationCommand);
+  const plan = { ...JSON.parse(template), milestones: [] };
+  const content = JSON.stringify(plan, null, 2) + '\n';
+  if (planStore.seedPlan(seed.targetDir, content, { overwrite: seed.force })) {
+    say(pc.green('✔ Created an empty master plan'));
+  }
+  writeSettings(seed.targetDir, { parts: [] });
+  say(pc.green('✔ Lite mode: core only (parts: none). Add more with: nativ parts on <part>'));
+}
+
 /** Scaffolds the .ai/ workflow; returns the report lines and prints nothing. */
 export function initProject(targetDirArg?: string, options: InitOptions = {}): InitRun {
   const lines: string[] = [];
@@ -141,13 +167,19 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
     say(pc.dim('- Skipped existing .ai/context.md'));
   }
 
+  const full = !options.lite;
+  if (options.lite) {
+    const seed = { templatesDir, targetDir, projectInfo, timestamp, force: options.force };
+    seedLite(say, seed);
+  }
+
   // 4. Write .ai/db_schema.json
   const engine = projectInfo.databaseOrm !== 'None detected' ? projectInfo.databaseOrm : 'PostgreSQL';
   const dbContent = readStateTemplate(templatesDir, targetDir, 'dbSchema')
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
     .replace(/\{\{DETECTED_DATABASE_ENGINE\}\}/g, engine);
-  if (seedContract(targetDir, 'db_schema', dbContent, { overwrite: options.force })) {
+  if (full && seedContract(targetDir, 'db_schema', dbContent, { overwrite: options.force })) {
     say(pc.green('✔ Created .ai/db_schema.json'));
   }
 
@@ -155,28 +187,31 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
   const apiContent = readStateTemplate(templatesDir, targetDir, 'apiContracts')
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp);
-  if (seedContract(targetDir, 'api_contracts', apiContent, { overwrite: options.force })) {
+  if (full && seedContract(targetDir, 'api_contracts', apiContent, { overwrite: options.force })) {
     say(pc.green('✔ Created .ai/api_contracts.json'));
   }
 
   // 6. Write .ai/ui_specs.md
-  if (seedUiSpecs(templatesDir, targetDir, { design: options.design, overwrite: options.force })) {
+  if (full && seedUiSpecs(templatesDir, targetDir, { design: options.design, overwrite: options.force })) {
     say(pc.green('✔ Created .ai/ui_specs.md'));
   }
-  const tasteShown = installTasteBundle(templatesDir, targetDir, options.force);
-  say(pc.green(`✔ Installed design bundle ${tasteShown}/`));
+  if (full) {
+    const tasteShown = installTasteBundle(templatesDir, targetDir, options.force);
+    say(pc.green(`✔ Installed design bundle ${tasteShown}/`));
+  }
 
   // 7. Write .ai/master_plan.json
   const planContent = readStateTemplate(templatesDir, targetDir, 'plan')
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
     .replace(/\{\{VERIFICATION_COMMAND\}\}/g, projectInfo.verificationCommand);
-  if (planStore.seedPlan(targetDir, planContent, { overwrite: options.force })) {
+  if (full && planStore.seedPlan(targetDir, planContent, { overwrite: options.force })) {
     say(pc.green('✔ Created .ai/master_plan.json'));
   }
 
   // 7. Write Sub-agent specifications
-  for (const file of seedSubagentGuides(templatesDir, targetDir, options.force)) {
+  const guides = full ? seedSubagentGuides(templatesDir, targetDir, options.force) : [];
+  for (const file of guides) {
     say(pc.green(`✔ Created .ai/subagents/${file}`));
   }
 
@@ -191,7 +226,7 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
   // 9. Write root GEMINI.md
   const geminiSrc = path.join(templatesDir, 'GEMINI.md');
   const geminiDest = path.join(targetDir, 'GEMINI.md');
-  if (fs.existsSync(geminiSrc) && (!fs.existsSync(geminiDest) || options.force)) {
+  if (full && fs.existsSync(geminiSrc) && (!fs.existsSync(geminiDest) || options.force)) {
     fs.writeFileSync(geminiDest, stampManaged(fs.readFileSync(geminiSrc, 'utf8')), 'utf8');
     say(pc.green('✔ Created GEMINI.md (optional Gemini/Antigravity architect adapter)'));
   }
