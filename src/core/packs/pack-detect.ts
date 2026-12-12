@@ -23,8 +23,8 @@ function readJson(file: string): Record<string, any> | null {
   if (!fs.existsSync(file)) return null;
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return null; // a broken package.json simply matches no package rule
+  } catch (err) {
+    throw new Error(`Invalid JSON in ${file}: ${(err as Error).message}`);
   }
 }
 
@@ -38,7 +38,7 @@ function pyprojectDeps(root: string): string[] {
 /** Package manager from the lockfile; npm when none is found. */
 export function detectPackageManager(root: string): string {
   const hit = LOCKFILES.find(([file]) => fs.existsSync(path.join(root, file)));
-  return hit ? hit[1] : 'npm';
+  return hit ? hit[1] : 'npm'; // nativ-allow-fallback
 }
 
 /** True when every rule present in the detect block matches the project folder. */
