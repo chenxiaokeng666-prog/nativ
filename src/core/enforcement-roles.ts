@@ -141,21 +141,24 @@ function architectVerbs(): Set<string> {
 
 export const ARCHITECT_VERBS = architectVerbs();
 const ARCHITECT_FAST_RE = /plan|escalation/;
+/** Verbs only the PM (main session) or the architect may run. */
+export const PM_VERBS: ReadonlySet<string> = new Set(['skills map', 'skills unmap']);
+const PM_FAST_RE = /skills/;
 
 /** Returns the architect-only verb a single shell segment runs, if any. */
-function architectVerb(segment: string): string | null {
+function architectVerb(segment: string, verbs: ReadonlySet<string> = ARCHITECT_VERBS): string | null {
   // A quoted program path may hold spaces: & 'C:\Program Files\nativ\nativ.cmd' plan edit
   const quoted = /^(['"])([^'"]*[\\/][^'"]*)\1(\s|$)/.exec(segment.trim());
   const text = quoted ? `${quoted[2].replace(/\s/g, '_')} ${segment.trim().slice(quoted[0].length)}` : segment;
   const words = text.trim().split(/\s+/).map((w) => w.replace(/^['"$]+|['"]+$/g, ''));
   while (words.length && (words[0] === '{' || /^[A-Za-z_]\w*=/.test(words[0]))) words.shift();
   const program = (words.shift() ?? '').split(/[\\/]/).pop()!.replace(/\.(cmd|exe|ps1)$/i, '').toLowerCase();
-  if (program === 'env' || program === 'npx') return architectVerb(skipWrapperArgs(words, program));
-  if (['bash', 'sh', 'cmd', 'powershell', 'pwsh'].includes(program)) return shellWrapperVerb(words);
+  if (program === 'env' || program === 'npx') return architectVerb(skipWrapperArgs(words, program), verbs);
+  if (['bash', 'sh', 'cmd', 'powershell', 'pwsh'].includes(program)) return shellWrapperVerb(words, verbs);
   if (program === 'iex' || program === 'invoke-expression') {
-    return architectVerb(words.filter((w) => !PS_COMMAND_FLAG_RE.test(w)).join(' '));
+    return architectVerb(words.filter((w) => !PS_COMMAND_FLAG_RE.test(w)).join(' '), verbs);
   }
-  if (['start-process', 'saps', 'start'].includes(program)) return startProcessVerb(words);
+  if (['start-process', 'saps', 'start'].includes(program)) return startProcessVerb(words, verbs);
   const viaNode = program === 'node' && /(^|[\\/])cli\.js$/.test(words[0] ?? '');
   if (program !== 'nativ' && !viaNode) return null;
   if (viaNode) words.shift();
@@ -163,7 +166,7 @@ function architectVerb(segment: string): string | null {
   const plain = words.filter((w) => !w.startsWith('-'));
   for (const start of [0, 1]) {
     const verb = `${plain[start] ?? ''} ${plain[start + 1] ?? ''}`.toLowerCase();
-    if (ARCHITECT_VERBS.has(verb)) return verb;
+    if (verbs.has(verb)) return verb;
   }
   return null;
 }
@@ -173,23 +176,23 @@ const SCRIPT_FILE_FLAG_RE = /^-f(i(l(e)?)?)?$/i;
 const isNativWord = (w: string) => /^nativ(\.(cmd|exe|ps1))?$/i.test(w.split(/[\\/]/).pop() ?? '');
 
 /** Judges the text from the first nativ-looking word on, whatever flags the wrapper has before it. */
-function verbFromNativWord(words: string[], stopAtFile: boolean): string | null {
+function verbFromNativWord(words: string[], stopAtFile: boolean, verbs: ReadonlySet<string>): string | null {
   const at = words.findIndex(isNativWord);
   if (at < 0) return null;
   const file = stopAtFile ? words.findIndex((w) => SCRIPT_FILE_FLAG_RE.test(w)) : -1;
   if (file >= 0 && file < at) return null;
-  return architectVerb(words.slice(at).join(' '));
+  return architectVerb(words.slice(at).join(' '), verbs);
 }
 
 /** bash, sh, cmd and PowerShell run the command after any flags: -NoProfile, /d /c, -lc. */
-function shellWrapperVerb(words: string[]): string | null {
-  return verbFromNativWord(words, true);
+function shellWrapperVerb(words: string[], verbs: ReadonlySet<string>): string | null {
+  return verbFromNativWord(words, true, verbs);
 }
 
 /** Start-Process runs nativ when it is the program; -ArgumentList may be a comma list. */
-function startProcessVerb(words: string[]): string | null {
+function startProcessVerb(words: string[], verbs: ReadonlySet<string>): string | null {
   const flat = words.join(' ').replace(/,/g, ' ').split(/\s+/).map((w) => w.replace(/^['"]+|['"]+$/g, ''));
-  return verbFromNativWord(flat, false);
+  return verbFromNativWord(flat, false, verbs);
 }
 
 /** Drops env assignments and flags after env or npx so the wrapped command leads. */
@@ -278,20 +281,43 @@ export function stateShellWriteReason(command: string, root: string): string | n
   return homeShellWriteReason(command, resolveStateHome());
 }
 
+function shellVerb(command: string, verbs: ReadonlySet<string>): string | null {
+  // PowerShell line continuation, and @( as plain grouping
+  const joined = command.replace(/`\r?\n\s*/g, ' ').replace(/@\(/g, ' ');
+  const segments = joined.split(/&&|\|\||[;|&\n()`]/);
+  return segments.map((seg) => architectVerb(seg, verbs)).find(Boolean) ?? null;
+}
+
 /** Denies plan edit and escalation resolve from anyone but the architect, in every mode. */
 function checkArchitectVerbs(p: Record<string, unknown>): Record<string, unknown> | null {
   const input = p.tool_input as { command?: unknown } | null;
   const command = input && typeof input.command === 'string' ? input.command : '';
   if (!ARCHITECT_FAST_RE.test(command)) return null;
-  // PowerShell line continuation, and @( as plain grouping
-  const joined = command.replace(/`\r?\n\s*/g, ' ').replace(/@\(/g, ' ');
-  const verb = joined.split(/&&|\|\||[;|&\n()`]/).map(architectVerb).find(Boolean);
+  const verb = shellVerb(command, ARCHITECT_VERBS);
   if (!verb) return null;
-  const agentType = typeof p.agent_type === 'string' ? p.agent_type.trim() : '';
-  const role = agentType || process.env[ROLE_ENV]?.trim() || '';
+  const role = callerRole(p);
   if (role === ARCHITECT_ROLE || role === `nativ:${ARCHITECT_ROLE}`) return null;
   const reason = `nativ role enforcement: only the architect may run "nativ ${verb}". ` +
     'Use "nativ plan propose" to suggest the change instead.';
+  return denyOutput(reason);
+}
+
+function callerRole(p: Record<string, unknown>): string {
+  const agentType = typeof p.agent_type === 'string' ? p.agent_type.trim() : '';
+  return agentType || process.env[ROLE_ENV]?.trim() || '';
+}
+
+/** Denies skills map and unmap from any role but the PM (empty role) or the architect. */
+function checkPmVerbs(p: Record<string, unknown>): Record<string, unknown> | null {
+  const input = p.tool_input as { command?: unknown } | null;
+  const command = input && typeof input.command === 'string' ? input.command : '';
+  if (!PM_FAST_RE.test(command)) return null;
+  const verb = shellVerb(command, PM_VERBS);
+  if (!verb) return null;
+  const role = callerRole(p);
+  if (!role || role === ARCHITECT_ROLE || role === `nativ:${ARCHITECT_ROLE}`) return null;
+  const reason = `nativ role enforcement: only the PM may change the skill map ("nativ ${verb}"). ` +
+    'A worker should ask the PM.';
   return denyOutput(reason);
 }
 
@@ -331,7 +357,9 @@ export function evaluateHookPayload(
 ): HookCheck {
   if (!payload || typeof payload !== 'object') return { output: null, result: null };
   const p = payload as Record<string, unknown>;
-  if (p.tool_name === 'Bash' || p.tool_name === 'PowerShell') return { output: checkArchitectVerbs(p), result: null };
+  if (p.tool_name === 'Bash' || p.tool_name === 'PowerShell') {
+    return { output: checkArchitectVerbs(p) ?? checkPmVerbs(p), result: null };
+  }
   if (typeof p.tool_name !== 'string' || !WRITE_TOOLS.has(p.tool_name)) return { output: null, result: null };
 
   const filePath = extractWritePath(p.tool_input);

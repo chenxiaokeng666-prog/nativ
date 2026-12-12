@@ -169,3 +169,14 @@ ps(`Start-Process ${'a,'.repeat(50000)} nativ`, 'worker');
 ps(`${'-c '.repeat(30000)} plan`, 'worker');
 assert.ok(Date.now() - start < 2000, `slow: ${Date.now() - start}ms`);
 console.log('architect verbs guard ok');
+
+// Skill map edits: PM (no role) or architect only.
+for (const mode of ['off', 'warn', 'block']) {
+  assert.ok(denied(run('nativ skills map x', 'worker', mode)), mode);
+  assert.ok(denied(run('nativ skills unmap x', 'worker', mode)), mode);
+}
+assert.equal(run('nativ skills map x', undefined), null);
+assert.equal(run('nativ skills map x', 'architect'), null);
+assert.equal(run('nativ skills list', 'worker'), null);
+assert.ok(denied(run('env FOO=1 nativ skills map x', 'worker')));
+assert.match(run('nativ skills map x', 'worker').hookSpecificOutput.permissionDecisionReason, /only the PM/);
