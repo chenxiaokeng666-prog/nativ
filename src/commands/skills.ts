@@ -3,12 +3,11 @@ import path from 'node:path';
 import os from 'node:os';
 import {
   discoverSkills,
-  installedPluginSkillDirs,
+  pluginSkillDirs,
   mapSkill,
   readSkillMap,
   unmapSkill,
 } from '../modules/plan/index.js';
-import { resolveAssetDir } from '../modules/state/index.js';
 
 export interface SkillsOptions {
   json?: boolean;
@@ -20,19 +19,12 @@ function rootOf(dir?: string): string {
   return path.resolve(dir || process.cwd());
 }
 
-// The plugin this install ships, then the installed plugins' skills folders.
-function pluginSkillDirs(): string[] {
-  const bundled = path.join(resolveAssetDir(import.meta.url, 'plugin'), 'skills');
-  const installed = installedPluginSkillDirs(os.homedir(), process.env.CLAUDE_PLUGIN_CACHE_DIR);
-  return [bundled, ...installed];
-}
-
 export function runSkillsList(dir?: string, options: SkillsOptions = {}) {
   const root = rootOf(dir);
   const skills = discoverSkills({
     projectRoot: root,
     homeDir: os.homedir(),
-    pluginSkillDirs: pluginSkillDirs(),
+    pluginSkillDirs: pluginSkillDirs(os.homedir()),
   });
   const map = readSkillMap(root);
   if (options.json) {

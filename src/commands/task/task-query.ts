@@ -1,6 +1,6 @@
 import os from 'node:os';
 import pc from 'picocolors';
-import { skillsForTask, type TaskSkill } from '../../modules/plan/index.js';
+import { skillsForTask, pluginSkillDirs, type TaskSkill } from '../../modules/plan/index.js';
 import { loadPlan } from '../../core/lock-manager.js';
 import { listTasks, nextTask, type ListResult, type NextParts, type ListParts } from '../../modules/app/index.js';
 import { resolveSpecSlices, buildStyleSlice } from '../../modules/contracts/index.js';
@@ -117,7 +117,11 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
   if (!r.ok) return failNoPlan(targetDirArg);
   if (r.state === 'ready') {
     const suggestions = readySuggestions(targetDir, r.task);
-    const skills = skillsForTask(r.task, { projectRoot: targetDir, homeDir: os.homedir() });
+    const skills = skillsForTask(r.task, {
+      projectRoot: targetDir,
+      homeDir: os.homedir(),
+      pluginSkillDirs: pluginSkillDirs(os.homedir()),
+    });
     if (options.json) console.log(JSON.stringify({
       status: 'ready', milestoneId: r.milestoneId, milestoneName: r.milestoneName,
       task: {

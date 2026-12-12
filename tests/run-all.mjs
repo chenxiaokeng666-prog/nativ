@@ -53,7 +53,7 @@ const NODE_SUITES = [
   'plan-retires-tests-approve', 'plan-retires-tests', 'provider-api-key', 'provider-disconnect',
   'redact-keys', 'release-config', 'review-retires-tests', 'task-start-commit',
   'test-integrity-retire', 'store-block', 'resolve-keeps-notes', 'skip-plan-check-flag',
-  'skill-discover', 'skill-map', 'task-skills-field', 'task-next-skills',
+  'skill-discover', 'skill-map', 'task-skills-field', 'task-next-skills', 'task-next-plugin-skills',
   'agent-frontmatter', 'doctor-providers', 'native-model-defaults', 'no-hardcoded-models',
   'queue-resume-claim', 'role-model-callers', 'role-run-provider', 'scorecard-group-keys',
   'scorecard-no-unknown', 'settings-consumers', 'settings-cooldown', 'settings-timeouts',
