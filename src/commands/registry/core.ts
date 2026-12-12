@@ -37,6 +37,7 @@ const JSON_RESULT: OptionSpec = { flags: '--json', help: 'Output the result as J
 export const CORE_GROUPS: GroupSpec[] = [
   { name: 'hook', description: 'Claude Code hook entry points for role enforcement' },
   { name: 'checks', description: 'Suggest verification checks from detected check packs' },
+  { name: 'eval', description: 'Human ratings that check how far the judge can be trusted' },
   { name: 'skills', description: 'Skills found for this project and which files they match' },
 ];
 
@@ -348,6 +349,12 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
       { flags: '--json', help: 'Output as JSON' },
     ],
     load: async () => (await import('../scorecard.js')).runScorecard as Fn,
+  }),
+  record({
+    id: 'eval.rate', path: ['eval', 'rate'], usage: 'rate <taskId> <score> [targetDir]',
+    description: 'Human only: rate a finished task 1 to 5 to calibrate the judge',
+    options: [{ flags: '--note <text>', help: 'Why this rating' }],
+    load: async () => (await import('../eval.js')).runEvalRate as Fn,
   }),
   record({
     id: 'decide', path: ['decide'], usage: 'decide <kind> <id> <decision> [targetDir]',
