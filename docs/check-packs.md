@@ -46,12 +46,12 @@ Each check has:
 
 ### Placeholders
 
-Commands may hold two placeholders:
+Commands may hold two placeholders. `nativ checks suggest` fills them:
 
-- `{pm}`: the project's package manager.
-- `{testFile}`: the test file to run.
+- `{pm}`: the package manager from the lockfile. `pnpm-lock.yaml` gives pnpm, `yarn.lock` gives yarn, `bun.lockb` gives bun, `package-lock.json` gives npm. With no lockfile it is npm.
+- `{testFile}`: the first file passed with `--files` that looks like a test file. A check that needs `{testFile}` is skipped when none is given.
 
-The schema does not check placeholders. They are plain text in `command`.
+The schema itself does not check placeholders. They are plain text in `command`.
 
 ## Add a pack
 
@@ -69,6 +69,20 @@ node tests/test-pack-schema.mjs
 
 The test validates every git-tracked pack in `packs/`. Run `git add packs/<id>.json` first, or the file is not tested. A failure names the file and the field, for example `Invalid check pack packs/<id>.json: checks.0.command: ...`.
 
+## Suggest checks
+
+```bash
+nativ checks suggest [targetDir] [--files <list>] [--json]
+```
+
+This lists the checks from every pack that matches the project.
+
+- `targetDir`: the project folder.
+- `--files <list>`: comma-separated files the task touches. It fills `{testFile}`.
+- `--json`: print the suggestions as JSON.
+
+To try a new pack on a project, run `nativ checks suggest <dir>` and read the list.
+
 ## Planned
 
-Commands to suggest and try packs on a project (`nativ checks suggest`, `nativ checks try`) are planned. They are not part of this guide until they exist.
+A `nativ checks try` command is planned. It does not exist yet.
