@@ -141,8 +141,14 @@ function architectVerbs(): Set<string> {
 
 export const ARCHITECT_VERBS = architectVerbs();
 const ARCHITECT_FAST_RE = /plan|escalation/;
+function pmVerbs(): Set<string> {
+  const row = ROLE_TABLE.find((r) => r.id === 'pm');
+  if (!row) throw new Error('role table has no pm row');
+  return new Set([...row.verbs, 'skills unmap']);
+}
+
 /** Verbs only the PM (main session) or the architect may run. */
-export const PM_VERBS: ReadonlySet<string> = new Set(['skills map', 'skills unmap']);
+export const PM_VERBS: ReadonlySet<string> = pmVerbs();
 const PM_FAST_RE = /skills/;
 
 /** Returns the architect-only verb a single shell segment runs, if any. */

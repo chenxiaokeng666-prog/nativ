@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveState, statePath, type StateName } from '../modules/state/index.js';
 import { writeJsonAtomicSync } from '../core/lock-manager.js';
+import { isSuspended } from '../modules/governance/index.js';
+import { stopReason, type StopReason, type StopState } from './stop-rules.js';
 
 export const STALE_AFTER_MS = 2 * 60_000;
 export type QueueHost = 'cli' | 'studio';
@@ -28,6 +30,7 @@ export interface QueueState {
   stopNow: boolean;
   takeover?: { at: string; fromPid: number; fromHost: string };
   pauseRequested?: boolean;
+  stopReason?: string;
 }
 
 export type AcquireResult = { ok: true; state: QueueState } | { ok: false; reason: string };
@@ -127,6 +130,15 @@ export function requestStop(root: string, opts: { now?: number; stopNow?: boolea
   const next = { ...state, stopRequested: true, stopNow: opts.stopNow ?? state.stopNow };
   writeJsonAtomicSync(queueFile(root), next);
   return next;
+}
+
+/** The one way the loop stops for a rule: asks the queue to stop and records why. */
+export function stopOnRule(root: string, facts: StopState): StopReason | null {
+  const reason = stopReason({ ...facts, suspended: isSuspended(root) });
+  if (!reason) return null;
+  requestStop(root);
+  heartbeat(root, { stopReason: reason.code });
+  return reason;
 }
 
 export function queueOwnsLoop(root: string, now = Date.now()): boolean {

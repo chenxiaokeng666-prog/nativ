@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { ROLE_TABLE as direct, laneRoles, assignableRoles } from '../dist/core/roles.js';
-import { ROLE_TABLE as viaState } from '../dist/modules/state/index.js';
+import { ROLE_TABLE as viaState, PM_ONLY_VERBS } from '../dist/modules/state/index.js';
 import { ROLE_TABLE as viaSettings } from '../dist/modules/settings/index.js';
 import { SUBAGENT_TYPES } from '../dist/scanner/types.js';
 
@@ -27,8 +27,11 @@ for (const r of direct.filter((e) => e.agentFile)) assert.equal(r.agentFile, `${
 
 const architectVerbs = ['plan edit', 'escalation resolve'];
 assert.deepEqual(direct.find((r) => r.id === 'architect').verbs, architectVerbs);
-for (const r of direct) {
-  assert.deepEqual(r.verbs, r.id === 'architect' ? ['plan edit', 'escalation resolve'] : [], r.id);
+// architect verbs unchanged; pm row matches PM_ONLY_VERBS
+assert.deepEqual(direct.find((r) => r.id === 'architect').verbs, architectVerbs);
+assert.deepEqual(direct.find((r) => r.id === 'pm').verbs, [...PM_ONLY_VERBS]);
+for (const r of direct.filter((e) => !['architect', 'pm'].includes(e.id))) {
+  assert.deepEqual(r.verbs, [], r.id);
 }
 
 const scopes = { architect: 'contracts', documenter: 'docs', researcher: 'none' };

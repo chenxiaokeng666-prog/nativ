@@ -19,6 +19,23 @@ test('other CLI needs NATIV_ROLE=pm', () => {
   assert.equal(callerOf({}, {}, 'gemini'), 'unknown');
   assert.equal(callerOf({}, { NATIV_ROLE: 'pm' }, 'gemini'), 'pm');
 });
+const dialects = ['claude', 'codex', 'gemini', 'antigravity'];
+test('agent_type is subagent on every dialect, even with NATIV_ROLE=pm', () => {
+  for (const d of dialects) {
+    assert.equal(callerOf({ agent_type: 'worker' }, {}, d), 'subagent', d);
+    assert.equal(callerOf({ agent_type: 'worker' }, { NATIV_ROLE: 'pm' }, d), 'subagent', d);
+  }
+});
+test('only claude is pm without a role', () => {
+  assert.equal(callerOf({}, {}, 'claude'), 'pm');
+  for (const d of ['codex', 'gemini', 'antigravity']) {
+    assert.equal(callerOf({}, {}, d), 'unknown', d);
+    assert.equal(callerOf({}, { NATIV_ROLE: 'pm' }, d), 'pm', d);
+  }
+});
+test('non-pm NATIV_ROLE is worker-run on every dialect', () => {
+  for (const d of dialects) assert.equal(callerOf({}, { NATIV_ROLE: 'backend' }, d), 'worker-run', d);
+});
 test('flags cannot raise identity', () => {
   const p = { agent_type: 'worker', argv: ['--role', 'pm'], flags: { role: 'pm' } };
   assert.equal(callerOf(p, {}, 'claude'), 'subagent');

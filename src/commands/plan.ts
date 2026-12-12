@@ -1,5 +1,11 @@
 import { resolvePerson, resolveState, statePath } from '../modules/state/index.js';
-import { readPlanWithHash, writeAgreement } from '../modules/governance/index.js';
+import {
+  parseGoals,
+  readAgreement,
+  readPlanWithHash,
+  writeAgreement,
+  type PlanGoal,
+} from '../modules/governance/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
@@ -205,6 +211,18 @@ export async function runPlanList(
 export interface PlanAgreeOptions {
   milestone?: string;
   yes?: boolean;
+  goal?: string[];
+}
+
+/** The goals to store: the new --goal values, else the ones already agreed; null on a bad value. */
+function pickGoals(root: string, values?: string[]): PlanGoal[] | null {
+  if (!values?.length) return readAgreement(root)?.goals ?? [];
+  try {
+    return parseGoals(values);
+  } catch (error) {
+    fail((error as Error).message);
+    return null;
+  }
 }
 
 /** The open milestones to agree: all of them, or the named ones; null after a refusal. */
@@ -234,6 +252,8 @@ export async function runPlanAgree(targetDirArg?: string, options: PlanAgreeOpti
     fail('There is no open milestone to agree.');
     return;
   }
+  const goals = pickGoals(root, options.goal);
+  if (!goals) return;
   console.log(`\n  Agree milestones: ${chosen.map((m) => m.id).join(', ')}`);
   if (!options.yes && !(await confirm('\n  Agree this plan? [y/N] '))) {
     console.log(pc.dim('  Nothing changed.\n'));
@@ -245,7 +265,7 @@ export async function runPlanAgree(targetDirArg?: string, options: PlanAgreeOpti
     planHash: read.hash,
     milestoneIds: chosen.map((m) => m.id),
     taskIds,
-    goals: [],
+    goals,
     at: new Date().toISOString(),
     by: resolvePerson(root) ?? null,
   });

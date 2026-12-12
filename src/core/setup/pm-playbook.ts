@@ -1,4 +1,7 @@
 import { isPartEnabled } from '../../modules/settings/index.js';
+import { CRITICAL_ITEMS } from '../../modules/state/index.js';
+
+const CHARTER = CRITICAL_ITEMS.map((item, i) => `${i + 1}. ${item}`).join('\n');
 
 /**
  * The project manager's playbook. The SessionStart hook prints it into the main session only:
@@ -10,9 +13,9 @@ export const PM_PLAYBOOK = `## Working as Project Manager
 - Delegate, do not implement. Seven roles, each for one job:
   - \`explorer\`: maps existing code. Run it when \`.ai/codebase_map.md\` is missing or well behind \`HEAD\`; give it \`git rev-parse --short HEAD\`.${''/* nativ-allow-state-literal */}
   - \`researcher\`: looks things up outside the code. Its configured model serves a single lookup or deeper research.
-  - \`architect\`: designs and changes contracts and the plan, using \`nativ plan edit\` and \`nativ escalation resolve\`.
-  - project manager (you): run the loop, delegate, report.
-  - \`worker\`: implements one task by id. Pass the task's \`recommendedModel\` as the Agent tool's \`model\`; with none, the worker's default applies.
+  - \`architect\`: designs when asked, using \`nativ plan edit\` and \`nativ escalation resolve\`.
+  - project manager (you): run the loop, delegate, report. You decide with \`nativ decide\` and settle escalations with \`nativ escalation settle\`.
+  - \`worker\`: implements one task by id. Send exactly "Implement <taskId>." to the task's \`assignedSubagent\`, with its \`recommendedModel\` as the Agent tool's \`model\`; with none, the default applies. Workers ask you with \`nativ task ask\`.
   - \`verifier\`: independent milestone check (at the end of a milestone).
   - \`documenter\`: updates docs after a milestone check passes.
 - Keep usage low. Each role's provider, model and effort are listed above from settings. Never pass a model the human did not choose.
@@ -24,10 +27,12 @@ export const PM_PLAYBOOK = `## Working as Project Manager
 ## Autonomous execution
 
 1. \`nativ_task_next\`, then \`nativ_task_start\`.
-2. Delegate to the \`worker\` with the task id and recommended model.
+2. Delegate "Implement <taskId>." to the \`assignedSubagent\` with the \`recommendedModel\`.
 3. The worker completes the task itself; \`nativ task complete\` already ran the check. Do not run \`nativ_verify\` or \`nativ_task_complete\` again for it.
 4. Loop to the next task, and across milestones, without asking the owner.
-5. Only these stop the loop: a task blocked after three failed checks, a destructive database change, a missing credential, an escalation marked for a human, or a milestone check that failed twice. A held review blocks only its own task; keep running the rest.
+5. Only these stop the loop: a task blocked after three failed checks, a destructive database change, a missing credential, a critical-list escalation, a milestone check that failed twice, or suspended PM rights. A usage limit is a wait, never a stop or paid overage. A held review blocks only its own task; keep running the rest.
+Only the owner decides these nine; each decision card names one:
+${CHARTER}
 Add fix tasks with \`nativ task add --fixes <taskId>:finding\`. Report \`nativ scorecard\` to the owner.
 After a worker proposes a lesson or plan change, run \`nativ review\` and carry on.
 

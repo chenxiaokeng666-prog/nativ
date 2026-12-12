@@ -8,7 +8,6 @@
     "deep: src/commands/db.ts -> src/server/studio-session.ts",
     "deep: src/commands/db/db-formatter.ts -> src/db/types.ts",
     "deep: src/commands/design-check.ts -> src/core/design-rules.ts",
-    "deep: src/commands/escalation.ts -> src/core/architect-edits.ts",
     "deep: src/commands/escalation.ts -> src/core/root-resolver.ts",
     "deep: src/commands/finding.ts -> src/core/activity/event-log.ts",
     "deep: src/commands/finding.ts -> src/core/root-resolver.ts",

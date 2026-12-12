@@ -102,9 +102,9 @@ const payload = (root, tool, filePath, extra = {}) => ({
 
 // Test 2: out-of-scope writes warn by default and say what to do instead
 {
-  const root = project();
+  const root = project({ mode: 'warn' });
   const r = checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root });
-  assert.equal(r.decision, 'warn', 'warn is the default mode');
+  assert.equal(r.decision, 'warn', 'an explicit warn key warns');
   assert.equal(r.mode, 'warn');
   assert.equal(r.rule, 'out_of_scope');
   assert.equal(r.relPath, 'src/other.ts');
@@ -131,11 +131,11 @@ const payload = (root, tool, filePath, extra = {}) => ({
 
   assert.equal(checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root, mode: 'off' }).decision, 'allow', 'an explicit mode overrides config');
   fs.writeFileSync(at(root, '.nativ', 'config.json'), JSON.stringify({ enforcement: 'off' }), 'utf8');
-  assert.equal(checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root }).decision, 'allow', 'off disables the check');
+  assert.equal(checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root }).decision, 'warn', 'a stored off reads as warn');
   fs.writeFileSync(at(root, '.nativ', 'config.json'), '{nope', 'utf8');
-  assert.equal(checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root }).mode, 'warn', 'a corrupt config falls back to warn');
+  assert.equal(checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root }).mode, 'block', 'a corrupt config falls back to block');
   cleanup(root);
-  console.log('✔ Test 3: block denies, off disables, a bad config falls back to warn');
+  console.log('✔ Test 3: block denies, stored off reads as warn, a bad config falls back to block');
 }
 
 // Test 4: contracts are protected from workers, open to the architect, and traversal cannot dodge it

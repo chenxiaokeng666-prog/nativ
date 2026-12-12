@@ -75,7 +75,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
         help: 'How Claude Code should start nativ, e.g. "npx -y @njeybe/nativ" '
           + '(default: nativ when installed globally)',
       },
-      { flags: '--enforcement <mode>', help: 'Role enforcement mode: warn (default), block or off' },
+      { flags: '--enforcement <mode>', help: 'Role enforcement mode: block (default), warn' },
       { flags: '--dry-run', help: 'Show what would change without writing anything' },
       GIT_VIS,
       { flags: '-f, --force', help: 'Also overwrite agent and directive files that were edited by hand' },
@@ -329,9 +329,27 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
       { flags: '--milestone <id>', help: 'Only this milestone' },
       { flags: '--since <date>', help: 'Only events from this day (YYYY-MM-DD)' },
       { flags: '--task <id>', help: 'One task with every attempt' },
+      { flags: '--pm', help: 'PM approval rate, flags and score' },
       { flags: '--json', help: 'Output as JSON' },
     ],
     load: async () => (await import('../scorecard.js')).runScorecard as Fn,
+  }),
+  record({
+    id: 'decide', path: ['decide'], usage: 'decide <kind> <id> <decision> [targetDir]',
+    description: 'PM only: approve or reject a lesson, plan-change, style or escalation proposal',
+    roles: ROLE_TABLE.filter((r) => r.verbs.includes('decide')).map((r) => r.id),
+    options: [
+      { flags: '--goal <text>', help: 'The goal this decision serves' },
+      { flags: '--serves <text>', help: 'What it serves' },
+      { flags: '--source <text>', help: 'Where the proposal came from' },
+      { flags: '--risk <text>', help: 'The risk of this decision' },
+      { flags: '--reason <text>', help: 'Why (at most 300 characters)' },
+    ],
+    load: async () => {
+      const { runDecide } = await import('../decide.js');
+      return (kind, id, decision, dir, o) => runDecide(kind as string, id as string, decision as string,
+        o as object, dir as string | undefined);
+    },
   }),
   record({
     id: 'stop', path: ['stop'], usage: 'stop [targetDir]',

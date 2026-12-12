@@ -5,7 +5,7 @@ import { HIDDEN_AND_NEWLINE } from './hidden-chars.js';
 export type Decider =
   | { kind: 'person'; name?: string; via: 'cli' | 'studio' }
   | {
-      kind: 'agent'; role: 'architect' | 'verifier' | 'triage'; provider: string; model: string;
+      kind: 'agent'; role: 'architect' | 'verifier' | 'triage' | 'pm'; provider: string; model: string;
       reviewId?: string; claimed?: true;
     }
   | { kind: 'rule'; rule: string };

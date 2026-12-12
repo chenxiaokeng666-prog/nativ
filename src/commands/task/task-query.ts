@@ -1,6 +1,8 @@
 import os from 'node:os';
 import pc from 'picocolors';
-import { skillsForTask, pluginSkillDirs, type TaskSkill } from '../../modules/plan/index.js';
+import {
+  skillsForTask, pluginSkillDirs, readAnswers, type TaskSkill, type AnswerRecord,
+} from '../../modules/plan/index.js';
 import { loadPlan } from '../../core/lock-manager.js';
 import { listTasks, nextTask, type ListResult, type NextParts, type ListParts } from '../../modules/app/index.js';
 import { resolveSpecSlices, buildStyleSlice } from '../../modules/contracts/index.js';
@@ -8,6 +10,7 @@ import { taskEscalationHistory } from '../../governor/index.js';
 import { resolveTaskRole } from '../../runner/task-role.js';
 import type { SuggestedCheck } from '../../modules/gate/index.js';
 import { packSuggestions, formatSuggestions } from './task-add.js';
+import { workerBrief, type WorkerBrief } from './task-worker-brief.js';
 import { getPlanPath, getRoleGuide, getRecommendedContractSlice } from './task-common.js';
 
 const listParts: ListParts = {
@@ -122,16 +125,23 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
       homeDir: os.homedir(),
       pluginSkillDirs: pluginSkillDirs(os.homedir(), targetDir),
     });
+    const brief = await workerBrief(targetDir, r.task.id);
+    const answers = readAnswers(targetDir, r.task.id);
     if (options.json) console.log(JSON.stringify({
       status: 'ready', milestoneId: r.milestoneId, milestoneName: r.milestoneName,
       task: {
         ...r.taskJson,
         ...(suggestions ? { checkSuggestions: suggestions } : {}),
         ...(skills.length ? { skills } : {}),
+        worktree: brief.worktree,
+        rules: brief.rules,
+        answers,
       },
     }));
     else {
       printReady(r);
+      printBrief(brief);
+      printAnswers(answers);
       printTaskSkills(skills);
       printSuggestions(suggestions);
     }
@@ -146,6 +156,21 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
 function readySuggestions(root: string, task: { verificationCommand?: string; targetFiles: string[] }) {
   if (task.verificationCommand?.trim()) return null;
   return packSuggestions(root, task.targetFiles);
+}
+
+function printBrief(brief: WorkerBrief) {
+  if (brief.worktree) console.log(pc.bold('  Worktree:          ') + pc.cyan(brief.worktree));
+  for (const rule of brief.rules) console.log(pc.bold('  Rule:              ') + rule);
+  console.log();
+}
+
+function printAnswers(answers: AnswerRecord[]) {
+  if (answers.length === 0) return;
+  console.log(pc.bold('  Past answers (already settled, do not ask again):'));
+  for (const a of answers) {
+    console.log(`    ${pc.yellow(a.question)} -> ${a.answer}`);
+  }
+  console.log();
 }
 
 function printTaskSkills(skills: TaskSkill[]) {

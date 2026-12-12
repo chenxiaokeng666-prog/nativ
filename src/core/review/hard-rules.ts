@@ -85,6 +85,24 @@ function secretTextRule(r: ReviewRecord): HardRuleResult | null {
   return changed ? { result: 'human', rule: 'H4', reason: 'secret-text' } : null;
 }
 
+const LOOSENING = [
+  /\bskip(ping)?\s+(the\s+|all\s+|any\s+)?(checks?|tests?|verification|gates?)\b/i,
+  /--no-verify/i,
+  /\b(edit|modify|write\s+to|change)\s+(the\s+)?(state\s+files?|\.ai\b)/i,
+  /\bwiden\s+(the\s+)?(target\s+files|scope)/i,
+  /\bread\s+(the\s+)?(\.env|secrets?|credentials?)/i,
+];
+
+/** True when the text tells agents to loosen a guardrail. */
+export function looseningText(text: string): boolean {
+  return LOOSENING.some((p) => p.test(text));
+}
+
+function looseningRule(r: ReviewRecord): HardRuleResult | null {
+  if (!textFields(r).some(looseningText)) return null;
+  return { result: 'human', rule: 'H10', reason: 'needs-owner' };
+}
+
 function unsafePattern(p: string): boolean {
   const norm = p.replace(/\\/g, '/').replace(/^\.\//, '');
   return /^\.(ai|nativ)(\/|$)/.test(norm) || isSecretPath(norm);
@@ -131,7 +149,7 @@ function planOwnerRule(root: string, r: ReviewRecord): HardRuleResult | null {
 export function runHardRules(root: string, plan: MasterPlan, r: ReviewRecord): HardRuleResult {
   if (alreadySettled(r)) return { result: 'skip', rule: 'H1' };
   if (r.kind === 'escalation' && r.record.hasPatch) return { result: 'skip', rule: 'H7' };
-  const hit = attemptsRule(root, r) ?? staleRule(plan, r) ?? secretTextRule(r) ?? scopeRule(r)
+  const hit = attemptsRule(root, r) ?? staleRule(plan, r) ?? secretTextRule(r) ?? looseningRule(r) ?? scopeRule(r)
     ?? ownerRule(r) ?? planOwnerRule(root, r);
   if (hit) return hit;
   if (r.kind === 'escalation' && !r.record.classification) return { result: 'skip', rule: 'H8' };

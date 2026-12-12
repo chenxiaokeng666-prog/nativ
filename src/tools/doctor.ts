@@ -2,13 +2,13 @@ import fs from 'node:fs';
 import pc from 'picocolors';
 import { resolveState, statePath, resolveProjectRoot } from '../modules/state/index.js';
 import {
-  loadEnforcementMode, parseJsonLoose, findGenericKeys, genericKeyMessage,
+  loadEnforcementMode, readStoredEnforcement, parseJsonLoose, findGenericKeys, genericKeyMessage,
 } from '../modules/guards/index.js';
 import {
   applySetup, defaultHasBinary, planSetup, checkCliHooks, checkHarnessIntegrity,
 } from '../modules/setup/index.js';
 import type { SetupOptions, CheckStatus } from '../modules/setup/index.js';
-import { loadSettings, enabledParts, isPartEnabled, PART_IDS } from '../modules/settings/index.js';
+import { loadSettings, loadProfile, enabledParts, isPartEnabled, PART_IDS } from '../modules/settings/index.js';
 import { checkCodeStyle } from '../modules/contracts/index.js';
 import { createProviders, providerCooldownRemaining } from '../modules/execution/index.js';
 import type { ProviderDeps } from '../modules/execution/index.js';
@@ -121,9 +121,17 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
     'permissions.allow entries are ignored.');
 
   // Enforcement
+  const storedOff = readStoredEnforcement(root) === 'off';
   const mode = loadEnforcementMode(root);
-  add('enforcement', mode === 'off' ? 'warn' : 'ok', mode === 'off' ? 'Role enforcement is off: nothing stops an ' +
-    'agent editing outside its task.' : `Role enforcement is ${mode}`);
+  const warnOutsidePrototype = mode === 'warn' && loadProfile(root) !== 'prototype';
+  if (storedOff) {
+    add('enforcement', 'warn', 'Role enforcement is off: nothing stops an agent editing outside its task.');
+  } else if (warnOutsidePrototype) {
+    add('enforcement', 'warn', 'Role enforcement is warn: edits outside a task are only reported. ' +
+      'Only the prototype profile expects this; set enforcement to block.');
+  } else {
+    add('enforcement', 'ok', `Role enforcement is ${mode}`);
+  }
 
   // The harness itself: guardrail overrides, secrets in agent-read files, role guides, waiting lessons
   const parts = loadSettings(root).parts;
@@ -141,7 +149,7 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
     if (f.id === 'hooks:claude' && !projectFiles) continue;
     add(f.id, f.status, f.message);
   }
-  for (const c of claudePluginChecks(root)) checks.push(c);
+  for (const c of claudePluginChecks(root, options.safety)) checks.push(c);
   for (const f of checkAntigravityHooks(root, hasBinary)) add(f.id, f.status, f.message);
 
   // Providers

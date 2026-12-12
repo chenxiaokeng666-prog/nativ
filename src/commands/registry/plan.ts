@@ -38,6 +38,7 @@ export function record(def: Def): CommandRecord {
   };
 }
 
+const collect = (value: string, prev: unknown = []): string[] => [...(prev as string[]), value];
 const INT = (value: string): number => parseInt(value);
 const JSON_OPT: OptionSpec = { flags: '--json', help: 'Output as JSON' };
 const NOTE = (what: string): OptionSpec => ({ flags: '-n, --note <note>', help: `Why it was ${what}` });
@@ -175,6 +176,10 @@ export const PLAN_RECORDS: CommandRecord[] = [
     description: 'Agree the plan: record the open milestones and their tasks (interactive terminal only)',
     options: [
       { flags: '--milestone <ids>', help: 'Comma-separated milestone ids (default: every open one)' },
+      {
+        flags: '--goal <G1=text@areas>', parser: collect,
+        help: 'Goal with comma-separated file areas, e.g. "G1=Fix login@src/auth/"; repeatable',
+      },
       YES,
     ],
     load: async () => (await planMod()).runPlanAgree as Fn,

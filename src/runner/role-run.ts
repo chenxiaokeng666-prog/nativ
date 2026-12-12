@@ -5,7 +5,9 @@ import path from 'node:path';
 import { detectLimit } from './limit.js';
 import { agentEnv } from './agent-env.js';
 
-export type HeadlessRole = 'verifier' | 'architect' | 'documenter';
+import { readAnswers } from '../modules/plan/index.js';
+
+export type HeadlessRole = 'verifier' | 'architect' | 'documenter' | 'pm';
 
 export interface RoleSpawnResult { stdout: string; stderr: string; code: number | null }
 export type RoleSpawn = (command: string, args: string[], cwd: string) => Promise<RoleSpawnResult>;
@@ -24,7 +26,7 @@ export type RoleRunResult =
   | { status: 'failed'; text: string; error: string; config?: true }
   | { status: 'limited'; resumeAt: number | null };
 
-const READ_ONLY: HeadlessRole[] = ['verifier', 'architect'];
+const READ_ONLY: HeadlessRole[] = ['verifier', 'architect', 'pm'];
 const FALLBACK_BODY = (role: string) => `You are the nativ ${role}. Follow the task prompt exactly.`;
 
 /** The agent file body (frontmatter removed) is the appended system prompt. */
@@ -121,4 +123,46 @@ export async function runRole(
     return { status: 'failed', text: parsed.text, error };
   }
   return { status: 'done', text: parsed.text };
+}
+
+export interface QuestionPacketInput {
+  question: string;
+  task: { id: string; title: string };
+  slices: string[];
+  lessons: string[];
+  answers: { question: string; answer: string }[];
+}
+
+/** The prompt a PM run gets for a worker's question. */
+export function buildQuestionPacket(input: QuestionPacketInput): string {
+  const past = input.answers.map((a) => `- Q: ${a.question}\n  A: ${a.answer}`);
+  const reply = ['Reply through the nativ task answer command for', input.task.id].join(' ');
+  return [
+    `A worker on task ${input.task.id} (${input.task.title}) asks:`,
+    input.question,
+    '',
+    'Task contract slices:', ...input.slices,
+    '', 'Lessons:', ...input.lessons.map((l) => `- ${l}`),
+    '', 'Past answers for this task:', ...past,
+    '',
+    `${reply}. If you cannot answer, escalate the task and stop.`,
+  ].join('\n');
+}
+
+export interface QuestionPmInput extends Omit<QuestionPacketInput, 'question' | 'answers'> {
+  root: string;
+  pending: { id: string; question: string };
+  model?: string;
+}
+
+/** Runs the PM on one question; 'escalated' means the task keeps waiting. */
+export async function runQuestionPm(
+  input: QuestionPmInput,
+  run: (r: RoleRunInput) => Promise<RoleRunResult> = (r) => runRole(r),
+): Promise<'done' | 'escalated'> {
+  const prompt = buildQuestionPacket({
+    ...input, question: input.pending.question, answers: readAnswers(input.root, input.task.id),
+  });
+  const result = await run({ role: 'pm', cwd: input.root, prompt, model: input.model });
+  return result.status === 'done' ? 'done' : 'escalated';
 }

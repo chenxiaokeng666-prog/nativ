@@ -7,6 +7,7 @@ export const HUMAN_ONLY_COMMANDS: string[] = [
   'learn reject',
   'plan approve',
   'plan reject',
+  'plan agree',
   'style decide',
   'digest undo',
   'digest seen',
@@ -58,6 +59,7 @@ export const MCP_TOOLS: Record<string, string> = {
   'test.gen': 'test_gen',
   'triage': 'triage',
   'inbox': 'inbox',
+  'decide': 'decide',
 };
 
 // Studio palette rows for commands that live in the terminal: [command, search words].

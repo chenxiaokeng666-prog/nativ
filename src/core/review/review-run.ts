@@ -104,6 +104,8 @@ function reviewerRole(r: ReviewRecord): ReviewerRole {
   const raw = r.record.proposer?.role ?? r.record.proposedBy;
   // canonicalRole knows only worker roles, so architect and verifier pass through as written.
   const proposer = canonicalRole(raw) ?? raw?.trim().toLowerCase();
+  // A PM proposal always goes to the architect (decided D5).
+  if (proposer === 'pm') return 'architect';
   if (r.kind === 'lesson') return proposer === 'verifier' ? 'architect' : 'verifier';
   return proposer === 'architect' ? 'verifier' : 'architect';
 }

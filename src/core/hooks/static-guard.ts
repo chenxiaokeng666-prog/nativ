@@ -1,5 +1,7 @@
-import { HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS, isSecretPath } from '../../modules/state/index.js';
-import { isReadTool, readTargets } from './dialect.js';
+import {
+  HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS, PM_ONLY_VERBS, callerOf, isSecretPath,
+} from '../../modules/state/index.js';
+import { isReadTool, readTargets, type HookDialect } from './dialect.js';
 
 /** A pure verdict on one tool call; `null` means the static stage has no opinion. */
 export type StaticVerdict =
@@ -54,6 +56,16 @@ function humanOnlyHit(args: string[]): string | null {
   return null;
 }
 
+// The PM-only verb a call runs, or null. Only the project manager may run these.
+function pmOnlyHit(args: string[]): string | null {
+  const verb = PM_ONLY_VERBS.find((v) => startsWithWords(args, v));
+  return verb ? `nativ ${verb}` : null;
+}
+
+function isPmCaller(payload: Record<string, unknown>, dialect: HookDialect): boolean {
+  return callerOf(payload, process.env, dialect) === 'pm';
+}
+
 function gitNativConfig(tokens: string[]): boolean {
   const at = tokens.findIndex((t) => baseName(t).toLowerCase().replace(/\.exe$/, '') === 'git');
   if (at < 0) return false;
@@ -68,20 +80,32 @@ const READ_VERBS = new Set([
 ]);
 const SHELL_FLAGS = new Set(['-c', '-command', '-lc']);
 
+interface Tok { text: string; quoted: boolean }
+
 // Splits on operators and whitespace outside quotes, so quoted text stays one token.
-function shellSegments(command: string): string[][] {
-  const segments: string[][] = [[]];
+function shellTokens(command: string): Tok[][] {
+  const segments: Tok[][] = [[]];
   let token = '';
   let quote = '';
+  let quoted = false;
   const flush = (): void => {
-    if (token) segments[segments.length - 1].push(token);
+    if (token) segments[segments.length - 1].push({ text: token, quoted });
     token = '';
+    quoted = false;
   };
+  let escaped = false;
   for (const ch of command) {
-    if (quote) {
+    if (escaped) {
+      escaped = false;
+      token += ch === '"' || ch === '\\' ? ch : `\\${ch}`;
+    } else if (quote === '"' && ch === '\\') escaped = true;
+    else if (quote) {
       if (ch === quote) quote = '';
       else token += ch;
-    } else if (ch === '"' || ch === "'") quote = ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      quoted = true;
+    }
     else if (/\s/.test(ch) && !/[\n\r]/.test(ch)) flush();
     else if (ch === '<') flush(); // `cat < .env` still reads the file
     else if (OPERATORS.test(ch)) {
@@ -92,6 +116,9 @@ function shellSegments(command: string): string[][] {
   flush();
   return segments;
 }
+
+const shellSegments = (command: string): string[][] =>
+  shellTokens(command).map((seg) => seg.map((t) => t.text));
 
 function isSecretArg(arg: string): boolean {
   const value = arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : arg;
@@ -120,17 +147,83 @@ function secretReadInCommand(command: string): string | null {
 const secretReason = (target: string): string =>
   `${target} holds credentials. Agents never read secret files; ask the user.`;
 
-function denyForCommand(command: string): string | null {
-  const secret = secretReadInCommand(command);
-  if (secret) return secretReason(secret);
-  for (const segment of command.split(OPERATOR_SPLIT)) {
-    const tokens = words(segment);
-    const args = nativArgs(tokens);
-    const hit = args && humanOnlyHit(args);
-    if (hit) return denyReason(hit);
-    if (gitNativConfig(tokens)) return 'Changing nativ settings in git config is reserved for a person.';
+// Programs that run their text arguments as commands; quoted text after them is checked.
+const EXECUTORS = new Set([
+  'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'csh', 'tcsh', 'eval', 'exec', 'env', 'xargs',
+  'sudo', 'time', 'nohup', 'command', 'builtin', 'cmd', 'pwsh', 'powershell', 'iex', 'start',
+  'invoke-expression', 'call', 'watch', 'timeout', 'nice', 'node', 'python', 'python3', 'perl',
+  'ruby', 'php', 'busybox', 'script', 'su',
+]);
+const TEXT_FLAGS = new Set([
+  '--title', '--description', '--notes', '--details', '--reason', '-m', '--message',
+]);
+const TEXT_FLAG_EQ = /^--(title|description|notes|details|reason|message)=/;
+const SUBSHELL = /\$\(|`/;
+const HEREDOC = /<<-?\s*(['"]?)([A-Za-z_][\w-]*)\1/;
+
+const exeName = (w: string): string => baseName(w).toLowerCase().replace(/\.exe$/, '');
+
+function runsText(texts: string[]): boolean {
+  return texts.some((t) => EXECUTORS.has(exeName(t)) || NATIV_BIN.test(baseName(t)));
+}
+
+// Drops heredoc bodies fed to a program that does not execute them.
+function stripHeredocs(command: string): string {
+  const kept: string[] = [];
+  let end = '';
+  for (const line of command.split('\n')) {
+    if (end) {
+      if (line.trim() === end) end = '';
+      continue;
+    }
+    kept.push(line);
+    const m = HEREDOC.exec(line);
+    const executes = runsText(words(line.split(OPERATOR_SPLIT).join(' ')));
+    if (m && !executes) end = m[2];
+  }
+  return kept.join('\n');
+}
+
+// Quoted values after a text flag are prose, unless they hide a subshell.
+function isTextValue(tokens: Tok[], i: number): boolean {
+  const t = tokens[i];
+  if (!t.quoted || SUBSHELL.test(t.text)) return false;
+  return TEXT_FLAG_EQ.test(t.text) || (i > 0 && TEXT_FLAGS.has(tokens[i - 1].text));
+}
+
+function scanSegment(tokens: Tok[], pm: boolean, depth: number): string | null {
+  const live = tokens.filter((_, i) => !isTextValue(tokens, i));
+  const texts = live.map((t) => t.text);
+  const executes = runsText(texts);
+  for (const t of live) {
+    const nested = t.quoted && (SUBSHELL.test(t.text) || executes);
+    const hit = nested && depth < 8 ? scanCommand(t.text, pm, depth + 1) : null;
+    if (hit) return hit;
+  }
+  // Quoted words count as arguments only when nativ itself is in the segment.
+  const hasNativ = texts.some((t) => NATIV_BIN.test(baseName(t)));
+  const flat = live.flatMap((t) => (t.quoted && hasNativ ? words(t.text) : [t.text]));
+  const args = nativArgs(hasNativ ? flat : []);
+  const humanHit = args && humanOnlyHit(args);
+  if (humanHit) return denyReason(humanHit);
+  const pmHit = !pm && args && pmOnlyHit(args);
+  if (pmHit) return `${pmHit} is reserved for the project manager; ask the PM to run it.`;
+  if (gitNativConfig(texts)) return 'Changing nativ settings in git config is reserved for a person.';
+  return null;
+}
+
+function scanCommand(command: string, pm: boolean, depth: number): string | null {
+  for (const tokens of shellTokens(stripHeredocs(command))) {
+    const hit = scanSegment(tokens, pm, depth);
+    if (hit) return hit;
   }
   return null;
+}
+
+function denyForCommand(command: string, pm: boolean): string | null {
+  const secret = secretReadInCommand(command);
+  if (secret) return secretReason(secret);
+  return scanCommand(command, pm, 0);
 }
 
 // One plain nativ call with no shell operators; anything compound gets no allow.
@@ -148,13 +241,16 @@ function pathOf(input: Record<string, unknown>): string {
 }
 
 /** Pure static stage: deny, ask or allow from the payload alone. No file reads. */
-export function staticGuard(payload: Record<string, unknown>): StaticVerdict | null {
+export function staticGuard(
+  payload: Record<string, unknown>,
+  dialect: HookDialect = 'claude',
+): StaticVerdict | null {
   const tool = String(payload.tool_name ?? '');
   const raw = payload.tool_input;
   const input = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   if (SHELL_TOOLS.has(tool)) {
     const command = typeof input.command === 'string' ? input.command : '';
-    const reason = denyForCommand(command);
+    const reason = denyForCommand(command, isPmCaller(payload, dialect));
     if (reason) return { kind: 'deny', reason };
     return isPlainNativCall(command) ? { kind: 'allow' } : null;
   }

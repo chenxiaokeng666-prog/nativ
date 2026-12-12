@@ -206,6 +206,25 @@ export const TASK_RECORDS: CommandRecord[] = [
     load: async () => (await import('../verify.js')).runVerify as Fn,
   }),
   record({
+    id: 'task.ask', path: ['task', 'ask'], usage: 'ask <taskId> <question> [targetDir]',
+    description: 'Record a question on a task you are working on and wait for the answer',
+    load: async () => {
+      const { runTaskAsk } = await import('../task/task-ask.js');
+      return (id, question, dir) => runTaskAsk(id as string, question as string, dir as string);
+    },
+  }),
+  record({
+    id: 'task.answer', path: ['task', 'answer'], usage: 'answer <taskId> <answer> [targetDir]',
+    description: 'PM only: answer the pending question of a task',
+    options: [{ flags: '--source <source>', help: 'Where the answer came from' }],
+    load: async () => {
+      const { runTaskAnswer } = await import('../task/task-ask.js');
+      return (id, answer, dir, o) => runTaskAnswer(
+        id as string, answer as string, dir as string, { source: (o as any).source },
+      );
+    },
+  }),
+  record({
     id: 'task.reclaim', path: ['task', 'reclaim'], usage: 'reclaim [taskId] [targetDir]',
     description: 'Put in_progress tasks whose agent stopped back to pending '
       + '(claims older than --older-than hours)',
@@ -332,5 +351,16 @@ export const ESCALATION_RECORDS: CommandRecord[] = [
     ],
     roles: ROLE_TABLE.filter((r) => r.verbs.includes('escalation resolve')).map((r) => r.id),
     load: async () => (await import('../escalation.js')).runEscalationResolve as Fn,
+  }),
+  record({
+    id: 'escalation.settle', path: ['escalation', 'settle'], usage: 'settle <escId> [targetDir]',
+    description: 'Settle a PM-stage escalation the plan covers (PM only, needs a grant)',
+    options: [
+      { flags: '--notes <text>', help: 'Settlement notes (required)' },
+      { flags: '--to <stage>', help: 'Pass it on instead: architect' },
+      { flags: '--json', help: 'Output the result as JSON' },
+    ],
+    roles: ROLE_TABLE.filter((r) => r.verbs.includes('escalation settle')).map((r) => r.id),
+    load: async () => (await import('../escalation.js')).runEscalationSettle as Fn,
   }),
 ];

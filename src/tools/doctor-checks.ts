@@ -7,7 +7,7 @@ import {
   resolveState, statePath, redactSecrets, resolvePluginsRoot, installedPluginsFor,
 } from '../modules/state/index.js';
 import {
-  parseJsonLoose, loadEnforcementMode, checkConfigSafety, checkPluginHooks, checkSecretCoverage,
+  parseJsonLoose, loadEnforcementMode, readStoredEnforcement, checkConfigSafety, checkPluginHooks, checkSecretCoverage,
   collectCommandEntries, checkCommandPaths,
 } from '../modules/guards/index.js';
 import {
@@ -233,20 +233,20 @@ export function hasClaudeProjectFiles(root: string): boolean {
 }
 
 /** Reads the user's Claude settings (read-only) for an enabled nativ plugin. */
-function pluginInstalled(): boolean {
-  const settings = readJsonFile(path.join(os.homedir(), '.claude', 'settings.json'));
+function pluginInstalled(home: string): boolean {
+  const settings = readJsonFile(path.join(home, '.claude', 'settings.json'));
   const plugins = settings?.enabledPlugins;
   if (!plugins || typeof plugins !== 'object') return false;
   return Object.entries(plugins).some(([name, on]) => name.startsWith('nativ@') && on !== false);
 }
 
 /** The Claude plugin step: a note on the opt-in layout, or the plugin check when the project has no files. */
-export function claudePluginChecks(root: string): DoctorCheck[] {
+export function claudePluginChecks(root: string, options: SafetyOptions = {}): DoctorCheck[] {
   if (hasClaudeProjectFiles(root)) {
     return [{ id: 'claude-plugin', status: 'info', message: 'This project keeps Claude files of its own. The ' +
       'recommended path is the nativ plugin plus `nativ unsetup`.' }];
   }
-  if (pluginInstalled()) {
+  if (pluginInstalled(options.home ?? os.homedir())) {
     return [{ id: 'claude-plugin', status: 'ok', message: 'The nativ Claude plugin is installed.' }];
   }
   return [{ id: 'claude-plugin', status: 'info', message: PLUGIN_INSTALL_STEP }];
@@ -322,7 +322,8 @@ export function safetyChecks(root: string, options: SafetyOptions = {}): DoctorC
   const present = scopes.filter((s) => s.settings !== null);
   const findings: SafetyLike[] = checkConfigSafety({
     scopes: present,
-    enforcement: loadEnforcementMode(root),
+    // A stored off reads as warn at run time, but the doctor still reports it as a risk.
+    enforcement: readStoredEnforcement(root) === 'off' ? 'off' : loadEnforcementMode(root),
     prototype: loadProfile(root) === 'prototype',
   });
   const hookFindings = checkPluginHooks({

@@ -117,7 +117,7 @@ const doctorJson = async (root, options = {}) => {
   assert.deepEqual(s.enabledMcpjsonServers, ['nativ']);
   assert.ok(!JSON.stringify(s).includes('shell:') && !JSON.stringify(s).includes('mcp:'), 'no invented permission format');
 
-  assert.deepEqual(readJson(root, '.nativ/config.json'), { enforcement: 'warn' });
+  assert.deepEqual(readJson(root, '.nativ/config.json'), { enforcement: 'block' });
   assert.match(read(root, 'CLAUDE.md'), /^# Claude Code directive\n\n@AGENTS\.md\n/);
   assert.equal(managedState(read(root, 'CLAUDE.md')), 'pristine', 'the pointer is nativ-stamped');
   assert.match(read(root, 'GEMINI.md'), /@AGENTS\.md/);
@@ -179,7 +179,7 @@ const doctorJson = async (root, options = {}) => {
   assert.equal(read(root, 'AGENTS.md'), '# My AGENTS.md\n', 'an AGENTS.md nativ did not write is never overwritten');
   assert.equal(actions(result)['AGENTS.md'], 'skipped');
   assert.ok(result.warnings.some((w) => w.startsWith('AGENTS.md')), 'and the skip is reported');
-  assert.deepEqual(readJson(root, '.nativ/config.json'), { providers: { triage: 'gemini' }, enforcement: 'warn' }, 'config keys are kept, the missing one added');
+  assert.deepEqual(readJson(root, '.nativ/config.json'), { providers: { triage: 'gemini' }, enforcement: 'block' }, 'config keys are kept, the missing one added');
   cleanup(root);
   console.log('✔ Test 2: user settings, hooks, MCP servers, directives and config keys are preserved');
 }
@@ -507,7 +507,7 @@ const doctorJson = async (root, options = {}) => {
   const root = tempProject();
   const context = buildSessionContext(root, {});
   assert.match(context, /nativ project/);
-  assert.match(context, /Session role: project manager\. Enforcement: warn/);
+  assert.match(context, /Session role: project manager\. Enforcement: block/);
   assert.match(context, /In progress: task-a "Do A" \(targetFiles: src\/a\.ts\)/);
   assert.ok(buildSessionContext(root, { NATIV_ROLE: 'Architect' }).includes('Session role: architect'));
 

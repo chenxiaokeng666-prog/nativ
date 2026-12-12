@@ -67,8 +67,15 @@ export function collectCommandEntries(config: unknown, source: string): CommandE
 
 // Splits a command line into tokens, keeping quoted parts together.
 function tokenize(command: string): string[] {
-  const tokens = command.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
-  return tokens.map((t) => t.replace(/^["']|["']$/g, ''));
+  const tokens = command.match(/--?[^=\s]+=(?:"[^"]*"|'[^']*'|\S+)|"[^"]*"|'[^']*'|\S+/g) ?? [];
+  return tokens.map(unquoteToken);
+}
+
+// Drops quotes around a token, or around the value of a --flag=value token.
+function unquoteToken(token: string): string {
+  const flag = token.match(/^(--?[^=\s]+=)(["'])(.*)\2$/);
+  if (flag) return flag[1] + flag[3];
+  return token.replace(/^["']|["']$/g, '');
 }
 
 // The executable, plus the script when a launcher such as node runs one.
@@ -77,8 +84,8 @@ function pathCandidates(command: string): string[] {
   if (!exe) return [];
   const candidates = [exe];
   const launcher = path.basename(exe).replace(/\.exe$/i, '');
-  const script = rest.find((t) => !t.startsWith('-'));
-  if (LAUNCHERS.has(launcher) && script) candidates.push(script);
+  // Flag values like -r ./x.js are paths too, so every token counts, not just the first.
+  if (LAUNCHERS.has(launcher)) candidates.push(...rest.map((t) => t.replace(/^--?[^=]*=/, '')));
   return candidates.filter((t) => /[\\/]/.test(t));
 }
 

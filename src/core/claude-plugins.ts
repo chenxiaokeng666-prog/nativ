@@ -62,13 +62,21 @@ export function readInstalledPlugins(pluginsRoot: string): InstalledPlugin[] {
   return out;
 }
 
-const samePath = (a: string, b: string): boolean => path.resolve(a) === path.resolve(b);
+// Windows paths ignore case; other platforms do not.
+function samePath(a: string, b: string, platform: NodeJS.Platform): boolean {
+  const norm = (p: string): string => (platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  return norm(a) === norm(b);
+}
 
 /** Records that apply: project and local scopes only when projectPath is this project. */
-export function installedPluginsFor(pluginsRoot: string, projectRoot?: string): InstalledPlugin[] {
+export function installedPluginsFor(
+  pluginsRoot: string,
+  projectRoot?: string,
+  platform: NodeJS.Platform = process.platform,
+): InstalledPlugin[] {
   return readInstalledPlugins(pluginsRoot).filter((r) => {
     if (r.scope !== 'project' && r.scope !== 'local') return true;
-    return Boolean(projectRoot && r.projectPath && samePath(r.projectPath, projectRoot));
+    return Boolean(projectRoot && r.projectPath && samePath(r.projectPath, projectRoot, platform));
   });
 }
 

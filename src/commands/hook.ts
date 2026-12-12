@@ -34,7 +34,7 @@ import { isWorkerRole, shellEditReason } from '../core/shell-edit-guard.js';
 import { recordRoleViolation }from '../core/telemetry.js';
 import {
   detectDialect, formatHookAnswer, isDialect, isReadTool, normalizeHookInput, readTargets,
-  type HookAnswer, type NormalizedHookInput,
+  type HookAnswer, type HookDialect, type NormalizedHookInput,
 } from '../core/hooks/dialect.js';
 import { rawDenyReason, staticGuard, type StaticVerdict } from '../modules/state/index.js';
 import {
@@ -54,7 +54,7 @@ export interface HookCheckOptions {
   /** The calling CLI; without it the payload picks the dialect. */
   cli?: string;
   /** Replaces the static stage; tests use it to prove a throw denies. */
-  staticStage?: (payload: Record<string, unknown>) => StaticVerdict | null;
+  staticStage?: (payload: Record<string, unknown>, dialect: HookDialect) => StaticVerdict | null;
   /** Process environment for caller identity; tests inject it. */
   env?: Record<string, string | undefined>;
   /** Key for signing grants; tests inject a fixed one. */
@@ -124,7 +124,7 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
     const fallbackCwd = targetDirArg ? path.resolve(targetDirArg) : process.env.CLAUDE_PROJECT_DIR || process.cwd();
     const shaped = toClaudeShape(normalized, fallbackCwd);
     const answer = grantDenial(shaped, dialect, fallbackCwd, options)
-      ?? await decide(shaped, fallbackCwd, options);
+      ?? await decide(shaped, dialect, fallbackCwd, options);
     const line = formatHookAnswer(dialect, answer);
     if (line) write(line);
   } catch (err) {
@@ -153,8 +153,13 @@ function grantDenial(
 }
 
 // Every rule in order: stop flag, web, secret read, helper model, then file scope.
-async function decide(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
-  const verdict = runStaticStage(payload, options);
+async function decide(
+  payload: Raw,
+  dialect: HookDialect,
+  fallbackCwd: string,
+  options: HookCheckOptions,
+): Promise<HookAnswer> {
+  const verdict = runStaticStage(payload, dialect, options);
   if (verdict?.kind === 'deny' || verdict?.kind === 'ask') return verdict;
   const outside = outsideProjectAnswer(payload, fallbackCwd);
   if (outside) return outside;
@@ -236,9 +241,13 @@ function homeReason(payload: Raw, cwd: string): string | null {
 }
 
 // A throw in the static stage denies; every other stage keeps failing open.
-function runStaticStage(payload: Raw, options: HookCheckOptions): StaticVerdict | null {
+function runStaticStage(
+  payload: Raw,
+  dialect: HookDialect,
+  options: HookCheckOptions,
+): StaticVerdict | null {
   try {
-    return (options.staticStage ?? staticGuard)(payload);
+    return (options.staticStage ?? staticGuard)(payload, dialect);
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
     process.exitCode = 2;
