@@ -55,6 +55,14 @@ try {
   } finally {
     fs.rmSync(empty, { recursive: true, force: true });
   }
+  // A package.json that is not valid JSON throws and names the file.
+  const broken = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-broken-'));
+  try {
+    fs.writeFileSync(path.join(broken, 'package.json'), '{nope');
+    assert.throws(() => detectPacks(broken, [pack]), /package\.json/);
+  } finally {
+    fs.rmSync(broken, { recursive: true, force: true });
+  }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

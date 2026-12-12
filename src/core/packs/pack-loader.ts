@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { resolveAssetDir } from '../../modules/state/index.js';
 import { parsePack, type CheckPack } from './pack-schema.js';
 
@@ -28,7 +29,10 @@ function readPack(file: string): CheckPack {
 /** Folder of shipped packs (repo or plugin bundle), or null when none ships. */
 export function shippedPacksDir(moduleUrl: string = import.meta.url): string | null {
   try {
-    return resolveAssetDir(moduleUrl, 'packs');
+    const dir = resolveAssetDir(moduleUrl, 'packs');
+    if (dir !== path.dirname(fileURLToPath(moduleUrl))) return dir;
+    // dist/core/packs holds this module, not packs: resolve from its parent folder instead
+    return resolveAssetDir(new URL('../pack-loader.js', moduleUrl).href, 'packs');
   } catch {
     return null;
   }
