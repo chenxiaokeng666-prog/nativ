@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { resolveState, statePath, redactSecrets } from '../modules/state/index.js';
 import {
-  parseJsonLoose, loadEnforcementMode, checkConfigSafety, checkPluginHooks, checkSecretCoverage,
+  parseJsonLoose, loadEnforcementMode, readStoredEnforcement, checkConfigSafety, checkPluginHooks, checkSecretCoverage,
   collectCommandEntries, checkCommandPaths,
 } from '../modules/guards/index.js';
 import {
@@ -310,7 +310,8 @@ export function safetyChecks(root: string, options: SafetyOptions = {}): DoctorC
   const present = scopes.filter((s) => s.settings !== null);
   const findings: SafetyLike[] = checkConfigSafety({
     scopes: present,
-    enforcement: loadEnforcementMode(root),
+    // A stored off reads as warn at run time, but the doctor still reports it as a risk.
+    enforcement: readStoredEnforcement(root) === 'off' ? 'off' : loadEnforcementMode(root),
     prototype: loadProfile(root) === 'prototype',
   });
   const hookFindings = checkPluginHooks({

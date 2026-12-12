@@ -5,9 +5,8 @@
  * never a protected contract, never a secret. Claude Code calls this through the `nativ hook check`
  * PreToolUse hook, so the boundary is enforced on the tool call itself, not by prompt text.
  *
- * Modes (`enforcement` in .nativ/config.json): `warn` (default) allows the call and tells the agent,
- * `block` denies it, `off` disables the check. The check is advisory infrastructure: anything it
- * cannot understand is allowed.
+ * Modes (`enforcement` in .nativ/config.json): `block` (default) denies the call, `warn` allows it
+ * and tells the agent. A stored `off` reads as `warn`. Anything the check cannot understand is allowed.
  */
 
 import { resolveState, resolveStateHome, statePath, isStatePath, taskOfWorktree, LEGACY_DIRS, ROLE_TABLE } from '../modules/state/index.js';
@@ -33,7 +32,7 @@ export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 
   | 'helper_model';
 export type EnforcementDecision = 'allow' | 'warn' | 'deny' | 'ask';
 
-export const DEFAULT_ENFORCEMENT_MODE: EnforcementMode = 'warn';
+export const DEFAULT_ENFORCEMENT_MODE: EnforcementMode = 'block';
 
 /** Roles other than these are treated as ordinary workers. The architect is the only role that may edit contracts. */
 function architectRow() {
@@ -86,17 +85,29 @@ export interface PlanTaskLite {
 
 // ─── Config and unlocks ────────────────────────────────────────────────────────────────────────────
 
-export function loadEnforcementMode(root: string): EnforcementMode {
+function readConfigKeys(root: string): { enforcement?: unknown; profile?: unknown } {
   try {
     const text = fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8');
-    const raw = parseJsonLoose<{ enforcement?: unknown; profile?: unknown }>(text);
-    const mode = raw.enforcement;
-    if (mode === 'off' || mode === 'warn' || mode === 'block') return mode;
-    if (raw.profile === 'prototype') return 'off';
-    if (raw.profile === 'solo') return 'warn';
+    return parseJsonLoose<{ enforcement?: unknown; profile?: unknown }>(text);
   } catch {
     // Missing or corrupt config means the default.
+    return {};
   }
+}
+
+/** The raw stored enforcement value, including a legacy `off`, or undefined when unset. */
+export function readStoredEnforcement(root: string): EnforcementMode | undefined {
+  const mode = readConfigKeys(root).enforcement;
+  if (mode === 'off' || mode === 'warn' || mode === 'block') return mode;
+  return undefined;
+}
+
+export function loadEnforcementMode(root: string): EnforcementMode {
+  const stored = readStoredEnforcement(root);
+  // A stored `off` reads as warn: the check can no longer be switched off.
+  if (stored === 'off') return 'warn';
+  if (stored) return stored;
+  if (readConfigKeys(root).profile === 'prototype') return 'warn';
   return DEFAULT_ENFORCEMENT_MODE;
 }
 

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import pc from 'picocolors';
 import { resolveState, statePath, resolveProjectRoot } from '../modules/state/index.js';
 import {
-  loadEnforcementMode, parseJsonLoose, findGenericKeys, genericKeyMessage,
+  loadEnforcementMode, readStoredEnforcement, parseJsonLoose, findGenericKeys, genericKeyMessage,
 } from '../modules/guards/index.js';
 import {
   applySetup, defaultHasBinary, planSetup, checkCliHooks, checkHarnessIntegrity,
@@ -121,9 +121,9 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
     'permissions.allow entries are ignored.');
 
   // Enforcement
-  const mode = loadEnforcementMode(root);
-  add('enforcement', mode === 'off' ? 'warn' : 'ok', mode === 'off' ? 'Role enforcement is off: nothing stops an ' +
-    'agent editing outside its task.' : `Role enforcement is ${mode}`);
+  const storedOff = readStoredEnforcement(root) === 'off';
+  add('enforcement', storedOff ? 'warn' : 'ok', storedOff ? 'Role enforcement is off: nothing stops an ' +
+    'agent editing outside its task.' : `Role enforcement is ${loadEnforcementMode(root)}`);
 
   // The harness itself: guardrail overrides, secrets in agent-read files, role guides, waiting lessons
   const parts = loadSettings(root).parts;
