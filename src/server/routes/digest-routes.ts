@@ -6,6 +6,7 @@ import { runReviews } from '../../core/review/review-run.js';
 import { undoDigestEntry } from '../../core/review/undo.js';
 import type { ReviewKind } from '../../core/review/rubric.js';
 import { resolvePerson } from '../../core/identity.js';
+import { loadLearnings } from '../../modules/learning/index.js';
 import { HttpError } from '../http-utils.js';
 
 const DIGEST_KINDS = ['lesson', 'plan_change', 'style', 'escalation', 'task_add'];
@@ -30,6 +31,12 @@ export function handleDigest(root: string, params: URLSearchParams) {
   const unread = params.get('unread') === 'true';
   const { entries, unread: count } = unwrap(listDigest(root, { unread, kind: kind as DigestKind }));
   return { ok: true, entries, unread: count };
+}
+
+/** GET /api/pipeline/lessons/suggested: lessons drafted from candidates, with their evidence. */
+export function handleSuggestedLessons(root: string) {
+  const lessons = loadLearnings(root).learnings.filter((l) => l.source === 'suggested');
+  return { ok: true, lessons };
 }
 
 /** POST /api/pipeline/digest/undo: the key check happens in the caller. */
