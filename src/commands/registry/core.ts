@@ -1,6 +1,6 @@
 // Records for the core commands (init, setup, status, ...).
 import { InvalidArgumentError } from 'commander';
-import { assignableRoles, MCP_TOOLS } from '../../modules/state/index.js';
+import { assignableRoles, MCP_TOOLS, ROLE_TABLE } from '../../modules/state/index.js';
 import { gatedLoad, record, type Fn } from './plan.js';
 import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
@@ -37,7 +37,12 @@ const JSON_RESULT: OptionSpec = { flags: '--json', help: 'Output the result as J
 export const CORE_GROUPS: GroupSpec[] = [
   { name: 'hook', description: 'Claude Code hook entry points for role enforcement' },
   { name: 'checks', description: 'Suggest verification checks from detected check packs' },
+  { name: 'skills', description: 'Skills found for this project and which files they match' },
 ];
+
+const SKILLS_FILES: OptionSpec = { flags: '--files <globs>', help: 'Comma-separated file globs', required: true };
+const SKILLS_ROLE: OptionSpec = { flags: '--role <role>', help: 'Only tasks of this role' };
+const planEditRoles = () => ROLE_TABLE.filter((r) => r.verbs.includes('plan edit')).map((r) => r.id);
 
 const hasBinary = async () => (await import('../../core/setup/types.js')).defaultHasBinary;
 
@@ -187,6 +192,25 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       { flags: '--full', help: 'With --json, include every milestone task and per-task telemetry' },
     ],
     load: async () => (await import('../status.js')).runStatus as Fn,
+  }),
+  record({
+    id: 'skills.list', path: ['skills', 'list'], usage: 'list [targetDir]',
+    description: 'List the skills found for this project and the skill map',
+    options: [JSON_RESULT],
+    load: async () => (await import('../skills.js')).runSkillsList as Fn,
+  }),
+  record({
+    id: 'skills.map', path: ['skills', 'map'], usage: 'map <skill> [targetDir]',
+    description: 'Map a skill to file globs so matching tasks get it',
+    options: [SKILLS_FILES, SKILLS_ROLE],
+    roles: planEditRoles(),
+    load: async () => (await import('../skills.js')).runSkillsMap as Fn,
+  }),
+  record({
+    id: 'skills.unmap', path: ['skills', 'unmap'], usage: 'unmap <skill> [targetDir]',
+    description: 'Remove every skill map rule of a skill',
+    roles: planEditRoles(),
+    load: async () => (await import('../skills.js')).runSkillsUnmap as Fn,
   }),
   record({
     id: 'parts', path: ['parts'], usage: 'parts [action] [part] [targetDir]',
