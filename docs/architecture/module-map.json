@@ -64,6 +64,7 @@
         "src/core/plan-status.ts",
         "src/core/task-claims.ts",
         "src/core/task-ledger.ts",
+        "src/core/skills/**",
         "src/modules/plan/**"
       ]
     },
