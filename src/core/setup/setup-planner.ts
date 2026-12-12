@@ -32,6 +32,9 @@ import { settingsWrite } from '../../modules/settings/index.js';
 import { renderAgentTemplate } from './template-planner.js';
 import type { SettingsRole } from '../settings/schema.js';
 
+// The user-level deny mirror is offered by `init`, through the setup module.
+export { applyUserDenyMirror, planUserDenyMirror } from './user-settings.js';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export function getTemplatesDir(): string {
