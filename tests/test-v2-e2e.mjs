@@ -74,6 +74,14 @@ const doctor = (...extra) => {
   return { ...JSON.parse(result.stdout), exit: result.status };
 };
 
+// New escalations start at the PM stage; triage takes the architect stage, so pass them on.
+const passToArchitect = () => {
+  const file = at('.ai', 'escalation.json');
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  data.escalations.forEach((e) => { e.stage = 'architect'; });
+  fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf8');
+};
+
 try {
   // 1. init scaffolds the workflow and the Claude Code configuration in one go
   const init = nativ('init', root, '--project-files');
@@ -106,12 +114,13 @@ try {
   assert.equal(nativ('task', 'start', taskId).status, 0);
   const status = JSON.parse(nativ('hook', 'status', root, '--json').stdout);
   assert.deepEqual(status.activeTasks.map((t) => [t.id, t.targetFiles]), [[taskId, ['src/widget.ts']]]);
-  assert.equal(status.mode, 'warn');
+  assert.equal(status.mode, 'block', 'block is the default enforcement mode');
   const orientation = runHook(hookCommand('SessionStart'), { hook_event_name: 'SessionStart', cwd: root });
   assert.match(orientation.hookSpecificOutput.additionalContext, new RegExp(`In progress: ${taskId}`), 'the session starts oriented on the active task');
   console.log('✔ 4. a started task defines the scope and the session starts oriented on it');
 
-  // 5. warn mode: an out-of-scope edit is allowed, the agent is told, and it is logged
+  // 5. warn mode (set on purpose): an out-of-scope edit is allowed, the agent is told, and it is logged
+  assert.equal(nativ('setup', root, '--enforcement', 'warn').status, 0);
   assert.equal(runHook(hookCommand('PreToolUse'), write(at('src', 'widget.ts'))), null, 'an in-scope edit is silent');
   const warned = runHook(hookCommand('PreToolUse'), write(at('src', 'other.ts'), { agent_id: 'w1', agent_type: 'worker' }));
   assert.match(warned.hookSpecificOutput.additionalContext, /outside the target files of task/);
@@ -166,6 +175,7 @@ try {
 
   // 10. triage with every provider unavailable still answers, from the deterministic engine
   assert.equal(nativ('task', 'escalate', taskId, '--type', 'contract_drift', '--details', 'API contracts schema drift: missing sort param').status, 0);
+  passToArchitect();
   const triage = nativ('triage', '--all', '--json');
   assert.equal(triage.status, 0, triage.stderr);
   const evaluation = JSON.parse(triage.stdout).evaluations[0].evaluation;
@@ -179,6 +189,7 @@ try {
 
   // 11. a destructive escalation still requires a human, offline
   assert.equal(nativ('task', 'escalate', taskId, '--type', 'architectural_ambiguity', '--details', 'Cleanup wants to DROP COLUMN legacy_flag').status, 0);
+  passToArchitect();
   const destructive = JSON.parse(nativ('triage', 'esc-02', '--json').stdout).evaluations[0].evaluation;
   assert.equal(destructive.classification, 'REQUIRE_HUMAN_DECISION');
   assert.ok(destructive.humanCard.options.some((o) => o.recommended), 'a four-part decision card with a recommendation');
