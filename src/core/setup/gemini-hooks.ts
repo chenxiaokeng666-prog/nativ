@@ -4,6 +4,8 @@ import type { DesiredClaudeConfig, Json, WantedHook } from './config-merger.js';
 
 // Gemini tool names (docs/provider-clis.md): the ones that write files, run commands or reach the web.
 const WRITE_MATCHER = 'write_file|replace|run_shell_command|web_fetch|google_web_search';
+const READ_MATCHER = 'read_file|read_many_files|glob|grep_search|list_directory';
+const CHECK_MATCHER = `${WRITE_MATCHER}|${READ_MATCHER}`;
 const TOOL_MATCHER = `${WRITE_MATCHER}|mcp_nativ_.*`;
 const SESSION_MATCHER = 'startup|resume|clear';
 
@@ -19,7 +21,7 @@ export function geminiHookGroups(desired: DesiredClaudeConfig): Record<string, W
     timeout: TIMEOUT_MS,
   });
   return {
-    BeforeTool: [make('check', WRITE_MATCHER)],
+    BeforeTool: [make('check', CHECK_MATCHER)],
     SessionStart: [make('context', SESSION_MATCHER)],
     BeforeAgent: [make('inbox', '*')],
     AfterTool: [make('event', TOOL_MATCHER), make('inbox', TOOL_MATCHER)],

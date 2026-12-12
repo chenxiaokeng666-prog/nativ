@@ -9,6 +9,8 @@ export const ANTIGRAVITY_HOOK_KEY = 'nativ';
 
 // Antigravity tool names (docs/provider-clis.md): every shell and file write must reach the check.
 const WRITE_MATCHER = 'run_command|write_file|write_to_file|replace_file_content|multi_replace_file_content';
+const READ_MATCHER = 'view_file|grep_search|find_by_name|list_dir';
+const CHECK_MATCHER = `${WRITE_MATCHER}|${READ_MATCHER}`;
 
 /** First word of a hook command, without quotes. */
 export function firstToken(command: string): string {
@@ -38,7 +40,7 @@ export function antigravityHookEntry(desired: DesiredClaudeConfig): Json {
   return {
     enabled: true,
     SessionStart: [make('context')],
-    PreToolUse: grouped('check', WRITE_MATCHER),
+    PreToolUse: grouped('check', CHECK_MATCHER),
     PostToolUse: grouped('event', '.*'),
     PreInvocation: [make('inbox')],
     Stop: [make('inbox'), make('event')],
