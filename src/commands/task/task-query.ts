@@ -118,8 +118,30 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
     else printReady(r);
     return;
   }
+  if (planIsEmpty(getPlanPath(targetDirArg).planPath)) return printNoTasks(options.json);
   if (options.json) console.log(JSON.stringify(nextStatusJson(r)));
   else printNextState(r);
+}
+
+const NO_TASKS_NEXT = [
+  'nativ task quick "<goal>" --files "<glob>" --check "<command>"',
+  'nativ task add ...',
+];
+
+function planIsEmpty(planPath: string) {
+  const plan = loadPlan(planPath, { silent: true });
+  return !plan || plan.milestones.every((m) => m.tasks.length === 0);
+}
+
+/** An empty plan is a normal state in light mode: exit 0 and say how to add work. */
+function printNoTasks(json?: boolean) {
+  if (json) {
+    console.log(JSON.stringify({ ready: false, reason: 'NO_TASKS', next: NO_TASKS_NEXT }));
+    return;
+  }
+  console.log(pc.bold(pc.yellow('\nNo tasks yet. Add one:')));
+  for (const cmd of NO_TASKS_NEXT) console.log(`  ${cmd}`);
+  console.log();
 }
 
 type NextOk = Extract<Awaited<ReturnType<typeof nextTask>>, { ok: true }>;

@@ -36,6 +36,8 @@ export interface TaskAddOptions {
   files?: string | string[];
   description?: string;
   fastPath?: boolean;
+  /** Set only by task quick. */
+  origin?: 'quick';
   /** Dependency task IDs, comma-separated or as an array. */
   deps?: string | string[];
   notes?: string;
