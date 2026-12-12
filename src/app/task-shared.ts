@@ -120,7 +120,7 @@ export type CompleteResult =
   | { ok: false; code: 'verify_failed'; reason: string; failure: VerifyFailure; blocked?: BlockResult }
   | { ok: false; code: 'skip_blocked'; reason: string; status: string }
   | { ok: false; code: 'changed'; reason: string; info: CompleteInfo }
-  | (Refused & { code: 'not_found' | 'dropped' | 'blocked' | 'claim' | 'unreadable' });
+  | (Refused & { code: 'not_found' | 'dropped' | 'blocked' | 'claim' | 'unreadable' | 'no_change' });
 
 export interface VerifyFailure {
   taskId: string;
