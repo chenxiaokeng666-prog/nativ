@@ -1,4 +1,9 @@
-import { resolveMainRoot, resolveState, statePath, ROLE_TABLE } from '../modules/state/index.js';
+import {
+  loadPlan, resolveMainRoot, resolveState, statePath, ROLE_TABLE,
+} from '../modules/state/index.js';
+import { scoreTasksOf } from '../modules/gate/index.js';
+import { lessonBaseline, readEvents, scoresWithRollup } from '../modules/insights/index.js';
+import type { BaselineTask } from '../modules/insights/index.js';
 import {
   appendDigest, decidePlanChange, isCanary, isRefusal, placeCanaryAfterDecision, recordCanaryDecision,
   resolveEscalation, runDecideChecks,
@@ -45,6 +50,28 @@ export function settleCandidate(root: string, learningId: string, decision: stri
   saveCandidates(file, rejectCandidate(store, cand.fingerprint, now));
 }
 
+/** Earlier first-try results, with the files each task was meant to change. */
+function baselineTasks(root: string): BaselineTask[] {
+  const plan = loadPlan(statePath(resolveState(root), 'plan'));
+  if (!plan) return [];
+  const planTasks = scoreTasksOf(plan);
+  const files = new Map(planTasks.map((t) => [t.id, t.targetFiles]));
+  const scores = scoresWithRollup(root, readEvents(root).events, planTasks);
+  return scores.filter((s) => s.attempts.length > 0).map((s) => ({
+    role: s.doer.role,
+    files: files.get(s.taskId) ?? [],
+    finishedAt: s.attempts[s.attempts.length - 1].at,
+    firstTry: s.firstTry,
+  }));
+}
+
+function baselineOf(root: string, id: string, approve: boolean): number {
+  const lesson = loadLearnings(root).learnings.find((l) => l.id === id);
+  if (!approve || !lesson?.role) return 0; // nativ-allow-fallback
+  const query = { role: lesson.role, files: lesson.files ?? [], before: new Date().toISOString() };
+  return lessonBaseline(baselineTasks(root), query);
+}
+
 type Outcome = { error: string } | { summary: string; digestKind?: DigestKind };
 
 const fail = (text: string): Rendered => ({ lines: [{ text: `✖ ${text}`, err: true }], failed: true });
@@ -72,7 +99,8 @@ function applyKind(root: string, kind: DecideKind, i: DecideInput): Outcome {
   const approve = i.decision === 'approve';
   const status = approve ? 'approved' : 'rejected';
   if (kind === 'lesson') {
-    const res = decideLearning(root, i.id, status, i.reason, undefined, undefined, decider);
+    const baseline = baselineOf(root, i.id, approve);
+    const res = decideLearning(root, i.id, status, i.reason, undefined, undefined, decider, baseline);
     if (typeof res === 'string') return { error: res };
     settleCandidate(root, i.id, i.decision);
     return { summary: `${status} lesson: ${res.insight}`, digestKind: 'lesson' };
