@@ -81,6 +81,7 @@ export async function escalateTask(
         summary,
         details: input.details || '',
         affectedContracts: affected,
+        stage: 'pm',
         status: 'pending_review',
       }),
       { style: 'sequential', position: 'last', projectName: plan.projectName },
