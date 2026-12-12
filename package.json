@@ -23,7 +23,7 @@
     "bundle-plugin": "node scripts/bundle-plugin.mjs",
     "watch": "tsc -w",
     "prepare": "npm run build",
-    "prepublishOnly": "npm run build && node scripts/sync-plugin.mjs --check",
+    "prepublishOnly": "npm run build && node scripts/sync-plugin.mjs --check && npm run bundle-plugin && node scripts/check-plugin-paths.mjs",
     "start": "node bin/cli.js",
     "test": "node tests/run-all.mjs"
   },
