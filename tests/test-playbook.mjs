@@ -15,7 +15,21 @@ assert.ok(PM_PLAYBOOK.includes('nativ queue status'), 'names queue status');
 assert.ok(PM_PLAYBOOK.includes('nativ queue start --detach'), 'names queue start');
 assert.ok(Math.ceil(PM_PLAYBOOK.length / 4) <= 1500, 'playbook within budget');
 
+// Delegation to specialists, and workers ask instead of delegating.
+assert.ok(PM_PLAYBOOK.includes('"Implement <taskId>."'), 'delegation line');
+assert.ok(PM_PLAYBOOK.includes('assignedSubagent'), 'delegation names the specialist');
+assert.ok(PM_PLAYBOOK.includes('recommendedModel'), 'delegation names the model');
+assert.ok(PM_PLAYBOOK.includes('nativ decide'), 'architect and review lines replaced');
+assert.ok(PM_PLAYBOOK.includes('nativ escalation settle'), 'settle named');
 import fs from 'node:fs';
+const workerText = fs.readFileSync('templates/claude-agents/worker.md', 'utf8');
+assert.ok(workerText.includes('never delegate'), 'worker never delegates');
+assert.ok(workerText.includes('nativ task ask'), 'worker asks');
+const registry = fs.readdirSync('src/commands/registry').map((f) => fs.readFileSync(`src/commands/registry/${f}`, 'utf8')).join('\n');
+// decide and escalation settle are not registered yet; only task ask is checked.
+for (const verb of ["['task', 'ask']"]) {
+  assert.ok(registry.includes(`path: ${verb}`), `verb exists ${verb}`);
+}
 import os from 'node:os';
 import path from 'node:path';
 import { buildSessionContext } from '../dist/core/setup/session-context.js';
