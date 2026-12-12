@@ -11,7 +11,9 @@ process.env.NATIV_PROVIDER_CHILD = '1';
 const project = makeExternalProject({ register: false });
 const { repo, home } = project;
 const state = await import('../src/modules/state/index.ts');
-const { migrateCopy, planRemoveOld, applyRemoveOld, defaultTrash, makeTrash, moveInto } = await import('../src/app/index.ts');
+const { migrateCopy, planRemoveOld, applyRemoveOld, defaultTrash, makeTrash, moveInto } =
+  await import('../src/app/index.ts');
+const { isTypedYes } = await import('../src/commands/migrate.ts');
 const { applyBlock, removeBlock } = await import('../src/core/setup/gitignore-block.ts');
 const { LEGACY_DIRS, STATE_NAMES, clearProjectId, resolveState } = state;
 
@@ -108,6 +110,12 @@ const copying = { rename: failing.rename, copy: (from, to) => fs.cpSync(from, to
 moveInto(keep, path.join(project.tmp, 'dest3'), copying);
 assert.equal(fs.readFileSync(path.join(project.tmp, 'dest3', 'keep', 'f.txt'), 'utf8'), 'safe');
 assert.equal(fs.existsSync(keep), false);
+
+// Only the exact typed word "yes" proceeds.
+for (const no of ['y', 'Y', 'YES', 'Yes', '', '  ', 'yes please', 'yess', 'no']) {
+  assert.equal(isTypedYes(no), false, no);
+}
+for (const ok of ['yes', ' yes ', 'yes\n']) assert.equal(isTypedYes(ok), true);
 
 // Policy: the option is human-only.
 assert.ok(state.HUMAN_ONLY_OPTIONS.some((o) => o.command === 'migrate' && o.flag === '--remove-old'));

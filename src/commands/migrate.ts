@@ -2,7 +2,8 @@
 import path from 'node:path';
 import pc from 'picocolors';
 import { migrateDryRun, migrateCopy, migrateVerify, planRemoveOld, applyRemoveOld } from '../modules/app/index.js';
-import { refuseHeadless, confirm } from '../modules/gate/index.js';
+import readline from 'node:readline/promises';
+import { refuseHeadless } from '../modules/gate/index.js';
 
 export interface MigrateOptions {
   dryRun?: boolean;
@@ -44,6 +45,20 @@ function printVerify(options: MigrateOptions, dir: string): void {
   if (!report.ok) process.exitCode = 1;
 }
 
+/** Only the exact lowercase word "yes" (spaces around it ignored) allows the move. */
+export function isTypedYes(answer: string): boolean {
+  return answer.trim() === 'yes';
+}
+
+async function askTypedYes(question: string): Promise<boolean> {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return isTypedYes(await rl.question(question));
+  } finally {
+    rl.close();
+  }
+}
+
 async function removeOld(dir: string): Promise<void> {
   if (refuseHeadless('nativ migrate --remove-old')) return;
   const plan = planRemoveOld(dir);
@@ -51,7 +66,7 @@ async function removeOld(dir: string): Promise<void> {
   console.log(`Verified ${plan.checked} files. These will be moved to the trash:`);
   plan.paths.forEach((p) => console.log(`  ${p}`));
   console.log('The nativ block in .gitignore will be removed; your own lines stay.');
-  if (!(await confirm('Type yes to continue: '))) return fail('Not confirmed; nothing was moved.');
+  if (!(await askTypedYes('Type yes to continue: '))) return fail('Not confirmed; nothing was moved.');
   applyRemoveOld(plan);
   console.log(pc.green('✔ Old folders moved to the trash; state is now served from outside.'));
 }
