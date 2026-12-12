@@ -42,6 +42,11 @@ const forProj = m.installedPluginsFor(root, '/proj1');
 assert.deepEqual(forProj.map((r) => r.installPath), ['/p/a1', '/p/a2']);
 assert.deepEqual(m.installedPluginsFor(root).map((r) => r.installPath), ['/p/a1']);
 
+// Project path case: ignored on win32 only
+const has = (list) => list.some((r) => r.installPath === '/p/a2');
+assert.equal(has(m.installedPluginsFor(root, '/PROJ1', 'win32')), true);
+assert.equal(has(m.installedPluginsFor(root, '/PROJ1', 'linux')), false);
+
 // Cache fallback: newest version, skip orphaned
 const cache = path.join(root, 'cache');
 for (const v of ['1.0.0', '1.10.0', '1.2.0']) fs.mkdirSync(path.join(cache, 'mk', 'p', v), { recursive: true });
