@@ -4,6 +4,7 @@ import pc from 'picocolors';
 import { isDocPath, resolveState, statePath } from '../modules/state/index.js';
 import type { StateName } from '../modules/state/index.js';
 import { isSettled } from '../modules/plan/index.js';
+import { loadSettings, isPartEnabled } from '../modules/settings/index.js';
 import type { StyleSummary } from '../modules/app/index.js';
 import {
   resolveSpecSlices, loadCodeStyle, codeStylePath, checkTask, styleStaleness,
@@ -142,11 +143,17 @@ export function validateContracts(targetDirArg?: string, options: { strict?: boo
       'setup` to add them.'));
   }
 
+  // Lite projects have no contract files, so those checks wait until contracts is on.
+  const contractsOn = isPartEnabled(loadSettings(targetDir).parts, 'contracts');
   say(pc.bold('\n2. Core Specification Contracts:'));
-  checkFile(rel('context'));
-  checkFile(rel('dbSchema'), true);
-  checkFile(rel('apiContracts'), true);
-  checkFile(rel('uiSpecs'));
+  if (contractsOn) {
+    checkFile(rel('context'));
+    checkFile(rel('dbSchema'), true);
+    checkFile(rel('apiContracts'), true);
+    checkFile(rel('uiSpecs'));
+  } else {
+    say(pc.dim('  Skipped: the contracts part is off.'));
+  }
   const plan = checkFile(rel('plan'), true);
 
   if (plan) {
@@ -198,11 +205,15 @@ export function validateContracts(targetDirArg?: string, options: { strict?: boo
   }
 
   say(pc.bold('\n3. Sub-agent Profiles:'));
-  say(pc.dim('  Core Units:'));
-  checkFile(rel('subagentsDir', 'database.md'));
-  checkFile(rel('subagentsDir', 'backend.md'));
-  checkFile(rel('subagentsDir', 'frontend.md'));
-  checkFile(rel('subagentsDir', 'qa-tester.md'));
+  if (contractsOn) {
+    say(pc.dim('  Core Units:'));
+    checkFile(rel('subagentsDir', 'database.md'));
+    checkFile(rel('subagentsDir', 'backend.md'));
+    checkFile(rel('subagentsDir', 'frontend.md'));
+    checkFile(rel('subagentsDir', 'qa-tester.md'));
+  } else {
+    say(pc.dim('  Skipped: the contracts part is off.'));
+  }
 
   say(pc.dim('  Specialized Units:'));
   const specializedProfiles = [

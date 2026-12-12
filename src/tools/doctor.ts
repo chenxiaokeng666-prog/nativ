@@ -123,8 +123,13 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
     'agent editing outside its task.' : `Role enforcement is ${mode}`);
 
   // The harness itself: guardrail overrides, secrets in agent-read files, role guides, waiting lessons
-  for (const f of checkHarnessIntegrity(root, { templatesDir: options.templatesDir })) add(f.id, f.status, f.message);
-  if (isPartEnabled(loadSettings(root).parts, 'style')) {
+  const parts = loadSettings(root).parts;
+  const isGuide = (id: string) => id.startsWith('role-guides');
+  for (const f of checkHarnessIntegrity(root, { templatesDir: options.templatesDir })) {
+    if (isGuide(f.id) && !isPartEnabled(parts, 'contracts')) continue;
+    add(f.id, f.status, f.message);
+  }
+  if (isPartEnabled(parts, 'style')) {
     for (const f of checkCodeStyle(root)) add(f.id, f.status, f.message);
   }
 
