@@ -128,6 +128,8 @@ export async function renderPlugin(root = repoRoot) {
     files.set(`${PLUGIN_DIR}/agents/${file}`, `${body.trimEnd()}\n\n## Directive\n\n${slice}\n`);
   }
 
+  files.set(`${PLUGIN_DIR}/commands/init.md`, renderInitCommand());
+
   // The skill is the canonical directive, so an installed plugin and `nativ setup` teach the same rules.
   const directive = renderDirective();
   files.set(
@@ -166,6 +168,26 @@ export async function renderPlugin(root = repoRoot) {
   );
 
   return files;
+}
+
+/** The /nativ:init slash command: one question, then the nativ_init MCP tool with a mode. */
+export function renderInitCommand() {
+  const tool = `mcp__plugin_${PLUGIN_NAME}_${PLUGIN_NAME}__nativ_init`;
+  return [
+    '---',
+    'description: Set up nativ in this project, lite or full',
+    `allowed-tools: ${tool}`,
+    '---',
+    '',
+    'Ask the user one question: lite or full?',
+    '',
+    '- lite: state only, an empty plan, no contract files. Best for quick fixes.',
+    '- full: the contract files, role guides and design bundle.',
+    '',
+    `Then call the \`${tool}\` tool with \`mode\` set to \`"lite"\` or \`"full"\`.`,
+    'Report what it printed. Do not run any shell command.',
+    '',
+  ].join('\n');
 }
 
 /** Repo-relative paths of files under plugin/ that are not in `expected`, so stale files can be reported. */

@@ -24,11 +24,11 @@ export function registerProjectTools({ targetDir, registerNativTool }: ToolConte
     'init',
     {
       description: 'Scaffold the .ai/ workflow (contracts, master plan, sub-agents, directives). Never overwrites ' +
-        'existing files.',
-      inputSchema: {},
+        'existing files. mode "lite" writes state only (empty plan, no contracts); "full" is the default.',
+      inputSchema: { mode: z.enum(['lite', 'full']).optional().describe('lite or full (default full)') },
     },
-    async () => {
-      const run = initProject(targetDir, { force: false });
+    async ({ mode }) => {
+      const run = initProject(targetDir, { force: false, lite: mode === 'lite' });
       return textResult([...run.errors, ...run.lines], run.failed);
     },
   );
