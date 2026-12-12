@@ -19,7 +19,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ [options] [command]\n\nRole-based multi-agent workflow harness: Claude Code by default, other AI\nagents pluggable\n\nOptions:\n  -V, --version                                output the version number\n  -h, --help                                   display help for command\n\nCommands:\n  init [options] [targetDir]                   Scaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code configuration in the target directory\n  setup [options] [targetDir]                  Write the Claude Code configuration (.mcp.json, .claude/settings.json, agents, AGENTS.md), merging without overwriting your own settings\n  doctor [options] [targetDir]                 Check the Claude Code integration for drift (MCP server, hooks, permissions, agents, providers) and repair it with --fix\n  checks                                       Suggest verification checks from detected check packs\n  models [options] [targetDir]                 Show provider access, available models and the model for each role\n  update [options] [targetDir]                 Refresh directives, role guides and the Claude Code configuration to the latest templates. Files you edited are kept; contracts and the plan are never touched\n  status [options] [targetDir]                 Inspect current execution progress and telemetry from .ai/master_plan.json\n  parts [options] [action] [part] [targetDir]  List, turn on or turn off the optional parts (db, queue, studio, ...)\n  where [options] [targetDir]                  Show where the project state lives, its size and mode\n  migrate [options] [targetDir]                Move project state outside the project in safe steps (dry-run, copy, verify, remove-old)\n  forget [targetDir]                           Remove the state kept outside the project (human only, interactive)\n  unsetup [targetDir]                          Remove the project files nativ wrote, after a typed yes (human only, interactive)\n  watch [options] [targetDir]                  Watch agent activity live: lanes, status and recent events\n  validate [options] [targetDir]               Verify integrity of all .ai contracts, schemas, and agent profiles\n  tasks [options] [targetDir]                  List all project tasks with optional filters (--available, --status, --milestone, --json)\n  verify [options] [taskId] [targetDir]        Execute task verification commands to prevent regressions and validate build health\n  bench [options] [targetDir]                  Run synthetic evaluation benchmarks across concurrency, invariants, verifications, and telemetry\n  profile [options] [profile] [targetDir]      Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)\n  task                                         Manage task lifecycle and JIT context slicing in .ai/master_plan.json\n  milestone                                    Move finished milestones out of .ai/master_plan.json and back\n  check                                        Checks on project files\n  design                                       Design profile tools\n  finding                                      File and list findings about completed work (no free text is stored)\n  scorecard [options] [targetDir]              First try, scope, cost and quality per role and model\n  stop [options] [targetDir]                   Ask chat-run agents to stop writing (runner children ignore it)\n  queue                                        Run the plan in the background: parallel workers, merges, milestone checks\n  learn                                        Project lessons the contracts do not capture: agents propose, a human approves\n  plan                                         Changes to the plan: agents propose, a human approves\n  escalation                                   Architect escalation verbs\n  style                                        The learned code style of this project\n  review [options] [ids...]                    Run agent reviews of pending proposals (the reviewer decides, not the caller)\n  digest                                       What agent reviews decided, with undo\n  runs                                         Recorded agent runs: list them and replay one step by step\n  hook                                         Claude Code hook entry points for role enforcement\n  worktree                                     Manage isolated git worktrees for parallel agent execution\n  db                                           Database telemetry, schema introspection, drift detection, and the local DB Studio (credentials never leave this process)\n  studio [options] [targetDir]                 Launch the local Nativ DB Studio web dashboard (alias for `db ui`)\n  test                                         Generate contract and database integrity tests from .ai/ contracts\n  triage [options] [escalationId] [targetDir]  Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending escalations: auto-resolve safe contract fixes or present a decision card\n  notify                                       Human notifications (webhook or command) for decisions and circuit-breaker trips\n  mcp [targetDir]                              Run the native MCP (Model Context Protocol) server over stdio, exposing nativ tools and .ai/ contract resources\n  help [command]                               display help for command\n"
+    "help": "Usage: nativ [options] [command]\n\nRole-based multi-agent workflow harness: Claude Code by default, other AI\nagents pluggable\n\nOptions:\n  -V, --version                                output the version number\n  -h, --help                                   display help for command\n\nCommands:\n  init [options] [targetDir]                   Scaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code configuration in the target directory\n  setup [options] [targetDir]                  Write the Claude Code configuration (.mcp.json, .claude/settings.json, agents, AGENTS.md), merging without overwriting your own settings\n  doctor [options] [targetDir]                 Check the Claude Code integration for drift (MCP server, hooks, permissions, agents, providers) and repair it with --fix\n  checks                                       Suggest verification checks from detected check packs\n  models [options] [targetDir]                 Show provider access, available models and the model for each role\n  update [options] [targetDir]                 Refresh directives, role guides and the Claude Code configuration to the latest templates. Files you edited are kept; contracts and the plan are never touched\n  status [options] [targetDir]                 Inspect current execution progress and telemetry from .ai/master_plan.json\n  skills                                       Skills found for this project and which files they match\n  parts [options] [action] [part] [targetDir]  List, turn on or turn off the optional parts (db, queue, studio, ...)\n  where [options] [targetDir]                  Show where the project state lives, its size and mode\n  migrate [options] [targetDir]                Move project state outside the project in safe steps (dry-run, copy, verify, remove-old)\n  forget [targetDir]                           Remove the state kept outside the project (human only, interactive)\n  unsetup [targetDir]                          Remove the project files nativ wrote, after a typed yes (human only, interactive)\n  watch [options] [targetDir]                  Watch agent activity live: lanes, status and recent events\n  validate [options] [targetDir]               Verify integrity of all .ai contracts, schemas, and agent profiles\n  tasks [options] [targetDir]                  List all project tasks with optional filters (--available, --status, --milestone, --json)\n  verify [options] [taskId] [targetDir]        Execute task verification commands to prevent regressions and validate build health\n  bench [options] [targetDir]                  Run synthetic evaluation benchmarks across concurrency, invariants, verifications, and telemetry\n  profile [options] [profile] [targetDir]      Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)\n  task                                         Manage task lifecycle and JIT context slicing in .ai/master_plan.json\n  milestone                                    Move finished milestones out of .ai/master_plan.json and back\n  check                                        Checks on project files\n  design                                       Design profile tools\n  finding                                      File and list findings about completed work (no free text is stored)\n  scorecard [options] [targetDir]              First try, scope, cost and quality per role and model\n  stop [options] [targetDir]                   Ask chat-run agents to stop writing (runner children ignore it)\n  queue                                        Run the plan in the background: parallel workers, merges, milestone checks\n  learn                                        Project lessons the contracts do not capture: agents propose, a human approves\n  plan                                         Changes to the plan: agents propose, a human approves\n  escalation                                   Architect escalation verbs\n  style                                        The learned code style of this project\n  review [options] [ids...]                    Run agent reviews of pending proposals (the reviewer decides, not the caller)\n  digest                                       What agent reviews decided, with undo\n  runs                                         Recorded agent runs: list them and replay one step by step\n  hook                                         Claude Code hook entry points for role enforcement\n  worktree                                     Manage isolated git worktrees for parallel agent execution\n  db                                           Database telemetry, schema introspection, drift detection, and the local DB Studio (credentials never leave this process)\n  studio [options] [targetDir]                 Launch the local Nativ DB Studio web dashboard (alias for `db ui`)\n  test                                         Generate contract and database integrity tests from .ai/ contracts\n  triage [options] [escalationId] [targetDir]  Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending escalations: auto-resolve safe contract fixes or present a decision card\n  notify                                       Human notifications (webhook or command) for decisions and circuit-breaker trips\n  mcp [targetDir]                              Run the native MCP (Model Context Protocol) server over stdio, exposing nativ tools and .ai/ contract resources\n  help [command]                               display help for command\n"
   },
   {
     "name": "nativ init",
@@ -557,6 +557,122 @@
       }
     ],
     "help": "Usage: nativ status [options] [targetDir]\n\nInspect current execution progress and telemetry from .ai/master_plan.json\n\nOptions:\n  -t, --telemetry  Display token usage, duration, and cost estimation telemetry\n  --json           Output project status and telemetry as JSON (compact)\n  --full           With --json, include every milestone task and per-task\n                   telemetry\n  -h, --help       display help for command\n"
+  },
+  {
+    "name": "nativ skills",
+    "aliases": [],
+    "description": "Skills found for this project and which files they match",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ skills [options] [command]\n\nSkills found for this project and which files they match\n\nOptions:\n  -h, --help                         display help for command\n\nCommands:\n  list [options] [targetDir]         List the skills found for this project and\n                                     the skill map\n  map [options] <skill> [targetDir]  Map a skill to file globs so matching\n                                     tasks get it\n  unmap <skill> [targetDir]          Remove every skill map rule of a skill\n  help [command]                     display help for command\n"
+  },
+  {
+    "name": "nativ skills list",
+    "aliases": [],
+    "description": "List the skills found for this project and the skill map",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output the result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ skills list [options] [targetDir]\n\nList the skills found for this project and the skill map\n\nOptions:\n  --json      Output the result as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ skills map",
+    "aliases": [],
+    "description": "Map a skill to file globs so matching tasks get it",
+    "arguments": [
+      {
+        "name": "skill",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--files <globs>",
+        "description": "Comma-separated file globs",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--role <role>",
+        "description": "Only tasks of this role",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ skills map [options] <skill> [targetDir]\n\nMap a skill to file globs so matching tasks get it\n\nOptions:\n  --files <globs>  Comma-separated file globs\n  --role <role>    Only tasks of this role\n  -h, --help       display help for command\n"
+  },
+  {
+    "name": "nativ skills unmap",
+    "aliases": [],
+    "description": "Remove every skill map rule of a skill",
+    "arguments": [
+      {
+        "name": "skill",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [],
+    "help": "Usage: nativ skills unmap [options] <skill> [targetDir]\n\nRemove every skill map rule of a skill\n\nOptions:\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ parts",

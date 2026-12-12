@@ -17,6 +17,7 @@ const OWNERS = {
   config: ['src/modules/settings/settings-write.ts'],
   checkProofs: ['src/core/packs/pack-proof.ts'],
   learnings: ['src/core/learnings.ts'],
+  skillMap: ['src/core/skills/skill-map.ts'],
   planChanges: ['src/core/plan-changes.ts'],
   dbSchema: ['src/governor/patch-applier.ts'],
   apiContracts: ['src/governor/patch-applier.ts'],
