@@ -10,6 +10,14 @@ console.log('--- Chat spawn events ---');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-spawn-'));
 fs.mkdirSync(path.join(root, '.ai'));
+fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), JSON.stringify({
+  version: '1.0.0', projectName: 'p', lastUpdated: new Date().toISOString(),
+  overallStatus: 'in_progress', activeMilestoneId: 'm1',
+  milestones: [{ id: 'm1', name: 'M', status: 'in_progress', tasks: [{
+    id: 'task-7', title: 'T', description: 'd', assignedSubagent: 'backend', dependencies: [],
+    targetFiles: [], status: 'pending', verificationCommand: '', notes: '',
+  }] }],
+}));
 const wt = path.join(root, '.worktrees', 'task-task-7');
 fs.mkdirSync(wt, { recursive: true });
 const KEY = 'sk-abcdefghijklmnopqrstuvwxyz0123456789ABCD';
@@ -29,7 +37,7 @@ const events = () => readEvents(root).events;
 try {
   const out = await call({
     tool_name: 'Agent', tool_use_id: 'toolu_1', agent_id: 'ag1', agent_type: 'worker',
-    tool_input: { subagent_type: 'explorer', model: 'haiku', prompt: 'PROMPT', description: 'DESC' },
+    tool_input: { subagent_type: 'explorer', model: 'haiku', prompt: 'task-9917', description: 'DESC' },
   });
   assert.equal(out, '', 'no hook output for a spawn');
   let ev = events();
@@ -41,10 +49,10 @@ try {
   assert.deepEqual(ev[0].data, { name: 'Agent', ok: true, spawn: { agentType: 'explorer', model: 'haiku' } });
   assert.equal('task' in ev[0], false);
   const raw = JSON.stringify(ev);
-  for (const s of ['PROMPT', 'DESC', 'toolu_1']) assert.ok(!raw.includes(s), s);
+  for (const s of ['task-9917', 'DESC', 'toolu_1']) assert.ok(!raw.includes(s), s);
   console.log('  ok PreToolUse Agent appends one spawn event');
 
-  await call({ tool_name: 'Task', cwd: wt, tool_input: { subagent_type: 'worker' } });
+  await call({ tool_name: 'Task', cwd: wt, tool_input: { subagent_type: 'worker', prompt: 'Implement task-7.' } });
   ev = events();
   assert.equal(ev.length, 2);
   assert.deepEqual(ev[1].data, { name: 'Task', ok: true, spawn: { agentType: 'worker' } });

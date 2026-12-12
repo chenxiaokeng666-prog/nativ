@@ -1,8 +1,11 @@
 import { planStore } from '../../modules/plan/index.js';
+import { ROLE_TABLE } from '../../modules/state/index.js';
 import type { MasterPlan, MasterPlanTask } from '../../modules/state/index.js';
 
 // Roles that take an id (task, milestone or escalation) instead of a task brief.
-const ID_ROLES = ['architect', 'verifier', 'explorer', 'researcher', 'documenter'];
+const ID_ROLES = ROLE_TABLE
+  .filter((r) => r.kind === 'harness' && r.agentFile && r.id !== 'worker')
+  .map((r) => r.id);
 // Read-only helper types that may take free text; matched on the bare name.
 const FREE_TEXT_TYPES = ['Explore', 'Plan', 'claude-code-guide', 'web-fetch', 'statusline-setup'];
 const BRIEF = /^Implement (\S+)\.$/;

@@ -76,7 +76,7 @@ assert.equal(broken, '');
 
 // helper model guard
 const spawn = (model) => ({
-  ...claude('Agent', { subagent_type: 'general', model }),
+  ...claude('Agent', { subagent_type: 'Explore', model }),
   agent_type: 'worker',
   session_id: 's1',
   agent_id: 'a1',
