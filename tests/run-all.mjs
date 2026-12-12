@@ -12,7 +12,7 @@ const NODE_SUITES = [
   'profiles', 'task-router', 'task-fields', 'design-templates', 'spec-slices', 'learnings', 'contract-generator',
   'verify-gatekeeper', 'mcp-server', 'data-studio', 'fragmented-env', 'env-example-detection', 'contract-governor',
   'worktree-lifecycle', 'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',
-  'task-claims', 'where-forget', 'migrate', 'migrate-cleanup',
+  'task-claims',
   'telemetry-engine', 'read-output-size', 'benchmark-suite', 'identity', 'activity-spawn-event',
   'event-log', 'activity-normalize', 'hook-event', 'activity-hooks-setup', 'activity-gate-events',
   'activity-bridge', 'activity-lanes', 'activity-git-changes', 'watch-render', 'activity-feed',
@@ -41,7 +41,7 @@ const NODE_SUITES = [
   'scorecard-fold', 'scorecard-refresh', 'scorecard-rollup', 'status-scorecard', 'stop-flag',
   'studio-scorecard-api', 'supervisor-pause', 'task-fixes', 'telemetry-attempts', 'triage-calibration',
   'undo-combined', 'verify-attempt-facts', 'verify-timeout-wiring', 'verify-timeout',
-  'violation-attribution', 'worktree-escape', 'worktree-outside',
+  'violation-attribution', 'worktree-escape',
   'usage-window', 'scorecard-unstarted', 'scorecard-not-recorded', 'helper-attribution',
   'helper-lanes', 'score-tasks-completed', 'queue-owner-controls',
   'holder-preference', 'model-discovery', 'model-prices', 'model-tiers', 'models-command',
@@ -73,6 +73,7 @@ const NODE_SUITES = [
   'hook-read-matcher',
 ];
 const TSX_SUITES = [
+  'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
   'plan-store', 'escalation-store', 'settings-write', 'parts', 'part-gate',
   'part-gate-all', 'parts-command',
   'parts-templates',

@@ -673,7 +673,7 @@ try {
   const denied = [
     ['cat .env', /Secret files/],
     ['cat ./config/.env.local', /Secret files/],
-    ['cat server.key', /Secret files/],
+    ['cat server.key', /local settings or key file read/],
     ['echo $(whoami)', /substitution/],
     ['echo `whoami`', /substitution/],
     ['curl https://example.com', /allowlist/],
