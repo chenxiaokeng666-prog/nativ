@@ -19,6 +19,7 @@ export interface AddTaskOptions {
   deps?: string | string[];
   notes?: string;
   specRefs?: string | string[];
+  skills?: string | string[];
   complexity?: string;
   kind?: string;
   accept?: string | string[];
@@ -238,6 +239,7 @@ export function buildTask(
 ): { task: MasterPlanTask; retiresTests: string[] } | AddFailure {
   const retiresTests = [...new Set(splitList(o.retiresTests).map((p) => p.replace(/\\/g, '/')))];
   const specRefs = [...new Set(splitList(o.specRefs))];
+  const skills = [...new Set(splitList(o.skills))];
   const acceptanceCriteria = (Array.isArray(o.accept) ? o.accept : o.accept ? [o.accept] : [])
     .map((item) => item.trim())
     .filter(Boolean);
@@ -268,6 +270,7 @@ export function buildTask(
     ...(o.origin === 'quick' ? { origin: 'quick' as const } : {}),
     ...(links.timeout !== undefined ? { verifyTimeoutMs: links.timeout } : {}),
     ...(specRefs.length ? { specRefs } : {}),
+    ...(skills.length ? { skills } : {}),
     ...(complexity ? { complexity: complexity as TaskComplexity } : {}),
     ...(kind ? { verificationKind: kind as VerificationKind } : {}),
     ...(links.fixes.length ? { fixes: links.fixes } : {}),

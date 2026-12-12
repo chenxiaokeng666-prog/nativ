@@ -43,6 +43,8 @@ export interface TaskAddOptions {
   notes?: string;
   /** Spec refs, comma-separated or as an array. */
   specRefs?: string | string[];
+  /** Skill names, comma-separated or as an array. */
+  skills?: string | string[];
   /** simple | standard | complex. */
   complexity?: string;
   /** unit | integration | static-config | docs | probe | manual. */

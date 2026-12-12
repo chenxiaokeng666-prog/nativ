@@ -52,6 +52,9 @@ const RETIRES: OptionSpec = {
   flags: '--retires-tests <paths>',
   help: 'Comma-separated tests/ files the task may delete ("" clears)',
 };
+const SKILLS: OptionSpec = {
+  flags: '--skills <names>', help: 'Replace the comma-separated skill names (empty clears)',
+};
 const NOTES: OptionSpec = { flags: '--notes <text>', help: 'Replace the task notes' };
 const VERIFY_TIMEOUT: OptionSpec = {
   flags: '--verify-timeout <ms>', help: 'Gate time limit in ms, 1000 to 3600000', parser: INT,
@@ -145,7 +148,7 @@ export const PLAN_RECORDS: CommandRecord[] = [
       { flags: '--reason <why>', help: 'Why the plan changes (required)' },
       ADD_DEPS, REMOVE_DEPS,
       { flags: '--set-deps <ids>', help: 'Replace the dependency list' },
-      ADD_FILES, RETIRES, NOTES, VERIFY_TIMEOUT, VERIFY, RELEASE, STORED_JSON,
+      ADD_FILES, RETIRES, SKILLS, NOTES, VERIFY_TIMEOUT, VERIFY, RELEASE, STORED_JSON,
     ],
     load: async () => (await planMod()).runPlanEdit as Fn,
   }),

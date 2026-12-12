@@ -65,6 +65,7 @@ function changeLines(c: PlanChange): string[] {
   if (b.removeDependencies) lines.push(`remove dependencies ${b.removeDependencies.join(', ')}`);
   if (b.addTargetFiles) lines.push(`add target files ${b.addTargetFiles.join(', ')}`);
   if (b.retiresTests) lines.push(`retires tests ${b.retiresTests.join(', ') || '(none)'}`);
+  if (b.skills) lines.push(`skills become ${b.skills.join(', ') || '(none)'}`);
   if (b.release) lines.push('release: blocked to pending');
   if (b.notes !== undefined) lines.push(`notes become: ${b.notes}`);
   if (b.verifyTimeoutMs !== undefined) lines.push(`gate time limit becomes ${b.verifyTimeoutMs} ms`);
@@ -205,6 +206,7 @@ export interface PlanEditOptions {
   addDeps?: string;
   removeDeps?: string;
   setDeps?: string;
+  skills?: string;
   addFiles?: string;
   retiresTests?: string;
   notes?: string;
@@ -223,6 +225,7 @@ export async function runPlanEdit(taskId: string, targetDirArg?: string, options
     setDependencies: options.setDeps === undefined ? undefined : ids(options.setDeps) ?? [],
     addTargetFiles: ids(options.addFiles),
     retiresTests: retiresOf(options.retiresTests),
+    skills: retiresOf(options.skills),
     notes: options.notes,
     verifyTimeoutMs: options.verifyTimeout,
     verificationCommand: options.verify,

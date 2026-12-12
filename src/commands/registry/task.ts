@@ -107,6 +107,7 @@ export const TASK_RECORDS: CommandRecord[] = [
       },
       { flags: '--deps <ids>', help: 'Comma-separated dependency task IDs' },
       { flags: '--spec-refs <refs>', help: 'Comma-separated spec anchors, e.g. ui_specs.md#appointment-list' },
+      { flags: '--skills <names>', help: 'Comma-separated skill names the worker should load' },
       { flags: '--complexity <level>', help: 'Task complexity: simple, standard or complex' },
       { flags: '--kind <kind>', help: 'Verification kind: unit, integration, static-config, docs, probe or manual' },
       { flags: '--notes <text>', help: 'Task notes (required with --kind manual)' },
