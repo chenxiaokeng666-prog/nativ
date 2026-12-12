@@ -2,10 +2,10 @@ import path from 'node:path';
 import {
   gitChangedFiles,
   loadShippedPacks,
-  runQuickChecks,   suggestChecks,
+  runQuickChecks,
+  suggestChecks,
   tryCheck,
 } from '../modules/gate/index.js';
-
 export interface ChecksSuggestOptions {
   files?: string;
   json?: boolean;
@@ -46,12 +46,16 @@ export interface CheckQuickOptions {
 }
 
 /** Runs per-file pack checks on changed files; no proof, no task completion. */
-export function runCheckQuick(targetDirArg?: string, options: CheckQuickOptions = {}) {
+export function runCheckQuick(
+  targetDirArg?: string,
+  options: CheckQuickOptions = {},
+  packs: ReturnType<typeof loadShippedPacks> =loadShippedPacks(),
+) {
   const root = path.resolve(targetDirArg ?? process.cwd());
   const files = options.files ? options.files.split(',').map((f) => f.trim()) : undefined;
   let results: ReturnType<typeof runQuickChecks> = [];
   try {
-    results = runQuickChecks(root, loadShippedPacks(), files ?? gitChangedFiles(root));
+    results = runQuickChecks(root, packs, files ?? gitChangedFiles(root));
   } catch (err) {
     console.error((err as Error).message);
     process.exitCode = 1;

@@ -1,5 +1,6 @@
 // Quick per-file checks: substitution, quoting and the no-match case.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,6 +32,19 @@ try {
   console.error = () => {};
   runCheckQuick(tmp, {});
   console.error = origErr;
+  assert.equal(process.exitCode, 1);
+  process.exitCode = prev;
+  // Real git repo: failing per-file check sets exit code; deleted files are skipped.
+  const git = (...a) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: tmp });
+  git('init', '-q');
+  fs.writeFileSync(path.join(tmp, 'gone.txt'), 'x');
+  fs.writeFileSync(path.join(tmp, 'keep.txt'), 'x');
+  git('add', '.');
+  git('commit', '-q', '-m', 'init');
+  fs.rmSync(path.join(tmp, 'gone.txt'));
+  fs.writeFileSync(path.join(tmp, 'keep.txt'), 'y');
+  assert.deepEqual(gitChangedFiles(tmp), ['keep.txt']);
+  runCheckQuick(tmp, {}, [mk('node -e "process.exit(2)" {files}', true)]);
   assert.equal(process.exitCode, 1);
   process.exitCode = prev;
 } finally {

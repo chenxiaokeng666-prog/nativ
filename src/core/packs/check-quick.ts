@@ -25,7 +25,7 @@ export function gitChangedFiles(root: string): string[] {
     }
     return res.stdout ?? '';
   };
-  const lines = `${run(['diff', '--name-only', 'HEAD'])}\n${run(['ls-files', '--others', '--exclude-standard'])}`;
+  const lines = `${run(['diff', '--name-only', '--diff-filter=d', 'HEAD'])}\n${run(['ls-files', '--others', '--exclude-standard'])}`;
   return [...new Set(lines.split('\n').map((l) => l.trim()).filter(Boolean))];
 }
 
@@ -44,7 +44,8 @@ export function runQuickChecks(
       if (!check.perFile) continue;
       if (check.requires && !matchesDetect(root, check.requires)) continue;
       const command = check.command.replaceAll('{pm}', pm).replaceAll('{files}', quoted);
-      const run = spawnSync(command, { cwd: root, shell: true, stdio: 'inherit' });
+      const timeout = check.timeoutSeconds ? check.timeoutSeconds * 1000 : undefined;
+      const run = spawnSync(command, { cwd: root, shell: true, stdio: 'inherit', timeout });
       out.push({ pack: pack.id, check: check.id, command, pass: run.status === 0 });
     }
   }
