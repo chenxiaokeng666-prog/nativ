@@ -55,7 +55,7 @@ const textRun = await runDoctorChecks(root, { safety, hasBinary: () => false });
 const text = textRun.lines.join('\n').replace(/\u001b\[[0-9;]*m/g, '');
 assert.match(text, /risk: .*allow "Bash\(\*\)"/);
 assert.match(text, /risk: .*nforcement/);
-assert.match(text, /warn: /);
+assert.match(text, /^\s*⚠ warn: credentials\.json looks like a credential file/m);
 const jsonRun = await runDoctorChecks(root, { safety, hasBinary: () => false, json: true });
 const parsed = JSON.parse(jsonRun.lines[0]);
 assert.equal(parsed.checks.find((c) => c.id === 'safety:broad-allow').severity, 'risk');

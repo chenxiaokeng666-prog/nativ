@@ -18,7 +18,10 @@ assert.deepEqual(
   ['plugin-disabled'],
 );
 
-const all = checkPluginHooks({ pluginHooks: null, settings: [{ disableAllHooks: true, enabledPlugins: { 'nativ@x': false } }] });
+const all = checkPluginHooks({
+  pluginHooks: null,
+  settings: [{ disableAllHooks: true, enabledPlugins: { 'nativ@x': false } }],
+});
 assert.equal(all.length, 3);
 for (const f of all) {
   assert.equal(f.severity, 'error');

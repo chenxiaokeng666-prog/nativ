@@ -13,7 +13,8 @@ import { checkCodeStyle } from '../modules/contracts/index.js';
 import { createProviders, providerCooldownRemaining } from '../modules/execution/index.js';
 import type { ProviderDeps } from '../modules/execution/index.js';
 import {
-  safetyChecks, accessChecks, checkAntigravityHooks, claudePluginChecks, hasClaudeProjectFiles, defaultMcpList, defaultRunVersion, analyzeMcpList, legacyKeyChecks,
+  safetyChecks, accessChecks, checkAntigravityHooks, claudePluginChecks, hasClaudeProjectFiles,
+  defaultMcpList, defaultRunVersion, analyzeMcpList, legacyKeyChecks,
 } from './doctor-checks.js';
 import type { DoctorCheck, SafetyOptions } from './doctor-checks.js';
 
