@@ -1,0 +1,101 @@
+import { resolveMainRoot, resolveState, statePath, ROLE_TABLE } from '../modules/state/index.js';
+import { appendDigest, decidePlanChange, isRefusal, resolveEscalation } from '../modules/governance/index.js';
+import type { DigestKind } from '../modules/governance/index.js';
+import { consumeGrant, credentialStoreKey, REFUSAL } from '../modules/guards/index.js';
+import type { KeyProvider } from '../modules/guards/index.js';
+import { decideLearning } from '../modules/learning/index.js';
+import type { Rendered } from './task-text.js';
+
+type Decider = NonNullable<Parameters<typeof decideLearning>[6]>;
+/** The style store is an optional module, so the CLI hands it in. */
+export type StyleDecider = (root: string, rule: string, follow: string, decider: Decider) => unknown;
+
+export const DECIDE_KINDS = ['lesson', 'plan-change', 'style', 'escalation'] as const;
+export type DecideKind = (typeof DECIDE_KINDS)[number];
+export const MAX_DECIDE_REASON = 300;
+
+export interface DecideInput {
+  kind: string;
+  id: string;
+  decision: string;
+  dir?: string;
+  goal?: string; serves?: string; source?: string; risk?: string; reason?: string;
+  grantKey?: KeyProvider;
+  styleDecider?: StyleDecider;
+  /** The command words after "decide", as the hook saw them; defaults to the process arguments. */
+  args?: string;
+}
+
+type Outcome = { error: string } | { summary: string; digestKind?: DigestKind };
+
+const fail = (text: string): Rendered => ({ lines: [{ text: `✖ ${text}`, err: true }], failed: true });
+
+function pmDecider(): Decider {
+  const pm = ROLE_TABLE.find((r) => r.id === 'pm');
+  if (!pm) throw new Error('role table has no pm row');
+  return { kind: 'agent', role: 'pm', provider: 'nativ', model: 'pm' };
+}
+
+function grantArgs(i: DecideInput): string {
+  if (i.args !== undefined) return i.args;
+  const at = process.argv.indexOf('decide');
+  return at < 0 ? `${i.kind} ${i.id} ${i.decision}` : process.argv.slice(at + 1).join(' ');
+}
+
+function applyKind(root: string, kind: DecideKind, i: DecideInput): Outcome {
+  const decider = pmDecider();
+  const approve = i.decision === 'approve';
+  const status = approve ? 'approved' : 'rejected';
+  if (kind === 'lesson') {
+    const res = decideLearning(root, i.id, status, i.reason, undefined, undefined, decider);
+    if (typeof res === 'string') return { error: res };
+    return { summary: `${status} lesson: ${res.insight}`, digestKind: 'lesson' };
+  }
+  if (kind === 'plan-change') {
+    const res = decidePlanChange(root, i.id, status, { note: i.reason, decider });
+    if (isRefusal(res)) return { error: res.message };
+    return { summary: `${status} plan change ${i.id} for ${res.taskId}`, digestKind: 'plan_change' };
+  }
+  if (kind === 'style') {
+    if (!i.styleDecider) return { error: 'A style rule is decided from the CLI: nativ decide style.' };
+    try {
+      i.styleDecider(root, i.id, approve ? 'nativ' : 'codebase', decider);
+      return { summary: `Settled style rule ${i.id}`, digestKind: 'style' };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+  if (!approve) return { error: 'An escalation is settled, not rejected; use approve with --reason.' };
+  const res = resolveEscalation(root, { escalationId: i.id, notes: i.reason });
+  return res.ok ? { summary: `Resolved ${i.id}` } : { error: res.message };
+}
+
+/** The PM approves or rejects one proposal; a grant from the hook proves the caller is the PM. */
+export function decideProposal(input: DecideInput): Rendered {
+  if (!(DECIDE_KINDS as readonly string[]).includes(input.kind)) {
+    return fail(`Unknown kind "${input.kind}". Use ${DECIDE_KINDS.join(', ')}.`);
+  }
+  if (input.decision !== 'approve' && input.decision !== 'reject') {
+    return fail('Decision must be approve or reject.');
+  }
+  if ((input.reason?.length ?? 0) > MAX_DECIDE_REASON) {
+    return fail(`--reason is over ${MAX_DECIDE_REASON} characters; shorten it.`);
+  }
+  const root = resolveMainRoot(input.dir);
+  const grant = consumeGrant({
+    dir: statePath(resolveState(root), 'grants'), verb: 'decide',
+    args: grantArgs(input), keyProvider: input.grantKey ?? credentialStoreKey,
+  });
+  if (!grant.ok) return fail(REFUSAL.replace(/^Only/, 'only'));
+  const out = applyKind(root, input.kind as DecideKind, input);
+  if ('error' in out) return fail(out.error);
+  const lines = [{ text: `✔ ${out.summary}` }] as Rendered['lines'];
+  if (!out.digestKind) return { lines, failed: false };
+  const written = appendDigest(root, {
+    kind: out.digestKind, ref: input.id, summary: out.summary, decider: pmDecider(),
+    decision: input.decision === 'approve' ? 'approved' : 'rejected',
+    ...(input.reason ? { note: input.reason } : {}), undo: { before: {} },
+  });
+  if (!written.ok) lines.push({ text: `Digest not written: ${written.error}`, err: true });
+  return { lines, failed: false };
+}

@@ -14,7 +14,24 @@ import { registerPlanTools } from './tools-plan.js';
 import { registerProjectTools } from './tools-project.js';
 import { registerPartTools } from './tools-parts.js';
 
+import { captureOutput } from './capture.js';
+import { DECIDE_KINDS, decideProposal } from '../modules/app/index.js';
+import type { KeyProvider } from '../modules/guards/index.js';
+
 export { captureOutput } from './capture.js';
+
+const DECIDE_INPUT = {
+  kind: z.enum(DECIDE_KINDS), id: z.string(), decision: z.enum(['approve', 'reject']),
+  goal: z.string().optional(), serves: z.string().optional(), source: z.string().optional(),
+  risk: z.string().optional(), reason: z.string().max(300).optional(),
+};
+
+// Runs the decision and prints it; the capture turns the lines into the tool text.
+async function runDecideTool(a: any, dir: string, grantKey?: KeyProvider): Promise<void> {
+  const out = decideProposal({ ...a, dir, grantKey, args: `${a.kind} ${a.id} ${a.decision}` });
+  out.lines.forEach((l) => (l.err ? console.error(l.text) : console.log(l.text)));
+  if (out.failed) process.exitCode = 1;
+}
 export { registerMcpResources, MCP_RESOURCES } from './resources.js';
 export { ESCALATION_TYPES } from './tools-parts.js';
 
@@ -59,7 +76,7 @@ export function chooseCompleteDir(root: string, taskId: string, requested?: stri
  * Air-gap: only masked, structure-only commands are exposed. `db sync`, `db ui` and `init --force`
  * are intentionally absent, and every tool is bound to the server's project root.
  */
-export function createMcpServer(targetDirArg?: string): McpServer {
+export function createMcpServer(targetDirArg?: string, grantKey?: KeyProvider): McpServer {
   const targetDir = path.resolve(targetDirArg || process.cwd());
   const server = new McpServer({ name: 'nativ', version: packageVersion() });
 
@@ -87,6 +104,14 @@ export function createMcpServer(targetDirArg?: string): McpServer {
   registerPlanTools(ctx);
   registerProjectTools(ctx);
   registerPartTools(ctx);
+  registerNativTool(
+    'decide',
+    {
+      description: 'PM only: approve or reject a lesson, plan-change or escalation. Needs a PM grant.',
+      inputSchema: DECIDE_INPUT,
+    },
+    (a) => captureOutput(() => runDecideTool(a, targetDir, grantKey)),
+  );
 
   registerMcpResources(server, targetDir);
   const missing = [...allowedTools].filter((t) => !registered.has(t));
