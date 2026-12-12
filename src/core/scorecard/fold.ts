@@ -7,6 +7,7 @@ import type {
   Doer, TokenTotals,
 } from './types.js';
 import { Groups } from './groups.js';
+import { median, taskTime } from './time.js';
 import { SETTINGS_DEFAULTS } from '../settings/schema.js';
 
 export interface Thresholds {
@@ -149,6 +150,7 @@ function buildTasks(
     const counted = own.filter((v) => !v.data.skipped);
     const score = emptyScore(task);
     scoreAttempts(score, own);
+    score.time = taskTime(events, task.id);
     const anchor = counted[0]?.at ?? '￿';
     score.doer = doerOf(doerLane(events, task, anchor), infos);
     const kept = recorded[task.id];
@@ -207,7 +209,14 @@ function applyFixes(tasks: ScoreTask[], ctxs: Map<string, TaskCtx>): void {
 
 type ShapeMap = Map<ScorecardGroup, { issues: number; lines: number }>;
 
-function foldTasks(groups: Groups, ctxs: Map<string, TaskCtx>, strict: boolean): ShapeMap {
+type TimeMap = Map<ScorecardGroup, { wall: number[]; active: number[] }>;
+
+function foldTasks(
+  groups: Groups,
+  ctxs: Map<string, TaskCtx>,
+  strict: boolean,
+  times: TimeMap,
+): ShapeMap {
   const shape: ShapeMap = new Map();
   for (const { score, noCheck } of ctxs.values()) {
     if (score.attempts.length === 0 && score.doer.lane === null) continue;
@@ -227,6 +236,12 @@ function foldTasks(groups: Groups, ctxs: Map<string, TaskCtx>, strict: boolean):
       g.findings.low += kinds.low;
     }
     g.fixes += score.fixedBy.length;
+    if (score.time) {
+      const t = times.get(g) ?? { wall: [], active: [] };
+      t.wall.push(score.time.wallMs);
+      t.active.push(score.time.activeMs);
+      times.set(g, t);
+    }
     const total = score.lines ? score.lines.added + score.lines.removed : 0;
     if (total < MIN_SHAPE_LINES) continue;
     const acc = shape.get(g) ?? { issues: 0, lines: 0 };
@@ -235,6 +250,12 @@ function foldTasks(groups: Groups, ctxs: Map<string, TaskCtx>, strict: boolean):
     shape.set(g, acc);
   }
   return shape;
+}
+
+function applyMedians(times: TimeMap): void {
+  for (const [g, t] of times) {
+    g.time = { medianWallMs: median(t.wall), medianActiveMs: median(t.active) };
+  }
 }
 
 function foldViolations(
@@ -352,7 +373,9 @@ export function foldScorecard(
   applyFindings(events, ctxs);
   applyFixes(tasks, ctxs);
   const groups = new Groups(by);
-  const shape = foldTasks(groups, ctxs, strict);
+  const times: TimeMap = new Map();
+  const shape = foldTasks(groups, ctxs, strict, times);
+  applyMedians(times);
   const unattributed = foldViolations(groups, events, ctxs, infos);
   foldCost(groups, slices, infos);
   foldDecisions(groups, events);

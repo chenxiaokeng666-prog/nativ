@@ -25,6 +25,15 @@ export interface TokenTotals {
   fresh: number;
 }
 
+export interface TaskTime {
+  wallMs: number;
+  activeMs: number;
+  verifyMs: number;
+  waitPmMs: number;
+  waitHumanMs: number;
+  byRole: Record<string, number>;
+}
+
 export interface TaskScore {
   taskId: string;
   milestoneId: string;
@@ -39,6 +48,7 @@ export interface TaskScore {
   lines: { added: number; removed: number } | null;
   findings: Record<string, { high: number; medium: number; low: number }>;
   fixedBy: Array<{ taskId: string; reason: FixReason }>;
+  time?: TaskTime | null;
 }
 
 export interface ScorecardGroup {
@@ -57,6 +67,7 @@ export interface ScorecardGroup {
   fixes: number;
   shapePer100Lines: number | null;
   decisions: { made: number; undone: number };
+  time?: { medianWallMs: number | null; medianActiveMs: number | null };
 }
 
 export interface Scorecard {
