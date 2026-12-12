@@ -29,7 +29,7 @@ import type { GitVisibility } from './gitignore-block.js';
 import { loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
 import { loadSettings } from '../settings/load.js';
 import { settingsWrite } from '../../modules/settings/index.js';
-import { renderAgentTemplate } from './template-planner.js';
+import { planAgentFiles, readManagedHistory } from './agent-files.js';
 import type { SettingsRole } from '../settings/schema.js';
 
 // The user-level deny mirror is offered by `init`, through the setup module.
@@ -88,13 +88,6 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
   return canonical.filter((p) => disk.includes(p) || created.has(p));
 }
 
-/** Computes what `nativ setup` would do, without touching disk. */
-/** Short hashes of every shipped version of each managed template, keyed by path under templates/. */
-function readManagedHistory(templatesDir: string): Record<string, string[]> {
-  const text = readText(path.join(templatesDir, 'managed-history.json'));
-  return text === null ? {} : (JSON.parse(text) as Record<string, string[]>);
-}
-
 /** Shown instead of writing Claude project files: the plugin delivers hooks, MCP, agents and the directive. */
 export const PLUGIN_INSTALL_STEP =
   'Claude Code: nativ writes no files into this project. Install the plugin once: ' +
@@ -104,6 +97,7 @@ export const PLUGIN_INSTALL_STEP =
 /** `projectFiles` is the opt-in to the old Claude project files (.mcp.json, hooks, agents, CLAUDE.md). */
 export type PlanOptions = SetupOptions & { projectFiles?: boolean };
 
+/** Computes what `nativ setup` would do, without touching disk. */
 export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan {
   const root = path.resolve(rootArg);
   const invocation = options.command?.trim()
@@ -225,24 +219,26 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
   const history = readManagedHistory(templatesDir);
   const shipped = (key: string): string[] => history[key] ?? [];
 
-  // .claude/agents/*.md: written only when missing, pristine, or forced
-  for (const file of claudeFiles ? AGENT_FILES : []) {
-    const rel = `.claude/agents/${file}`;
-    const template = readText(path.join(templatesDir, 'claude-agents', file));
-    if (template === null) {
-      skip(rel, `template templates/claude-agents/${file} is missing from this nativ install.`);
+  // .claude/agents/*.md: new files only with project files; pristine stale copies always refresh
+  for (const plan of planAgentFiles(root, templatesDir, roleSettings.roles)) {
+    const { rel, file, next, existing, state } = plan;
+    if (next === null) {
+      if (claudeFiles) skip(rel, `template templates/claude-agents/${file} is missing from this nativ install.`);
       continue;
     }
-    const role = roleSettings.roles[file.replace(/\.md$/, '') as SettingsRole];
-    const next = stampManaged(renderAgentTemplate(template, role));
-    const existing = readText(path.join(root, rel));
-    if (existing === null || existing === next) {
-      record(rel, existing, next);
+    if (existing === null) {
+      if (claudeFiles) record(rel, existing, next);
       continue;
     }
-    const state = managedState(existing, shipped('claude-agents/' + file));
-    if (state === 'pristine' || options.force) record(rel, existing, next, state === 'pristine' ? 'template updated' : 'forced');
-    else skip(rel, state === 'modified' ? 'was edited by hand; not overwritten (use --force to replace).' : 'exists and is not managed by nativ; not overwritten (use --force to replace).');
+    if (existing === next) {
+      if (claudeFiles) record(rel, existing, next);
+      continue;
+    }
+    if (state === 'pristine' || (claudeFiles && options.force)) {
+      record(rel, existing, next, state === 'pristine' ? 'template updated' : 'forced');
+    } else if (claudeFiles) {
+      skip(rel, state === 'modified' ? 'was edited by hand; not overwritten (use --force to replace).' : 'exists and is not managed by nativ; not overwritten (use --force to replace).');
+    }
   }
 
   // AGENTS.md is the canonical directive; CLAUDE.md and GEMINI.md only ever get a pointer, and only when absent

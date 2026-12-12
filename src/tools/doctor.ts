@@ -6,6 +6,7 @@ import {
 } from '../modules/guards/index.js';
 import {
   applySetup, defaultHasBinary, planSetup, checkCliHooks, checkHarnessIntegrity,
+  planAgentFiles, staleAgentFiles, getTemplatesDir,
 } from '../modules/setup/index.js';
 import type { SetupOptions, CheckStatus } from '../modules/setup/index.js';
 import { loadSettings, loadProfile, enabledParts, isPartEnabled, PART_IDS } from '../modules/settings/index.js';
@@ -150,6 +151,11 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
     add(f.id, f.status, f.message);
   }
   for (const c of claudePluginChecks(root, options.safety)) checks.push(c);
+  const stale = staleAgentFiles(planAgentFiles(root, getTemplatesDir(), loadSettings(root).roles));
+  if (stale.length > 0) {
+    add('agents:stale', 'warn', `Local agent files are older than the current template: ` +
+      `${stale.join(', ')}. Run \`nativ update\` to refresh them.`);
+  }
   for (const f of checkAntigravityHooks(root, hasBinary)) add(f.id, f.status, f.message);
 
   // Providers

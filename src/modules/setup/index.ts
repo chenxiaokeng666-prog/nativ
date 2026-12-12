@@ -1,4 +1,5 @@
 // Public surface of the setup module: re-exports only, no logic.
+export * from '../../core/setup/agent-files.js';
 export * from '../../core/setup/antigravity-hooks.js';
 export * from '../../core/setup/codex-hooks.js';
 export * from '../../core/setup/config-merger.js';
