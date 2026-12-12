@@ -5,6 +5,7 @@ import { isDocPath, resolveState, statePath } from '../modules/state/index.js';
 import type { StateName } from '../modules/state/index.js';
 import { isSettled } from '../modules/plan/index.js';
 import { loadSettings, isPartEnabled } from '../modules/settings/index.js';
+import { ROLE_GUIDES } from '../modules/setup/index.js';
 import type { StyleSummary } from '../modules/app/index.js';
 import {
   resolveSpecSlices, loadCodeStyle, codeStylePath, checkTask, styleStaleness,
@@ -208,12 +209,8 @@ export function validateContracts(targetDirArg?: string, options: { strict?: boo
 
   say(pc.bold('\n3. Sub-agent Profiles:'));
   if (isPartEnabled(parts, 'roles')) {
-    // The roles part ships only architect and documenter; core units are required once any exists.
-    const shipped = ['architect.md', 'documenter.md'];
-    const core = ['database.md', 'backend.md', 'frontend.md', 'qa-tester.md'];
-    const coreInstalled = core.some((f) => fs.existsSync(path.join(targetDir, rel('subagentsDir', f))));
     say(pc.dim('  Core Units:'));
-    for (const f of coreInstalled ? [...core, ...shipped] : shipped) checkFile(rel('subagentsDir', f));
+    for (const f of ROLE_GUIDES) checkFile(rel('subagentsDir', f));
   } else {
     say(pc.dim('  Skipped: the roles part is off.'));
   }

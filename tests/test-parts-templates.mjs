@@ -30,7 +30,10 @@ const dirs = [];
 try {
   const expected = {
     contracts: ['.ai/api_contracts.json', '.ai/db_schema.json'],
-    roles: ['.ai/subagents/architect.md', '.ai/subagents/documenter.md'],
+    roles: [
+      '.ai/subagents/architect.md', '.ai/subagents/backend.md', '.ai/subagents/database.md',
+      '.ai/subagents/documenter.md', '.ai/subagents/frontend.md', '.ai/subagents/qa-tester.md',
+    ],
   };
   for (const [part, files] of Object.entries(expected)) {
     const dir = fresh();

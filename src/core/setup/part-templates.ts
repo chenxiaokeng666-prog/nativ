@@ -5,7 +5,10 @@ import { detectProject, resolveState, statePath, type StateName } from '../../mo
 import { getTemplatesDir } from './setup-planner.js';
 import { installTasteBundle, readStateTemplate, seedRoleGuides, seedUiSpecs } from './project-seed.js';
 
-const ROLE_GUIDES = ['architect.md', 'documenter.md'];
+/** The six guides the roles part ships; validate requires the same list. */
+export const ROLE_GUIDES = [
+  'architect.md', 'documenter.md', 'database.md', 'backend.md', 'frontend.md', 'qa-tester.md',
+];
 
 function writeContract(root: string, name: StateName, fill: (text: string) => string): void {
   const target = statePath(resolveState(root), name);

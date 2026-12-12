@@ -71,6 +71,27 @@ const guides = validateContracts(only);
 assert.equal(guides.failed, true);
 assert.ok(guides.lines.some((l) => /Missing: .*architect\.md/.test(l)));
 
+// Roles on again restores the guide; all six are present and a second run overwrites nothing.
+runParts('on', 'roles', only);
+for (const g of ['architect', 'documenter', 'database', 'backend', 'frontend', 'qa-tester']) {
+  assert.ok(fs.existsSync(path.join(only, '.ai', 'subagents', `${g}.md`)), `${g}.md shipped`);
+}
+fs.writeFileSync(path.join(only, '.ai', 'subagents', 'backend.md'), 'mine');
+runParts('on', 'roles', only);
+assert.equal(fs.readFileSync(path.join(only, '.ai', 'subagents', 'backend.md'), 'utf8'), 'mine');
+
+// Full: deleting one core guide, then all four, fails validate.
+const guideFile = (g) => path.join(full2, '.ai', 'subagents', `${g}.md`);
+const full2 = fresh();
+assert.equal(initProject(full2, opts).failed, false);
+assert.equal(validateContracts(full2).failed, false);
+fs.rmSync(guideFile('backend'));
+const noBackend = validateContracts(full2);
+assert.equal(noBackend.failed, true);
+assert.ok(noBackend.lines.some((l) => /Missing: .*backend\.md/.test(l)));
+for (const g of ['database', 'frontend', 'qa-tester']) fs.rmSync(guideFile(g));
+assert.equal(validateContracts(full2).failed, true);
+
 // Then design on: the ui_specs check comes back.
 const ui = path.join(only, '.ai', 'ui_specs.md');
 assert.equal(validateContracts(only).lines.some((l) => /ui_specs/.test(l)), false);
