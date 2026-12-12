@@ -104,3 +104,17 @@ Credentials stay in the app's `.env*` files, the system credential store and the
 - Run migrations and destructive DDL only on local or staging databases. `[DROPPED]` or `[DESTRUCTIVE]` diffs go to the human, never applied.
 - Check commands may not set `NATIV_CI_OVERRIDE` or `NATIV_HEADLESS_OVERRIDE`.
 - If a task needs an unconfigured database, ask the human to add it to `.env` or run `nativ studio`, never to paste a connection string into chat.
+
+## Critical list
+
+Only these reach the owner; every card names one:
+
+1. changing the agreed goals: a new or dropped milestone, or work outside the goals
+2. destructive database changes ([DROPPED], [DESTRUCTIVE], db sync)
+3. a credential or a new connection
+4. loosening a guardrail, including a weaker check command
+5. a task blocked after three failed attempts, or a milestone check that failed twice
+6. publishing a release
+7. deleting state (forget, migrate --remove-old)
+8. undoing a decision, or restoring the PM approval rights after a suspension
+9. a proposal the PM marks risk: high

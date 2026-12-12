@@ -1,4 +1,7 @@
 import { isPartEnabled } from '../../modules/settings/index.js';
+import { CRITICAL_ITEMS } from '../../modules/state/index.js';
+
+const CHARTER = CRITICAL_ITEMS.map((item, i) => `${i + 1}. ${item}`).join('\n');
 
 /**
  * The project manager's playbook. The SessionStart hook prints it into the main session only:
@@ -27,7 +30,9 @@ export const PM_PLAYBOOK = `## Working as Project Manager
 2. Delegate "Implement <taskId>." to the \`assignedSubagent\` with the \`recommendedModel\`.
 3. The worker completes the task itself; \`nativ task complete\` already ran the check. Do not run \`nativ_verify\` or \`nativ_task_complete\` again for it.
 4. Loop to the next task, and across milestones, without asking the owner.
-5. Only these stop the loop: a task blocked after three failed checks, a destructive database change, a missing credential, an escalation marked for a human, or a milestone check that failed twice. A held review blocks only its own task; keep running the rest.
+5. Only these stop the loop: a task blocked after three failed checks, a destructive database change, a missing credential, a critical-list escalation, a milestone check that failed twice, or suspended PM rights. A usage limit is a wait, never a stop or paid overage. A held review blocks only its own task; keep running the rest.
+Only the owner decides these nine; each decision card names one:
+${CHARTER}
 Add fix tasks with \`nativ task add --fixes <taskId>:finding\`. Report \`nativ scorecard\` to the owner.
 After a worker proposes a lesson or plan change, run \`nativ review\` and carry on.
 
