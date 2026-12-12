@@ -19,7 +19,7 @@ export interface SetupCommandOptions
   quiet?: boolean;
 }
 
-const MODES: EnforcementMode[] = ['off', 'warn', 'block'];
+const MODES: EnforcementMode[] = ['warn', 'block'];
 
 export function printSetupResult(result: SetupResult): void {
   for (const line of setupResultLines(result)) console.log(line);

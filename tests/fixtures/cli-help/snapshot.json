@@ -147,7 +147,7 @@
       },
       {
         "flags": "--enforcement <mode>",
-        "description": "Role enforcement mode: warn (default), block or off",
+        "description": "Role enforcement mode: block (default), warn",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -224,7 +224,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ setup [options] [targetDir]\n\nWrite the Claude Code configuration (.mcp.json, .claude/settings.json, agents,\nAGENTS.md), merging without overwriting your own settings\n\nOptions:\n  --command <cli>          How Claude Code should start nativ, e.g. \"npx -y\n                           @njeybe/nativ\" (default: nativ when installed\n                           globally)\n  --enforcement <mode>     Role enforcement mode: warn (default), block or off\n  --dry-run                Show what would change without writing anything\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  -f, --force              Also overwrite agent and directive files that were\n                           edited by hand\n  --project-files          Also write the Claude project files (.mcp.json,\n                           hooks, agents, CLAUDE.md) the plugin delivers\n  --json                   Output the result as JSON\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ setup [options] [targetDir]\n\nWrite the Claude Code configuration (.mcp.json, .claude/settings.json, agents,\nAGENTS.md), merging without overwriting your own settings\n\nOptions:\n  --command <cli>          How Claude Code should start nativ, e.g. \"npx -y\n                           @njeybe/nativ\" (default: nativ when installed\n                           globally)\n  --enforcement <mode>     Role enforcement mode: block (default), warn\n  --dry-run                Show what would change without writing anything\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  -f, --force              Also overwrite agent and directive files that were\n                           edited by hand\n  --project-files          Also write the Claude project files (.mcp.json,\n                           hooks, agents, CLAUDE.md) the plugin delivers\n  --json                   Output the result as JSON\n  -h, --help               display help for command\n"
   },
   {
     "name": "nativ doctor",

@@ -75,7 +75,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
         help: 'How Claude Code should start nativ, e.g. "npx -y @njeybe/nativ" '
           + '(default: nativ when installed globally)',
       },
-      { flags: '--enforcement <mode>', help: 'Role enforcement mode: warn (default), block or off' },
+      { flags: '--enforcement <mode>', help: 'Role enforcement mode: block (default), warn' },
       { flags: '--dry-run', help: 'Show what would change without writing anything' },
       GIT_VIS,
       { flags: '-f, --force', help: 'Also overwrite agent and directive files that were edited by hand' },
