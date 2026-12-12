@@ -334,6 +334,23 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
     load: async () => (await import('../scorecard.js')).runScorecard as Fn,
   }),
   record({
+    id: 'decide', path: ['decide'], usage: 'decide <kind> <id> <decision> [targetDir]',
+    description: 'PM only: approve or reject a lesson, plan-change, style or escalation proposal',
+    roles: ROLE_TABLE.filter((r) => r.verbs.includes('decide')).map((r) => r.id),
+    options: [
+      { flags: '--goal <text>', help: 'The goal this decision serves' },
+      { flags: '--serves <text>', help: 'What it serves' },
+      { flags: '--source <text>', help: 'Where the proposal came from' },
+      { flags: '--risk <text>', help: 'The risk of this decision' },
+      { flags: '--reason <text>', help: 'Why (at most 300 characters)' },
+    ],
+    load: async () => {
+      const { runDecide } = await import('../decide.js');
+      return (kind, id, decision, dir, o) => runDecide(kind as string, id as string, decision as string,
+        o as object, dir as string | undefined);
+    },
+  }),
+  record({
     id: 'stop', path: ['stop'], usage: 'stop [targetDir]',
     description: 'Ask chat-run agents to stop writing (runner children ignore it)',
     options: [

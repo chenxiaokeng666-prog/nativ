@@ -1,7 +1,7 @@
 import {
   HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS, PM_ONLY_VERBS, callerOf, isSecretPath,
 } from '../../modules/state/index.js';
-import { isReadTool, readTargets } from './dialect.js';
+import { isReadTool, readTargets, type HookDialect } from './dialect.js';
 
 /** A pure verdict on one tool call; `null` means the static stage has no opinion. */
 export type StaticVerdict =
@@ -62,8 +62,8 @@ function pmOnlyHit(args: string[]): string | null {
   return verb ? `nativ ${verb}` : null;
 }
 
-function isPmCaller(payload: Record<string, unknown>): boolean {
-  return callerOf(payload, process.env, 'claude') === 'pm';
+function isPmCaller(payload: Record<string, unknown>, dialect: HookDialect): boolean {
+  return callerOf(payload, process.env, dialect) === 'pm';
 }
 
 function gitNativConfig(tokens: string[]): boolean {
@@ -162,13 +162,16 @@ function pathOf(input: Record<string, unknown>): string {
 }
 
 /** Pure static stage: deny, ask or allow from the payload alone. No file reads. */
-export function staticGuard(payload: Record<string, unknown>): StaticVerdict | null {
+export function staticGuard(
+  payload: Record<string, unknown>,
+  dialect: HookDialect = 'claude',
+): StaticVerdict | null {
   const tool = String(payload.tool_name ?? '');
   const raw = payload.tool_input;
   const input = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   if (SHELL_TOOLS.has(tool)) {
     const command = typeof input.command === 'string' ? input.command : '';
-    const reason = denyForCommand(command, isPmCaller(payload));
+    const reason = denyForCommand(command, isPmCaller(payload, dialect));
     if (reason) return { kind: 'deny', reason };
     return isPlainNativCall(command) ? { kind: 'allow' } : null;
   }

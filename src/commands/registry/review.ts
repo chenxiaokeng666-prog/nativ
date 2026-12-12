@@ -10,6 +10,7 @@ const DRY_RUN: OptionSpec = { flags: '--dry-run', help: 'Show what would be gene
 export const REVIEW_GROUPS: GroupSpec[] = [
   { name: 'check', description: 'Checks on project files' },
   { name: 'design', description: 'Design profile tools' },
+  { name: 'card', description: 'Decision cards for the owner' },
   { name: 'digest', description: 'What agent reviews decided, with undo' },
   { name: 'test', description: 'Generate contract and database integrity tests from .ai/ contracts' },
   {
@@ -48,6 +49,19 @@ export const DESIGN_RECORDS: CommandRecord[] = [
 ];
 
 export const REVIEW_RECORDS: CommandRecord[] = [
+  record({
+    id: 'card.open', path: ['card', 'open'], usage: 'open',
+    description: 'PM only: open a decision card that names a critical item (1 to 9)',
+    options: [
+      { flags: '--item <n>', help: 'Critical item number, 1 to 9', parser: (v: string) => Number(v) },
+      { flags: '--reason <text>', help: 'Why the owner must decide (max 300 characters)' },
+      DIR,
+    ],
+    load: async () => {
+      const { runCardOpen } = await import('../card.js');
+      return (o) => runCardOpen(o as any);
+    },
+  }),
   record({
     id: 'review', path: ['review'], usage: 'review [ids...]',
     description: 'Run agent reviews of pending proposals (the reviewer decides, not the caller)',
