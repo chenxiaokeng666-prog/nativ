@@ -13,7 +13,7 @@ import { checkCodeStyle } from '../modules/contracts/index.js';
 import { createProviders, providerCooldownRemaining } from '../modules/execution/index.js';
 import type { ProviderDeps } from '../modules/execution/index.js';
 import {
-  accessChecks, checkAntigravityHooks, defaultMcpList, defaultRunVersion, analyzeMcpList, legacyKeyChecks,
+  accessChecks, checkAntigravityHooks, claudePluginChecks, hasClaudeProjectFiles, defaultMcpList, defaultRunVersion, analyzeMcpList, legacyKeyChecks,
 } from './doctor-checks.js';
 import type { DoctorCheck } from './doctor-checks.js';
 
@@ -74,7 +74,9 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
   }
 
   // How the generated config will start nativ
-  const plan = planSetup(root, options);
+  // No Claude files: the plugin delivers them, so their absence is not drift.
+  const projectFiles = hasClaudeProjectFiles(root);
+  const plan = planSetup(root, { ...options, projectFiles });
   const invocation = plan.invocation;
   const cli = [invocation.command, ...invocation.prefixArgs];
   if (!invocation.portable) {
@@ -127,7 +129,11 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
   }
 
   // nativ hooks on every installed CLI
-  for (const f of checkCliHooks(root, hasBinary)) add(f.id, f.status, f.message);
+  for (const f of checkCliHooks(root, hasBinary)) {
+    if (f.id === 'hooks:claude' && !projectFiles) continue;
+    add(f.id, f.status, f.message);
+  }
+  for (const c of claudePluginChecks(root)) checks.push(c);
   for (const f of checkAntigravityHooks(root, hasBinary)) add(f.id, f.status, f.message);
 
   // Providers
@@ -204,7 +210,7 @@ export async function runDoctorChecks(
   if (options.fix) {
     const before = (await collectChecks(root, options)).filter((c) => c.fixable);
     if (before.length) {
-      const result = applySetup(root, options);
+      const result = applySetup(root, { ...options, projectFiles: hasClaudeProjectFiles(root) });
       for (const change of result.changes) {
         if (change.action === 'created' || change.action === 'updated') fixed.push(change.path);
       }

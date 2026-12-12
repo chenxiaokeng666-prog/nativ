@@ -5,6 +5,7 @@ import { detectProject } from '../scanner/detector.js';
 import { applySetup, getTemplatesDir, planTemplateFile, type AssetChange } from '../core/setup-assets.js';
 import { resolveSetupClis } from '../core/setup/types.js';
 import { printSetupResult } from './setup.js';
+import { hasClaudeProjectFiles } from '../tools/doctor-checks.js';
 import { runValidate } from './validate.js';
 import { resolveState } from '../modules/state/index.js';
 import { codeStylePath, seedContract } from '../modules/contracts/index.js';
@@ -60,8 +61,13 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
 
   // 1. Directives and role guides: refresh what nativ wrote, keep what a person edited
   type Derived = { rel: string; template: string; dest: string; key: string; write?: (c: string) => void };
-  const derived: Derived[] = [
+  // Claude project files are refreshed only where the project already has them.
+  const projectFiles = hasClaudeProjectFiles(targetDir);
+  const claudeDirective: Derived[] = projectFiles ? [
     { rel: 'CLAUDE.md', template: path.join(templatesDir, 'CLAUDE.md'), dest: path.join(targetDir, 'CLAUDE.md'), key: 'CLAUDE.md' },
+  ] : [];
+  const derived: Derived[] = [
+    ...claudeDirective,
     { rel: 'GEMINI.md', template: path.join(templatesDir, 'GEMINI.md'), dest: path.join(targetDir, 'GEMINI.md'), key: 'GEMINI.md' },
   ];
   for (const g of subagentGuideTargets(templatesDir, targetDir)) {
@@ -90,7 +96,7 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
 
   // 2. Everything `nativ setup` manages: AGENTS.md, .claude/agents/, settings, MCP server
   console.log(pc.bold('\nClaude Code configuration'));
-  const setup = applySetup(targetDir, { force: options.force, gitVisibility: options.gitVisibility, clis });
+  const setup = applySetup(targetDir, { force: options.force, gitVisibility: options.gitVisibility, clis, projectFiles });
   printSetupResult(setup);
 
   // 3. Backfill missing core contracts safely (NEVER overwrite existing project state)

@@ -1,9 +1,12 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { resolveState, statePath } from '../modules/state/index.js';
 import { parseJsonLoose } from '../modules/guards/index.js';
-import { SETUP_CLI_BINARIES, ANTIGRAVITY_HOOK_KEY, firstToken } from '../modules/setup/index.js';
+import {
+  SETUP_CLI_BINARIES, ANTIGRAVITY_HOOK_KEY, MCP_SERVER_NAME, AGENT_FILES, PLUGIN_INSTALL_STEP, firstToken,
+} from '../modules/setup/index.js';
 import type { CheckStatus } from '../modules/setup/index.js';
 import { loadSettings } from '../modules/settings/index.js';
 import { checkAccess, PROVIDER_IDS, checkRoleModels } from '../modules/execution/index.js';
@@ -200,4 +203,43 @@ export function legacyKeyChecks(root: string): DoctorCheck[] {
     });
   }
   return checks;
+}
+
+function readJsonFile(file: string): Record<string, any> | null {
+  try {
+    const parsed = parseJsonLoose(fs.readFileSync(file, 'utf8'));
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, any>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the project holds nativ-managed Claude files: hooks, a nativ MCP entry or role agents. */
+export function hasClaudeProjectFiles(root: string): boolean {
+  const settingsFile = path.join(root, '.claude', 'settings.json');
+  const settings = fs.existsSync(settingsFile) ? fs.readFileSync(settingsFile, 'utf8') : '';
+  if (/\bhook (check|context|event|inbox)\b/.test(settings)) return true;
+  const mcp = readJsonFile(path.join(root, '.mcp.json'));
+  if (mcp?.mcpServers?.[MCP_SERVER_NAME]) return true;
+  return AGENT_FILES.some((f) => fs.existsSync(path.join(root, '.claude', 'agents', f)));
+}
+
+/** Reads the user's Claude settings (read-only) for an enabled nativ plugin. */
+function pluginInstalled(): boolean {
+  const settings = readJsonFile(path.join(os.homedir(), '.claude', 'settings.json'));
+  const plugins = settings?.enabledPlugins;
+  if (!plugins || typeof plugins !== 'object') return false;
+  return Object.entries(plugins).some(([name, on]) => name.startsWith('nativ@') && on !== false);
+}
+
+/** The Claude plugin step: a note on the opt-in layout, or the plugin check when the project has no files. */
+export function claudePluginChecks(root: string): DoctorCheck[] {
+  if (hasClaudeProjectFiles(root)) {
+    return [{ id: 'claude-plugin', status: 'info', message: 'This project keeps Claude files of its own. The ' +
+      'recommended path is the nativ plugin plus `nativ unsetup`.' }];
+  }
+  if (pluginInstalled()) {
+    return [{ id: 'claude-plugin', status: 'ok', message: 'The nativ Claude plugin is installed.' }];
+  }
+  return [{ id: 'claude-plugin', status: 'info', message: PLUGIN_INSTALL_STEP }];
 }

@@ -76,7 +76,7 @@ const doctor = (...extra) => {
 
 try {
   // 1. init scaffolds the workflow and the Claude Code configuration in one go
-  const init = nativ('init', root);
+  const init = nativ('init', root, '--project-files');
   assert.equal(init.status, 0, init.stderr);
   for (const rel of ['.ai/master_plan.json', '.mcp.json', '.claude/settings.json', '.claude/agents/architect.md', '.claude/agents/worker.md', '.claude/agents/verifier.md', 'AGENTS.md', 'CLAUDE.md', '.nativ/config.json']) {
     assert.ok(exists(rel), `init must create ${rel}`);
@@ -85,10 +85,10 @@ try {
   console.log('✔ 1. init scaffolds .ai/ and the Claude Code configuration');
 
   // 2. point the generated config at this checkout, then a plain run must not undo that
-  assert.equal(nativ('setup', root, '--command', COMMAND).status, 0);
+  assert.equal(nativ('setup', root, '--project-files', '--command', COMMAND).status, 0);
   assert.equal(hookCommand('PreToolUse'), `${COMMAND} hook check --cli claude`);
   assert.deepEqual(readJson('.mcp.json').mcpServers.nativ, { command: 'node', args: [CLI, 'mcp'] });
-  const plain = JSON.parse(nativ('setup', root, '--json').stdout);
+  const plain = JSON.parse(nativ('setup', root, '--project-files', '--json').stdout);
   assert.ok(plain.changes.every((c) => c.action === 'unchanged'), 'a plain setup keeps the chosen command and changes nothing');
   console.log('✔ 2. setup --command retargets the config and a plain run is a no-op');
 

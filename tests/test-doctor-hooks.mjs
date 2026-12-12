@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { applySetup } from '../dist/core/setup-assets.js';
+import { hasClaudeProjectFiles } from '../dist/tools/doctor-checks.js';
 import { checkCliHooks } from '../dist/core/harness-integrity.js';
 
 console.log('--- Starting Doctor Hooks Tests ---');
@@ -29,7 +30,7 @@ assert.equal(
 assert.match(find(bare, 'hooks:gemini-enabled').message, /no hooks-on switch/);
 
 // After setup every hook kind is present
-applySetup(root, { command: 'nativ', hasBinary: all, clis: ['gemini', 'codex'] });
+applySetup(root, { command: 'nativ', hasBinary: all, clis: ['gemini', 'codex'], projectFiles: true });
 const good = checkCliHooks(root, all);
 for (const cli of ['claude', 'gemini', 'codex']) assert.equal(find(good, `hooks:${cli}`).status, 'ok', cli);
 
@@ -39,6 +40,12 @@ fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('hook inbox', 'h
 const broken = find(checkCliHooks(root, all), 'hooks:codex');
 assert.equal(broken.status, 'warn');
 assert.match(broken.message, /missing \(inbox\)/);
+
+// Claude files present: the nativ hook files are detected
+assert.ok(hasClaudeProjectFiles(root));
+const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-hooks-empty-'));
+assert.ok(!hasClaudeProjectFiles(empty), 'a project with no Claude files is not the opt-in layout');
+fs.rmSync(empty, { recursive: true, force: true });
 
 fs.rmSync(root, { recursive: true, force: true });
 console.log('Doctor hooks tests passed');
