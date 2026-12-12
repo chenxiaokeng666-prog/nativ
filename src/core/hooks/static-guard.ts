@@ -1,4 +1,5 @@
-import { HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS } from '../../modules/state/index.js';
+import { HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS, isSecretPath } from '../../modules/state/index.js';
+import { isReadTool, readTargets } from './dialect.js';
 
 /** A pure verdict on one tool call; `null` means the static stage has no opinion. */
 export type StaticVerdict =
@@ -60,7 +61,68 @@ function gitNativConfig(tokens: string[]): boolean {
   return rest.includes('config') && rest.some((t) => /^nativ\./i.test(t));
 }
 
+// Shell commands that print or copy a file; a secret path after one is a read.
+const READ_VERBS = new Set([
+  'cat', 'type', 'head', 'tail', 'less', 'more', 'get-content', 'gc', 'grep', 'egrep', 'fgrep',
+  'rg', 'findstr', 'sls', 'select-string', 'cp', 'copy', 'copy-item', 'cpi',
+]);
+const SHELL_FLAGS = new Set(['-c', '-command', '-lc']);
+
+// Splits on operators and whitespace outside quotes, so quoted text stays one token.
+function shellSegments(command: string): string[][] {
+  const segments: string[][] = [[]];
+  let token = '';
+  let quote = '';
+  const flush = (): void => {
+    if (token) segments[segments.length - 1].push(token);
+    token = '';
+  };
+  for (const ch of command) {
+    if (quote) {
+      if (ch === quote) quote = '';
+      else token += ch;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (/\s/.test(ch) && !/[\n\r]/.test(ch)) flush();
+    else if (ch === '<') flush(); // `cat < .env` still reads the file
+    else if (OPERATORS.test(ch)) {
+      flush();
+      segments.push([]);
+    } else token += ch;
+  }
+  flush();
+  return segments;
+}
+
+function isSecretArg(arg: string): boolean {
+  const value = arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : arg;
+  return [arg, value].some((a) => isSecretPath(a.replace(/\\/g, '/')));
+}
+
+function secretReadIn(tokens: string[]): string | null {
+  const verbAt = tokens.findIndex((t) => READ_VERBS.has(baseName(t).toLowerCase().replace(/\.exe$/, '')));
+  if (verbAt >= 0) {
+    const hit = tokens.slice(verbAt + 1).find(isSecretArg);
+    if (hit) return hit;
+  }
+  const nested = tokens.findIndex((t) => SHELL_FLAGS.has(t.toLowerCase()));
+  const inner = nested >= 0 ? tokens[nested + 1] : undefined;
+  return inner ? secretReadInCommand(inner) : null;
+}
+
+function secretReadInCommand(command: string): string | null {
+  for (const tokens of shellSegments(command)) {
+    const hit = secretReadIn(tokens);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+const secretReason = (target: string): string =>
+  `${target} holds credentials. Agents never read secret files; ask the user.`;
+
 function denyForCommand(command: string): string | null {
+  const secret = secretReadInCommand(command);
+  if (secret) return secretReason(secret);
   for (const segment of command.split(OPERATOR_SPLIT)) {
     const tokens = words(segment);
     const args = nativArgs(tokens);
@@ -95,6 +157,10 @@ export function staticGuard(payload: Record<string, unknown>): StaticVerdict | n
     const reason = denyForCommand(command);
     if (reason) return { kind: 'deny', reason };
     return isPlainNativCall(command) ? { kind: 'allow' } : null;
+  }
+  if (isReadTool(tool)) {
+    const target = readTargets(input).find(isSecretArg);
+    if (target) return { kind: 'deny', reason: secretReason(target) };
   }
   if (tool === 'Write' || tool === 'Edit' || tool === 'MultiEdit') {
     const target = pathOf(input);

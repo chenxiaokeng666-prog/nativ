@@ -37,6 +37,41 @@ for (const command of denied) {
   assert.equal(decision(await hook(JSON.stringify(bash(command)), { mode: 'off' })), 'deny', `${command} (off)`);
 }
 
+// Secret files: path strings only, nothing is read.
+const secrets = ['.env', '.env.local', 'server.key', 'cert.pem', 'sub/dir/.env.production'];
+const secretPayloads = [];
+for (const f of secrets) {
+  secretPayloads.push({ tool_name: 'Read', tool_input: { file_path: f } });
+  secretPayloads.push({ tool_name: 'NotebookRead', tool_input: { notebook_path: f } });
+  secretPayloads.push({ tool_name: 'Grep', tool_input: { pattern: 'x', path: f } });
+  secretPayloads.push({ tool_name: 'Glob', tool_input: { pattern: f } });
+  for (const verb of ['cat', 'type', 'head -n 5', 'tail', 'less', 'more', 'Get-Content', 'gc',
+    'grep -n x', 'rg x', 'findstr x', 'sls x', 'cp', 'copy', 'Copy-Item']) {
+    secretPayloads.push(bash(`${verb} ${f}`));
+  }
+  secretPayloads.push(bash(`cat < ${f}`), bash(`echo hi && cat "${f}"`), bash(`sh -c "cat ${f}"`));
+}
+for (const payload of secretPayloads) {
+  const label = JSON.stringify(payload);
+  assert.equal(staticGuard(payload)?.kind, 'deny', label);
+  const withCwd = { ...payload, cwd: proj };
+  for (const mode of ['warn', 'off']) {
+    assert.equal(decision(await hook(JSON.stringify(withCwd), { mode })), 'deny', `${label} ${mode}`);
+  }
+}
+const harmless = [
+  { tool_name: 'Read', tool_input: { file_path: '.env.example' } },
+  { tool_name: 'Read', tool_input: { file_path: 'src/index.ts' } },
+  { tool_name: 'Glob', tool_input: { pattern: 'src/**/*.ts' } },
+  bash('cat .env.example'), bash('cat README.md'), bash('git commit -m "update .env docs"'),
+  bash('echo "see server.key and cert.pem"'), bash('grep -rn TODO src'),
+];
+for (const payload of harmless) {
+  assert.notEqual(staticGuard(payload)?.kind, 'deny', JSON.stringify(payload));
+}
+assert.equal(staticGuard(bash('nativ unsetup'))?.kind, 'deny');
+assert.equal(decision(await hook(JSON.stringify(bash('nativ unsetup')))), 'deny');
+
 // Allow: one plain nativ call; compound calls and others get no allow.
 assert.equal(staticGuard(bash('nativ status --json'))?.kind, 'allow');
 assert.equal(staticGuard(bash('node /p/bin/nativ.mjs task next'))?.kind, 'allow');
