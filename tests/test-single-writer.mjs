@@ -48,6 +48,8 @@ const OWNERS = {
   queue: ['src/runner/orchestrator.ts'],
   queueLock: ['src/runner/orchestrator.ts'],
   transcriptsDir: ['src/runner/transcript.ts'],
+  cards: ['src/core/cards.ts'],
+  grants: ['src/core/grants.ts'],
   migration: ['src/app/migrate.ts'],
   prodAudit: ['src/server/routes/db-routes.ts'],
 };
