@@ -1,6 +1,7 @@
 import pc from 'picocolors';
 import { loadPlan } from '../../core/lock-manager.js';
 import { showTask } from '../../modules/app/index.js';
+import { workerBrief } from '../../modules/execution/index.js';
 import { getPlanPath } from './task-common.js';
 import { archivedTaskMessage, findArchivedMilestoneId } from '../../modules/plan/index.js';
 
@@ -24,8 +25,9 @@ export async function runTaskShow(taskId: string, targetDirArg?: string, options
     process.exitCode = 1;
     return;
   }
+  const brief = await workerBrief(targetDir, taskId);
   if (options.json) {
-    console.log(JSON.stringify(found.json, null, 2));
+    console.log(JSON.stringify({ ...found.json, ...brief }, null, 2));
     return;
   }
   const { task } = found;
@@ -41,5 +43,7 @@ export async function runTaskShow(taskId: string, targetDirArg?: string, options
   if (task.targetFiles?.length) console.log(`  Files: ${task.targetFiles.join(', ')}`);
   if (task.description) console.log(`\n${task.description}`);
   if (task.notes) console.log(pc.dim(`\nNotes: ${task.notes}`));
+  if (brief.worktree) console.log(pc.bold('\n  Worktree: ') + pc.cyan(brief.worktree));
+  for (const rule of brief.rules) console.log(pc.bold('  Rule: ') + rule);
   console.log('');
 }

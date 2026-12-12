@@ -67,10 +67,11 @@ async function readNext(root: string, taskId?: string): Promise<void> {
   }
 }
 
-function readShow(root: string, taskId: string): void {
+async function readShow(root: string, taskId: string): Promise<void> {
   const r = showTask({ root, taskId });
   if (!r.ok) return reportRefusal(root, r);
-  console.log(JSON.stringify(r.json, null, 2));
+  const brief = await workerBrief(root, taskId);
+  console.log(JSON.stringify({ ...r.json, ...brief }, null, 2));
 }
 
 export function registerTaskTools({ targetDir, registerNativTool, chooseCompleteDir }: ToolContext): void {
