@@ -2,7 +2,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readEvents } from '../modules/insights/index.js';
-import { mineLessons, candidatesFile } from '../modules/learning/index.js';
+import {
+  mineLessons, candidatesFile, loadLearnings, decideLearning, expireReason,
+} from '../modules/learning/index.js';
 import { requireCriticalItem, resolveState, statePath } from '../modules/state/index.js';
 import { pruneWithRollup } from '../modules/gate/index.js';
 import type { MasterPlan } from '../modules/state/index.js';
@@ -48,6 +50,19 @@ function reportFailure(what: string, err: unknown): void {
   process.stderr.write(`${what}: ${message}; the next prune retries\n`);
 }
 
+/** Expires approved lessons that show no gain or went stale; returns how many. */
+export function expireLessons(root: string, now: number = Date.now()): number {
+  let count = 0;
+  for (const lesson of loadLearnings(root).learnings) {
+    if (lesson.status !== 'approved' || !lesson.effect) continue;
+    const reason = expireReason(lesson.effect, now);
+    if (!reason) continue;
+    const done = decideLearning(root, lesson.id, 'expired', `Expired: ${reason}`);
+    if (typeof done !== 'string') count += 1;
+  }
+  return count;
+}
+
 /**
  * Mines lessons from the event log, then prunes it; a mining or drafting failure
  * never stops the prune. Drafting runs in the background when `complete` is given.
@@ -56,6 +71,11 @@ export function mineThenPrune(
   root: string, plan: MasterPlan, complete?: Complete, routeDeps: RouteDeps = defaultRouteDeps(),
 ): string[] {
   const tasks = planTasks(plan);
+  try {
+    expireLessons(root);
+  } catch (err) {
+    reportFailure('lesson expiry skipped', err);
+  }
   try {
     const store = mineLessons(root, tasks, readEvents(root).events);
     try {
