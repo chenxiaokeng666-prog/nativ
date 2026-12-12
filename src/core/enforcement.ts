@@ -170,6 +170,11 @@ export function loadInProgressTasks(root: string): PlanTaskLite[] {
   return loadPlanTasks(root).filter((t) => t.status === 'in_progress');
 }
 
+/** Tasks not yet finished: a worktree may exist before the task starts. */
+export function loadOpenTasks(root: string): PlanTaskLite[] {
+  return loadPlanTasks(root).filter((t) => t.status === 'in_progress' || t.status === 'pending');
+}
+
 function loadPlanTasks(root: string): PlanTaskLite[] {
   try {
     const plan = parseJsonLoose<{
