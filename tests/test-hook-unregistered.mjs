@@ -41,6 +41,19 @@ const ms = Number(process.hrtime.bigint() - t0) / 1e6;
 assert.ok(ms < 1500, `four quiet calls took ${ms}ms`);
 assert.equal(list(tmp), before, 'no files created outside a project');
 
+// Secret files stay denied outside a project; examples and ordinary files pass.
+for (const name of ['.env', 'a.pem', 'b.key']) {
+  const file = path.join(plain, name);
+  for (const p of [{ tool_name: 'Write', tool_input: { file_path: file, content: 'x' } },
+    { tool_name: 'Edit', tool_input: { file_path: file } }, { tool_name: 'Read', tool_input: { file_path: file } }]) {
+    assert.equal(decision(await hook(plain, p)), 'deny', `${p.tool_name} ${name} is denied`);
+  }
+}
+const sample = { tool_name: 'Read', tool_input: { file_path: path.join(plain, '.env.example') } };
+assert.equal(await hook(plain, sample), null, '.env.example is allowed');
+assert.equal(await hook(plain, calls[0]), null, 'an ordinary file is allowed');
+assert.equal(list(tmp), before, 'secret checks create no files');
+
 // A plain git repo with no id is also quiet.
 const repo = path.join(tmp, 'repo');
 fs.mkdirSync(repo);

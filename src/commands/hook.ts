@@ -10,6 +10,7 @@ import {
   evaluateHookPayload,
   homeShellWriteReason,
   homeStateHit,
+  isSecretPath,
   stateShellWriteReason,
   isTaskUnlocked,
   loadInProgressTasks,
@@ -169,8 +170,21 @@ function isNativProject(cwd: string): boolean {
 function outsideProjectAnswer(payload: Raw, fallbackCwd: string): HookAnswer | null {
   const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : fallbackCwd;
   if (isNativProject(cwd)) return null;
-  const reason = secretReason(payload, fallbackCwd) ?? homeReason(payload, cwd);
+  const reason = secretReason(payload, fallbackCwd) ?? secretFileReason(payload, cwd) ?? homeReason(payload, cwd);
   return reason ? deny(reason) : { kind: 'allow' };
+}
+
+/** Outside a project: .env, key files and local settings are denied by path, for reads and writes. */
+function secretFileReason(payload: Raw, cwd: string): string | null {
+  const input = asRaw(payload.tool_input);
+  const direct = PATH_FIELDS.map((k) => input[k]).filter((v): v is string => typeof v === 'string');
+  for (const target of [...direct, ...readTargets(input)]) {
+    const parts = path.resolve(cwd, target).split(path.sep).slice(-2);
+    if (isSecretPath(parts.join('/')) || isSecretPath(parts[parts.length - 1])) {
+      return `${target} holds credentials. Agents never read or write secret files; ask the user.`;
+    }
+  }
+  return null;
 }
 
 const PATH_FIELDS = ['file_path', 'notebook_path', 'path'];
