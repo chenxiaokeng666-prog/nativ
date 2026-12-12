@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Project state outside the repository.** A project with no in-tree `.ai/` and `.nativ/` can keep its state in the nativ home: `NATIV_HOME` if set, else `%LOCALAPPDATA%\nativ` on Windows, `~/Library/Application Support/nativ` on macOS, or `$XDG_DATA_HOME/nativ` (or `~/.local/share/nativ`) on Linux. Each project gets an id `<slug>-<8 hex>` in `nativ.projectId` in its git config, and a registry in the home tells new, same, moved and copied folders apart. A copy is refused as a second project. In-tree state still wins when it exists. See the README section "Where project state lives".
+- **`nativ where [--json]`** shows where the state lives, its size and its mode.
+- **`nativ migrate --dry-run | --copy | --verify`** lists the files and any blockers, copies the state with a SHA-256 manifest (nothing is deleted), and re-hashes both sides. `migrate` refuses while a task, worktree, queue or Studio is running.
+- **`nativ migrate --remove-old`** (human only, interactive) re-verifies the copy, requires typing exactly `yes`, and moves the old in-repository folders to the system trash on macOS and Linux. On Windows, or when no trash is available, they go to `<home>/trash/<id>/<timestamp>/`. Nothing is deleted outright, and only nativ's managed `.gitignore` block is removed.
+- **`nativ forget`** (human only, interactive) removes the external state, the worktrees folder and the registry entry after you type the project id. Your working tree is not touched.
+- **Guards for external state.** Writes to the external state folder follow the same rules as in-tree writes: contracts and plans ask for the architect, other roles are denied or asked, and settings are denied for all. Credential files there are denied for every role. The hook now checks Read, Grep and Glob (and the read tools of Gemini CLI and Antigravity). Plans, check commands and agent shells cannot set `NATIV_HOME`.
 - **Optional parts.** Nine parts can be left out of a project: `contracts`, `db`, `studio`, `queue`, `roles`, `review`, `design`, `style` and `evals`. The core cannot be switched off. `nativ parts [list|on <part>|off <part>] [--json]` shows and changes the `parts` key in `.nativ/config.json`; a project without the key keeps every part on. `on` writes only that part's missing template files and never overwrites; `off` changes only the list. A command of a part that is off prints how to turn it on and exits 1. See the `nativ parts` section of the README.
 - **Hooks on every CLI.** Hooks for Gemini CLI, Codex CLI and Antigravity sit beside Claude Code's: `nativ hook check|context|event|inbox` take `--cli claude|gemini|codex|antigravity`, otherwise the CLI is read from the payload. `nativ init` and `nativ update` install them for each CLI found on PATH or named with a repeatable `--cli`, writing only nativ's own entries to each CLI's settings file. The same scope, stop, web and credential rules run on every CLI. The permission deny list stays in Claude Code's settings. A broken payload fails open.
 - **Plan check.** Five rules run on a task before it starts: tests a check runs are in the task's scope or created by a dependency; checks that run `dist/` build first; cited spec anchors exist; protected spec sections (marked `<!-- nativ:protected -->`, with `- Forbidden: <phrase>` lines) are not contradicted; and `Allow:` lines cite an existing anchor. `nativ validate --strict` reports the findings. `nativ task add` and `nativ task start` refuse a task the check rejects; a person at a terminal can override with `--skip-plan-check`.
@@ -90,6 +96,7 @@
 
 ### Fixed
 
+- `nativ parts` no longer crashes on its arguments.
 - Plan and project config reads accept a leading byte-order mark, which some Windows editors add.
 - A plan read retries briefly while a concurrent write finishes, then reports no plan if the file still cannot be read.
 - A project folder that does not exist lists no transcripts instead of failing.

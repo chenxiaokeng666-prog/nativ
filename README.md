@@ -152,6 +152,9 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`setup`](#nativ-setup) | Write or merge the Claude Code configuration | You |
 | [`profile`](#nativ-profile) | Inspect or switch ceremony profile (`prototype`, `solo`, `enterprise`) | You, Agent |
 | [`parts`](#nativ-parts) | List, turn on or turn off the optional parts | You, Agent |
+| [`where`](#where-project-state-lives) | Show where the project's state lives, its size and mode | You, Agent |
+| [`migrate`](#where-project-state-lives) | Move state outside the project: `--dry-run`, `--copy`, `--verify`, `--remove-old` | You (`--remove-old`: *You only*) |
+| [`forget`](#where-project-state-lives) | Remove the state kept outside the project | *You only* |
 | [`doctor`](#nativ-doctor) | Check the integration and the harness; `--fix` repairs | You, Agent (read-only) |
 | [`models`](#nativ-models) | Provider access, each provider's models and each role's model; `--refresh` asks again; `--disconnect` removes a saved key | You, Agent (read-only); `--disconnect`: *You only* |
 | [`update`](#nativ-update) | Refresh directives, role guides and agents to the latest templates | You |
@@ -196,6 +199,49 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`bench`](#nativ-bench) | Synthetic benchmarks | You, Agent |
 | [`mcp`](#nativ-mcp) | Run the MCP server over stdio | Claude Code |
 | `hook check`, `context`, `event` / `inbox` | Hook entry points: PreToolUse, SessionStart, activity and owner inbox | Hook |
+
+[Back to contents](#contents)
+
+---
+
+### Where project state lives
+
+A project's state (`.ai/` and `.nativ/`) can stay in the repository or move to nativ's own folder outside it.
+
+- **In the repository.** If a project already has its state folders in the tree, nativ keeps using them.
+- **Outside the repository.** Otherwise a registered project keeps its state in `projects/<id>/` under the nativ home, its local settings under that folder, and its worktrees under `worktrees/<id>/`.
+
+The nativ home is `NATIV_HOME` when set (it must be an absolute path). Otherwise it is:
+
+- Windows: `%LOCALAPPDATA%\nativ`
+- macOS: `~/Library/Application Support/nativ`
+- Linux: `$XDG_DATA_HOME/nativ`, or `~/.local/share/nativ` when `XDG_DATA_HOME` is not set
+
+Each project gets an id shaped `<slug>-<8 hex>`, stored in the repository's own git config as `nativ.projectId`. The registry in the nativ home records it. When nativ finds a project it decides whether the folder is new, the same project, moved, or a copy. It refuses to register a copy as a second project.
+
+```bash
+nativ where [targetDir] [--json]         # where the state lives, its size and mode
+nativ migrate [targetDir] --dry-run      # list files, sizes, target and anything blocking
+nativ migrate [targetDir] --copy         # copy with a SHA-256 manifest; deletes nothing
+nativ migrate [targetDir] --verify       # re-hash both sides and mark the copy verified
+nativ migrate [targetDir] --remove-old   # human only, interactive
+nativ forget [targetDir]                 # human only, interactive
+```
+
+`migrate` refuses to run while a task, a worktree, the queue or the Studio is running.
+
+`--remove-old` re-verifies the copy, lists what it will move, and asks you to type exactly `yes`. It moves the old in-repository state folders to the system trash on macOS and Linux. On Windows, or where no trash is available, it moves them to `<home>/trash/<id>/<timestamp>/`. It deletes nothing outright. It removes only nativ's managed block from `.gitignore`; your own lines stay.
+
+`forget` asks you to type the project id, then removes the project's state folder, its worktrees folder, its registry entry and `nativ.projectId`. Your working tree is not touched.
+
+Guards for state outside the repository:
+
+- Writes to the external state folder are blocked like writes to the in-tree one. Contract and plan files ask for the architect; other roles are denied or asked. Settings are denied for every role.
+- Credential files in that folder are denied for every role.
+- The hook checks read, search and find tools (Claude Code, and the read tools of Gemini CLI and Antigravity), so agents cannot read state secrets through them. This is a hook check, not a sandbox.
+- Plans, check commands and agent shells cannot set `NATIV_HOME`.
+
+Projects set up before this change get the new hook matcher from `nativ update`. `nativ doctor` reports the old one, and `nativ doctor --fix` repairs it.
 
 [Back to contents](#contents)
 
@@ -891,7 +937,7 @@ nativ db sync --yes                  # write
 
 #### `nativ worktree`
 
-Run independent tasks in parallel, each in its own git worktree. A worktree uses the main checkout's `.ai/` and `.nativ/` folders, so every agent works from one shared state.
+Run independent tasks in parallel, each in its own git worktree. A worktree uses the main checkout's `.ai/` and `.nativ/` folders, so every agent works from one shared state. When the state lives outside the repository, worktrees are created under `<home>/worktrees/<id>/` (see [Where project state lives](#where-project-state-lives)).
 
 ```bash
 nativ worktree create <taskId> [--json]
