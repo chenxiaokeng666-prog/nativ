@@ -10,7 +10,9 @@ import { readAnswers } from '../modules/plan/index.js';
 export type HeadlessRole = 'verifier' | 'architect' | 'documenter' | 'pm';
 
 export interface RoleSpawnResult { stdout: string; stderr: string; code: number | null }
-export type RoleSpawn = (command: string, args: string[], cwd: string) => Promise<RoleSpawnResult>;
+export type RoleSpawn = (
+  command: string, args: string[], cwd: string, role?: HeadlessRole,
+) => Promise<RoleSpawnResult>;
 
 export interface RoleRunInput {
   role: HeadlessRole;
@@ -75,9 +77,17 @@ function parseStream(stdout: string): StreamResult {
   return found;
 }
 
-export const defaultSpawn: RoleSpawn = (command, args, cwd) =>
+/** The child environment with the run's role set, so the hook knows who is running. */
+export function roleEnv(base: NodeJS.ProcessEnv, role?: HeadlessRole): NodeJS.ProcessEnv {
+  const env = agentEnv(base);
+  if (role) env.NATIV_ROLE = role;
+  return env;
+}
+
+export const defaultSpawn: RoleSpawn = (command, args, cwd, role) =>
   new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, env: agentEnv(process.env), shell: process.platform === 'win32' });
+    const env = roleEnv(process.env, role);
+    const child = spawn(command, args, { cwd, env, shell: process.platform === 'win32' });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => { stdout += d; });
@@ -106,7 +116,7 @@ export async function runRole(
   args.push('--append-system-prompt', roleSystemPrompt(input.cwd, input.role));
   if (READ_ONLY.includes(input.role)) args.push('--settings', writeSettings());
   args.push(input.prompt);
-  const run = await spawnFn(input.command ?? 'claude', args, input.cwd);
+  const run = await spawnFn(input.command ?? 'claude', args, input.cwd, input.role);
   const parsed = parseStream(run.stdout);
   const limit = detectLimit(
     {
