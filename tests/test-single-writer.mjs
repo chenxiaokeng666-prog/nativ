@@ -46,6 +46,7 @@ const OWNERS = {
   queue: ['src/runner/orchestrator.ts'],
   queueLock: ['src/runner/orchestrator.ts'],
   transcriptsDir: ['src/runner/transcript.ts'],
+  migration: ['src/app/migrate.ts'],
   prodAudit: ['src/server/routes/db-routes.ts'],
 };
 const WRITE_CALLS = [
@@ -132,6 +133,12 @@ const added = sorted.filter((v) => !baseline.has(v));
 const fixed = [...baseline].filter((v) => !current.has(v));
 assert.deepEqual(added, [], `new writers outside the owner:\n${added.join('\n')}`);
 assert.deepEqual(fixed, [], `fixed writers still in the baseline, remove them:\n${fixed.join('\n')}`);
+
+// A second writer of migration is caught: the scan names it, and only the owner is exempt.
+const rogue = "writeFileSync(statePath(loc, 'migration'), '{}');\n";
+assert.ok(WRITE_RE.test(rogue), 'rogue text counts as a write');
+assert.deepEqual(referencedNames(rogue), ['migration'], 'rogue text references migration');
+assert.equal(OWNERS.migration.includes('src/app/rogue.ts'), false, 'a second writer is not an owner');
 
 if (process.argv.includes('--strict')) {
   assert.deepEqual(sorted, [], `--strict: the baseline must be empty:\n${sorted.join('\n')}`);

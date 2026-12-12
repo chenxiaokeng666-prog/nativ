@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   resolveState, resolveStateHome, ensureProjectId, readProjectId, registerProject, withFileLockSync,
-  writeJsonAtomicSync, LEGACY_DIRS, STATE_NAMES,
+  writeJsonAtomicSync, LEGACY_DIRS, STATE_NAMES, statePath,
 } from '../modules/state/index.js';
 import type { StateLocation } from '../modules/state/index.js';
 import { planStore } from '../modules/plan/index.js';
@@ -59,7 +59,8 @@ function copyDir(target: string, side: MigrateSide): string {
 }
 
 function manifestFile(target: string): string {
-  return path.join(target, STATE_NAMES.migration.rel);
+  // The copy target is a plain folder; both roots point at it.
+  return statePath({ stateDir: target, settingsDir: target } as StateLocation, 'migration');
 }
 
 // Regular files only: links and junctions are never followed.
@@ -175,6 +176,10 @@ function checkFile(root: string, target: string, f: ManifestFile): string | null
   return hashFile(to) === original ? null : `${f.side}/${f.path}: copy differs`;
 }
 
+export function readMigrationManifest(target: string): MigrationManifest {
+  return JSON.parse(fs.readFileSync(manifestFile(target), 'utf8')) as MigrationManifest;
+}
+
 /** Step 3: re-hashes both sides; verified becomes true only on an exact match. Repeatable. */
 export function migrateVerify(startDir?: string, home = resolveStateHome()): VerifyReport {
   const loc = requireLegacy(startDir, home);
@@ -182,7 +187,7 @@ export function migrateVerify(startDir?: string, home = resolveStateHome()): Ver
   const target = targetFor(home, projectId);
   const file = manifestFile(target);
   if (!projectId || !fs.existsSync(file)) throw new Error('No migration copy found; run --copy first.');
-  const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as MigrationManifest;
+  const manifest = readMigrationManifest(target);
   const problems = manifest.files.map((f) => checkFile(loc.projectRoot, target, f)).filter((p): p is string => !!p);
   const known = new Set(manifest.files.map((f) => `${f.side}/${f.path}`));
   const extra = [...listSide(loc.projectRoot, 'state'), ...listSide(loc.projectRoot, 'local')]

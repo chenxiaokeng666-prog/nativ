@@ -57,6 +57,8 @@ fs.rmSync(queueFile);
 const manifest = migrateCopy(repo, home);
 const id = readProjectId(repo);
 assert.equal(manifest.projectId, id);
+const { readMigrationManifest } = await import('../src/app/migrate.ts');
+assert.equal(readMigrationManifest(path.join(home, 'projects', id)).projectId, id);
 assert.ok(readRegistry(home)[id]);
 const target = path.join(home, 'projects', id);
 assert.equal(fs.readFileSync(path.join(target, 'design', 'a.md'), 'utf8'), 'alpha');
