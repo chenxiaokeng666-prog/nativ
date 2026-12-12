@@ -45,6 +45,15 @@ try {
   assert.deepEqual(mapped.map((s) => [s.name, s.why]), [['alpha', 'task'], ['beta', 'map:src/ui/**']]);
   assert.equal(mapped[1].source, 'user');
 
+  const fm = path.join(project, '.claude', 'skills', 'fm');
+  fs.mkdirSync(fm, { recursive: true });
+  fs.writeFileSync(path.join(fm, 'SKILL.md'), '---\nname: fm\ndescription: d\npaths: src/**\n---\nb');
+  const withFm = skillsForTask(task, roots);
+  assert.deepEqual(withFm.map((s) => [s.name, s.why]),
+    [['alpha', 'task'], ['beta', 'map:src/ui/**'], ['fm', 'frontmatter']]);
+  const noNames = skillsForTask({ targetFiles: ['src/x.ts'] }, roots);
+  assert.deepEqual(noNames.map((s) => s.why), ['frontmatter']);
+
   const many = Array.from({ length: 8 }, (_, i) => `s${i}`);
   many.forEach((n) => addSkill(project, n));
   const capped = skillsForTask({ skills: many, targetFiles: [] }, roots);

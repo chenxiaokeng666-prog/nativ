@@ -285,7 +285,7 @@
     "settings": ["state"],
     "db": ["state"],
     "release": ["state"],
-    "plan": ["state", "settings"],
+    "plan": ["state", "settings", "learning"],
     "learning": ["state", "settings"],
     "insights": ["state", "settings", "plan"],
     "governance": ["state", "settings", "plan", "learning", "insights"],

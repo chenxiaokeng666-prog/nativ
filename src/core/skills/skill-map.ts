@@ -1,6 +1,6 @@
 import fs from 'node:fs';
+import { overlaps } from '../../modules/learning/index.js';
 import {
-  matchesTarget,
   parseJsonLoose,
   resolveState,
   statePath,
@@ -23,7 +23,21 @@ export function readSkillMap(projectRoot: string): SkillMapEntry[] {
   if (!fs.existsSync(file)) return [];
   const data = parseJsonLoose<unknown>(fs.readFileSync(file, 'utf8'));
   if (!Array.isArray(data)) throw new Error(`Skill map ${file} must be a JSON array`);
+  data.forEach((entry, i) => checkEntry(entry, i, file));
   return data as SkillMapEntry[];
+}
+
+function checkEntry(entry: unknown, index: number, file: string): void {
+  const e = entry as Partial<SkillMapEntry> | null;
+  const where = `Skill map ${file} entry ${index}`;
+  if (typeof e?.skill !== 'string' || !e.skill.trim()) {
+    throw new Error(`${where}: skill must be a non-empty string`);
+  }
+  const filesOk = Array.isArray(e.files) && e.files.length > 0 && e.files.every((f) => typeof f === 'string');
+  if (!filesOk) throw new Error(`${where}: files must be a non-empty array of strings`);
+  if (e.role !== undefined && typeof e.role !== 'string') {
+    throw new Error(`${where}: role must be a string`);
+  }
 }
 
 /** Adds a rule, or replaces the rule of the same skill and role. */
@@ -56,7 +70,7 @@ export function matchSkillMap(
   const hits: { skill: string; glob: string }[] = [];
   for (const entry of map) {
     if (entry.role && entry.role !== role) continue;
-    const glob = entry.files.find((g) => files.some((f) => matchesTarget(f, g)));
+    const glob = entry.files.find((g) => files.some((f) => overlaps(f, g)));
     if (glob) hits.push({ skill: entry.skill, glob });
   }
   return hits;

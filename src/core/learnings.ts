@@ -268,7 +268,7 @@ export function listLearnings(root: string, filter: { status?: LearningStatus; r
 const globBase = (p: string): string => p.split(/[*?[{]/)[0];
 
 /** True when a task target and a lesson pattern overlap, whichever of them is the wider one. */
-function overlaps(target: string, pattern: string): boolean {
+export function overlaps(target: string, pattern: string): boolean {
   const t = normalizePattern(target);
   if (matchesTarget(t, pattern) || matchesTarget(pattern, t)) return true;
   const [tb, pb] = [globBase(t).toLowerCase(), globBase(pattern).toLowerCase()];
