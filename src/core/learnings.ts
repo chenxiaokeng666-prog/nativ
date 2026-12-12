@@ -38,6 +38,10 @@ export interface Learning {
   decider?: Decider;
   decidedVia?: DecidedVia;
   review?: ReviewState;
+  /** 'suggested' when drafted from a lesson candidate. */
+  source?: 'suggested';
+  candidateId?: string;
+  evidence?: Array<{ taskId: string; eventId: string }>;
 }
 
 export interface LearningsFile {
@@ -179,6 +183,9 @@ export interface ProposeInput {
   files?: string[];
   taskId?: string;
   proposedBy?: string;
+  source?: 'suggested';
+  candidateId?: string;
+  evidence?: Array<{ taskId: string; eventId: string }>;
 }
 
 export function proposeLearning(root: string, input: ProposeInput): Learning {
@@ -206,6 +213,9 @@ export function proposeLearning(root: string, input: ProposeInput): Learning {
       ...(taskId ? { taskId } : {}),
       ...(proposedBy ? { proposedBy } : {}),
       ...(proposer ? { proposer } : {}),
+      ...(input.source ? { source: input.source } : {}),
+      ...(input.candidateId ? { candidateId: input.candidateId } : {}),
+      ...(input.evidence ? { evidence: input.evidence } : {}),
       createdAt: new Date().toISOString(),
     };
     records.push(item);
