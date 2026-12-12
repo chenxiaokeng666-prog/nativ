@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const NODE_SUITES = [
-  'role-registry', 'role-table', 'static-guard-roles', 'no-role-literals', 'lazy-commands',
+  'role-registry', 'role-table', 'static-guard-roles', 'critical-list', 'no-role-literals', 'lazy-commands',
   'profiles', 'task-router', 'task-fields', 'design-templates', 'spec-slices', 'learnings', 'contract-generator',
   'verify-gatekeeper', 'mcp-server', 'data-studio', 'fragmented-env', 'env-example-detection', 'contract-governor',
   'worktree-lifecycle', 'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',

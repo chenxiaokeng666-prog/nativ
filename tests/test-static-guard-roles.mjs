@@ -35,3 +35,12 @@ for (const verb of ['plan agree', 'plan approve', 'plan reject', 'digest undo', 
   assert.equal(kind(call(`nativ ${verb}`, 'worker')), 'deny', `worker ${verb}`);
 }
 console.log('static-guard-roles ok');
+
+// card open is PM-only
+assert.equal(kind(call('nativ card open --item 3', 'worker')), 'deny', 'worker card open');
+assert.equal(kind(call('nativ card open --item 3', 'nativ:architect')), 'deny', 'architect card open');
+assert.notEqual(kind(call('nativ card open --item 3')), 'deny', 'pm card open');
+process.env.NATIV_ROLE = 'worker';
+assert.equal(kind(call('nativ card open --item 3')), 'deny', 'env worker card open');
+delete process.env.NATIV_ROLE;
+console.log('card open pm only ok');
