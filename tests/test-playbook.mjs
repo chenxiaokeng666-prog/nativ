@@ -22,12 +22,21 @@ assert.ok(PM_PLAYBOOK.includes('recommendedModel'), 'delegation names the model'
 assert.ok(PM_PLAYBOOK.includes('nativ decide'), 'architect and review lines replaced');
 assert.ok(PM_PLAYBOOK.includes('nativ escalation settle'), 'settle named');
 import fs from 'node:fs';
+import { CRITICAL_ITEMS } from '../dist/core/critical-list.js';
+// The charter lists the nine items, rendered from critical-list.ts, in playbook and directive.
+assert.equal(CRITICAL_ITEMS.length, 9);
+import { directiveText } from '../dist/core/setup/directive.js';
+const directive = directiveText();
+CRITICAL_ITEMS.forEach((item, i) => {
+  assert.ok(PM_PLAYBOOK.includes(`${i + 1}. ${item}`), `playbook charter item ${i + 1}`);
+  assert.ok(directive.includes(item), `directive charter item ${i + 1}`);
+});
+assert.ok(PM_PLAYBOOK.includes('A usage limit is a wait'), 'usage limit is a wait');
 const workerText = fs.readFileSync('templates/claude-agents/worker.md', 'utf8');
 assert.ok(workerText.includes('never delegate'), 'worker never delegates');
 assert.ok(workerText.includes('nativ task ask'), 'worker asks');
 const registry = fs.readdirSync('src/commands/registry').map((f) => fs.readFileSync(`src/commands/registry/${f}`, 'utf8')).join('\n');
-// decide and escalation settle are not registered yet; only task ask is checked.
-for (const verb of ["['task', 'ask']"]) {
+for (const verb of ["['task', 'ask']", "['decide']", "['escalation', 'settle']"]) {
   assert.ok(registry.includes(`path: ${verb}`), `verb exists ${verb}`);
 }
 import os from 'node:os';

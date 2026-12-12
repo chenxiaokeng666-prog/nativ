@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveAssetDir } from '../../modules/state/index.js';
+import { resolveAssetDir, CRITICAL_ITEMS } from '../../modules/state/index.js';
 
 // The one source of the agent directive: roles, task loop, ladder and air-gap rules.
 // Session context and the plugin agent bodies render from here so the copies cannot drift.
@@ -9,7 +9,13 @@ import { resolveAssetDir } from '../../modules/state/index.js';
 export function directiveText(): string {
   const file = path.join(resolveAssetDir(import.meta.url, 'templates'), 'AGENTS.md');
   if (!fs.existsSync(file)) throw new Error(`directive template missing: ${file}`);
-  return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').trimEnd() + charterSection();
+}
+
+// The owner-only list renders from critical-list.ts so the text cannot drift from the code.
+function charterSection(): string {
+  const items = CRITICAL_ITEMS.map((item, i) => `${i + 1}. ${item}`).join('\n');
+  return `\n\n## Critical list\n\nOnly these reach the owner; every card names one:\n\n${items}\n`;
 }
 
 const ROLE_ROW = /^\| \*\*(.+?)\*\* \|/;
