@@ -1,9 +1,13 @@
 import path from 'node:path';
 import pc from 'picocolors';
-import { resolveMainRoot } from '../modules/state/index.js';
+import { loadPlan, resolveMainRoot } from '../modules/state/index.js';
+import { planStore } from '../modules/plan/index.js';
+import { completeWithChain } from '../modules/execution/index.js';
+import { resolveRole } from '../modules/settings/index.js';
 import {
-  addRating, loadRatings, loadJudgements, calibration,
+  addRating, loadRatings, loadJudgements, calibration, runJudge,
 } from '../modules/governance/index.js';
+import type { JudgeDeps, JudgeTask } from '../modules/governance/index.js';
 
 export interface EvalRateOptions {
   note?: string;
@@ -38,4 +42,42 @@ export async function runEvalRate(
   }
   console.log(pc.green(`✔ Rated ${taskId} ${scoreArg}/5`));
   console.log(pc.dim(summary(root)));
+}
+
+export interface EvalJudgeOptions { rate?: string }
+
+function doneTasks(root: string): JudgeTask[] {
+  const plan = loadPlan(planStore.planStorePath(root));
+  if (!plan) throw new Error('No master plan found; run nativ init first.');
+  return plan.milestones.flatMap((m) => m.tasks)
+    .filter((t) => t.status === 'completed')
+    .map((t) => ({
+      id: t.id, title: t.title, description: t.description, targetFiles: t.targetFiles,
+    }));
+}
+
+function defaultJudgeDeps(root: string): JudgeDeps {
+  return {
+    resolve: (role) => {
+      const r = resolveRole(root, role);
+      return { provider: r.provider, model: r.model };
+    },
+    complete: completeWithChain,
+  };
+}
+
+/** Judges a sample of finished tasks with a different model and says what was measured. */
+export async function runEvalJudge(
+  targetDirArg?: string, options: EvalJudgeOptions = {}, deps?: JudgeDeps,
+) {
+  const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
+  const rate = Number(options.rate ?? '0.2');
+  if (!(rate >= 0 && rate <= 1)) return fail('--rate must be a fraction from 0 to 1');
+  try {
+    const all = await runJudge(root, doneTasks(root), deps ?? defaultJudgeDeps(root), rate);
+    const judged = all.filter((j) => j.status === 'judged').length;
+    console.log(`Judged ${judged} tasks, ${all.length - judged} not measured`);
+  } catch (err) {
+    return fail((err as Error).message);
+  }
 }

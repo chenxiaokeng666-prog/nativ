@@ -357,6 +357,12 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
     load: async () => (await import('../eval.js')).runEvalRate as Fn,
   }),
   record({
+    id: 'eval.judge', path: ['eval', 'judge'], usage: 'judge [targetDir]',
+    description: 'Judge a sample of finished tasks with a different model',
+    options: [{ flags: '--rate <fraction>', default: '0.2', help: 'Share of tasks to judge' }],
+    load: async () => (await import('../eval.js')).runEvalJudge as Fn,
+  }),
+  record({
     id: 'decide', path: ['decide'], usage: 'decide <kind> <id> <decision> [targetDir]',
     description: 'PM only: approve or reject a lesson, plan-change, style or escalation proposal',
     roles: ROLE_TABLE.filter((r) => r.verbs.includes('decide')).map((r) => r.id),

@@ -3068,7 +3068,7 @@
     "description": "Human ratings that check how far the judge can be trusted",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ eval [options] [command]\n\nHuman ratings that check how far the judge can be trusted\n\nOptions:\n  -h, --help                                   display help for command\n\nCommands:\n  rate [options] <taskId> <score> [targetDir]  Human only: rate a finished task 1 to 5 to calibrate the judge\n  help [command]                               display help for command\n"
+    "help": "Usage: nativ eval [options] [command]\n\nHuman ratings that check how far the judge can be trusted\n\nOptions:\n  -h, --help                                   display help for command\n\nCommands:\n  rate [options] <taskId> <score> [targetDir]  Human only: rate a finished task 1 to 5 to calibrate the judge\n  judge [options] [targetDir]                  Judge a sample of finished tasks with a different model\n  help [command]                               display help for command\n"
   },
   {
     "name": "nativ eval rate",
@@ -3116,6 +3116,37 @@
       }
     ],
     "help": "Usage: nativ eval rate [options] <taskId> <score> [targetDir]\n\nHuman only: rate a finished task 1 to 5 to calibrate the judge\n\nOptions:\n  --note <text>  Why this rating\n  -h, --help     display help for command\n"
+  },
+  {
+    "name": "nativ eval judge",
+    "aliases": [],
+    "description": "Judge a sample of finished tasks with a different model",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--rate <fraction>",
+        "description": "Share of tasks to judge",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": "0.2",
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ eval judge [options] [targetDir]\n\nJudge a sample of finished tasks with a different model\n\nOptions:\n  --rate <fraction>  Share of tasks to judge (default: \"0.2\")\n  -h, --help         display help for command\n"
   },
   {
     "name": "nativ decide",
