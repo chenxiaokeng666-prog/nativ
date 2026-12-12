@@ -90,10 +90,12 @@ export function formatSuggestions(rows: SuggestRow[]): string {
   if (!rows.length) lines.push('  not enough data: no scored tasks yet');
   for (const r of rows) {
     const s = r.suggestion;
-    const text = s
-      ? `${s.model} (${Math.round(s.passRate * 100)}% first try of ${s.attempts}, `
-        + `avg $${(s.avgCostUsd ?? 0).toFixed(2)})`
-      : r.note;
+    let text = r.note;
+    if (s) {
+      const pct = Math.round(s.passRate * 100);
+      const avg = (s.avgCostUsd ?? 0).toFixed(2);
+      text = `${s.model} (${pct}% first try of ${s.attempts}, avg $${avg})`;
+    }
     lines.push(`  ${r.role} / ${r.kind}: ${text}`);
   }
   return lines.join('\n');
