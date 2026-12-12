@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolveAssetDir } from '../core/asset-dir.js';
 import pc from 'picocolors';
 import { detectProject, buildContextContent } from '../modules/state/index.js';
 import {
@@ -61,15 +61,8 @@ export function mixedTraits(style: CodeStyleFile): string[] {
   return out;
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
 function getTemplatesDir(): string {
-  // In dist/commands/init.js -> ../../templates
-  const candidate = path.resolve(__dirname, '../../templates');
-  if (fs.existsSync(candidate)) return candidate;
-  // Fallback for direct development: src/../templates
-  return path.resolve(__dirname, '../templates');
+  return resolveAssetDir(import.meta.url, 'templates');
 }
 
 // Scans an existing git codebase; returns the rules still pending. Never throws.

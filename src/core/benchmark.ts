@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolveAssetDir } from './asset-dir.js';
 import { planStore } from '../modules/plan/index.js';
 import { escalationStore } from '../modules/governance/index.js';
 import { seedContract } from '../modules/contracts/index.js';
@@ -67,12 +67,8 @@ export interface BenchmarkOptions {
   verbose?: boolean;
 }
 
-const benchDir = path.dirname(fileURLToPath(import.meta.url));
-
 function getTemplatesDir(): string {
-  const candidate = path.resolve(benchDir, '../../templates');
-  if (fs.existsSync(candidate)) return candidate;
-  return path.resolve(benchDir, '../templates');
+  return resolveAssetDir(import.meta.url, 'templates');
 }
 
 /**

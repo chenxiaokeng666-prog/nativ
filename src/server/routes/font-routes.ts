@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type http from 'node:http';
-import { fileURLToPath } from 'node:url';
+import { resolveAssetDir } from '../../core/asset-dir.js';
 import { HttpError } from '../http-utils.js';
 
-const FONT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../data/fonts');
+const FONT_DIR = resolveAssetDir(import.meta.url, 'data/fonts');
 const FONT_FILES = new Set(['inter-latin-variable.woff2', 'jetbrains-mono-latin-variable.woff2']);
 const FONT_PREFIX = '/fonts/';
 
