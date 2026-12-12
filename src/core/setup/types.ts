@@ -17,7 +17,7 @@ export const MANAGED_PREFIX = '<!-- nativ:managed sha256=';
 export const MANAGED_PATTERN = /\n?<!-- nativ:managed sha256=([0-9a-f]{12}) -->\s*$/;
 
 // Agent|Task so hook check sees spawns: SubagentStart does not carry the model.
-export const PRE_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|Read|Grep|Glob';
+export const PRE_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|Read|Grep|Glob|mcp__nativ__.*';
 export const POST_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|mcp__nativ__.*';
 export const SUBAGENT_MATCHER = '*';
 export const SESSION_START_MATCHER = 'startup|resume|clear|compact';

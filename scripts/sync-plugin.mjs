@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -172,7 +173,16 @@ export function findStaleFiles(root, expected) {
     }
   };
   walk(path.join(root, PLUGIN_DIR));
-  return stale;
+  return withoutIgnored(root, stale);
+}
+
+// Locally built bundles under plugin/ are git-ignored, so they are not stale. Outside a repo nothing is ignored.
+function withoutIgnored(root, rels) {
+  if (!rels.length) return rels;
+  const res = spawnSync('git', ['check-ignore', '--stdin'], { cwd: root, input: rels.join('\n'), encoding: 'utf8' });
+  if (res.status !== 0 && res.status !== 1) return rels;
+  const ignored = new Set(res.stdout.split('\n').map((l) => l.trim()).filter(Boolean));
+  return rels.filter((rel) => !ignored.has(rel));
 }
 
 async function main() {
