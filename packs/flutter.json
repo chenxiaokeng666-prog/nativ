@@ -1,0 +1,12 @@
+{
+  "id": "flutter",
+  "name": "Flutter",
+  "formatVersion": 1,
+  "detect": {
+    "allFiles": ["pubspec.yaml"]
+  },
+  "checks": [
+    { "id": "analyze", "kind": "static-config", "command": "flutter analyze", "timeoutSeconds": 300 },
+    { "id": "test-file", "kind": "unit", "command": "flutter test {testFile}", "timeoutSeconds": 300 }
+  ]
+}

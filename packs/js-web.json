@@ -1,0 +1,27 @@
+{
+  "id": "js-web",
+  "name": "JavaScript web framework",
+  "formatVersion": 1,
+  "detect": {
+    "allFiles": ["package.json"],
+    "packageJson": {
+      "anyDependency": ["react", "vue", "svelte", "next", "nuxt", "vite", "@angular/core"]
+    }
+  },
+  "checks": [
+    {
+      "id": "build-smoke",
+      "kind": "integration",
+      "command": "{pm} run build",
+      "timeoutSeconds": 300,
+      "requires": { "packageJson": { "scripts": ["build"] } }
+    },
+    {
+      "id": "lint",
+      "kind": "static-config",
+      "command": "{pm} run lint",
+      "timeoutSeconds": 180,
+      "requires": { "packageJson": { "scripts": ["lint"] } }
+    }
+  ]
+}
