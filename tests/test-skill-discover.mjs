@@ -54,43 +54,53 @@ try {
   assert.deepEqual(parseFrontmatter('---\nname: p\npaths: src/{a,b}/**, c\n---\n').paths, ['src/{a,b}/**', 'c']);
 
   // version number beats mtime: 10.0.0 is newer than 9.0.0
-  const vcache = path.join(tmp, 'vcache', 'm', 'p');
+  const vcache = path.join(tmp, 'vcache', 'cache', 'm', 'p');
   skill(path.join(vcache, '9.0.0', 'skills'), 's', '---\nname: s9\n---\n');
   skill(path.join(vcache, '10.0.0', 'skills'), 's', '---\nname: s10\n---\n');
   fs.utimesSync(path.join(vcache, '10.0.0'), new Date(1000), new Date(1000));
-  assert.deepEqual(installedPluginSkillDirs(home, path.join(tmp, 'vcache')), [path.join(vcache, '10.0.0', 'skills')]);
+  assert.deepEqual(installedPluginSkillDirs(path.join(tmp, 'vcache')), [path.join(vcache, '10.0.0', 'skills')]);
 
   // parsed folder beats unparsed one even when the unparsed one is newer
-  const mixed = path.join(tmp, 'mixed', 'm', 'p');
+  const mixed = path.join(tmp, 'mixed', 'cache', 'm', 'p');
   skill(path.join(mixed, '1.0.0', 'skills'), 's', '---\nname: m1\n---\n');
   skill(path.join(mixed, 'latest', 'skills'), 's', '---\nname: ml\n---\n');
   fs.utimesSync(path.join(mixed, '1.0.0'), new Date(1000), new Date(1000));
-  assert.deepEqual(installedPluginSkillDirs(home, path.join(tmp, 'mixed')), [path.join(mixed, '1.0.0', 'skills')]);
+  assert.deepEqual(installedPluginSkillDirs(path.join(tmp, 'mixed')), [path.join(mixed, '1.0.0', 'skills')]);
 
   // no folder parses: mtime decides
-  const unparsed = path.join(tmp, 'unparsed', 'm', 'p');
+  const unparsed = path.join(tmp, 'unparsed', 'cache', 'm', 'p');
   skill(path.join(unparsed, 'alpha', 'skills'), 's', '---\nname: ua\n---\n');
   skill(path.join(unparsed, 'beta', 'skills'), 's', '---\nname: ub\n---\n');
   fs.utimesSync(path.join(unparsed, 'alpha'), new Date(1000), new Date(1000));
-  assert.deepEqual(installedPluginSkillDirs(home, path.join(tmp, 'unparsed')), [path.join(unparsed, 'beta', 'skills')]);
+  assert.deepEqual(installedPluginSkillDirs(path.join(tmp, 'unparsed')), [path.join(unparsed, 'beta', 'skills')]);
 
   // a release beats its own prerelease, whatever the mtimes
-  const pre = path.join(tmp, 'pre', 'm', 'p');
+  const pre = path.join(tmp, 'pre', 'cache', 'm', 'p');
   skill(path.join(pre, '2.0.0', 'skills'), 's', '---\nname: r\n---\n');
   skill(path.join(pre, '2.0.0-beta', 'skills'), 's', '---\nname: b\n---\n');
   fs.utimesSync(path.join(pre, '2.0.0'), new Date(1000), new Date(1000));
-  assert.deepEqual(installedPluginSkillDirs(home, path.join(tmp, 'pre')), [path.join(pre, '2.0.0', 'skills')]);
+  assert.deepEqual(installedPluginSkillDirs(path.join(tmp, 'pre')), [path.join(pre, '2.0.0', 'skills')]);
 
   // installed plugins: newest version wins, override respected
   const pcache = path.join(home, '.claude', 'plugins', 'cache', 'mk', 'pl');
   skill(path.join(pcache, '1.0.0', 'skills'), 'old', '---\nname: old\n---\n');
   skill(path.join(pcache, '2.0.0', 'skills'), 'new', '---\nname: new\n---\n');
   fs.utimesSync(path.join(pcache, '1.0.0'), new Date(1000), new Date(1000));
-  assert.deepEqual(installedPluginSkillDirs(home), [path.join(pcache, '2.0.0', 'skills')]);
+  assert.deepEqual(installedPluginSkillDirs(path.join(home, '.claude', 'plugins')), [path.join(pcache, '2.0.0', 'skills')]);
   const override = path.join(tmp, 'ocache');
-  skill(path.join(override, 'm', 'p', '1', 'skills'), 'z', '---\nname: z\n---\n');
-  assert.deepEqual(installedPluginSkillDirs(home, override), [path.join(override, 'm', 'p', '1', 'skills')]);
-  assert.deepEqual(installedPluginSkillDirs(path.join(tmp, 'nohome')), []);
+  skill(path.join(override, 'cache', 'm', 'p', '1', 'skills'), 'z', '---\nname: z\n---\n');
+  assert.deepEqual(installedPluginSkillDirs(override), [path.join(override, 'cache', 'm', 'p', '1', 'skills')]);
+  assert.deepEqual(installedPluginSkillDirs(path.join(tmp, 'nohome', 'plugins')), []);
+
+  // installPath from installed_plugins.json beats the newest cache folder
+  const ip = path.join(tmp, 'ip');
+  skill(path.join(ip, 'cache', 'm', 'p', '1.0.0', 'skills'), 's', '---\nname: i1\n---\n');
+  skill(path.join(ip, 'cache', 'm', 'p', '2.0.0', 'skills'), 's', '---\nname: i2\n---\n');
+  const pinned = path.join(ip, 'cache', 'm', 'p', '1.0.0');
+  const rec = { scope: 'user', installPath: pinned, version: '1.0.0' };
+  const other = { scope: 'project', installPath: path.join(tmp, 'nowhere'), projectPath: path.join(tmp, 'other') };
+  fs.writeFileSync(path.join(ip, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'p@m': [rec], 'q@m': [other] } }));
+  assert.deepEqual(installedPluginSkillDirs(ip), [path.join(pinned, 'skills')]);
 
   // unreadable SKILL.md is skipped, sibling still found
   const bad = path.join(tmp, 'bad');

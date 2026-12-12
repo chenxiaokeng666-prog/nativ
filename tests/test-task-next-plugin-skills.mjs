@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-skills-'));
 const saved = {};
-for (const k of ['HOME', 'USERPROFILE', 'CLAUDE_PLUGIN_CACHE_DIR']) saved[k] = process.env[k];
+for (const k of ['HOME', 'USERPROFILE', 'CLAUDE_CODE_PLUGIN_CACHE_DIR']) saved[k] = process.env[k];
 const logs = [];
 const realLog = console.log;
 try {
@@ -15,7 +15,7 @@ try {
   const cache = path.join(tmp, 'cache');
   fs.mkdirSync(path.join(project, '.ai'), { recursive: true });
   fs.mkdirSync(home, { recursive: true });
-  const skillDir = path.join(cache, 'market', 'plug', '1.0.0', 'skills', 'gamma');
+  const skillDir = path.join(cache, 'cache', 'market', 'plug', '1.0.0', 'skills', 'gamma');
   fs.mkdirSync(skillDir, { recursive: true });
   fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '---\nname: gamma\ndescription: About gamma\n---\nbody');
   const task = {
@@ -31,7 +31,7 @@ try {
 
   process.env.HOME = home;
   process.env.USERPROFILE = home;
-  process.env.CLAUDE_PLUGIN_CACHE_DIR = cache;
+  process.env.CLAUDE_CODE_PLUGIN_CACHE_DIR = cache;
   const { runTaskNext } = await import('../dist/commands/task/task-query.js');
   console.log = (...a) => logs.push(a.join(' '));
   await runTaskNext(project, { json: true });

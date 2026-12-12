@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { installedPluginsFor, cachedPluginDirs } from '../../modules/state/index.js';
 
 export type SkillSource = 'project' | 'user' | 'plugin';
 
@@ -121,56 +122,15 @@ function scanDir(dir: string, source: SkillSource): SkillInfo[] {
   return found;
 }
 
-function versionParts(dir: string): number[] | null {
-  const m = /^v?(\d+(?:\.\d+)*)/.exec(path.basename(dir));
-  return m ? m[1].split('.').map(Number) : null;
-}
-
-function compareVersions(a: number[], b: number[]): number {
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const diff = (a[i] ?? 0) - (b[i] ?? 0);
-    if (diff !== 0) return diff;
+/** Skills folders of installed plugins: the recorded install path, else the newest cached one. */
+export function installedPluginSkillDirs(pluginsRoot: string, projectRoot?: string): string[] {
+  const records = installedPluginsFor(pluginsRoot, projectRoot);
+  const recorded = new Set(records.map((r) => r.id));
+  const dirs = records.map((r) => r.installPath);
+  for (const cached of cachedPluginDirs(pluginsRoot)) {
+    if (!recorded.has(`${cached.plugin}@${cached.marketplace}`)) dirs.push(cached.dir);
   }
-  return 0;
-}
-
-function isPrerelease(dir: string): boolean {
-  return /^v?\d+(?:\.\d+)*-/.test(path.basename(dir));
-}
-
-// Parsed versions rank above unparsed; mtime only breaks ties or ranks unparsed folders.
-function newestVersion(dirs: string[]): string | undefined {
-  const dated = dirs.map((d) => ({ d, v: versionParts(d), t: fs.statSync(d).mtimeMs }));
-  const byNewest = (x: (typeof dated)[number], y: (typeof dated)[number]): number => {
-    if (x.v && !y.v) return -1;
-    if (!x.v && y.v) return 1;
-    if (!x.v || !y.v) return y.t - x.t;
-    const pre = Number(isPrerelease(x.d)) - Number(isPrerelease(y.d));
-    return compareVersions(y.v, x.v) || pre || y.t - x.t;
-  };
-  return dated.sort(byNewest)[0]?.d;
-}
-
-function subDirs(dir: string): string[] {
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isDirectory())
-    .map((e) => path.join(dir, e.name));
-}
-
-/** Skills folders of installed plugins: the newest version of each plugin only. */
-export function installedPluginSkillDirs(homeDir: string, cacheDirOverride?: string): string[] {
-  const cache = cacheDirOverride || path.join(homeDir, '.claude', 'plugins', 'cache');
-  const result: string[] = [];
-  for (const market of subDirs(cache)) {
-    for (const plugin of subDirs(market)) {
-      const newest = newestVersion(subDirs(plugin));
-      const skills = newest && path.join(newest, 'skills');
-      if (skills && fs.existsSync(skills)) result.push(skills);
-    }
-  }
-  return result;
+  return dirs.map((d) => path.join(d, 'skills')).filter((d) => fs.existsSync(d));
 }
 
 /** Skills from project, user and plugin folders; frontmatter only. */

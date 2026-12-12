@@ -24,7 +24,7 @@ export function runSkillsList(dir?: string, options: SkillsOptions = {}) {
   const skills = discoverSkills({
     projectRoot: root,
     homeDir: os.homedir(),
-    pluginSkillDirs: pluginSkillDirs(os.homedir()),
+    pluginSkillDirs: pluginSkillDirs(os.homedir(), root),
   });
   const map = readSkillMap(root);
   if (options.json) {
