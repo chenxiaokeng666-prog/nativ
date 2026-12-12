@@ -60,6 +60,10 @@ refuseCopy(/queue is running/);
 fs.writeFileSync(queueFile, JSON.stringify({ pid: process.pid, host: 'studio' }));
 refuseCopy(/Studio is running/);
 fs.rmSync(queueFile);
+assert.deepEqual(migrateDryRun(repo, home).blockers, []);
+assert.equal(fs.existsSync(queueFile), false);
+assert.equal(readProjectId(repo), null);
+assert.equal(fs.existsSync(path.join(home, 'projects')), false);
 
 // Copy: id, registry, copied files, manifest with hashes and verified false.
 const manifest = migrateCopy(repo, home);
