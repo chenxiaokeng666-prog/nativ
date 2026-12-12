@@ -77,8 +77,8 @@ function pathCandidates(command: string): string[] {
   if (!exe) return [];
   const candidates = [exe];
   const launcher = path.basename(exe).replace(/\.exe$/i, '');
-  const script = rest.find((t) => !t.startsWith('-'));
-  if (LAUNCHERS.has(launcher) && script) candidates.push(script);
+  // Flag values like -r ./x.js are paths too, so every token counts, not just the first.
+  if (LAUNCHERS.has(launcher)) candidates.push(...rest.map((t) => t.replace(/^--?[^=]*=/, '')));
   return candidates.filter((t) => /[\\/]/.test(t));
 }
 
