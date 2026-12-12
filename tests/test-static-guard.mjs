@@ -37,6 +37,38 @@ for (const command of denied) {
   assert.equal(decision(await hook(JSON.stringify(bash(command)), { mode: 'off' })), 'deny', `${command} (off)`);
 }
 
+// Quoted text that only names a command is data, not an invocation.
+const notDenied = [
+  'nativ task add --title "t" --description "run nativ plan agree later"',
+  'nativ task add --description="nativ plan agree; nativ forget"',
+  'git commit -m "mention nativ style decide here"',
+  'git commit -m \'nativ task unlock x\' --message "nativ forget"',
+  'echo "nativ plan agree"',
+  'echo \'nativ forget; nativ db sync\'',
+  'nativ task block t --reason "do not nativ learn approve"',
+  'nativ task note t --notes "nativ eval rate" --details \'nativ forget\'',
+  'git commit -F - <<EOF\nnativ plan agree\nnativ forget\nEOF',
+  'cat <<\'EOF\'\nnativ task unlock t\nEOF',
+];
+for (const command of notDenied) {
+  assert.notEqual(staticGuard(bash(command))?.kind, 'deny', command);
+}
+
+// Quoted text that is executed, or real invocations around quotes, still deny.
+const stillDenied = [
+  'bash -c "nativ forget"', "sh -c 'nativ plan agree'", 'eval "nativ task unlock t"',
+  "eval 'nativ forget'", 'echo $(nativ forget)', 'echo `nativ forget`', 'echo x; nativ forget',
+  'git commit -m "x" && nativ plan agree', 'echo x | nativ forget', 'echo "$(nativ forget)"',
+  'git commit -m "$(nativ plan agree)"', 'echo "`nativ forget`"', 'nativ "forget"',
+  'nativ plan "agree"', 'nativ "plan agree"', '"nativ" forget', 'env sh -c "nativ forget"',
+  'nativ task add --description "x" && nativ forget', 'bash <<EOF\nnativ forget\nEOF',
+  'git commit -m "x"; nativ db sync --yes', 'echo "a" ; sh -c "echo b; nativ forget"',
+  'bash -c "bash -c \\"nativ forget\\""', 'nativ task complete t --reason "x" --no-verify',
+];
+for (const command of stillDenied) {
+  assert.equal(staticGuard(bash(command))?.kind, 'deny', command);
+}
+
 // Secret files: path strings only, nothing is read.
 const secrets = ['.env', '.env.local', 'server.key', 'cert.pem', 'sub/dir/.env.production'];
 const secretPayloads = [];
