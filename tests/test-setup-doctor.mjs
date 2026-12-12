@@ -390,6 +390,34 @@ const doctorJson = async (root, options = {}) => {
   console.log('✔ Test 10b: the old matcher is drift and --fix adds PowerShell without touching user hooks');
 }
 
+// Test 10c: the matcher without Read|Grep|Glob is drift; --fix and the update path both deliver the new one
+{
+  const NEW = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|Read|Grep|Glob';
+  const OLD = NEW.replace('|Read|Grep|Glob', '');
+  const setOld = (root) => {
+    const settings = readJson(root, '.claude/settings.json');
+    settings.hooks.PreToolUse[0].matcher = OLD;
+    fs.writeFileSync(path.join(root, '.claude', 'settings.json'), JSON.stringify(settings), 'utf8');
+  };
+  const fixRoot = tempProject();
+  applySetup(fixRoot, NATIV);
+  setOld(fixRoot);
+  const drift = (await doctorJson(fixRoot)).checks.find((c) => c.id === 'asset:.claude/settings.json');
+  assert.equal(drift.status, 'warn', 'the matcher without read tools is reported as drift');
+  assert.equal(drift.fixable, true);
+  await doctorJson(fixRoot, { fix: true });
+  assert.equal(readJson(fixRoot, '.claude/settings.json').hooks.PreToolUse[0].matcher, NEW);
+
+  const updRoot = tempProject();
+  applySetup(updRoot, NATIV);
+  setOld(updRoot);
+  applySetup(updRoot, NATIV);
+  assert.equal(readJson(updRoot, '.claude/settings.json').hooks.PreToolUse[0].matcher, NEW, 'update delivers it');
+  cleanup(fixRoot);
+  cleanup(updRoot);
+  console.log('✔ Test 10c: the matcher without read tools is drift; --fix and update deliver the new one');
+}
+
 // Test 11: doctor reports environment problems with the right severity
 {
   const root = tempProject();
