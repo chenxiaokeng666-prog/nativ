@@ -244,6 +244,7 @@ export function decideLearning(
   seen?: string,
   by?: string,
   decider?: Decider,
+  baseline = 0, // nativ-allow-fallback
 ): Learning | string {
   return mutateLearnings(root, (records) => {
     const item = records.find((r): r is Learning => isLearning(r) && r.id === id);
@@ -256,7 +257,7 @@ export function decideLearning(
     if (who && who.kind !== 'person' && item.review?.held) return `${id} is held for the owner.`;
     item.status = decision;
     item.decidedAt = new Date().toISOString();
-    if (decision === 'approved') item.effect = newEffect(0, item.decidedAt);
+    if (decision === 'approved') item.effect = newEffect(baseline, item.decidedAt);
     delete item.decider;
     delete item.decidedVia;
     delete item.decidedBy;
