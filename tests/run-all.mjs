@@ -70,6 +70,7 @@ const NODE_SUITES = [
   'attention-move-provider', 'studio-refresh-provider', 'studio-route-gaps', 'studio-worktree-guard',
   'transcript-check-status', 'transcript-writers', 'verify-full-suite-timeout', 'module-map', 'module-entries',
   'known-failures', 'command-records', 'command-registry', 'role-consumers',
+  'hook-read-matcher',
 ];
 const TSX_SUITES = [
   'plan-store', 'escalation-store', 'settings-write', 'parts', 'part-gate',
@@ -94,6 +95,9 @@ const TSX_SUITES = [
   'validate-strict', 'plan-check-refusal', 'module-boundaries', 'state-paths', 'state-home', 'state-external', 'state-guard', 'state-credential-guard', 'project-id',
   'undo-owners', 'entry-exports', 'app-task', 'app-plan-tools', 'app-task-actions', 'app-task-read',
   'app-usecases', 'page-registry', 'palette-commands',
+  'hook-read-guard', 'parts-cli-args', 'root-external', 'worktree-markers-external',
+  'state-callers-b', 'state-callers-c', 'state-callers-d', 'state-callers-e', 'state-callers-f',
+  'state-callers-g', 'state-callers-h', 'state-callers-i',
 ];
 
 // Suites that need arguments; the lint covers all of src.
