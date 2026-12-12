@@ -4,7 +4,7 @@
 
 ### Added
 
-- **Claude Code plugin.** The plugin runs the nativ CLI from its own folder (`node "${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs"` in its hooks and MCP config). Install it once with `/plugin marketplace add njeybe/nativ` and `/plugin install nativ@nativ`.
+- **Claude Code plugin.** The plugin runs the nativ CLI from its own folder (`node "${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs"` in its hooks and MCP config). Install it once with the plugin step that `nativ init` prints.
 - **`/nativ:init` plugin command.** Asks for lite or full, then runs the `nativ_init` MCP tool with that mode.
 - **`nativ init --lite`.** Sets up state only: an empty plan, with no contracts or role guides.
 - **`nativ unsetup`** (human only, interactive) shows a plan, requires a typed `yes`, and removes only the Claude project files nativ wrote and you have not edited.
