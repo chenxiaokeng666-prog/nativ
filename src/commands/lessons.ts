@@ -1,8 +1,8 @@
 import path from 'node:path';
-import { resolveMainRoot } from '../core/root-resolver.js';
-import { loadPlan } from '../core/lock-manager.js';
+import { loadPlan, resolveMainRoot } from '../modules/state/index.js';
 import { planStore } from '../modules/plan/index.js';
-import { mineLessons } from '../core/lessons/miner.js';
+import { readEvents } from '../modules/insights/index.js';
+import { mineLessons } from '../modules/learning/index.js';
 
 /** Mines recent work into lesson candidates; returns how many are open. */
 export function lessonsMine(targetDirArg?: string): number {
@@ -11,6 +11,6 @@ export function lessonsMine(targetDirArg?: string): number {
   if (!plan) throw new Error('No master plan found; run nativ init first.');
   const tasks = plan.milestones.flatMap((m) =>
     m.tasks.map((t) => ({ id: t.id, targetFiles: t.targetFiles ?? [] })));
-  const store = mineLessons(root, tasks);
+  const store = mineLessons(root, tasks, readEvents(root).events);
   return store.candidates.filter((c) => c.status === 'open').length;
 }

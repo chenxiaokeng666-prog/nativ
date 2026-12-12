@@ -13,7 +13,6 @@ import { SETTINGS_DEFAULTS } from './settings/schema.js';
 import { resolveVerifyTimeout, isTimeout, type VerifyTimeout } from './verify-timeout.js';
 import { executeVerification } from './verifier/executor.js';
 import { digestOutput } from './verifier/output-digest.js';
-import { mineLessons } from './lessons/miner.js';
 import { pruneEvents } from './activity/event-log.js';
 import { readCoveredThrough, refreshRollup } from './scorecard/rollup.js';
 import type { ScoreTask } from './scorecard/types.js';
@@ -82,22 +81,9 @@ export function scoreTasksOf(plan: MasterPlan): ScoreTask[] {
   });
 }
 
-// Lessons are mined before segments go; a mining failure must not stop the prune.
-function mineBeforePrune(root: string, plan: MasterPlan): void {
-  const tasks = plan.milestones.flatMap((m) =>
-    m.tasks.map((t) => ({ id: t.id, targetFiles: t.targetFiles ?? [] })));
-  try {
-    mineLessons(root, tasks);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    process.stderr.write(`lesson mining skipped: ${message}; the next prune retries\n`);
-  }
-}
-
 /** Prunes the event log; a segment is deleted only after the rollup has folded it in. */
 export function pruneWithRollup(root: string, plan: MasterPlan): string[] {
   const tasks = scoreTasksOf(plan);
-  mineBeforePrune(root, plan);
   let refreshed = false;
   const beforeDelete = (): void => {
     if (!refreshed) refreshed = refreshRollup(root, tasks);

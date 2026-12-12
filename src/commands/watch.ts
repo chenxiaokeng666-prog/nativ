@@ -4,7 +4,7 @@ import type { ActivityEvent } from '../core/activity/event-types.js';
 import { readEvents } from '../core/activity/event-log.js';
 import { foldLanes, type Lane } from '../core/activity/lanes.js';
 import { taskChanges, type ChangedFile } from '../core/activity/git-changes.js';
-import { pruneWithRollup } from '../core/milestone-archive.js';
+import { mineThenPrune } from '../modules/app/index.js';
 import { loadPlan } from '../core/lock-manager.js';
 import type { MasterPlan } from '../scanner/types.js';
 import { EMPTY_MESSAGE, eventLine, filterByTask, pollStep, renderScreen } from './watch-render.js';
@@ -31,7 +31,7 @@ export function parseWindow(value: string | number | undefined): number {
 }
 
 function quietPrune(root: string, plan: MasterPlan): void {
-  try { pruneWithRollup(root, plan); } catch { /* retried next hour */ }
+  try { mineThenPrune(root, plan); } catch { /* retried next hour */ }
 }
 
 export async function runWatch(targetDirArg?: string, options: WatchOptions = {}): Promise<void> {

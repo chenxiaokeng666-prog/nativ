@@ -1,12 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { readEvents } from '../activity/event-log.js';
-import type { ActivityEvent } from '../activity/event-types.js';
 import { resolveState, statePath } from '../../modules/state/index.js';
 import {
   addEvidence, expireCandidates, loadCandidates, saveCandidates, type CandidateStore,
 } from './candidates.js';
 import { areaOf, type FingerprintInput } from './fingerprint.js';
+
+/** The event fields the miner reads; an activity event fits this shape. */
+export interface ActivityEvent {
+  at: string;
+  kind: string;
+  lane: { role?: string };
+  task?: { id: string };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  data: Record<string, any>;
+}
 
 export interface MinerTask {
   id: string;
@@ -52,10 +60,11 @@ export function candidatesFile(root: string): string {
   return statePath(resolveState(root), 'lessonCandidates');
 }
 
-/** Mines the whole event log into the candidate store and saves it. */
-export function mineLessons(root: string, tasks: MinerTask[], now = Date.now()): CandidateStore {
+/** Mines the given events into the candidate store and saves it. */
+export function mineLessons(
+  root: string, tasks: MinerTask[], events: ActivityEvent[], now = Date.now(),
+): CandidateStore {
   const file = candidatesFile(root);
-  const { events } = readEvents(root);
   const store = mineEvents(loadCandidates(file), events, tasks, now);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   saveCandidates(file, store);

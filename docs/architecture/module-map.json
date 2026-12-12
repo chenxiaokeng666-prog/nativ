@@ -316,7 +316,7 @@
     ],
     "studio": [
       "state", "settings", "db", "release", "plan", "learning", "insights", "governance",
-      "setup", "guards", "gate", "contracts", "execution"
+      "setup", "guards", "gate", "contracts", "execution", "app"
     ]
   },
   "groupEdges": {

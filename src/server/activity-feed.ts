@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { eventsDir, readEvents } from '../core/activity/event-log.js';
 import type { ActivityEvent } from '../core/activity/event-types.js';
 import { foldLanes, type Lane } from '../core/activity/lanes.js';
-import { pruneWithRollup } from '../core/milestone-archive.js';
+import { mineThenPrune } from '../modules/app/index.js';
 import type { MasterPlan } from '../scanner/types.js';
 import { readPlan } from './plan-utils.js';
 
@@ -157,7 +157,7 @@ export class ActivityFeed {
   private pruneLog(): void {
     try {
       const plan = readPlan(this.root) ?? ({ milestones: [] } as unknown as MasterPlan);
-      pruneWithRollup(this.root, plan);
+      mineThenPrune(this.root, plan);
       this.lastPruneError = null;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
