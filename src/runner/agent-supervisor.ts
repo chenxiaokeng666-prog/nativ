@@ -719,6 +719,7 @@ export class AgentSupervisor extends EventEmitter {
     run.transcript?.write('prompt', { text: prompt });
     const env = {
       ...(record.thinking?.budgetTokens ? { MAX_THINKING_TOKENS: String(record.thinking.budgetTokens) } : {}),
+      NATIV_ROLE: options.env?.NATIV_ROLE?.trim() || 'worker',
       NATIV_RUN_ID: record.runId,
       NATIV_TASK_ID: record.taskId,
       NATIV_PROJECT_ROOT: this.rootDir,

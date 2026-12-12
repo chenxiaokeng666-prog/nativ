@@ -23,5 +23,7 @@ export function callerOf(
   if (agentType) return 'subagent';
   if (role && role !== 'pm') return 'worker-run';
   if (role === 'pm') return 'pm';
+  // A spawned headless run has run markers but may lack a role.
+  if (env.NATIV_RUN_ID?.trim() || env.NATIV_TASK_ID?.trim()) return 'worker-run';
   return hasIdentity ? 'pm' : 'unknown';
 }

@@ -36,6 +36,14 @@ test('only claude is pm without a role', () => {
 test('non-pm NATIV_ROLE is worker-run on every dialect', () => {
   for (const d of dialects) assert.equal(callerOf({}, { NATIV_ROLE: 'backend' }, d), 'worker-run', d);
 });
+test('spawned-run env markers without a role are worker-run', () => {
+  for (const d of dialects) {
+    assert.equal(callerOf({}, { NATIV_RUN_ID: 'run-1' }, d), 'worker-run', d);
+    assert.equal(callerOf({}, { NATIV_AGENT_ID: 'a-1' }, 'claude'), 'pm');
+    assert.equal(callerOf({}, { NATIV_ROLE: 'pm', NATIV_RUN_ID: 'run-1' }, d), 'pm', d);
+  }
+  assert.equal(callerOf({}, { NATIV_ROLE: '  ', NATIV_TASK_ID: 't' }, 'claude'), 'worker-run');
+});
 test('flags cannot raise identity', () => {
   const p = { agent_type: 'worker', argv: ['--role', 'pm'], flags: { role: 'pm' } };
   assert.equal(callerOf(p, {}, 'claude'), 'subagent');
