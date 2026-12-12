@@ -27,7 +27,7 @@ import {
   detectDialect, formatHookAnswer, isDialect, isReadTool, normalizeHookInput, readTargets,
   type HookAnswer, type NormalizedHookInput,
 } from '../core/hooks/dialect.js';
-import { rawDenyReason, staticGuard, type StaticVerdict } from '../core/hooks/static-guard.js';
+import { rawDenyReason, staticGuard, type StaticVerdict } from '../modules/state/index.js';
 import {
   emitSpawnEvent, emitViolationEvent, helperModelMessage, recordHelperViolation, readStdin,
 } from '../core/hooks/helper-model.js';

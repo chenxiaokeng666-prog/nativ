@@ -9,11 +9,10 @@ import {
   cliString,
 } from './types.js';
 import { HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS } from '../../modules/state/index.js';
-import { EXTRA_HUMAN_COMMANDS } from '../hooks/static-guard.js';
 
 // Deny rules for what only a person may run, for one way of writing the CLI name.
 function humanOnlyDeny(prefix: string): string[] {
-  const commands = [...HUMAN_ONLY_COMMANDS, ...EXTRA_HUMAN_COMMANDS].map((c) => `Bash(${prefix} ${c} *)`);
+  const commands = HUMAN_ONLY_COMMANDS.map((c) => `Bash(${prefix} ${c} *)`);
   const options = HUMAN_ONLY_OPTIONS.flatMap((o) => [
     `Bash(${prefix} ${o.command} * ${o.flag})`,
     `Bash(${prefix} ${o.command} * ${o.flag} *)`,
