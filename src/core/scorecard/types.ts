@@ -1,7 +1,7 @@
 // Scorecard shapes; see .ai/api_contracts.json (TaskScore, ScorecardGroup, Scorecard).
 export type AttemptClass = 'pass' | 'gate' | 'flake' | 'fail' | 'skipped';
 export type FixReason = 'regression' | 'finding' | 'gap';
-export type ScorecardBy = 'role' | 'model' | 'both';
+export type ScorecardBy = 'role' | 'model' | 'both' | 'effort';
 
 export interface ScoreTask {
   id: string;
@@ -15,6 +15,7 @@ export interface Doer {
   role: string | null;
   model: string | null;
   lane: string | null;
+  effort?: string | null;
 }
 
 export interface TokenTotals {
@@ -53,7 +54,7 @@ export interface TaskScore {
 
 export interface ScorecardGroup {
   // Absent means not grouped by it; null means grouped but not recorded.
-  key: { role?: string | null; model?: string | null };
+  key: { role?: string | null; model?: string | null; effort?: string };
   tasks: number;
   fewTasks: boolean;
   firstTry: { passed: number; of: number; percent: number | null };

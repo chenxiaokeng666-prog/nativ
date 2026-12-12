@@ -7,8 +7,13 @@ export function groupKey(
   by: ScorecardBy,
   role: string | null,
   model: string | null,
+  effort?: string | null,
 ): ScorecardGroup['key'] {
   const key: ScorecardGroup['key'] = {};
+  if (by === 'effort') {
+    key.effort = effort ?? 'unknown';
+    return key;
+  }
   if (by !== 'model') key.role = role === 'main' ? 'pm' : role;
   if (by !== 'role') key.model = model;
   return key;
@@ -27,8 +32,8 @@ function newGroup(key: ScorecardGroup['key']): ScorecardGroup {
 export class Groups {
   private map = new Map<string, ScorecardGroup>();
   constructor(private by: ScorecardBy) {}
-  get(role: string | null, model: string | null): ScorecardGroup {
-    const key = groupKey(this.by, role, model);
+  get(role: string | null, model: string | null, effort?: string | null): ScorecardGroup {
+    const key = groupKey(this.by, role, model, effort);
     // JSON keeps a null apart from any real name, even "null".
     const id = JSON.stringify(key);
     if (!this.map.has(id)) this.map.set(id, newGroup(key));

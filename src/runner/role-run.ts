@@ -5,6 +5,7 @@ import path from 'node:path';
 import { detectLimit } from './limit.js';
 import { agentEnv } from './agent-env.js';
 
+import { resolveRole } from '../modules/settings/index.js';
 import { readAnswers } from '../modules/plan/index.js';
 
 export type HeadlessRole = 'verifier' | 'architect' | 'documenter' | 'pm';
@@ -21,6 +22,7 @@ export interface RoleRunInput {
   model?: string;
   provider?: string;
   command?: string;
+  effort?: string | null;
 }
 
 export type RoleRunResult =
@@ -101,6 +103,11 @@ export function unsupportedProvider(role: HeadlessRole, provider?: string): stri
   if (!provider || provider === 'claude-cli') return null;
   return `roles.${role}.provider is "${provider}", but only claude-cli can run the `
     + 'milestone check today. Set it to claude-cli in the role settings.';
+}
+
+/** The effort set for this role in the settings, read at run start; null when none. */
+export function roleRunEffort(root: string, role: HeadlessRole): string | null {
+  return resolveRole(root, role === 'pm' ? 'pm' : role).effort;
 }
 
 /** Runs one headless role. A usage limit comes back as `limited`, not as a failure. */
