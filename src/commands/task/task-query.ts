@@ -8,6 +8,7 @@ import { taskEscalationHistory } from '../../governor/index.js';
 import { resolveTaskRole } from '../../runner/task-role.js';
 import type { SuggestedCheck } from '../../modules/gate/index.js';
 import { packSuggestions, formatSuggestions } from './task-add.js';
+import { workerBrief, type WorkerBrief } from './task-worker-brief.js';
 import { getPlanPath, getRoleGuide, getRecommendedContractSlice } from './task-common.js';
 
 const listParts: ListParts = {
@@ -122,16 +123,20 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
       homeDir: os.homedir(),
       pluginSkillDirs: pluginSkillDirs(os.homedir(), targetDir),
     });
+    const brief = await workerBrief(targetDir, r.task.id);
     if (options.json) console.log(JSON.stringify({
       status: 'ready', milestoneId: r.milestoneId, milestoneName: r.milestoneName,
       task: {
         ...r.taskJson,
         ...(suggestions ? { checkSuggestions: suggestions } : {}),
         ...(skills.length ? { skills } : {}),
+        worktree: brief.worktree,
+        rules: brief.rules,
       },
     }));
     else {
       printReady(r);
+      printBrief(brief);
       printTaskSkills(skills);
       printSuggestions(suggestions);
     }
@@ -146,6 +151,12 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
 function readySuggestions(root: string, task: { verificationCommand?: string; targetFiles: string[] }) {
   if (task.verificationCommand?.trim()) return null;
   return packSuggestions(root, task.targetFiles);
+}
+
+function printBrief(brief: WorkerBrief) {
+  if (brief.worktree) console.log(pc.bold('  Worktree:          ') + pc.cyan(brief.worktree));
+  for (const rule of brief.rules) console.log(pc.bold('  Rule:              ') + rule);
+  console.log();
 }
 
 function printTaskSkills(skills: TaskSkill[]) {
