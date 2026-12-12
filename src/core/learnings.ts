@@ -3,6 +3,7 @@ import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { matchesTarget } from './path-match.js';
 import { parseJsonLoose } from './json-loose.js';
+import { newEffect, type LessonEffect } from './lessons/effect.js';
 import { HIDDEN, HIDDEN_AND_NEWLINE } from './hidden-chars.js';
 export { HIDDEN_AND_NEWLINE };
 import { SUBAGENT_TYPES } from '../scanner/types.js';
@@ -14,7 +15,7 @@ import {
 
 /** nativ · Project learnings in the learnings state file. Agents propose; only a human approves. */
 
-export const LEARNING_STATUSES = ['proposed', 'approved', 'rejected'] as const;
+export const LEARNING_STATUSES = ['proposed', 'approved', 'rejected', 'expired'] as const;
 export type LearningStatus = (typeof LEARNING_STATUSES)[number];
 export type LearningDecision = Exclude<LearningStatus, 'proposed'>;
 
@@ -42,6 +43,8 @@ export interface Learning {
   source?: 'suggested';
   candidateId?: string;
   evidence?: Array<{ taskId: string; eventId: string }>;
+  /** Delivery record, stamped when the lesson is approved. */
+  effect?: LessonEffect;
 }
 
 export interface LearningsFile {
@@ -253,6 +256,7 @@ export function decideLearning(
     if (who && who.kind !== 'person' && item.review?.held) return `${id} is held for the owner.`;
     item.status = decision;
     item.decidedAt = new Date().toISOString();
+    if (decision === 'approved') item.effect = newEffect(0, item.decidedAt);
     delete item.decider;
     delete item.decidedVia;
     delete item.decidedBy;
@@ -353,4 +357,9 @@ export function undoLesson(root: string, id: string, decision: string, reset: (r
     writeJsonAtomicSync(file, { ...doc, updatedAt: new Date().toISOString() });
     return null;
   });
+}
+
+/** Undo of an expiry: the lesson is delivered again. */
+export function restoreApproved(rec: Doc): void {
+  rec.status = 'approved';
 }
