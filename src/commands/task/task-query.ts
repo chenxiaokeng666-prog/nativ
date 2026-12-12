@@ -10,7 +10,7 @@ import { taskEscalationHistory } from '../../governor/index.js';
 import { resolveTaskRole } from '../../runner/task-role.js';
 import type { SuggestedCheck } from '../../modules/gate/index.js';
 import { packSuggestions, formatSuggestions } from './task-add.js';
-import { workerBrief, type WorkerBrief } from './task-worker-brief.js';
+import { workerBrief, type WorkerBrief } from '../../modules/execution/index.js';
 import { getPlanPath, getRoleGuide, getRecommendedContractSlice } from './task-common.js';
 
 const listParts: ListParts = {

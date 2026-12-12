@@ -62,5 +62,6 @@ export {
 export type { QueueStopOptions, QueueStatusOptions } from '../../runner/queue-actions.js';
 export * from '../../runner/triage-run.js';
 export * from '../../runner/triage-store.js';
+export * from '../../runner/worker-brief.js';
 export * from '../../runner/worktree-actions.js';
 export * from '../../runner/worktree-merge-action.js';
