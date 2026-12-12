@@ -14,7 +14,7 @@ import type { NextParts, ListParts } from '../modules/app/index.js';
 import {
   resolveSpecSlices, buildStyleSlice, taskEscalationHistory, planCheckRefusal, proposePatch, proposePatchJson,
 } from '../modules/contracts/index.js';
-import { resolveTaskRole, queueOwnsLoop } from '../modules/execution/index.js';
+import { resolveTaskRole, queueOwnsLoop, workerBrief } from '../modules/execution/index.js';
 import { captureOutput } from './capture.js';
 import type { ToolContext } from './tools-parts.js';
 
@@ -33,6 +33,7 @@ const nextParts: NextParts = {
   style: (root, task) => buildStyleSlice(root, task),
   priorEscalations: (root, taskId) => taskEscalationHistory(root, taskId),
   model: async (root, task) => (await resolveTaskRole(root, task)).model,
+  brief: (root, taskId) => workerBrief(root, taskId),
 };
 
 /** Reports a use case refusal the way the CLI does, so the tool text stays the same. */
@@ -42,8 +43,13 @@ function reportRefusal(root: string, r: { code: string; reason: string }): void 
   process.exitCode = 1;
 }
 
-async function readNext(root: string): Promise<void> {
-  const r = await nextTask({ root, json: true }, nextParts);
+async function readNext(root: string, taskId?: string): Promise<void> {
+  const r = await nextTask({ root, json: true, taskId }, nextParts);
+  if (!r.ok && taskId && r.code !== 'no_plan') {
+    console.log(JSON.stringify({ status: 'refused', code: r.code, reason: r.reason }));
+    process.exitCode = 1;
+    return;
+  }
   if (!r.ok) return reportRefusal(root, r);
   if (r.state === 'ready') {
     console.log(JSON.stringify({
@@ -73,9 +79,9 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
     {
       description: 'Get the next executable task in the active milestone, with its role guide and JIT contract ' +
         'slice (JSON).',
-      inputSchema: {},
+      inputSchema: { taskId: z.string().optional().describe('Return exactly this task, or a refusal') },
     },
-    () => captureOutput(() => readNext(targetDir)),
+    ({ taskId }) => captureOutput(() => readNext(targetDir, taskId)),
   );
 
   registerNativTool(

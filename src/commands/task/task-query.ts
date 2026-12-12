@@ -24,6 +24,7 @@ const nextParts: NextParts = {
   style: (root, task) => buildStyleSlice(root, task),
   priorEscalations: (root, taskId) => taskEscalationHistory(root, taskId),
   model: async (root, task) => (await resolveTaskRole(root, task)).model,
+  brief: (root, taskId) => workerBrief(root, taskId),
 };
 
 /** Prints the plan-missing messages exactly as loadPlan does, and sets the exit code. */
@@ -114,10 +115,14 @@ function printList(r: Extract<ListResult, { ok: true }>) {
     (droppedCount ? pc.dim(', ') + pc.dim(`${droppedCount} dropped`) : '') + '\n');
 }
 
-export async function runTaskNext(targetDirArg?: string, options: { json?: boolean } = {}) {
+export async function runTaskNext(
+  targetDirArg?: string,
+  options: { json?: boolean; task?: string } = {},
+) {
   const { targetDir } = getPlanPath(targetDirArg);
-  const r = await nextTask({ root: targetDir, json: options.json }, nextParts);
-  if (!r.ok) return failNoPlan(targetDirArg);
+  const r = await nextTask({ root: targetDir, json: options.json, taskId: options.task }, nextParts);
+  if (!r.ok && r.code === 'no_plan') return failNoPlan(targetDirArg);
+  if (!r.ok) return printRefusal(r, options.json);
   if (r.state === 'ready') {
     const suggestions = readySuggestions(targetDir, r.task);
     const skills = skillsForTask(r.task, {
@@ -133,8 +138,6 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
         ...r.taskJson,
         ...(suggestions ? { checkSuggestions: suggestions } : {}),
         ...(skills.length ? { skills } : {}),
-        worktree: brief.worktree,
-        rules: brief.rules,
         answers,
       },
     }));
@@ -150,6 +153,12 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
   if (planIsEmpty(getPlanPath(targetDirArg).planPath)) return printNoTasks(options.json);
   if (options.json) console.log(JSON.stringify(nextStatusJson(r)));
   else printNextState(r);
+}
+
+function printRefusal(r: { code: string; reason: string }, json?: boolean) {
+  process.exitCode = 1;
+  if (json) console.log(JSON.stringify({ status: 'refused', code: r.code, reason: r.reason }));
+  else console.error(pc.red(`\n✖ ${r.reason}\n`));
 }
 
 /** Suggestions only for a task with no check; null when it has one. */

@@ -146,7 +146,10 @@ export const TASK_RECORDS: CommandRecord[] = [
   record({
     id: 'task.next', path: ['task', 'next'], usage: 'next [targetDir]',
     description: 'Inspect the next executable task and its JIT contract slice',
-    options: [{ flags: '--json', help: 'Output task information as JSON' }],
+    options: [
+      { flags: '--task <id>', help: 'Return exactly this task, or say why it cannot start' },
+      { flags: '--json', help: 'Output task information as JSON' },
+    ],
     load: async () => (await taskMod()).runTaskNext as Fn,
   }),
   record({

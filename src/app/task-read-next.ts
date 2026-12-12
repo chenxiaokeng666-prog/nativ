@@ -5,7 +5,7 @@ import type { MasterPlan, MasterPlanMilestone, MasterPlanTask } from '../modules
 import { claimConflict, doneTaskIds, planStore, resolveAgentId } from '../modules/plan/index.js';
 import { learningsForTask } from '../modules/learning/index.js';
 import type { Learning } from '../modules/learning/index.js';
-import { refused, type Refused } from './task-shared.js';
+import { findTask, refused, type Refused } from './task-shared.js';
 
 export interface EscalationNote { id: string; status: string; summary: string; resolutionNotes?: string }
 export interface StyleNote { text?: string; warnings: string[] }
@@ -19,12 +19,15 @@ export interface NextParts {
   style: (root: string, task: MasterPlanTask) => StyleNote;
   priorEscalations: (root: string, taskId: string) => EscalationNote[];
   model: (root: string, task: MasterPlanTask) => Promise<string | null | undefined>;
+  brief: (root: string, taskId: string) => Promise<{ worktree: string | null; rules: string[] }>;
 }
 
 export interface NextInput {
   root: string;
   /** True adds the spec slices and the recommended model to taskJson. */
   json?: boolean;
+  /** Return exactly this task, or a refusal; never another one. */
+  taskId?: string;
 }
 
 interface ReadyParts {
@@ -110,9 +113,12 @@ function pickInMilestone(m: MasterPlanMilestone, agent: string | undefined, now:
 async function taskJsonOf(root: string, task: MasterPlanTask, parts: NextParts, r: ReadyParts) {
   const specResult = task.specRefs?.length ? parts.specSlices(root, task.specRefs) : null;
   const model = await parts.model(root, task);
+  const brief = await parts.brief(root, task.id);
   const { learnings, priorEscalations, style } = r;
   return {
     ...task,
+    worktree: brief.worktree,
+    rules: brief.rules,
     roleGuide: r.roleGuide,
     recommendedContractSlice: r.contractSlice,
     ...(model ? { recommendedModel: model } : {}),
@@ -125,6 +131,31 @@ async function taskJsonOf(root: string, task: MasterPlanTask, parts: NextParts, 
   };
 }
 
+const REFUSED_STATUS: Record<string, string> = {
+  completed: 'task_completed', dropped: 'task_dropped', blocked: 'task_blocked',
+};
+
+/** A task asked for by id is ready only when it could be started now. */
+function askedTask(plan: MasterPlan, taskId: string, agent: string | undefined, done: Set<string>) {
+  const found = findTask(plan, taskId);
+  if (!found) {
+    return refused('unknown_task', `Unknown task ${taskId}. An archived task: nativ task show ${taskId}`);
+  }
+  const { task, milestone } = found;
+  const code = REFUSED_STATUS[task.status];
+  if (code) return refused(code, `Task [${taskId}] is ${task.status}`);
+  if (task.status === 'in_progress') {
+    const held = claimConflict(task, agent, Date.now());
+    if (held) return refused('claimed_by_other', `${held} (held by ${task.claimedBy})`);
+    return { task, milestone };
+  }
+  const waiting = (task.dependencies || []).filter((d) => !done.has(d));
+  if (waiting.length) {
+    return refused('dependencies_unfinished', `Task [${taskId}] waits on: ${waiting.join(', ')}`);
+  }
+  return { task, milestone };
+}
+
 export async function nextTask(input: NextInput, parts: NextParts): Promise<NextResult> {
   const planPath = statePath(resolveState(path.resolve(input.root)), 'plan');
   const plan = loadPlan(planPath, { silent: true });
@@ -134,7 +165,14 @@ export async function nextTask(input: NextInput, parts: NextParts): Promise<Next
   const agent = resolveAgentId();
   const now = Date.now();
   const done = doneTaskIds(plan);
-  const fast = pickFastPath(plan, agent, now, done);
+  let fast: Pick | null = null;
+  if (input.taskId) {
+    const asked = askedTask(plan, input.taskId, agent, done);
+    if ('ok' in asked) return asked;
+    fast = asked;
+  } else {
+    fast = pickFastPath(plan, agent, now, done);
+  }
   let milestone = fast?.milestone;
   let task = fast?.task ?? null;
 
