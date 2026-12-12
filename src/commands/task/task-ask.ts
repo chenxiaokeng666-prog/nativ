@@ -4,6 +4,7 @@ import { consumeGrant, credentialStoreKey } from '../../modules/guards/index.js'
 import type { KeyProvider } from '../../modules/guards/index.js';
 import { resolveState, statePath } from '../../modules/state/index.js';
 import { SOURCE_HELP, resolveSourceRef } from '../../modules/governance/index.js';
+import { emitWaitEvent } from '../../modules/app/index.js';
 import { getPlanPath } from './task-common.js';
 
 export interface TaskAnswerOptions {
@@ -37,6 +38,7 @@ export async function runTaskAsk(taskId: string, question: string, targetDirArg?
     console.error(pc.red(`\n✖ ${out.reason}\n`));
     return null;
   }
+  emitWaitEvent(targetDir, taskId, 'question', 'open', out.value.id);
   console.log(pc.green(`\n✔ Question recorded on [${taskId}]; wait for the answer.\n`));
   return out.value;
 }
@@ -65,6 +67,7 @@ export async function runTaskAnswer(
     console.error(pc.red(`\n✖ ${out.reason}\n`));
     return null;
   }
+  emitWaitEvent(targetDir, taskId, 'question', 'close', out.value.id);
   console.log(pc.green(`\n✔ Answered the question on [${taskId}].\n`));
   return out.value;
 }
