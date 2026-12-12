@@ -61,5 +61,10 @@ assert.equal(rel('node ${CLAUDE_PLUGIN_ROOT}evil/hook.js'), 'risk');
 assert.equal(rel('node ${CLAUDE_PLUGIN_ROOT}/a/..foo/hook.js'), 'ok');
 assert.equal(rel('node ${CLAUDE_PLUGIN_ROOT}/bin/x.mjs'), 'ok');
 
+assert.equal(rel('node -r ./ok.js ../../../../evil.js'), 'risk');
+assert.equal(rel('tsx --loader ./x.mjs ../../../../evil.ts'), 'risk');
+assert.equal(rel('node --require=../../../../evil.js ./ok.js'), 'risk');
+assert.equal(rel('node -r ./a.js ./b.js'), 'ok');
+
 fs.rmSync(base, { recursive: true, force: true });
 console.log('command-paths tests passed');
