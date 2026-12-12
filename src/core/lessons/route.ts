@@ -1,12 +1,13 @@
+import { legacyRelPath } from '../../modules/state/index.js';
 import type { Candidate } from './candidates.js';
 
 export const CONTRACTS = [
-  '.ai/db_schema.json',
-  '.ai/api_contracts.json',
-  '.ai/ui_specs.md',
-  '.ai/master_plan.json',
-  '.ai/code_style.json',
-  '.ai/learnings.json',
+  legacyRelPath('dbSchema'),
+  legacyRelPath('apiContracts'),
+  legacyRelPath('uiSpecs'),
+  legacyRelPath('plan'),
+  legacyRelPath('codeStyle'),
+  legacyRelPath('learnings'),
 ];
 
 export const GUARDRAIL_GLOBS = [
