@@ -25,11 +25,13 @@ export async function runTaskVerificationStep(
 
   // Same limit and same timeout signal as the chat gate.
   const limit = resolveVerifyTimeout(rootDir, task);
+  emitAttemptEvent(rootDir, run, 'start');
   const result: VerificationResult = await runTaskVerification(task, {
     cwd: record.worktreeDir,
     configDir: rootDir,
     timeout: limit.ms,
   });
+  emitAttemptEvent(rootDir, run, 'finish');
   const timedOut = !result.success && isTimeout(result.error);
   const error = timedOut
     ? `Verification timed out after ${formatDuration(result.durationMs)} (limit from ${limit.source})`
@@ -53,6 +55,24 @@ export async function runTaskVerificationStep(
   if (output) appendLog(run, 'stdout', `\n[supervisor] verification output:\n${output}\n`);
   if (result.success) return 'pass';
   return timedOut ? 'timeout' : 'fail';
+}
+
+/** Attempt start or finish on the run lane. Best effort; never changes the check. */
+function emitAttemptEvent(rootDir: string, run: ActiveRun, phase: 'start' | 'finish'): void {
+  try {
+    const { runId, taskId, model } = run.record;
+    appendEvent(rootDir, {
+      v: 1,
+      at: new Date().toISOString(),
+      src: 'runner',
+      lane: { id: `run:${runId}`, runId, ...(model ? { model } : {}) },
+      task: { id: taskId, via: 'env' },
+      kind: 'attempt',
+      data: { phase },
+    });
+  } catch {
+    // Activity logging is best effort.
+  }
 }
 
 const attempts = new WeakMap<ActiveRun, number>();

@@ -158,6 +158,16 @@ export interface OwnerData {
   step: number;
 }
 
+export interface AttemptData {
+  phase: 'start' | 'finish';
+}
+
+export interface WaitData {
+  what: 'question' | 'decision';
+  phase: 'open' | 'close';
+  ref: string;
+}
+
 interface EventBase {
   v: typeof EVENT_LOG_VERSION;
   at: string;
@@ -178,6 +188,8 @@ export type ActivityEvent =
   | (EventBase & { kind: 'queue'; data: QueueData })
   | (EventBase & { kind: 'limit'; data: LimitData })
   | (EventBase & { kind: 'finding'; data: FindingData })
-  | (EventBase & { kind: 'owner'; data: OwnerData });
+  | (EventBase & { kind: 'owner'; data: OwnerData })
+  | (EventBase & { kind: 'attempt'; data: AttemptData })
+  | (EventBase & { kind: 'wait'; data: WaitData });
 
 export type EventKind = ActivityEvent['kind'];
