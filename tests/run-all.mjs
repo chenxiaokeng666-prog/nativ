@@ -33,7 +33,7 @@ const NODE_SUITES = [
   'release-attempts', 'triage-digest-read-error', 'plan-edit', 'plan-agree', 'plan-goals', 'drift-budget',
   'escalation-resolve', 'milestone-activate', 'architect-verbs-guard', 'documenter-role',
   'documenter-validate', 'role-scopes', 'web-guard', 'playbook', 'review-split',
-  'review-consistency', 'approval-policy','runner-prompt-delivery', 'style-slice',
+  'review-consistency', 'approval-policy', 'pm-proposal-review','runner-prompt-delivery', 'style-slice',
   'activity-queue-events', 'activity-scorecard-events', 'complete-blocked', 'documenter-tools',
   'finding-command', 'h9-paths', 'mcp-complete-worktree', 'milestone-branch', 'milestone-check-findings',
   'milestone-check', 'milestone-finish', 'module-split', 'orchestrator', 'queue-command',
