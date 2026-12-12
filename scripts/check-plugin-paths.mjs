@@ -1,0 +1,47 @@
+#!/usr/bin/env node
+// A hook that points at a missing file blocks every tool call, so fail the release early.
+// Usage: node scripts/check-plugin-paths.mjs [--plugin <dir>]
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT_PATH = /\$\{CLAUDE_PLUGIN_ROOT\}\/([^\s"']+)/g;
+const CONFIG_FILES = ['hooks/hooks.json', '.mcp.json'];
+
+function parsePlugin(argv) {
+  const at = argv.indexOf('--plugin');
+  if (at === -1) return path.join(repoRoot, 'plugin');
+  if (!argv[at + 1]) throw new Error('--plugin needs a directory');
+  return path.resolve(argv[at + 1]);
+}
+
+function collectStrings(value, out) {
+  if (typeof value === 'string') out.push(value);
+  else if (value && typeof value === 'object') {
+    for (const item of Object.values(value)) collectStrings(item, out);
+  }
+  return out;
+}
+
+export function findMissingPaths(pluginDir) {
+  const missing = [];
+  for (const file of CONFIG_FILES) {
+    const full = path.join(pluginDir, file);
+    if (!fs.existsSync(full)) continue;
+    const strings = collectStrings(JSON.parse(fs.readFileSync(full, 'utf8')), []);
+    for (const text of strings) {
+      for (const match of text.matchAll(ROOT_PATH)) {
+        if (!fs.existsSync(path.join(pluginDir, match[1]))) missing.push(`${file}: ${match[1]}`);
+      }
+    }
+  }
+  return missing;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const missing = findMissingPaths(parsePlugin(process.argv.slice(2)));
+  for (const item of missing) console.error(`Missing plugin path: ${item}`);
+  process.exit(missing.length ? 1 : 0);
+}

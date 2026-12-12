@@ -43,3 +43,5 @@ jobs:
       - name: Plugin is in sync with the templates
         run: node scripts/sync-plugin.mjs --check
       - run: npm test
+      - run: npm run bundle-plugin
+      - run: node scripts/check-plugin-paths.mjs
