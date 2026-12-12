@@ -76,7 +76,7 @@ const NODE_SUITES = [
 const TSX_SUITES = [
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
   'plan-store', 'escalation-store', 'settings-write', 'parts', 'part-gate',
-  'part-gate-all', 'parts-command',
+  'part-gate-all', 'parts-command', 'pm-scaffold',
   'parts-templates', 'init-lite',
   'parts-cli', 'session-parts', 'db-driver-missing',
   'playbook-parts-text',

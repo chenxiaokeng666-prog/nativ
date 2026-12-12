@@ -11,6 +11,8 @@ export * from '../../core/code-shape.js';
 export * from '../../core/hooks/conversation-map.js';
 export * from '../../core/hooks/helper-model.js';
 export * from '../../core/notify.js';
+export * from '../../core/grants.js';
+export * from '../../core/hooks/delegation-guard.js';
 export * from '../../core/style/aggregate.js';
 export * from '../../core/style/measure-js.js';
 export { measurePython } from '../../core/style/measure-python.js';
