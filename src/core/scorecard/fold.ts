@@ -366,3 +366,10 @@ export function foldScorecard(
   };
   return { scorecard, tasks: [...ctxs.values()].map((c) => c.score) };
 }
+
+/** First-try pass rate of scored tasks; null when none has a first try. */
+export function firstTryRate(scores: TaskScore[]): number | null {
+  const tried = scores.filter((s) => s.firstTry !== null);
+  if (tried.length === 0) return null;
+  return tried.filter((s) => s.firstTry).length / tried.length;
+}

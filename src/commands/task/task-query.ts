@@ -288,3 +288,8 @@ function printReady(r: Extract<NextOk, { state: 'ready' }>) {
   console.log(pc.dim('  Block task:   ') + pc.white(`nativ task block ${targetTask.id} --reason "..."`));
   console.log(pc.dim('  Escalate task:') + pc.white(`nativ task escalate ${targetTask.id} --type schema_flaw --details "..."\n`));
 }
+
+/** Ids of the lessons a task received, for the delivery record. */
+export function learningsDelivered(learnings: Array<{ id: string }>): string[] {
+  return learnings.map((l) => l.id);
+}
