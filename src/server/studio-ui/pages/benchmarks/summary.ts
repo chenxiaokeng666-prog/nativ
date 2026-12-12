@@ -60,9 +60,10 @@ export const summaryScript = String.raw`  var esc = Studio.ui.esc;
     var order = [];
     (rows || []).forEach(function (r) {
       var name = rowName(r.label);
-      if (!byName[name]) { byName[name] = { label: name, passed: 0, total: 0 }; order.push(name); }
+      if (!byName[name]) { byName[name] = { label: name, passed: 0, total: 0, wall: null }; order.push(name); }
       byName[name].passed += r.passed || 0;
       byName[name].total += r.total || 0;
+      if (r.medianWallMs != null) byName[name].wall = r.medianWallMs;
     });
     return order.map(function (name) { return byName[name]; });
   }
@@ -72,10 +73,16 @@ export const summaryScript = String.raw`  var esc = Studio.ui.esc;
     return m && m.target != null ? m.target : null;
   }
 
+  function wallText(ms) {
+    if (ms == null) return 'not measured';
+    return ms < 60000 ? Math.round(ms / 1000) + ' s' : Math.round(ms / 60000) + ' min';
+  }
+
   function barRow(r, target) {
     var rate = r.passed / r.total;
     var tone = target != null && rate < target ? 'warn' : 'ok';
-    return { label: r.label, pct: Math.round(rate * 100), text: r.passed + ' / ' + r.total, tone: tone };
+    var text = r.passed + ' / ' + r.total + ' · ' + wallText(r.wall) + ' (median time)';
+    return { label: r.label, pct: Math.round(rate * 100), text: text, tone: tone };
   }
 
   function noDataRow(r) {
