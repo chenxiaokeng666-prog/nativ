@@ -1,6 +1,6 @@
-import { draftLessons, type Complete } from '../core/lessons/draft.js';
+import { draftLessons, type Complete } from '../modules/learning/index.js';
 import { candidatesFile } from '../modules/learning/index.js';
-import { loadCandidates, saveCandidates, type CandidateStore } from '../core/lessons/candidates.js';
+import { loadCandidates, saveCandidates, type CandidateStore } from '../modules/learning/index.js';
 
 export type { Complete };
 

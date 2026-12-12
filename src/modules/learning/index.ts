@@ -2,3 +2,5 @@
 export * from '../../core/learnings.js';
 export * from '../../core/lessons/miner.js';
 export * from '../../core/lessons/candidates.js';
+export * from '../../core/lessons/route.js';
+export * from '../../core/lessons/draft.js';

@@ -1,9 +1,7 @@
 // Files architect and human lesson routes through the existing plan, escalation and card paths.
 import path from 'node:path';
-import { loadCandidates, saveCandidates } from '../core/lessons/candidates.js';
-import type { Candidate } from '../core/lessons/candidates.js';
-import { routeCandidate } from '../core/lessons/route.js';
-import type { FilesOf, Route } from '../core/lessons/route.js';
+import { loadCandidates, saveCandidates, routeCandidate } from '../modules/learning/index.js';
+import type { Candidate, FilesOf, Route } from '../modules/learning/index.js';
 import { appendEscalation } from '../modules/governance/index.js';
 import type { EscalationRecord } from '../modules/state/index.js';
 import { proposePlan, type ProposePlanInput } from './plan.js';
@@ -29,7 +27,7 @@ function defaultEscalation(root: string, input: EscalationInput): string {
     id,
     taskId: input.taskId,
     type: input.type as EscalationRecord['type'],
-    reportedBy: 'lesson-mining',
+    reportedBy: 'backend',
     timestamp: new Date().toISOString(),
     summary: input.summary,
     details: input.summary,
