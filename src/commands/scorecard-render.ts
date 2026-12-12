@@ -22,6 +22,25 @@ function groupName(g: ScorecardGroup): string {
   return parts.length ? parts.join(' / ') : 'all';
 }
 
+function duration(ms: number): string {
+  const total = Math.round(ms / 1000);
+  const m = Math.floor(total / 60);
+  return m > 0 ? `${m}m ${total % 60}s` : `${total}s`;
+}
+
+function groupTime(g: ScorecardGroup): string {
+  const t = g.time;
+  if (!t || t.medianWallMs === null || t.medianActiveMs === null) return '  time not measured';
+  return `  median wall ${duration(t.medianWallMs)}, active ${duration(t.medianActiveMs)}`;
+}
+
+function taskTime(time: TaskScore['time']): string {
+  if (!time) return '  time: not measured';
+  return `  time: wall ${duration(time.wallMs)}, active ${duration(time.activeMs)}, ` +
+    `verify ${duration(time.verifyMs)}, waiting PM ${duration(time.waitPmMs)}, ` +
+    `human ${duration(time.waitHumanMs)}`;
+}
+
 function groupLines(g: ScorecardGroup): string[] {
   const few = g.fewTasks ? ' (few tasks)' : '';
   const rules = Object.entries(g.violations.byRule).map(([r, n]) => `${r} ${n}`).join(', ');
@@ -35,6 +54,7 @@ function groupLines(g: ScorecardGroup): string[] {
     `  findings high ${g.findings.high}, medium ${g.findings.medium}, low ${g.findings.low}; ` +
       `fix tasks ${g.fixes}`,
     `  decisions ${g.decisions.made}, undone ${g.decisions.undone}`,
+    groupTime(g),
   ];
 }
 
@@ -70,6 +90,7 @@ export function renderTaskScore(t: TaskScore): string {
   lines.push(`  violations: ${rules.map(([r, n]) => `${r} ${n}`).join(', ') || 'none'}`);
   const found = Object.entries(t.findings).map(([k, s]) => `${k} ${s.high + s.medium + s.low}`);
   lines.push(`  findings: ${found.join(', ') || 'none'}`);
+  lines.push(taskTime(t.time));
   lines.push(`  fresh tokens ${t.tokens.fresh}, fixed by ${t.fixedBy.length} task(s)`);
   return lines.join('\n');
 }
