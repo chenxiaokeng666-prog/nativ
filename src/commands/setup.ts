@@ -3,8 +3,10 @@ import pc from 'picocolors';
 import { applySetup, type SetupOptions, type SetupResult } from '../core/setup-assets.js';
 import { setupResultLines } from '../tools/init.js';
 import type { EnforcementMode } from '../core/enforcement.js';
+import { offerUserDenyMirror, type InitCommandOptions } from './init.js';
 
-export interface SetupCommandOptions {
+export interface SetupCommandOptions
+  extends Pick<InitCommandOptions, 'interactive' | 'askYesNo' | 'home' | 'detectBinary'> {
   command?: string;
   enforcement?: string;
   dryRun?: boolean;
@@ -63,5 +65,6 @@ export async function runSetup(targetDirArg?: string, options: SetupCommandOptio
       ? pc.green(`\n✔ ${result.dryRun ? `${changed} change(s) pending` : `${changed} file(s) written`}.`) + pc.dim(' Restart Claude Code (or run /hooks) to load the hooks.\n')
       : pc.green('\n✔ Everything is already set up. Nothing changed.\n'),
   );
+  if (!result.dryRun) await offerUserDenyMirror(options);
   return result;
 }
