@@ -22,7 +22,7 @@ function isEarlyAbort(r: VerificationResult): boolean {
   return (r.exitCode ?? 0) >= 128 && r.durationMs < 10_000;
 }
 
-function laneEvent(root: string, taskId: string, kind: 'verify' | 'violation', data: unknown): void {
+function laneEvent(root: string, taskId: string, kind: 'verify' | 'violation' | 'attempt', data: unknown): void {
   const by = cleanText(resolveAgentId());
   appendEvent(root, {
     v: 1,
@@ -33,6 +33,15 @@ function laneEvent(root: string, taskId: string, kind: 'verify' | 'violation', d
     kind,
     data,
   } as never);
+}
+
+/** Timing marker around a check; a write failure never changes the result. */
+function emitAttempt(root: string, taskId: string, phase: 'start' | 'finish'): void {
+  try {
+    laneEvent(root, taskId, 'attempt', { phase });
+  } catch {
+    // Activity logging is best effort.
+  }
 }
 
 /** Counts only: no output, digest text or messages reach the log. */
@@ -153,7 +162,9 @@ export async function runGate(
   }
   const profile = resolveActiveProfileSettings(resolveMainRoot(path.resolve(input.root)));
   const limit = resolveVerifyTimeout(targetDir, task, input.timeout);
+  emitAttempt(targetDir, taskId, 'start');
   const vResult = await runTaskVerification(task, { cwd: workDir, timeout: limit.ms, isolation: input.isolation });
+  emitAttempt(targetDir, taskId, 'finish');
   const timedOut = !vResult.success && isTimeout(vResult.error);
   await emitVerifyEvent(targetDir, taskId, vResult);
   if (!isEarlyAbort(vResult)) updateLessonEffects(targetDir, taskId, vResult.success);
