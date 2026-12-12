@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { escalateTask } from '../dist/app/index.js';
 import { runTriage } from '../dist/runner/triage-run.js';
+import { triageBlocker } from '../dist/runner/triage-store.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-esc-stage-'));
 fs.mkdirSync(path.join(root, '.ai'));
@@ -36,6 +37,13 @@ const sink = { write: () => true };
 const results = await runTriage(undefined, root, { all: true, json: true, output: sink });
 const ids = results.map((r) => r.escalationId);
 assert.deepEqual(ids, ['esc-99']);
+
+// direct triage of a pm escalation refuses, pointing to the PM settle step
+const pmId = read()[0].id;
+const refusal = triageBlocker(root, pmId);
+assert.match(refusal, /stage pm/);
+assert.match(refusal, /settle/);
+assert.equal(triageBlocker(root, 'esc-99'), null);
 process.exitCode = 0;
 
 fs.rmSync(root, { recursive: true, force: true });
