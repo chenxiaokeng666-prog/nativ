@@ -14,7 +14,7 @@ You are given one task id. Do that task and nothing else.
 1. Your brief names one task id. Run `nativ task next --task <taskId> --json` (or `nativ_task_next` with `taskId`) for that id, never a bare `task next`. Then `nativ task start <taskId>` if not already started.
    - If the result has a `worktree`, work only inside that folder; never edit the main checkout.
    - If `task next` refuses the id, stop and report its reason; do not pick up another task.
-2. Load only what the task needs, in the order `AGENTS.md` "Orientation" gives. Read `specSlices` first, then the role guide. Follow `priorEscalations` and `learnings`.
+2. Load only what the task needs, in the order `AGENTS.md` "Orientation" gives. With `specSlices`, read those first, then the role guide. Follow `priorEscalations` and `learnings`.
 3. Change **only** the files in `targetFiles`. Follow contracts (table/column names, routes, design tokens) and surrounding code style. Follow `## Code style` in `AGENTS.md`.
 4. Do not run the `verificationCommand` yourself: `nativ task complete <taskId>` runs it. If it fails, fix the cause and rerun; three attempts in total.
 5. If the third attempt still fails: `git checkout -- <targetFiles>`, then `nativ task block <taskId> --reason "Verification failed after 3 attempts: <short error>"`, then stop and report.
