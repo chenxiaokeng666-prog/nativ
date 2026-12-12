@@ -42,6 +42,28 @@ try {
   assert.equal(out.task.skills.length, 1);
   assert.equal(out.task.skills[0].name, 'gamma');
   assert.equal(out.task.skills[0].source, 'plugin');
+  // a project-scoped install shows only for its own project
+  const mk = (name, base = path.join(cache, 'cache', 'market')) => {
+    const dir = path.join(base, name, '1.0.0');
+    const sd = path.join(dir, 'skills', name);
+    fs.mkdirSync(sd, { recursive: true });
+    fs.writeFileSync(path.join(sd, 'SKILL.md'), `---\nname: ${name}\ndescription: About ${name}\n---\n`);
+    return dir;
+  };
+  const rec = (installPath, projectPath) => ({ scope: 'project', installPath, version: '1.0.0', projectPath });
+  const plugins = {
+    'delta@market': [rec(mk('delta'), project)],
+    'epsilon@market': [rec(mk('epsilon', path.join(tmp, 'elsewhere')), path.join(tmp, 'other'))],
+  };
+  fs.writeFileSync(path.join(cache, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins }));
+  task.skills = ['delta', 'epsilon'];
+  fs.writeFileSync(path.join(project, '.ai', 'master_plan.json'), JSON.stringify(plan));
+  logs.length = 0;
+  console.log = (...a) => logs.push(a.join(' '));
+  await runTaskNext(project, { json: true });
+  console.log = realLog;
+  const scoped = JSON.parse(logs.join('\n')).task.skills.map((x) => x.name);
+  assert.deepEqual(scoped, ['delta']);
   console.log('ok');
 } finally {
   console.log = realLog;
