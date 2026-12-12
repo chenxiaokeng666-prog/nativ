@@ -1,4 +1,4 @@
-import { LEGACY_DIRS, resolveState, statePath } from '../modules/state/index.js';
+import { LEGACY_DIRS, resolveState, resolveStateHome, statePath } from '../modules/state/index.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,6 +8,8 @@ import {
   ROLE_ENV,
   checkStateSecretAccess,
   evaluateHookPayload,
+  homeShellWriteReason,
+  homeStateHit,
   stateShellWriteReason,
   isTaskUnlocked,
   loadInProgressTasks,
@@ -167,8 +169,24 @@ function isNativProject(cwd: string): boolean {
 function outsideProjectAnswer(payload: Raw, fallbackCwd: string): HookAnswer | null {
   const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : fallbackCwd;
   if (isNativProject(cwd)) return null;
-  const reason = secretReason(payload, fallbackCwd);
+  const reason = secretReason(payload, fallbackCwd) ?? homeReason(payload, cwd);
   return reason ? deny(reason) : { kind: 'allow' };
+}
+
+const PATH_FIELDS = ['file_path', 'notebook_path', 'path'];
+
+/** Outside a project: other projects' state in the home is judged by string prefix only. */
+function homeReason(payload: Raw, cwd: string): string | null {
+  const home = resolveStateHome();
+  const input = asRaw(payload.tool_input);
+  if (typeof input.command === 'string') return homeShellWriteReason(input.command, home);
+  const direct = PATH_FIELDS.map((k) => input[k]).filter((v): v is string => typeof v === 'string');
+  const isRead = isReadTool(String(payload.tool_name));
+  for (const target of [...direct, ...readTargets(input)]) {
+    const hit = homeStateHit(path.resolve(cwd, target), home);
+    if (hit && (hit.secret || !isRead)) return `${target} is nativ state of a project; agents never touch it.`;
+  }
+  return null;
 }
 
 // A throw in the static stage denies; every other stage keeps failing open.

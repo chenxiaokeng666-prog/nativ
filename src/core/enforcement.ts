@@ -10,7 +10,7 @@
  * cannot understand is allowed.
  */
 
-import { resolveState, statePath, isStatePath, taskOfWorktree, LEGACY_DIRS, ROLE_TABLE } from '../modules/state/index.js';
+import { resolveState, resolveStateHome, statePath, isStatePath, taskOfWorktree, LEGACY_DIRS, ROLE_TABLE } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isSecretPath } from './redact.js';
@@ -18,10 +18,10 @@ import { parseJsonLoose } from './json-loose.js';
 import type { EnforcementMode } from './profiles.js';
 import { matchesTarget, normalizeSlashes, toProjectRelative } from './path-match.js';
 import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
-import { checkWorktreeEscape, isTaskUnlocked } from './enforcement-roles.js';
+import { checkWorktreeEscape, homeStateHit, isTaskUnlocked } from './enforcement-roles.js';
 
 export {
-  addTaskUnlock, evaluateHookPayload, stateShellWriteReason, extractWritePath, isTaskUnlocked, removeTaskUnlock,
+  addTaskUnlock, evaluateHookPayload, homeShellWriteReason, homeStateHit, stateShellWriteReason, extractWritePath, isTaskUnlocked, removeTaskUnlock,
   type HookCheck,
 } from './enforcement-roles.js';
 
@@ -198,6 +198,7 @@ function isUnderDir(dir: string, target: string): boolean {
 
 /** Local settings, and any key or certificate file under the state or worktrees folders. */
 function isStateSecret(root: string, abs: string): boolean {
+  if (homeStateHit(abs, resolveStateHome())?.secret) return true;
   const loc = resolveState(root);
   if (isStatePath(loc, abs) === 'secret') return true;
   const base = path.basename(abs).toLowerCase();
@@ -216,6 +217,17 @@ export function checkStateSecretAccess(input: WriteCheckInput): WriteCheckResult
   return { decision: 'deny', mode, rule: 'secret_path', reason, root, relPath, taskIds: [] };
 }
 
+type OtherProjectHit = Pick<WriteCheckResult, 'decision' | 'rule' | 'reason'>;
+
+/** Any write into another project's folder or worktrees in the nativ home is denied. */
+function otherProjectHit(abs: string, ownId: string | null): OtherProjectHit | null {
+  const hit = homeStateHit(abs, resolveStateHome());
+  if (!hit) return null;
+  if (ownId && hit.id === (process.platform === 'win32' ? ownId.toLowerCase() : ownId)) return null;
+  const reason = `${abs} belongs to another nativ project, which agents never write. Ask the human.`;
+  return { decision: 'deny', rule: 'protected_path', reason };
+}
+
 /** Judges a write by absolute path, so state kept outside the project is guarded like in-tree state. */
 function checkStateFolder(
   input: WriteCheckInput, root: string, mode: EnforcementMode, isArchitect: boolean,
@@ -223,7 +235,10 @@ function checkStateFolder(
   const abs = path.resolve(input.cwd, input.filePath);
   const secret = checkStateSecretAccess(input);
   if (secret) return { ...secret, mode };
-  const kind = isStatePath(resolveState(root), abs);
+  const loc = resolveState(root);
+  const other = otherProjectHit(abs, loc.projectId);
+  if (other) return { ...other, mode, root, relPath: toProjectRelative(root, abs, input.cwd), taskIds: [] };
+  const kind = isStatePath(loc, abs);
   if (!kind) return null;
   const base = { mode, root, relPath: toProjectRelative(root, abs, input.cwd), taskIds: [] as string[] };
   if (kind === 'secret' || kind === 'settings') {
@@ -267,6 +282,11 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
   // Paths the project-relative rules below already judge keep their messages.
   const judgedBelow = relPath !== null
     && (isSecretPath(relPath) || isNativSettingsPath(relPath, root) || isProtectedContractPath(relPath, root));
+  if (mode === 'off' && !judgedBelow) {
+    const abs = path.resolve(input.cwd, input.filePath);
+    const homeSecret = homeStateHit(abs, resolveStateHome())?.secret;
+    if (homeSecret) return checkStateSecretAccess(input) ?? allow;
+  }
   if (mode !== 'off' && !judgedBelow) {
     const stateHit = checkStateFolder(input, root, mode, isArchitect);
     if (stateHit) return stateHit;
