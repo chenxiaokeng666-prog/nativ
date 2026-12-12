@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { routeCandidate, candidatesFor, GUARDRAIL_GLOBS } from '../src/core/lessons/route.ts';
+import { routeCandidate, candidatesFor, GUARDRAIL_GLOBS, CONTRACTS } from '../src/core/lessons/route.ts';
 
 const cand = (kind, tasks) => ({
   id: kind, kind, evidence: tasks.map((t) => ({ taskId: t, eventId: 'e' + t })),
@@ -13,6 +13,10 @@ const files = {
 const filesOf = (t) => files[t] ?? [];
 
 assert.ok(GUARDRAIL_GLOBS.length > 5);
+assert.deepEqual(CONTRACTS, [
+  '.ai/db_schema.json', '.ai/api_contracts.json', '.ai/ui_specs.md',
+  '.ai/master_plan.json', '.ai/code_style.json', '.ai/learnings.json',
+]);
 assert.deepEqual(routeCandidate(cand('violation', ['n']), filesOf), { route: 'lesson' });
 assert.deepEqual(routeCandidate(cand('violation', []), filesOf), { route: 'lesson' });
 for (const t of ['g', 'h', 's', 'a', 'd', 'r', 'p']) {
