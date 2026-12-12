@@ -14,3 +14,4 @@ export * from './scorecard.js';
 export * from './status.js';
 export * from './state-where.js';
 export * from './migrate.js';
+export * from './migrate-cleanup.js';

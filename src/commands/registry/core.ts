@@ -165,11 +165,15 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
   }),
   record({
     id: 'migrate', path: ['migrate'], usage: 'migrate [targetDir]',
-    description: 'Move project state outside the project in safe steps (dry-run, copy, verify)',
+    description: 'Move project state outside the project in safe steps (dry-run, copy, verify, remove-old)',
     options: [
       { flags: '--dry-run', help: 'List the files, sizes, target and anything that blocks' },
       { flags: '--copy', help: 'Copy the state with a SHA-256 manifest (nothing is deleted)' },
       { flags: '--verify', help: 'Re-hash both sides and mark the copy verified' },
+      {
+        flags: '--remove-old',
+        help: 'Move the old folders to the trash after re-verifying (human only, interactive)',
+      },
       { flags: '--json', help: 'Output as JSON' },
     ],
     load: async () => (await import('../migrate.js')).runMigrate as Fn,

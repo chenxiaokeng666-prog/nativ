@@ -238,3 +238,17 @@ export function trackedNativPaths(root: string, paths: string[]): TrackedResult 
   if (!tracked.length) return none;
   return { tracked, command: `git rm --cached -r -- ${tracked.join(' ')}` };
 }
+
+/** Removes only the managed block, found by its markers; every other line stays as it was. */
+export function removeBlock(existing: string): string {
+  const start = existing.indexOf(BLOCK_START);
+  const endAt = start === -1 ? -1 : existing.indexOf(BLOCK_END, start);
+  if (endAt === -1) return existing;
+  const eol = existing.includes('\r\n') ? '\r\n' : '\n';
+  let before = existing.slice(0, start);
+  let after = existing.slice(endAt + BLOCK_END.length);
+  if (after.startsWith(eol)) after = after.slice(eol.length);
+  // Setup left one blank line before the block; take it away with the block.
+  if (before.endsWith(eol + eol)) before = before.slice(0, -eol.length);
+  return before + after;
+}

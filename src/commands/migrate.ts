@@ -1,7 +1,8 @@
-// nativ migrate: --dry-run, --copy, --verify. Removing the old folders is a later, human-only step.
+// nativ migrate: --dry-run, --copy, --verify, and the human-only --remove-old.
 import path from 'node:path';
 import pc from 'picocolors';
-import { migrateDryRun, migrateCopy, migrateVerify } from '../modules/app/index.js';
+import { migrateDryRun, migrateCopy, migrateVerify, planRemoveOld, applyRemoveOld } from '../modules/app/index.js';
+import { refuseHeadless, confirm } from '../modules/gate/index.js';
 
 export interface MigrateOptions {
   dryRun?: boolean;
@@ -43,9 +44,25 @@ function printVerify(options: MigrateOptions, dir: string): void {
   if (!report.ok) process.exitCode = 1;
 }
 
-export function runMigrate(targetDir?: string, options: MigrateOptions = {}): void {
+async function removeOld(dir: string): Promise<void> {
+  if (refuseHeadless('nativ migrate --remove-old')) return;
+  const plan = planRemoveOld(dir);
+  if (!plan.ok) return fail(plan.reason);
+  console.log(`Verified ${plan.checked} files. These will be moved to the trash:`);
+  plan.paths.forEach((p) => console.log(`  ${p}`));
+  console.log('The nativ block in .gitignore will be removed; your own lines stay.');
+  if (!(await confirm('Type yes to continue: '))) return fail('Not confirmed; nothing was moved.');
+  applyRemoveOld(plan);
+  console.log(pc.green('✔ Old folders moved to the trash; state is now served from outside.'));
+}
+
+export async function runMigrate(targetDir?: string, options: MigrateOptions = {}): Promise<void> {
   const dir = path.resolve(targetDir || process.cwd());
-  if (options.removeOld) return fail('--remove-old is not available yet.');
+  try {
+    if (options.removeOld) return await removeOld(dir);
+  } catch (err) {
+    return fail((err as Error).message);
+  }
   const step = chosenStep(options);
   if (!step) return fail('Choose exactly one of --dry-run, --copy or --verify.');
   try {

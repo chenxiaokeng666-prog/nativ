@@ -17,6 +17,7 @@ export const HUMAN_ONLY_COMMANDS: string[] = [
 // Options only a person may pass, on a command an agent may otherwise run.
 export const HUMAN_ONLY_OPTIONS: { command: string; flag: string }[] = [
   { command: 'task complete', flag: '--no-verify' },
+  { command: 'migrate', flag: '--remove-old' },
 ];
 
 // Command record id to the MCP tool name registered in the server, without the nativ_ prefix.

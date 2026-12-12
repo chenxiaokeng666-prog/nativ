@@ -22,13 +22,15 @@ const block = (p) => [
   ...HUMAN_WORDS.map((w) => `Bash(${p} ${w} *)`),
   `Bash(${p} task complete * --no-verify)`,
   `Bash(${p} task complete * --no-verify *)`,
+  `Bash(${p} migrate * --remove-old)`,
+  `Bash(${p} migrate * --remove-old *)`,
 ];
 
 // The deny list, rule by rule and in order.
 const plain = buildDesiredConfig({ command: 'nativ', prefixArgs: [] }).deny;
 assert.deepEqual(plain, [...block('nativ'), ...SECRETS], 'deny list for the nativ command');
 assert.equal(plain[0], 'Bash(nativ task unlock *)');
-assert.equal(plain.length, 21);
+assert.equal(plain.length, 23);
 const wrapped = buildDesiredConfig({ command: 'node', prefixArgs: ['bin/cli.js'] }).deny;
 assert.deepEqual(wrapped, [...block('node bin/cli.js'), ...block('nativ'), ...SECRETS], 'two prefixes');
 
@@ -47,7 +49,10 @@ const registered = [...serverText.matchAll(/registerNativTool\(\s*'(\w+)'/g)].ma
 assert.deepEqual(registered, TOOLS, 'tools registered in src/mcp');
 
 assert.deepEqual(policy.HUMAN_ONLY_COMMANDS, HUMAN_WORDS);
-assert.deepEqual(policy.HUMAN_ONLY_OPTIONS, [{ command: 'task complete', flag: '--no-verify' }]);
+assert.deepEqual(policy.HUMAN_ONLY_OPTIONS, [
+  { command: 'task complete', flag: '--no-verify' },
+  { command: 'migrate', flag: '--remove-old' },
+]);
 assert.deepEqual(policy.PALETTE_COMMANDS, [
   ['nativ watch', 'watch live agents activity runs'],
   ['nativ runs list', 'runs list history transcripts'],
