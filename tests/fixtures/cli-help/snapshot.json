@@ -1285,7 +1285,7 @@
     "description": "Manage task lifecycle and JIT context slicing in .ai/master_plan.json",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ task [options] [command]\n\nManage task lifecycle and JIT context slicing in .ai/master_plan.json\n\nOptions:\n  -h, --help                                    display help for command\n\nCommands:\n  list [options] [targetDir]                    List all project tasks with optional filters (--available, --status, --milestone, --json)\n  add [options] <title> [targetDir]             Append a task to .ai/master_plan.json with an auto-incremented ID (planned or --fast-path track)\n  quick [options] <goal> [targetDir]            Add a fast-path task with its files and check, and start it in one step\n  next [options] [targetDir]                    Inspect the next executable task and its JIT contract slice\n  show [options] <taskId> [targetDir]           Show one task in full, from the plan or from its archive file\n  start [options] <taskId> [targetDir]          Claim a pending task whose dependencies are done and mark it in_progress\n  complete [options] <taskId> [targetDir]       Mark a task as completed (executes verification command unless --no-verify is passed)\n  verify [options] [taskId] [targetDir]         Execute task verification commands to prevent regressions and validate build health\n  reclaim [options] [taskId] [targetDir]        Put in_progress tasks whose agent stopped back to pending (claims older than --older-than hours)\n  block [options] <taskId> [targetDir]          Mark a task as blocked with a required reason\n  escalate [options] <taskId> [targetDir]       Escalate an architectural/contract blocker to the Architect role (.ai/escalation.json)\n  propose-patch [options] <taskId> [targetDir]  Propose a modification to .ai/db_schema.json or .ai/api_contracts.json through the Contract Governor\n  unlock [options] <taskId> [targetDir]         Emergency override: let the task edit files outside its targetFiles (contracts and secrets stay protected)\n  help [command]                                display help for command\n"
+    "help": "Usage: nativ task [options] [command]\n\nManage task lifecycle and JIT context slicing in .ai/master_plan.json\n\nOptions:\n  -h, --help                                      display help for command\n\nCommands:\n  list [options] [targetDir]                      List all project tasks with optional filters (--available, --status, --milestone, --json)\n  add [options] <title> [targetDir]               Append a task to .ai/master_plan.json with an auto-incremented ID (planned or --fast-path track)\n  quick [options] <goal> [targetDir]              Add a fast-path task with its files and check, and start it in one step\n  next [options] [targetDir]                      Inspect the next executable task and its JIT contract slice\n  show [options] <taskId> [targetDir]             Show one task in full, from the plan or from its archive file\n  start [options] <taskId> [targetDir]            Claim a pending task whose dependencies are done and mark it in_progress\n  complete [options] <taskId> [targetDir]         Mark a task as completed (executes verification command unless --no-verify is passed)\n  verify [options] [taskId] [targetDir]           Execute task verification commands to prevent regressions and validate build health\n  ask <taskId> <question> [targetDir]             Record a question on a task you are working on and wait for the answer\n  answer [options] <taskId> <answer> [targetDir]  PM only: answer the pending question of a task\n  reclaim [options] [taskId] [targetDir]          Put in_progress tasks whose agent stopped back to pending (claims older than --older-than hours)\n  block [options] <taskId> [targetDir]            Mark a task as blocked with a required reason\n  escalate [options] <taskId> [targetDir]         Escalate an architectural/contract blocker to the Architect role (.ai/escalation.json)\n  propose-patch [options] <taskId> [targetDir]    Propose a modification to .ai/db_schema.json or .ai/api_contracts.json through the Contract Governor\n  unlock [options] <taskId> [targetDir]           Emergency override: let the task edit files outside its targetFiles (contracts and secrets stay protected)\n  help [command]                                  display help for command\n"
   },
   {
     "name": "nativ task list",
@@ -2076,6 +2076,86 @@
       }
     ],
     "help": "Usage: nativ task verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  -h, --help            display help for command\n"
+  },
+  {
+    "name": "nativ task ask",
+    "aliases": [],
+    "description": "Record a question on a task you are working on and wait for the answer",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "question",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [],
+    "help": "Usage: nativ task ask [options] <taskId> <question> [targetDir]\n\nRecord a question on a task you are working on and wait for the answer\n\nOptions:\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ task answer",
+    "aliases": [],
+    "description": "PM only: answer the pending question of a task",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "answer",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--source <source>",
+        "description": "Where the answer came from",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ task answer [options] <taskId> <answer> [targetDir]\n\nPM only: answer the pending question of a task\n\nOptions:\n  --source <source>  Where the answer came from\n  -h, --help         display help for command\n"
   },
   {
     "name": "nativ task reclaim",
