@@ -51,7 +51,33 @@ fs.rmSync(path.join(up, '.ai', 'db_schema.json'));
 const back = validateContracts(up);
 assert.equal(back.failed, true);
 assert.ok(back.lines.some((l) => /Missing: .*db_schema\.json/.test(l)));
-assert.ok(back.lines.some((l) => /Missing: .*subagents/.test(l)));
+assert.equal(back.lines.some((l) => /Missing: .*subagents/.test(l)), false);
+
+// Only contracts on: validate passes and doctor shows no role-guide problem.
+const only = fresh();
+initProject(only, { ...opts, lite: true });
+runParts('on', 'contracts', only);
+const onlyRun = validateContracts(only);
+assert.equal(onlyRun.failed, false, onlyRun.lines.join('\n'));
+assert.equal(onlyRun.lines.some((l) => /Missing/.test(l)), false);
+const guideProblems = (checks) => checks.filter((c) => c.status !== 'ok' && /role-guides/.test(c.id));
+assert.deepEqual(guideProblems(await collectChecks(only, doctorOpts)), []);
+
+// Then roles on: the guide checks come back.
+runParts('on', 'roles', only);
+assert.equal(validateContracts(only).failed, false);
+fs.rmSync(path.join(only, '.ai', 'subagents', 'architect.md'));
+const guides = validateContracts(only);
+assert.equal(guides.failed, true);
+assert.ok(guides.lines.some((l) => /Missing: .*architect\.md/.test(l)));
+
+// Then design on: the ui_specs check comes back.
+const ui = path.join(only, '.ai', 'ui_specs.md');
+assert.equal(validateContracts(only).lines.some((l) => /ui_specs/.test(l)), false);
+runParts('on', 'design', only);
+assert.ok(validateContracts(only).lines.some((l) => /ui_specs/.test(l)));
+fs.rmSync(ui);
+assert.ok(validateContracts(only).lines.some((l) => /Missing: .*ui_specs/.test(l)));
 
 console.log = log;
 console.log('test-validate-lite: ok');

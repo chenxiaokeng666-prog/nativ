@@ -144,16 +144,18 @@ export function validateContracts(targetDirArg?: string, options: { strict?: boo
   }
 
   // Lite projects have no contract files, so those checks wait until contracts is on.
-  const contractsOn = isPartEnabled(loadSettings(targetDir).parts, 'contracts');
+  const parts = loadSettings(targetDir).parts;
+  const contractsOn = isPartEnabled(parts, 'contracts');
   say(pc.bold('\n2. Core Specification Contracts:'));
   if (contractsOn) {
     checkFile(rel('context'));
     checkFile(rel('dbSchema'), true);
     checkFile(rel('apiContracts'), true);
-    checkFile(rel('uiSpecs'));
   } else {
     say(pc.dim('  Skipped: the contracts part is off.'));
   }
+  // ui_specs ships with the design part
+  if (isPartEnabled(parts, 'design')) checkFile(rel('uiSpecs'));
   const plan = checkFile(rel('plan'), true);
 
   if (plan) {
@@ -205,14 +207,15 @@ export function validateContracts(targetDirArg?: string, options: { strict?: boo
   }
 
   say(pc.bold('\n3. Sub-agent Profiles:'));
-  if (contractsOn) {
+  if (isPartEnabled(parts, 'roles')) {
+    // The roles part ships only architect and documenter; core units are required once any exists.
+    const shipped = ['architect.md', 'documenter.md'];
+    const core = ['database.md', 'backend.md', 'frontend.md', 'qa-tester.md'];
+    const coreInstalled = core.some((f) => fs.existsSync(path.join(targetDir, rel('subagentsDir', f))));
     say(pc.dim('  Core Units:'));
-    checkFile(rel('subagentsDir', 'database.md'));
-    checkFile(rel('subagentsDir', 'backend.md'));
-    checkFile(rel('subagentsDir', 'frontend.md'));
-    checkFile(rel('subagentsDir', 'qa-tester.md'));
+    for (const f of coreInstalled ? [...core, ...shipped] : shipped) checkFile(rel('subagentsDir', f));
   } else {
-    say(pc.dim('  Skipped: the contracts part is off.'));
+    say(pc.dim('  Skipped: the roles part is off.'));
   }
 
   say(pc.dim('  Specialized Units:'));

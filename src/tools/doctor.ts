@@ -126,7 +126,7 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
   const parts = loadSettings(root).parts;
   const isGuide = (id: string) => id.startsWith('role-guides');
   for (const f of checkHarnessIntegrity(root, { templatesDir: options.templatesDir })) {
-    if (isGuide(f.id) && !isPartEnabled(parts, 'contracts')) continue;
+    if (isGuide(f.id) && !isPartEnabled(parts, 'roles')) continue;
     add(f.id, f.status, f.message);
   }
   if (isPartEnabled(parts, 'style')) {
