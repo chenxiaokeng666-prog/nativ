@@ -1,5 +1,34 @@
 import type { Scorecard, ScorecardGroup, TaskScore } from '../core/scorecard/types.js';
 
+import { calibration, MIN_RATINGS } from '../modules/governance/index.js';
+
+type Ratings = Parameters<typeof calibration>[0];
+type Judgements = Parameters<typeof calibration>[1];
+
+export interface JudgeAgreement {
+  ratings: number;
+  pairs: number;
+  meanAbsDiff: number | null;
+  rankCorrelation: number | null;
+  calibrated: boolean;
+}
+
+/** Judge-versus-human agreement; null when nothing was judged. */
+export function judgeAgreement(ratings: Ratings, judgements: Judgements): JudgeAgreement | null {
+  if (!judgements.some((j) => j.status === 'judged')) return null;
+  const cal = calibration(ratings, judgements);
+  return { ratings: ratings.length, ...cal };
+}
+
+const fixed = (n: number | null): string => (n === null ? 'n/a' : n.toFixed(2));
+
+export function agreementLine(a: JudgeAgreement | null): string {
+  if (!a) return '';
+  if (!a.calibrated) return `judge uncalibrated (${a.ratings} of ${MIN_RATINGS} ratings)`;
+  return `judge agreement: ${a.ratings} human ratings, mean difference ` +
+    `${fixed(a.meanAbsDiff)}, rank correlation ${fixed(a.rankCorrelation)}`;
+}
+
 // A percentage shows only when the group has enough tasks; the count always shows.
 function rate(passed: number, of: number, percent: number | null): string {
   if (of === 0) return '-';

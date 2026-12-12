@@ -76,6 +76,7 @@ const NODE_SUITES = [
   'hook-read-matcher',
 ];
 const TSX_SUITES = [
+  'scorecard-agreement',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
   'plan-store', 'escalation-store', 'settings-write', 'parts', 'part-gate',
   'part-gate-all', 'parts-command', 'pm-scaffold', 'pm-score', 'canaries',
