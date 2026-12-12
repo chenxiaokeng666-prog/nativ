@@ -132,6 +132,7 @@
         "src/core/enforcement.ts",
         "src/core/enforcement-roles.ts",
         "src/core/credential-read-guard.ts",
+        "src/core/command-paths.ts",
         "src/core/credential-store.ts",
         "src/core/api-key.ts",
         "src/core/redact-keys.ts",
