@@ -1,0 +1,24 @@
+{
+  "id": "python",
+  "name": "Python",
+  "formatVersion": 1,
+  "detect": {
+    "anyFiles": ["pyproject.toml", "requirements.txt", "setup.py"]
+  },
+  "checks": [
+    { "id": "compile", "kind": "static-config", "command": "python -m compileall -q .", "timeoutSeconds": 120 },
+    {
+      "id": "test-file",
+      "kind": "unit",
+      "command": "python -m pytest {testFile}",
+      "requires": { "pyproject": { "anyDependency": ["pytest"] } }
+    },
+    {
+      "id": "typecheck",
+      "kind": "static-config",
+      "command": "python -m mypy .",
+      "timeoutSeconds": 180,
+      "requires": { "pyproject": { "anyDependency": ["mypy"] } }
+    }
+  ]
+}
