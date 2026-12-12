@@ -2,8 +2,9 @@ import {
   LEGACY_DIRS, callerOf, resolveState, resolveStateHome, statePath,
 } from '../modules/state/index.js';
 import {
-  REFUSAL, credentialStoreKey, mintGrant, pmVerbOf, type KeyProvider,
+  REFUSAL, credentialStoreKey, delegationReasonAt, mintGrant, pmVerbOf, type KeyProvider,
 } from '../modules/guards/index.js';
+import { resolveWorkerModel } from '../modules/settings/index.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -270,6 +271,8 @@ async function decideRest(payload: Raw, fallbackCwd: string, options: HookCheckO
     ?? secretReason(payload, fallbackCwd) ?? readSecretReason(payload, fallbackCwd, options)
     ?? stateShellReason(payload, fallbackCwd, options);
   if (early) return deny(early);
+  const delegation = delegationDenial(payload, fallbackCwd, options);
+  if (delegation) return deny(delegation);
   // Read tools only face the secret check; they never reach the write scope rules.
   if (isReadTool(String(payload.tool_name))) return { kind: 'allow' };
   const helper = await helperAnswer(payload, fallbackCwd, options);
@@ -279,6 +282,18 @@ async function decideRest(payload: Raw, fallbackCwd: string, options: HookCheckO
   const scope = await scopeAnswer(payload, fallbackCwd, options);
   emitSpawnEvent(payload, fallbackCwd);
   return scope;
+}
+
+// A spawn must name its task by id; free-form briefs are refused.
+function delegationDenial(payload: Raw, fallbackCwd: string, options: HookCheckOptions): string | null {
+  if (payload.tool_name !== 'Agent' && payload.tool_name !== 'Task') return null;
+  const root = rootOf(payload, fallbackCwd);
+  const env = options.env ?? process.env;
+  return delegationReasonAt(root, {
+    toolInput: asRaw(payload.tool_input),
+    agentId: env.NATIV_AGENT_ID,
+    modelOf: (task) => resolveWorkerModel(root, task),
+  });
 }
 
 // Codex patches may touch several files; each path goes through the scope check.

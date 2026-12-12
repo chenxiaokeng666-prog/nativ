@@ -1,2 +1,62 @@
-// Filled in by an m48 task. Empty so the module map and barrel are final.
-export {};
+import { planStore } from '../../modules/plan/index.js';
+import type { MasterPlan, MasterPlanTask } from '../../modules/state/index.js';
+
+// Roles that take an id (task, milestone or escalation) instead of a task brief.
+const ID_ROLES = ['architect', 'verifier', 'explorer', 'researcher', 'documenter'];
+const BRIEF = /^Implement (\S+)\.$/;
+const ID_ONLY = /^[\w.-]*\d[\w.-]*$/;
+
+export interface DelegationInput {
+  toolInput: Record<string, unknown>;
+  plan: MasterPlan | null;
+  /** The run's own agent id, to tell its claim from another's. */
+  agentId?: string;
+  modelOf: (task: MasterPlanTask) => string | null;
+}
+
+const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+function stateReason(task: MasterPlanTask, agentId?: string): string | null {
+  if (task.status === 'pending') return null;
+  const mine = !task.claimedBy || task.claimedBy === agentId;
+  if (task.status === 'in_progress' && mine) return null;
+  return `Task ${task.id} is ${task.status}; only a pending task or your own claim can be delegated.`;
+}
+
+function taskReason(task: MasterPlanTask, input: DelegationInput): string | null {
+  const type = text(input.toolInput.subagent_type);
+  const want = task.assignedSubagent || 'worker';
+  if (type !== want) return `Task ${task.id} goes to subagent_type "${want}", not "${type}".`;
+  const model = text(input.toolInput.model);
+  const rec = input.modelOf(task);
+  if (model && model !== rec) {
+    return rec ? `Use model "${rec}" for ${task.id}, or leave it out.` : `Leave model out for ${task.id}.`;
+  }
+  return stateReason(task, input.agentId);
+}
+
+// A worker type is "worker" or any specialist a task is assigned to.
+function isWorkerType(type: string, plan: MasterPlan | null): boolean {
+  if (type === 'worker') return true;
+  return !!plan?.milestones.some((m) => m.tasks.some((t) => t.assignedSubagent === type));
+}
+
+/** Why an Agent/Task spawn is refused, or null when it may run. */
+export function delegationReason(input: DelegationInput): string | null {
+  const type = text(input.toolInput.subagent_type);
+  const prompt = text(input.toolInput.prompt);
+  const id = BRIEF.exec(prompt)?.[1];
+  if (!id && ID_ROLES.includes(type)) {
+    return ID_ONLY.test(prompt) ? null : `A ${type} takes one id (task, milestone or escalation), not free text.`;
+  }
+  if (!id && !isWorkerType(type, input.plan)) return null;
+  if (!id) return 'A worker brief is exactly "Implement <taskId>." and nothing else.';
+  const task = input.plan ? planStore.findTask(input.plan, id)?.task : null;
+  if (!task) return `Task ${id} is not in the plan.`;
+  return taskReason(task, input);
+}
+
+/** Reads the plan for a project root; the hook supplies the model lookup. */
+export function delegationReasonAt(root: string, rest: Omit<DelegationInput, 'plan'>): string | null {
+  return delegationReason({ ...rest, plan: planStore.readPlan(root) });
+}
