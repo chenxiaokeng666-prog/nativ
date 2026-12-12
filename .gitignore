@@ -29,8 +29,8 @@ Thumbs.db
 /.claude/agents/worker.md
 /.claude/agents/verifier.md
 /.claude/agents/explorer.md
-/.claude/agents/researcher.md
 /.claude/agents/documenter.md
+/.claude/agents/researcher.md
 /.mcp.json
 /.codex/hooks.json
 /.agents/hooks.json
