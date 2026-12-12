@@ -11,8 +11,6 @@ export interface TaskAnswerOptions {
   keyProvider?: KeyProvider;
   /** The words after `task answer`, as the grant was minted for them. */
   args?: string;
-  /** Refuse an answer with no resolving source; on unless `args` is given. */
-  requireSource?: boolean;
 }
 
 function sourceRefusal(root: string, source: string | undefined): string | null {
@@ -48,9 +46,7 @@ export async function runTaskAnswer(
   taskId: string, answer: string, targetDirArg?: string, options: TaskAnswerOptions = {},
 ) {
   const { targetDir } = getPlanPath(targetDirArg);
-  // Callers that pass their own grant args (tests) opt in with requireSource.
-  const mustCite = options.requireSource ?? options.args === undefined;
-  const refusal = mustCite ? sourceRefusal(targetDir, options.source) : null;
+  const refusal = sourceRefusal(targetDir, options.source);
   if (refusal) {
     console.error(pc.red(`\n✖ ${refusal}\n`));
     return null;

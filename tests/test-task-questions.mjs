@@ -65,7 +65,12 @@ const refused = await runTaskAnswer('t1', 'ok', root, { keyProvider: key, args: 
 assert.equal(refused, null);
 assert.ok(getTask('t1').pendingQuestion);
 mintGrant({ dir: grantDir, verb: 'task answer', args: 't1 ok', keyProvider: key, caller: 'pm', sessionId: 's' });
-const okRun = await runTaskAnswer('t1', 'ok', root, { keyProvider: key, args: 't1 ok' });
+const noSource = await runTaskAnswer('t1', 'ok', root, { keyProvider: key, args: 't1 ok' });
+assert.equal(noSource, null);
+assert.ok(getTask('t1').pendingQuestion);
+fs.writeFileSync(path.join(root, 'notes.md'), 'decision');
+const source = 'plan:notes.md';
+const okRun = await runTaskAnswer('t1', 'ok', root, { keyProvider: key, args: 't1 ok', source });
 assert.ok(okRun);
 assert.equal(getTask('t1').pendingQuestion, undefined);
 
