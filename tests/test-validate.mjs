@@ -19,7 +19,7 @@ const quietInit = async (dir) => {
   const log = console.log;
   console.log = () => {};
   try {
-    await runInit(dir, {});
+    await runInit(dir, { projectFiles: true });
   } finally {
     console.log = log;
   }

@@ -30,7 +30,7 @@ assert.ok(has(upd, '.gemini/settings.json'));
 
 const cl = tmp();
 await parse('init', cl, '--cli', 'claude');
-assert.ok(has(cl, '.claude/settings.json'));
+assert.ok(!has(cl, '.claude/settings.json'), 'claude is delivered by the plugin, not project files');
 
 const bad = tmp();
 await assert.rejects(parse('init', bad, '--cli', 'nope'), /Unknown --cli nope.*gemini, codex, antigravity/);

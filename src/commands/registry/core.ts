@@ -28,6 +28,10 @@ const CLI_NAMES: OptionSpec = {
   flags: '--cli <name>', parser: collectCli, default: [],
   help: 'Also install hooks for this CLI (gemini, codex or antigravity); repeatable',
 };
+const PROJECT_FILES: OptionSpec = {
+  flags: '--project-files',
+  help: 'Also write the Claude project files (.mcp.json, hooks, agents, CLAUDE.md) the plugin delivers',
+};
 const JSON_RESULT: OptionSpec = { flags: '--json', help: 'Output the result as JSON' };
 
 export const CORE_GROUPS: GroupSpec[] = [
@@ -46,6 +50,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       { flags: '--design <profile>', help: 'Design profile: nativ, taste-v1 or taste-v2' },
       GIT_VIS,
       CLI_NAMES,
+      PROJECT_FILES,
     ],
     load: async () => {
       const { runInit } = await import('../init.js');
@@ -67,6 +72,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       { flags: '--dry-run', help: 'Show what would change without writing anything' },
       GIT_VIS,
       { flags: '-f, --force', help: 'Also overwrite agent and directive files that were edited by hand' },
+      PROJECT_FILES,
       JSON_RESULT,
     ],
     load: async () => {
@@ -77,6 +83,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
         dryRun: (o as Opts).dryRun,
         force: (o as Opts).force,
         gitVisibility: (o as Opts).gitVisibility,
+        projectFiles: (o as Opts).projectFiles,
         json: (o as Opts).json,
       });
     },

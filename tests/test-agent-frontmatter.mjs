@@ -8,7 +8,7 @@ console.log('--- Starting agent frontmatter Tests ---');
 
 const ROLES = ['architect', 'worker', 'verifier', 'explorer', 'researcher', 'documenter'];
 const TEMPLATES = path.resolve('templates', 'claude-agents');
-const OPTS = { command: 'nativ' };
+const OPTS = { command: 'nativ', projectFiles: true };
 
 const project = () => fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-agent-fm-'));
 const agentPath = (root, role) => path.join(root, '.claude', 'agents', `${role}.md`);

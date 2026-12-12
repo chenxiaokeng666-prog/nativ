@@ -92,7 +92,16 @@ function readManagedHistory(templatesDir: string): Record<string, string[]> {
   return text === null ? {} : (JSON.parse(text) as Record<string, string[]>);
 }
 
-export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPlan {
+/** Shown instead of writing Claude project files: the plugin delivers hooks, MCP, agents and the directive. */
+export const PLUGIN_INSTALL_STEP =
+  'Claude Code: nativ writes no files into this project. Install the plugin once: ' +
+  '/plugin marketplace add njeybe/nativ, then /plugin install nativ@nativ. ' +
+  'It brings the hooks, MCP server, agents and directive.';
+
+/** `projectFiles` is the opt-in to the old Claude project files (.mcp.json, hooks, agents, CLAUDE.md). */
+export type PlanOptions = SetupOptions & { projectFiles?: boolean };
+
+export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan {
   const root = path.resolve(rootArg);
   const invocation = options.command?.trim()
     ? resolveCliInvocation({ command: options.command, hasBinary: options.hasBinary })
@@ -144,15 +153,21 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
     return null;
   };
 
+  // Design D7: no Claude project files unless asked; existing ones are left for `unsetup`.
+  const claudeFiles = options.projectFiles === true;
+  const otherClis = (options.clis ?? []).some((c) => c !== 'claude');
+  const wantsDirective = claudeFiles || otherClis;
+  if (!claudeFiles) warnings.push(PLUGIN_INSTALL_STEP);
+
   // .mcp.json
-  const mcp = readJsonObject('.mcp.json');
+  const mcp = claudeFiles ? readJsonObject('.mcp.json') : null;
   if (mcp) {
     const { merged, changed } = mergeMcpConfig(mcp.value, desired);
     record('.mcp.json', mcp.text, changed || mcp.text === null ? serializeJson(merged) : mcp.text, changed ? `${MCP_SERVER_NAME} server -> ${desired.cli} mcp` : undefined);
   }
 
   // .claude/settings.json
-  const settings = readJsonObject('.claude/settings.json');
+  const settings = claudeFiles ? readJsonObject('.claude/settings.json') : null;
   if (settings) {
     const { merged, changes: settingChanges, warnings: settingWarnings } = mergeClaudeSettings(settings.value, desired);
     warnings.push(...settingWarnings);
@@ -208,7 +223,7 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
   const shipped = (key: string): string[] => history[key] ?? [];
 
   // .claude/agents/*.md: written only when missing, pristine, or forced
-  for (const file of AGENT_FILES) {
+  for (const file of claudeFiles ? AGENT_FILES : []) {
     const rel = `.claude/agents/${file}`;
     const template = readText(path.join(templatesDir, 'claude-agents', file));
     if (template === null) {
@@ -228,8 +243,10 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
   }
 
   // AGENTS.md is the canonical directive; CLAUDE.md and GEMINI.md only ever get a pointer, and only when absent
-  const agents = readText(path.join(templatesDir, 'AGENTS.md'));
-  if (agents === null) {
+  const agents = wantsDirective ? readText(path.join(templatesDir, 'AGENTS.md')) : '';
+  if (!wantsDirective) {
+    // The plugin delivers the directive; nothing to write.
+  } else if (agents === null) {
     skip('AGENTS.md', 'template templates/AGENTS.md is missing from this nativ install.');
   } else {
     const next = stampManaged(agents);
@@ -238,7 +255,10 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
     else if (managedState(existing, shipped('AGENTS.md')) === 'pristine' || options.force) record('AGENTS.md', existing, next, 'template updated');
     else skip('AGENTS.md', 'exists and was not written by nativ (or was edited); not overwritten (use --force to replace).');
   }
-  for (const [file, title] of [['CLAUDE.md', 'Claude Code'], ['GEMINI.md', 'Gemini / Antigravity']] as const) {
+  const pointers: [string, string][] = [];
+  if (claudeFiles) pointers.push(['CLAUDE.md', 'Claude Code']);
+  if (wantsDirective) pointers.push(['GEMINI.md', 'Gemini / Antigravity']);
+  for (const [file, title] of pointers) {
     const existing = readText(path.join(root, file));
     if (existing === null) record(file, null, stampManaged(`# ${title} directive\n\n@AGENTS.md\n`));
     else changes.push({ path: file, action: 'unchanged', detail: /AGENTS\.md/.test(existing) ? undefined : 'exists; does not reference AGENTS.md' });
@@ -267,7 +287,7 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
   // .gitignore: the managed block, from what is on disk plus what this run creates
   const paths = blockPaths(root, visibility, changes);
   const ignore = readText(path.join(root, '.gitignore'));
-  record('.gitignore', ignore, applyBlock(ignore, paths), 'nativ block');
+  if (wantsDirective) record('.gitignore', ignore, applyBlock(ignore, paths), 'nativ block');
   const gitRmCommand = trackedNativPaths(root, paths).command;
   if (gitRmCommand) warnings.push(`nativ files are already tracked by git. To stop tracking them, run: ${gitRmCommand}`);
 
@@ -286,7 +306,7 @@ function writeConfig(root: string, content: string): void {
 /** Writes the planned differences. Idempotent: applying twice changes nothing the second time. */
 export function applySetup(
   rootArg: string,
-  options: SetupOptions & { dryRun?: boolean } = {},
+  options: PlanOptions & { dryRun?: boolean } = {},
 ): SetupResult {
   const plan = planSetup(rootArg, options);
   if (!options.dryRun) {
