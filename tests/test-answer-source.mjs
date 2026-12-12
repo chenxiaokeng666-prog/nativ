@@ -91,6 +91,10 @@ try {
 }
 fs.rmSync(outside, { recursive: true, force: true });
 
+// a folder is refused, a plan source must be a file
+fs.mkdirSync(path.join(root, 'adir'));
+assert.equal(resolveSourceRef(root, 'plan:adir').ok, false);
+
 // a damaged answers file refuses instead of throwing
 const answersFile = statePath(resolveState(root), 'answers');
 for (const bad of ['{not json', '{"a":1}']) {

@@ -38,6 +38,7 @@ function planPathRefusal(root: string, value: string): string | null {
   if (rel.startsWith('..') || path.isAbsolute(rel)) return 'A plan path must stay inside the project.';
   if (SECRET_FILE.test(rel)) return 'A plan path cannot name a secret file.';
   if (!fs.existsSync(abs)) return `No file at ${value}.`;
+  if (!fs.statSync(abs).isFile()) return 'A plan source must be a file.';
   // A link inside the project may point outside it, so check the real path too.
   const real = path.relative(fs.realpathSync(root), fs.realpathSync(abs));
   if (real.startsWith('..') || path.isAbsolute(real)) return 'A plan path must stay inside the project.';
