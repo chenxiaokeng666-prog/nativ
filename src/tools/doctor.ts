@@ -141,7 +141,7 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
     if (f.id === 'hooks:claude' && !projectFiles) continue;
     add(f.id, f.status, f.message);
   }
-  for (const c of claudePluginChecks(root)) checks.push(c);
+  for (const c of claudePluginChecks(root, options.safety)) checks.push(c);
   for (const f of checkAntigravityHooks(root, hasBinary)) add(f.id, f.status, f.message);
 
   // Providers
