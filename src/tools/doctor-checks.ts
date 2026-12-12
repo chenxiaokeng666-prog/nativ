@@ -3,7 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { resolveState, statePath, redactSecrets } from '../modules/state/index.js';
+import {
+  resolveState, statePath, redactSecrets, resolvePluginsRoot, installedPluginsFor,
+} from '../modules/state/index.js';
 import {
   parseJsonLoose, loadEnforcementMode, checkConfigSafety, checkPluginHooks, checkSecretCoverage,
   collectCommandEntries, checkCommandPaths,
@@ -255,6 +257,8 @@ export interface SafetyOptions {
   home?: string;
   /** Folder with hooks/hooks.json of the nativ plugin, when known. */
   pluginRoot?: string;
+  /** Environment for finding the plugins folder; tests pass a temp one. */
+  env?: Record<string, string | undefined>;
   /** The nativ install folder, whose absolute hook commands are trusted. */
   installRoot?: string;
   /** Names of ignored, untracked files; injectable for tests. */
@@ -286,6 +290,13 @@ function safetyCheck(f: SafetyLike): DoctorCheck {
   return check;
 }
 
+// The folder Claude Code installed the nativ plugin into, or undefined when it is not installed.
+function installedPluginRoot(root: string, home: string, env: SafetyOptions['env']): string | undefined {
+  const pluginsRoot = resolvePluginsRoot(env ?? process.env, home);
+  const nativ = installedPluginsFor(pluginsRoot, root).find((r) => r.id.startsWith('nativ@'));
+  return nativ?.installPath;
+}
+
 function pluginHooksFile(pluginRoot: string | undefined): unknown {
   if (!pluginRoot) return null;
   return readJsonFile(path.join(pluginRoot, 'hooks', 'hooks.json'));
@@ -301,6 +312,7 @@ function hookSeverity(f: SafetyLike): SafetyLike {
 /** Safety group: report only. `doctor --fix` never applies these. */
 export function safetyChecks(root: string, options: SafetyOptions = {}): DoctorCheck[] {
   const home = options.home ?? os.homedir();
+  const pluginRoot = options.pluginRoot ?? installedPluginRoot(root, home, options.env);
   const files: Array<[string, string]> = [
     ['user', path.join(home, '.claude', 'settings.json')],
     ['project', path.join(root, '.claude', 'settings.json')],
@@ -314,11 +326,11 @@ export function safetyChecks(root: string, options: SafetyOptions = {}): DoctorC
     prototype: loadProfile(root) === 'prototype',
   });
   const hookFindings = checkPluginHooks({
-    pluginHooks: pluginHooksFile(options.pluginRoot),
+    pluginHooks: pluginHooksFile(pluginRoot),
     settings: present.map((s) => s.settings),
   });
   // Without a known plugin folder, a missing hooks file proves nothing.
-  const knownHooks = hookFindings.filter((f) => options.pluginRoot || f.id !== 'plugin-hooks-missing');
+  const knownHooks = hookFindings.filter((f) => pluginRoot || f.id !== 'plugin-hooks-missing');
   findings.push(...knownHooks.map(hookSeverity));
 
   const entries = [
@@ -327,7 +339,7 @@ export function safetyChecks(root: string, options: SafetyOptions = {}): DoctorC
   ];
   const installRoot = options.installRoot ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
   findings.push(...checkCommandPaths(entries, {
-    projectRoot: root, pluginRoot: options.pluginRoot, installRoot,
+    projectRoot: root, pluginRoot, installRoot,
   }));
 
   const checks = findings.map(safetyCheck);
