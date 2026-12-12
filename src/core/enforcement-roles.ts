@@ -3,7 +3,7 @@
  * researcher and documenter scope, and the PreToolUse payload reader.
  */
 
-import { resolveState, statePath, worktreeDirFor, ROLE_TABLE } from '../modules/state/index.js';
+import { resolveState, resolveStateHome, statePath, worktreeDirFor, ROLE_TABLE } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveProjectRoot } from './root-resolver.js';
@@ -217,6 +217,47 @@ function escapeRe(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const IS_WIN = process.platform === 'win32';
+const flatten = (text: string): string => {
+  const flat = text.replace(/\\/g, '/');
+  return IS_WIN ? flat.toLowerCase() : flat;
+};
+
+export interface HomeHit {
+  area: 'projects' | 'worktrees';
+  id: string;
+  /** Credentials: local settings files, keys and certificates. */
+  secret: boolean;
+}
+
+/** Judges a path by string prefix against the nativ home; no disk access. */
+export function homeStateHit(filePath: string, home: string): HomeHit | null {
+  const abs = flatten(path.resolve(filePath));
+  const base = flatten(path.resolve(home)).replace(/\/+$/, '');
+  for (const area of ['projects', 'worktrees'] as const) {
+    const prefix = `${base}/${area}/`;
+    if (!abs.startsWith(prefix)) continue;
+    const parts = abs.slice(prefix.length).split('/');
+    if (!parts[0]) return null;
+    const name = parts[parts.length - 1];
+    const keyFile = name.endsWith('.key') || name.endsWith('.pem');
+    const localJson = area === 'projects' && parts[1] === 'local' && name.endsWith('.local.json');
+    return { area, id: parts[0], secret: keyFile || localJson };
+  }
+  return null;
+}
+
+/** Shell text naming a project folder of the home with a write verb or redirect. */
+export function homeShellWriteReason(command: string, home: string): string | null {
+  const dir = flatten(path.join(home, 'projects'));
+  const flat = flatten(command);
+  if (!flat.includes(dir)) return null;
+  const redirect = new RegExp(`>>?\\s*['"]?${escapeRe(dir)}`).test(flat);
+  if (!redirect && !SHELL_WRITE_VERB_RE.test(command)) return null;
+  return 'nativ state enforcement: a shell command may not write into a project folder of the ' +
+    'nativ home. Use nativ commands, or ask the human.';
+}
+
 /**
  * Text check only: a command naming the state folder by its full path with a write verb or a
  * redirect. A path built from variables or encoded slips past it (a recorded residual risk).
@@ -234,7 +275,7 @@ export function stateShellWriteReason(command: string, root: string): string | n
         'Use nativ commands, or ask the human.';
     }
   }
-  return null;
+  return homeShellWriteReason(command, resolveStateHome());
 }
 
 /** Denies plan edit and escalation resolve from anyone but the architect, in every mode. */
