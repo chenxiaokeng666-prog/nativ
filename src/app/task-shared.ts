@@ -67,6 +67,30 @@ export function emitTaskEvent(
   }
 }
 
+/** Appends a wait open or close event; never throws. */
+export function emitWaitEvent(
+  root: string,
+  taskId: string,
+  what: 'question' | 'decision',
+  phase: 'open' | 'close',
+  ref: string,
+): void {
+  try {
+    const by = cleanText(resolveAgentId());
+    appendEvent(root, {
+      v: 1,
+      at: new Date().toISOString(),
+      src: 'cli',
+      lane: { id: `cli:${by ?? 'terminal'}` },
+      task: { id: taskId, via: 'command' },
+      kind: 'wait',
+      data: { what, phase, ref },
+    });
+  } catch {
+    // Activity logging is best effort.
+  }
+}
+
 /** Appends a record of a human override to the task; call it inside the plan lock. */
 export function recordOverride(task: MasterPlanTask, action: TaskOverrideAction, root: string): void {
   const by = resolvePerson(root);
