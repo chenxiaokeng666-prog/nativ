@@ -9,6 +9,8 @@ export * from '../../core/roles.js';
 export * from '../../core/json-loose.js';
 export * from '../../core/path-match.js';
 export * from '../../core/claude-plugins.js';
+export * from '../../core/caller.js';
+export * from '../../core/critical-list.js';
 export * from '../../scanner/context-builder.js';
 export * from '../../scanner/detector.js';
 export * from '../../scanner/types.js';

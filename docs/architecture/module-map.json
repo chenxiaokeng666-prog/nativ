@@ -21,6 +21,8 @@
         "src/core/git-head.ts",
         "src/core/path-match.ts",
         "src/core/claude-plugins.ts",
+        "src/core/caller.ts",
+        "src/core/critical-list.ts",
         "src/core/doc-paths.ts",
         "src/core/redact.ts",
         "src/core/env-files.ts",
@@ -65,6 +67,7 @@
         "src/core/plan-status.ts",
         "src/core/task-claims.ts",
         "src/core/task-ledger.ts",
+        "src/core/questions.ts",
         "src/core/skills/**",
         "src/modules/plan/**"
       ]
@@ -110,6 +113,14 @@
         "src/core/attempts.ts",
         "src/core/inbox.ts",
         "src/core/attention.ts",
+        "src/core/plan-agreement.ts",
+        "src/core/source-ref.ts",
+        "src/core/approval-types.ts",
+        "src/core/approval-matrix.ts",
+        "src/core/decide-checks.ts",
+        "src/core/drift-budget.ts",
+        "src/core/canaries.ts",
+        "src/core/pm-review.ts",
         "src/governor/store.ts",
         "src/governor/types.ts",
         "src/modules/governance/**"
@@ -131,6 +142,8 @@
       "part": "core",
       "owns": [
         "src/core/notify.ts",
+        "src/core/grants.ts",
+        "src/core/hooks/delegation-guard.ts",
         "src/core/enforcement.ts",
         "src/core/enforcement-roles.ts",
         "src/core/credential-read-guard.ts",

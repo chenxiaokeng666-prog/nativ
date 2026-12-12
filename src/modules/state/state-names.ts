@@ -74,6 +74,8 @@ export const STATE_NAMES = {
   tasteDir: state('contract', 'design/taste', true),
   prodAudit: settings('record', 'prod_audit.log'),
   attention: settings('record', 'attention.json'),
+  canaries: settings('record', 'canaries.json'),
+  cards: state('record', 'cards.json'),
   localSettings: settings('secret', '*.local.json'),
 } as const satisfies Record<string, StateEntry>;
 
