@@ -352,4 +352,15 @@ export const ESCALATION_RECORDS: CommandRecord[] = [
     roles: ROLE_TABLE.filter((r) => r.verbs.includes('escalation resolve')).map((r) => r.id),
     load: async () => (await import('../escalation.js')).runEscalationResolve as Fn,
   }),
+  record({
+    id: 'escalation.settle', path: ['escalation', 'settle'], usage: 'settle <escId> [targetDir]',
+    description: 'Settle a PM-stage escalation the plan covers (PM only, needs a grant)',
+    options: [
+      { flags: '--notes <text>', help: 'Settlement notes (required)' },
+      { flags: '--to <stage>', help: 'Pass it on instead: architect' },
+      { flags: '--json', help: 'Output the result as JSON' },
+    ],
+    roles: ROLE_TABLE.filter((r) => r.verbs.includes('escalation settle')).map((r) => r.id),
+    load: async () => (await import('../escalation.js')).runEscalationSettle as Fn,
+  }),
 ];

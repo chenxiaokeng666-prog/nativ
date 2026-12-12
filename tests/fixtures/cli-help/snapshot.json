@@ -4165,7 +4165,7 @@
     "description": "Architect escalation verbs",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ escalation [options] [command]\n\nArchitect escalation verbs\n\nOptions:\n  -h, --help                             display help for command\n\nCommands:\n  resolve [options] <escId> [targetDir]  Resolve an escalation, recorded in the review digest with undo\n  help [command]                         display help for command\n"
+    "help": "Usage: nativ escalation [options] [command]\n\nArchitect escalation verbs\n\nOptions:\n  -h, --help                             display help for command\n\nCommands:\n  resolve [options] <escId> [targetDir]  Resolve an escalation, recorded in the review digest with undo\n  settle [options] <escId> [targetDir]   Settle a PM-stage escalation the plan covers (PM only, needs a grant)\n  help [command]                         display help for command\n"
   },
   {
     "name": "nativ escalation resolve",
@@ -4231,6 +4231,71 @@
       }
     ],
     "help": "Usage: nativ escalation resolve [options] <escId> [targetDir]\n\nResolve an escalation, recorded in the review digest with undo\n\nOptions:\n  --notes <text>  Resolution notes (required)\n  --release       Also release the blocked task\n  --json          Output the result as JSON\n  -h, --help      display help for command\n"
+  },
+  {
+    "name": "nativ escalation settle",
+    "aliases": [],
+    "description": "Settle a PM-stage escalation the plan covers (PM only, needs a grant)",
+    "arguments": [
+      {
+        "name": "escId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--notes <text>",
+        "description": "Settlement notes (required)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--to <stage>",
+        "description": "Pass it on instead: architect",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ escalation settle [options] <escId> [targetDir]\n\nSettle a PM-stage escalation the plan covers (PM only, needs a grant)\n\nOptions:\n  --notes <text>  Settlement notes (required)\n  --to <stage>    Pass it on instead: architect\n  --json          Output the result as JSON\n  -h, --help      display help for command\n"
   },
   {
     "name": "nativ style",
