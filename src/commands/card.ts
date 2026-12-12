@@ -2,6 +2,7 @@ import pc from 'picocolors';
 import { requireCriticalItem, resolveState, statePath } from '../modules/state/index.js';
 import { appendCard, consumeGrant, credentialStoreKey, notifyHuman } from '../modules/guards/index.js';
 import type { DecisionCard, KeyProvider } from '../modules/guards/index.js';
+import { emitWaitEvent } from '../modules/app/index.js';
 import { getPlanPath } from './task/task-common.js';
 
 const MAX_REASON = 300;
@@ -53,6 +54,7 @@ export async function runCardOpen(options: CardOpenOptions, deps: CardOpenDeps =
   }
 
   const card = appendCard(targetDir, options.item as number, reason);
+  emitWaitEvent(targetDir, `card-${card.id}`, 'decision', 'open', String(card.id));
   await (deps.notify ?? notifyHuman)(targetDir, {
     event: 'human_decision', taskId: `card-${card.id}`, summary: `${itemText}: ${reason}`,
   });

@@ -14,6 +14,7 @@ import type { KeyProvider } from '../modules/guards/index.js';
 import {
   candidatesFile, decideLearning, loadCandidates, loadLearnings, rejectCandidate, saveCandidates,
 } from '../modules/learning/index.js';
+import { emitWaitEvent } from './task-shared.js';
 import type { Rendered } from './task-text.js';
 
 type Decider = NonNullable<Parameters<typeof decideLearning>[6]>;
@@ -148,6 +149,7 @@ export function decideProposal(input: DecideInput): Rendered {
   if (!grant.ok) return fail(REFUSAL.replace(/^Only/, 'only'));
   const out = applyKind(root, input.kind as DecideKind, input);
   if ('error' in out) return fail(out.error);
+  emitWaitEvent(root, input.id, 'decision', 'close', input.id);
   const lines = [{ text: `✔ ${out.summary}` }] as Rendered['lines'];
   if (out.digestKind) recordDigest(root, input, out.summary, out.digestKind, lines);
   if (input.decision === 'approve') placeCanaryAfterDecision(root, input.rng);
