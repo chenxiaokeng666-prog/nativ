@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { resolveState, statePath, redactSecrets } from '../modules/state/index.js';
 import {
@@ -254,6 +255,8 @@ export interface SafetyOptions {
   home?: string;
   /** Folder with hooks/hooks.json of the nativ plugin, when known. */
   pluginRoot?: string;
+  /** The nativ install folder, whose absolute hook commands are trusted. */
+  installRoot?: string;
   /** Names of ignored, untracked files; injectable for tests. */
   listIgnored?: (root: string) => string[] | null;
 }
@@ -288,6 +291,13 @@ function pluginHooksFile(pluginRoot: string | undefined): unknown {
   return readJsonFile(path.join(pluginRoot, 'hooks', 'hooks.json'));
 }
 
+// Missing or disabled hooks mean no enforcement, so they count as risk.
+function hookSeverity(f: SafetyLike): SafetyLike {
+  if (f.severity === 'error') return { ...f, severity: 'risk' };
+  if (f.severity === 'warning') return { ...f, severity: 'warn' };
+  return f;
+}
+
 /** Safety group: report only. `doctor --fix` never applies these. */
 export function safetyChecks(root: string, options: SafetyOptions = {}): DoctorCheck[] {
   const home = options.home ?? os.homedir();
@@ -308,13 +318,17 @@ export function safetyChecks(root: string, options: SafetyOptions = {}): DoctorC
     settings: present.map((s) => s.settings),
   });
   // Without a known plugin folder, a missing hooks file proves nothing.
-  findings.push(...hookFindings.filter((f) => options.pluginRoot || f.id !== 'plugin-hooks-missing'));
+  const knownHooks = hookFindings.filter((f) => options.pluginRoot || f.id !== 'plugin-hooks-missing');
+  findings.push(...knownHooks.map(hookSeverity));
 
   const entries = [
     ...present.flatMap((s) => collectCommandEntries(s.settings, `${s.scope} settings`)),
     ...collectCommandEntries(readJsonFile(path.join(root, '.mcp.json')), 'project .mcp.json'),
   ];
-  findings.push(...checkCommandPaths(entries, { projectRoot: root, pluginRoot: options.pluginRoot }));
+  const installRoot = options.installRoot ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  findings.push(...checkCommandPaths(entries, {
+    projectRoot: root, pluginRoot: options.pluginRoot, installRoot,
+  }));
 
   const checks = findings.map(safetyCheck);
   const names = (options.listIgnored ?? defaultListIgnored)(root);
