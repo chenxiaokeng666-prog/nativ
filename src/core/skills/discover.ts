@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { installedPluginsFor, cachedPluginDirs } from '../../modules/state/index.js';
+import { installedPluginsFor, readInstalledPlugins, cachedPluginDirs } from '../../modules/state/index.js';
 
 export type SkillSource = 'project' | 'user' | 'plugin';
 
@@ -125,7 +125,8 @@ function scanDir(dir: string, source: SkillSource): SkillInfo[] {
 /** Skills folders of installed plugins: the recorded install path, else the newest cached one. */
 export function installedPluginSkillDirs(pluginsRoot: string, projectRoot?: string): string[] {
   const records = installedPluginsFor(pluginsRoot, projectRoot);
-  const recorded = new Set(records.map((r) => r.id));
+  // Any install record, even for another project, stops the cache fallback for that plugin.
+  const recorded = new Set(readInstalledPlugins(pluginsRoot).map((r) => r.id));
   const dirs = records.map((r) => r.installPath);
   for (const cached of cachedPluginDirs(pluginsRoot)) {
     if (!recorded.has(`${cached.plugin}@${cached.marketplace}`)) dirs.push(cached.dir);

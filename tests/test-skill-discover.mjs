@@ -102,6 +102,16 @@ try {
   fs.writeFileSync(path.join(ip, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'p@m': [rec], 'q@m': [other] } }));
   assert.deepEqual(installedPluginSkillDirs(ip), [path.join(pinned, 'skills')]);
 
+  // a plugin recorded for another project is not re-added from the cache
+  const fb = path.join(tmp, 'fb');
+  const foreign = path.join(fb, 'cache', 'm', 'q', '1.0.0');
+  skill(path.join(foreign, 'skills'), 's', '---\nname: fq\n---\n');
+  const fbRec = { scope: 'project', installPath: foreign, projectPath: path.join(tmp, 'other') };
+  const fbJson = JSON.stringify({ version: 2, plugins: { 'q@m': [fbRec] } });
+  fs.writeFileSync(path.join(fb, 'installed_plugins.json'), fbJson);
+  assert.deepEqual(installedPluginSkillDirs(fb, path.join(tmp, 'mine')), []);
+  assert.deepEqual(installedPluginSkillDirs(fb, path.join(tmp, 'other')), [path.join(foreign, 'skills')]);
+
   // unreadable SKILL.md is skipped, sibling still found
   const bad = path.join(tmp, 'bad');
   fs.mkdirSync(path.join(bad, 'x', 'SKILL.md'), { recursive: true });
