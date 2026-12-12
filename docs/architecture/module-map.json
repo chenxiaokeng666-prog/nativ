@@ -20,6 +20,7 @@
         "src/core/json-loose.ts",
         "src/core/git-head.ts",
         "src/core/path-match.ts",
+        "src/core/claude-plugins.ts",
         "src/core/doc-paths.ts",
         "src/core/redact.ts",
         "src/core/env-files.ts",

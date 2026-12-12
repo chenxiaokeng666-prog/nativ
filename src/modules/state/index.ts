@@ -8,6 +8,7 @@ export * from '../../core/env-files.js';
 export * from '../../core/roles.js';
 export * from '../../core/json-loose.js';
 export * from '../../core/path-match.js';
+export * from '../../core/claude-plugins.js';
 export * from '../../scanner/context-builder.js';
 export * from '../../scanner/detector.js';
 export * from '../../scanner/types.js';
