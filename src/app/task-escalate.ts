@@ -91,6 +91,6 @@ export async function escalateTask(
     result = { ok: true, taskId, escalationId, type: escType, reportedBy, affected, summary };
   });
   if (!result) return refused('no_plan', 'The plan could not be edited.');
-  if (result.ok) emitTaskEvent(targetDir, taskId, 'escalate');
+  if (result.ok) emitTaskEvent(targetDir, taskId, 'escalate', undefined, result.type);
   return result;
 }

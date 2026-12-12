@@ -29,7 +29,10 @@ export function signalOf(ev: ActivityEvent, tasks: Map<string, string[]>): Finge
   if (ev.kind === 'verify' && !ev.data.pass && !ev.data.skipped) {
     return { ...base, kind: 'verify', codes: ev.data.codes ?? [] };
   }
-  if (ev.kind === 'task' && ev.data.action === 'escalate') return { ...base, kind: 'escalate' };
+  if (ev.kind === 'task' && ev.data.action === 'escalate') {
+    const type = ev.data.escalationType;
+    return { ...base, kind: type ? `escalate:${type}` : 'escalate' };
+  }
   if (ev.kind === 'finding') return { ...base, kind: `finding:${ev.data.kind}` };
   if (ev.kind === 'violation') return { ...base, kind: 'violation', codes: [ev.data.rule] };
   return null;

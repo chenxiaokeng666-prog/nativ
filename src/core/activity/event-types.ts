@@ -72,6 +72,7 @@ export interface RunData {
 export interface TaskData {
   action: 'start' | 'complete' | 'block' | 'reclaim' | 'escalate';
   by?: string;
+  escalationType?: string;
 }
 
 export interface VerifyData {

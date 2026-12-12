@@ -45,6 +45,7 @@ export function emitTaskEvent(
   taskId: string,
   action: 'start' | 'complete' | 'block' | 'reclaim' | 'escalate',
   agent?: string,
+  escalationType?: string,
 ): void {
   try {
     const by = cleanText(agent ?? resolveAgentId());
@@ -55,7 +56,11 @@ export function emitTaskEvent(
       lane: { id: `cli:${by ?? 'terminal'}` },
       task: { id: taskId, via: 'command' },
       kind: 'task',
-      data: { action, ...(by ? { by } : {}) },
+      data: {
+        action,
+        ...(by ? { by } : {}),
+        ...(escalationType ? { escalationType } : {}),
+      },
     });
   } catch {
     // Activity logging is best effort.
