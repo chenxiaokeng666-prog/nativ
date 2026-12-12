@@ -58,9 +58,46 @@ function sign(key: string, g: Omit<Grant, 'sig'>): string {
   return createHmac('sha256', key).update(body).digest('hex');
 }
 
-/** The PM-only verb a shell command runs, with its arguments, or null. */
-export function pmVerbOf(command: string): { verb: string; args: string } | null {
-  const words = command.trim().split(/\s+/);
+const OPERATORS = new Set(['&&', '||', ';', '|', '&']);
+
+// Splits shell text into words with quotes removed, as a shell would hand them to the command.
+function shellWords(text: string): string[] {
+  const words: string[] = [];
+  let cur = '';
+  let quote = '';
+  let open = false;
+  const flush = () => {
+    if (open) words.push(cur);
+    cur = '';
+    open = false;
+  };
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = '';
+      else if (c === '\\' && quote === '"' && /["\\$`]/.test(text[i + 1] ?? '')) cur += text[++i];
+      else cur += c;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+      open = true;
+    } else if (/\s/.test(c)) {
+      flush();
+    } else if (/[;&|]/.test(c)) {
+      flush();
+      const pair = text.slice(i, i + 2);
+      const op = pair === '&&' || pair === '||' ? pair : c;
+      words.push(op);
+      i += op.length - 1;
+    } else {
+      cur += c;
+      open = true;
+    }
+  }
+  flush();
+  return words;
+}
+
+function verbIn(words: string[]): { verb: string; args: string } | null {
   if (words[0] !== 'nativ') return null;
   const rest = words.slice(1);
   for (const verb of PM_ONLY_VERBS) {
@@ -70,6 +107,25 @@ export function pmVerbOf(command: string): { verb: string; args: string } | null
     }
   }
   return null;
+}
+
+/** The PM-only verb a lone shell command runs, with its unquoted arguments, or null. */
+export function pmVerbOf(command: string): { verb: string; args: string } | null {
+  const words = shellWords(command);
+  if (words.some((w) => OPERATORS.has(w))) return null;
+  return verbIn(words);
+}
+
+/** True when a PM-only verb hides inside a command that chains several commands. */
+export function pmVerbInCompound(command: string): boolean {
+  const words = shellWords(command);
+  if (!words.some((w) => OPERATORS.has(w))) return false;
+  const segments: string[][] = [[]];
+  for (const w of words) {
+    if (OPERATORS.has(w)) segments.push([]);
+    else segments[segments.length - 1].push(w);
+  }
+  return segments.some((s) => verbIn(s) !== null);
 }
 
 /** Writes a grant for a pm caller; any other caller, or no key, mints nothing. */

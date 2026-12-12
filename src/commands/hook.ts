@@ -2,7 +2,7 @@ import {
   LEGACY_DIRS, callerOf, resolveState, resolveStateHome, statePath,
 } from '../modules/state/index.js';
 import {
-  REFUSAL, credentialStoreKey, delegationReasonAt, mintGrant, pmVerbOf, type KeyProvider,
+  REFUSAL, credentialStoreKey, delegationReasonAt, mintGrant, pmVerbInCompound, pmVerbOf, type KeyProvider,
 } from '../modules/guards/index.js';
 import { resolveWorkerModel } from '../modules/settings/index.js';
 import { spawnSync } from 'node:child_process';
@@ -132,6 +132,8 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
   }
 }
 
+const COMPOUND_REFUSAL = 'A PM-only nativ command must run on its own, not chained with other commands; the PM should run it alone.';
+
 // A PM-only verb gets a grant for the PM and a denial for every other caller. Fails closed.
 function grantDenial(
   payload: Raw,
@@ -142,6 +144,7 @@ function grantDenial(
   const command = asRaw(payload.tool_input).command;
   if (payload.tool_name !== 'Bash' && payload.tool_name !== 'PowerShell') return null;
   const hit = typeof command === 'string' ? pmVerbOf(command) : null;
+  if (!hit && typeof command === 'string' && pmVerbInCompound(command)) return deny(COMPOUND_REFUSAL);
   if (!hit) return null;
   const caller = callerOf(payload, options.env ?? process.env, dialect);
   const dir = statePath(resolveState(rootOf(payload, fallbackCwd)), 'grants');
