@@ -95,6 +95,25 @@ assert.ok(run.report.checks.some((c) => c.id === 'safety:bypass-permissions'));
 assert.ok(run.report.fixed.every((p) => !p.includes('settings.json')));
 assert.equal(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'), before);
 
+// The installed nativ plugin folder is found from the install records (temp home and env only)
+const plugHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-ph-'));
+const cacheDir = path.join(plugHome, 'cache-root');
+const installPath = path.join(plugHome, 'nativ-install');
+fs.mkdirSync(cacheDir);
+fs.mkdirSync(installPath);
+const record = { plugins: { 'nativ@nativ': [{ scope: 'user', installPath }] } };
+fs.writeFileSync(path.join(cacheDir, 'installed_plugins.json'), JSON.stringify(record));
+const env = { CLAUDE_CODE_PLUGIN_CACHE_DIR: cacheDir };
+const opts = { home: plugHome, env, listIgnored: () => [] };
+const missing = safetyChecks(root, opts).find((c) => c.id === 'safety:plugin-hooks-missing');
+assert.ok(missing, 'installed plugin without hooks.json is reported');
+assert.equal(missing.severity, 'risk');
+fs.rmSync(path.join(cacheDir, 'installed_plugins.json'));
+const none = safetyChecks(root, opts);
+assert.ok(!none.some((c) => c.id === 'safety:plugin-hooks-missing'), 'not installed: no finding');
+assert.ok(!none.some((c) => c.severity === 'risk' && c.id.includes('plugin')));
+fs.rmSync(plugHome, { recursive: true, force: true });
+
 const cleanup = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
 fs.rmSync(root, cleanup);
 fs.rmSync(home, cleanup);
