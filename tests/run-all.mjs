@@ -80,7 +80,7 @@ const TSX_SUITES = [
   'plan-store', 'escalation-store', 'settings-write', 'parts', 'part-gate',
   'part-gate-all', 'parts-command', 'pm-scaffold', 'pm-score', 'canaries',
   'parts-templates', 'init-lite', 'caller', 'parallel-picks', 'models-suggest', 'check-quick',
-  'scorecard-effort', 'scorecard-effort-wiring', 'check-quick-followups', 'scorecard-trends',
+  'scorecard-effort', 'scorecard-effort-wiring', 'chat-lane-effort', 'check-quick-followups', 'scorecard-trends',
   'parts-cli', 'session-parts', 'db-driver-missing',
   'playbook-parts-text', 'task-size-warning',
   'db-driver-prefix', 'eval-judge', 'eval-calibration', 'benchmark-evals',

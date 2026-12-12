@@ -3,6 +3,7 @@ import { isNativRole } from './nativ-roles.js';
 import { toProjectRelative } from '../path-match.js';
 import { redactSecrets } from '../redact.js';
 import { resolveMainRoot } from '../root-resolver.js';
+import { loadSettings, ROLES, type SettingsRole } from '../../modules/settings/index.js';
 import { resolveState, taskOfWorktree } from '../../modules/state/index.js';
 import {
   EVENT_LOG_VERSION,
@@ -203,7 +204,15 @@ export function agentTypeFields(session: string, agentType: string): Partial<Eve
   return { helperOf: `s:${session}` };
 }
 
-function hookLane(p: Json, env: NodeJS.ProcessEnv): EventLane | null {
+// A settings load error propagates: hooks already fail loudly on bad config.
+function roleEffort(agentType: string, cwd: string): Partial<EventLane> {
+  const role = agentType.replace(/^nativ:/, '') as SettingsRole;
+  if (!isNativRole(agentType) || !ROLES.includes(role)) return {};
+  const effort = loadSettings(resolveMainRoot(cwd)).roles[role].effort;
+  return effort ? { effort } : {};
+}
+
+function hookLane(p: Json, env: NodeJS.ProcessEnv, cwd: string): EventLane | null {
   const session = clean(p.session_id);
   if (!session) return null;
   const agent = clean(p.agent_id);
@@ -212,7 +221,9 @@ function hookLane(p: Json, env: NodeJS.ProcessEnv): EventLane | null {
     return compact({ id: `s:${session}`, session, role: clean(env.NATIV_ROLE) ?? 'main' });
   }
   const id = agent ? `s:${session}/a:${agent}` : `s:${session}/t:${agentType}`;
-  return compact({ id, session, agent, agentType, ...(agentType ? agentTypeFields(session, agentType) : {}) });
+  const typed = agentType ? agentTypeFields(session, agentType) : {};
+  const effort = agentType ? roleEffort(agentType, cwd) : {};
+  return compact({ id, session, agent, agentType, ...typed, ...effort });
 }
 
 /** Turns a PostToolUse, SubagentStart or SubagentStop payload into an event; null when unknown. */
@@ -222,7 +233,8 @@ export function fromHookPayload(
   now?: Date,
 ): ActivityEvent | null {
   if (!isObj(payload)) return null;
-  const lane = hookLane(payload, env);
+  const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
+  const lane = hookLane(payload, env, cwd);
   if (!lane) return null;
   const event = payload.hook_event_name;
   if (event === 'SubagentStart' || event === 'SubagentStop') {
@@ -232,7 +244,6 @@ export function fromHookPayload(
   if (event !== 'PostToolUse' || typeof payload.tool_name !== 'string') return null;
   // Chat spawns are recorded once, from PreToolUse.
   if (payload.tool_name === 'Agent' || payload.tool_name === 'Task') return null;
-  const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
   const input = isObj(payload.tool_input) ? payload.tool_input : {};
   const where = { root: resolveMainRoot(cwd), cwd };
   const useId = clean(payload.tool_use_id);
