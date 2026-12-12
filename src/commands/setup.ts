@@ -1,7 +1,6 @@
 import path from 'node:path';
 import pc from 'picocolors';
-import { applySetup, type SetupResult } from '../core/setup-assets.js';
-import type { PlanOptions } from '../core/setup/setup-planner.js';
+import { applySetup, type SetupOptions, type SetupResult } from '../core/setup-assets.js';
 import { setupResultLines } from '../tools/init.js';
 import type { EnforcementMode } from '../core/enforcement.js';
 
@@ -40,7 +39,7 @@ export async function runSetup(targetDirArg?: string, options: SetupCommandOptio
     return null;
   }
 
-  const setupOptions: PlanOptions & { dryRun?: boolean } = {
+  const setupOptions: SetupOptions & { dryRun?: boolean; projectFiles?: boolean } = {
     command: options.command,
     enforcement: options.enforcement as EnforcementMode | undefined,
     force: options.force,

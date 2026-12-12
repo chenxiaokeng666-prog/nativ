@@ -87,9 +87,22 @@
         "defaultValue": [],
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--project-files",
+        "description": "Also write the Claude project files (.mcp.json, hooks, agents, CLAUDE.md) the plugin delivers",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ init [options] [targetDir]\n\nScaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code\nconfiguration in the target directory\n\nOptions:\n  -f, --force              Overwrite existing specification and directive files\n  --design <profile>       Design profile: nativ, taste-v1 or taste-v2\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex or\n                           antigravity); repeatable (default: [])\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ init [options] [targetDir]\n\nScaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code\nconfiguration in the target directory\n\nOptions:\n  -f, --force              Overwrite existing specification and directive files\n  --design <profile>       Design profile: nativ, taste-v1 or taste-v2\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex or\n                           antigravity); repeatable (default: [])\n  --project-files          Also write the Claude project files (.mcp.json,\n                           hooks, agents, CLAUDE.md) the plugin delivers\n  -h, --help               display help for command\n"
   },
   {
     "name": "nativ setup",
@@ -172,6 +185,19 @@
         "choices": null
       },
       {
+        "flags": "--project-files",
+        "description": "Also write the Claude project files (.mcp.json, hooks, agents, CLAUDE.md) the plugin delivers",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--json",
         "description": "Output the result as JSON",
         "required": false,
@@ -185,7 +211,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ setup [options] [targetDir]\n\nWrite the Claude Code configuration (.mcp.json, .claude/settings.json, agents,\nAGENTS.md), merging without overwriting your own settings\n\nOptions:\n  --command <cli>          How Claude Code should start nativ, e.g. \"npx -y\n                           @njeybe/nativ\" (default: nativ when installed\n                           globally)\n  --enforcement <mode>     Role enforcement mode: warn (default), block or off\n  --dry-run                Show what would change without writing anything\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  -f, --force              Also overwrite agent and directive files that were\n                           edited by hand\n  --json                   Output the result as JSON\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ setup [options] [targetDir]\n\nWrite the Claude Code configuration (.mcp.json, .claude/settings.json, agents,\nAGENTS.md), merging without overwriting your own settings\n\nOptions:\n  --command <cli>          How Claude Code should start nativ, e.g. \"npx -y\n                           @njeybe/nativ\" (default: nativ when installed\n                           globally)\n  --enforcement <mode>     Role enforcement mode: warn (default), block or off\n  --dry-run                Show what would change without writing anything\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  -f, --force              Also overwrite agent and directive files that were\n                           edited by hand\n  --project-files          Also write the Claude project files (.mcp.json,\n                           hooks, agents, CLAUDE.md) the plugin delivers\n  --json                   Output the result as JSON\n  -h, --help               display help for command\n"
   },
   {
     "name": "nativ doctor",
