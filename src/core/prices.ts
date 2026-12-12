@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveState } from '../modules/state/index.js';
-import { fileURLToPath } from 'node:url';
+import { resolveAssetDir } from '../modules/state/index.js';
 
 export interface ModelPricing {
   inputPerM: number;
@@ -18,7 +18,7 @@ export interface PricedModel extends ModelPricing {
 
 type PriceTable = Record<string, PricedModel>;
 
-const SHIPPED_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../data/model-prices.json');
+const SHIPPED_FILE = path.join(resolveAssetDir(import.meta.url, 'data'), 'model-prices.json');
 
 function readModels(file: string): PriceTable {
   const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));

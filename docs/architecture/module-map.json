@@ -14,6 +14,7 @@
       "part": "core",
       "owns": [
         "src/core/lock-manager.ts",
+        "src/core/asset-dir.ts",
         "src/core/hidden-chars.ts",
         "src/core/root-resolver.ts",
         "src/core/json-loose.ts",
