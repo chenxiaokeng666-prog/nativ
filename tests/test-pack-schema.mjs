@@ -71,5 +71,19 @@ for (const rel of tracked) {
   const raw = JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8'));
   assert.equal(parsePack(raw, rel).id, path.basename(rel, '.json'));
 }
-assert.equal(Array.isArray(loadShippedPacks()), true);
+// Real repo layout: dist/core/packs/pack-loader.js beside <root>/packs/*.json.
+const layoutTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-layout-'));
+const layoutPacks = path.join(layoutTmp, 'packs');
+fs.mkdirSync(layoutPacks);
+fs.writeFileSync(path.join(layoutPacks, 'demo.json'), JSON.stringify(valid()));
+const repoLayout = pathToFileURL(path.join(layoutTmp, 'dist', 'core', 'packs', 'pack-loader.js')).href;
+assert.equal(shippedPacksDir(repoLayout), layoutPacks);
+assert.deepEqual(loadShippedPacks(repoLayout).map((p) => p.id), ['demo']);
+// Bundle layout: <out>/bin/nativ.mjs beside <out>/packs.
+const bundleLayout = pathToFileURL(path.join(layoutTmp, 'bin', 'nativ.mjs')).href;
+assert.equal(shippedPacksDir(bundleLayout), layoutPacks);
+fs.rmSync(layoutTmp, { recursive: true, force: true });
+
+const shippedIds = loadShippedPacks().map((p) => p.id).sort();
+assert.deepEqual(shippedIds, ['flutter', 'go', 'js-web', 'node-typescript', 'python']);
 console.log('pack-schema ok');

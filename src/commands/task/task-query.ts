@@ -4,6 +4,8 @@ import { listTasks, nextTask, type ListResult, type NextParts, type ListParts } 
 import { resolveSpecSlices, buildStyleSlice } from '../../modules/contracts/index.js';
 import { taskEscalationHistory } from '../../governor/index.js';
 import { resolveTaskRole } from '../../runner/task-role.js';
+import type { SuggestedCheck } from '../../modules/gate/index.js';
+import { packSuggestions, formatSuggestions } from './task-add.js';
 import { getPlanPath, getRoleGuide, getRecommendedContractSlice } from './task-common.js';
 
 const listParts: ListParts = {
@@ -112,15 +114,33 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
   const r = await nextTask({ root: targetDir, json: options.json }, nextParts);
   if (!r.ok) return failNoPlan(targetDirArg);
   if (r.state === 'ready') {
+    const suggestions = readySuggestions(targetDir, r.task);
     if (options.json) console.log(JSON.stringify({
-      status: 'ready', milestoneId: r.milestoneId, milestoneName: r.milestoneName, task: r.taskJson,
+      status: 'ready', milestoneId: r.milestoneId, milestoneName: r.milestoneName,
+      task: suggestions ? { ...r.taskJson, checkSuggestions: suggestions } : r.taskJson,
     }));
-    else printReady(r);
+    else {
+      printReady(r);
+      printSuggestions(suggestions);
+    }
     return;
   }
   if (planIsEmpty(getPlanPath(targetDirArg).planPath)) return printNoTasks(options.json);
   if (options.json) console.log(JSON.stringify(nextStatusJson(r)));
   else printNextState(r);
+}
+
+/** Suggestions only for a task with no check; null when it has one. */
+function readySuggestions(root: string, task: { verificationCommand?: string; targetFiles: string[] }) {
+  if (task.verificationCommand?.trim()) return null;
+  return packSuggestions(root, task.targetFiles);
+}
+
+function printSuggestions(suggestions: SuggestedCheck[] | null) {
+  if (!suggestions || suggestions.length === 0) return;
+  console.log(pc.bold('  Suggested checks (none set, not applied; change it with plan edit):'));
+  for (const line of formatSuggestions(suggestions)) console.log(line);
+  console.log();
 }
 
 const NO_TASKS_NEXT = [

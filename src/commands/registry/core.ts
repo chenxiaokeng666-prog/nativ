@@ -115,6 +115,19 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     },
   }),
   record({
+    id: 'checks.try', path: ['checks', 'try'], usage: 'try <spec> [targetDir]',
+    description: 'Run one suggested check (<pack>:<check>) in a clean copy and record the proof',
+    options: [
+      { flags: '--files <list>', help: 'Comma-separated files the task touches (fills {testFile})' },
+    ],
+    load: async () => {
+      const { runChecksTry } = await import('../checks.js');
+      return (spec, dir, o) => runChecksTry(spec as string, dir as string, {
+        files: (o as Opts).files,
+      });
+    },
+  }),
+  record({
     id: 'checks.suggest', path: ['checks', 'suggest'], usage: 'suggest [targetDir]',
     description: 'List the checks suggested by the check packs that match this project',
     options: [

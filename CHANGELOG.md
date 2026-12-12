@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Claude Code plugin.** The plugin runs the nativ CLI from its own folder (`node "${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs"` in its hooks and MCP config). Install it once with `/plugin marketplace add njeybe/nativ` and `/plugin install nativ@nativ`.
+- **`/nativ:init` plugin command.** Asks for lite or full, then runs the `nativ_init` MCP tool with that mode.
+- **`nativ init --lite`.** Sets up state only: an empty plan, with no contracts or role guides.
+- **`nativ unsetup`** (human only, interactive) shows a plan, requires a typed `yes`, and removes only the Claude project files nativ wrote and you have not edited.
+- **Secret files in every project.** The hook denies reads of `.env`, `.env.*` (except `.env.example`), `*.pem` and `*.key` through the read tools and common shell readers, and denies writes to them outside a project.
+- **Deny-rule offer.** `nativ init` and `nativ setup` offer, at an interactive terminal only, to add the secret-file deny rules to your user-level Claude settings. They write only on an exact `yes`.
 - **Project state outside the repository.** A project with no in-tree `.ai/` and `.nativ/` can keep its state in the nativ home: `NATIV_HOME` if set, else `%LOCALAPPDATA%\nativ` on Windows, `~/Library/Application Support/nativ` on macOS, or `$XDG_DATA_HOME/nativ` (or `$HOME/.local/share/nativ`) on Linux. Each project gets an id `<slug>-<8 hex>` in `nativ.projectId` in its git config, and a registry in the home tells new, same, moved and copied folders apart. A copy is refused as a second project. In-tree state still wins when it exists. See the README section "Where project state lives".
 - **`nativ where [--json]`** shows where the state lives, its size and its mode.
 - **`nativ migrate --dry-run | --copy | --verify`** lists the files and any blockers, copies the state with a SHA-256 manifest (nothing is deleted), and re-hashes both sides. `migrate` refuses while a task, worktree, queue or Studio is running.
@@ -56,6 +62,10 @@
 
 ### Changed
 
+- **No Claude project files by default.** `nativ init` and `nativ setup` write no `.mcp.json`, `.claude/` files or `CLAUDE.md` for Claude Code. They print the `/plugin install` step. `--project-files` writes the old layout. Existing project files are left alone.
+- **Doctor checks the plugin.** With no Claude project files, `nativ doctor` checks that `nativ@nativ` is enabled in `enabledPlugins`. With project files, it checks and repairs them as before.
+- **`nativ update` refreshes only existing files.** It does not add Claude project files to a plugin-only project.
+- **Directive from one template.** The session directive and the per-role directive slices come from `templates/AGENTS.md`.
 - **Parts in doctor and the playbook.** `nativ doctor` lists parts on and off, also in `--json`, and skips the code-style check when `style` is off. The session context and the project manager playbook leave out sections for parts that are off.
 - **Database drivers load on use.** A driver loads only when a database command needs it. A missing one fails with a message that names the driver.
 - **Boundary test refuses optional imports.** Core code importing an optional module fails `tests/test-module-boundaries.mjs`, with no baseline entry allowed.
