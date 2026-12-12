@@ -37,6 +37,18 @@ export const CHECK_RECORDS: CommandRecord[] = [
     options: [JSON_OPT],
     load: async () => (await import('../check.js')).runCheckDocs as Fn,
   }),
+  record({
+    id: 'check.quick', path: ['check', 'quick'], usage: 'quick [targetDir]',
+    description: 'Run the per-file pack checks on changed files; never completes a task',
+    options: [
+      { flags: '--files <list>', help: 'Comma-separated files (default: git changed files)' },
+      JSON_OPT,
+    ],
+    load: async () => {
+      const { runCheckQuick } = await import('../checks.js');
+      return (dir, o) => runCheckQuick(dir as string, o as { files?: string; json?: boolean });
+    },
+  }),
 ];
 
 export const DESIGN_RECORDS: CommandRecord[] = [

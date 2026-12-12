@@ -16,6 +16,13 @@
       "requires": { "packageJson": { "anyDependency": ["vitest"] } }
     },
     {
+      "id": "test-files",
+      "kind": "unit",
+      "command": "npx vitest run {files}",
+      "perFile": true,
+      "requires": { "packageJson": { "anyDependency": ["vitest"] } }
+    },
+    {
       "id": "build-smoke",
       "kind": "integration",
       "command": "{pm} run build",

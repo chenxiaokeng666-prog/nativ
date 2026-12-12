@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// Surfaces quick checks through the gate module, which re-exports this file.
+export { runQuickChecks, gitChangedFiles, type QuickResult } from './check-quick.js';
+
 const stringList = z.array(z.string().min(1));
 
 const packageJsonDetect = z
@@ -22,6 +25,7 @@ const checkSchema = z
     command: z.string().min(1),
     timeoutSeconds: z.number().int().positive().optional(),
     requires: detectSchema.optional(),
+    perFile: z.boolean().optional(),
   })
   .strict();
 

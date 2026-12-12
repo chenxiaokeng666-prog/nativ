@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { loadShippedPacks, suggestChecks, tryCheck } from '../modules/gate/index.js';
+import { loadShippedPacks, runQuickChecks, suggestChecks, tryCheck } from '../modules/gate/index.js';
 
 export interface ChecksSuggestOptions {
   files?: string;
@@ -33,4 +33,21 @@ export async function runChecksTry(spec: string, targetDirArg?: string, options:
   console.log(`${spec}: ${proof.pass ? 'pass' : 'fail'} (${proof.durationMs} ms)`);
   if (!proof.pass) process.exitCode = 1;
   return proof;
+}
+
+export interface CheckQuickOptions {
+  files?: string;
+  json?: boolean;
+}
+
+/** Runs per-file pack checks on changed files; no proof, no task completion. */
+export function runCheckQuick(targetDirArg?: string, options: CheckQuickOptions = {}) {
+  const root = path.resolve(targetDirArg ?? process.cwd());
+  const files = options.files ? options.files.split(',').map((f) => f.trim()) : undefined;
+  const results = runQuickChecks(root, loadShippedPacks(), files);
+  if (options.json) console.log(JSON.stringify({ results }, null, 2));
+  else if (results.length === 0) console.log('No per-file check applies to the changed files.');
+  else for (const r of results) console.log(`${r.pack}:${r.check}: ${r.pass ? 'pass' : 'fail'}`);
+  if (results.some((r) => !r.pass)) process.exitCode = 1;
+  return results;
 }

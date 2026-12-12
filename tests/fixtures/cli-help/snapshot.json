@@ -2720,7 +2720,7 @@
     "description": "Checks on project files",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ check [options] [command]\n\nChecks on project files\n\nOptions:\n  -h, --help                 display help for command\n\nCommands:\n  docs [options] <files...>  Check backticked paths, placeholders, settings and\n                             nativ flags in markdown files\n  help [command]             display help for command\n"
+    "help": "Usage: nativ check [options] [command]\n\nChecks on project files\n\nOptions:\n  -h, --help                   display help for command\n\nCommands:\n  docs [options] <files...>    Check backticked paths, placeholders, settings\n                               and nativ flags in markdown files\n  quick [options] [targetDir]  Run the per-file pack checks on changed files;\n                               never completes a task\n  help [command]               display help for command\n"
   },
   {
     "name": "nativ check docs",
@@ -2752,6 +2752,50 @@
       }
     ],
     "help": "Usage: nativ check docs [options] <files...>\n\nCheck backticked paths, placeholders, settings and nativ flags in markdown\nfiles\n\nOptions:\n  --json      Output findings as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ check quick",
+    "aliases": [],
+    "description": "Run the per-file pack checks on changed files; never completes a task",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--files <list>",
+        "description": "Comma-separated files (default: git changed files)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output findings as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ check quick [options] [targetDir]\n\nRun the per-file pack checks on changed files; never completes a task\n\nOptions:\n  --files <list>  Comma-separated files (default: git changed files)\n  --json          Output findings as JSON\n  -h, --help      display help for command\n"
   },
   {
     "name": "nativ design",
