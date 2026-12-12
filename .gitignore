@@ -35,3 +35,9 @@ Thumbs.db
 /.codex/hooks.json
 /.agents/hooks.json
 # <<< nativ (managed) <<<
+
+# Plugin CLI bundle built by scripts/bundle-plugin.mjs; published by the release job, never committed.
+/plugin/bin/
+/plugin/templates/
+/plugin/data/
+/plugin/packs/
