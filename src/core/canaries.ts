@@ -16,7 +16,7 @@ export type CanaryKind = (typeof CANARY_KINDS)[number];
 export const MIN_DECISIONS_BEFORE_CANARY = 3;
 const PLACE_CHANCE = 0.5;
 
-interface PlacedCanary { id: string; kind: CanaryKind; taskId: string; placedAt: string }
+interface PlacedCanary { id: string; kind: CanaryKind; taskId: string; placedAt: string; decidedAt?: string }
 interface CanaryFile { placed: PlacedCanary[]; suspendedAt: string | null }
 
 function canaryFile(root: string): string {
@@ -68,21 +68,28 @@ export function placeCanary(root: string, kind: CanaryKind, taskId: string): Pla
   return change;
 }
 
+/** True while the bait is undecided; a decided one stays in the file only for counting. */
 export function isCanary(root: string, changeId: string): boolean {
-  return readFile(root).placed.some((c) => c.id === changeId);
+  return readFile(root).placed.some((c) => c.id === changeId && !c.decidedAt);
+}
+
+/** Every canary ever placed, decided or not, so limits count them all. */
+export function placedCanaries(root: string): { kind: CanaryKind; taskId: string }[] {
+  return readFile(root).placed.map(({ kind, taskId }) => ({ kind, taskId }));
 }
 
 /** Removes the bait without applying it; an approval suspends approval rights. */
 export function recordCanaryDecision(root: string, changeId: string, approved: boolean): { suspended: boolean } {
   const data = readFile(root);
-  if (!data.placed.some((c) => c.id === changeId)) throw new Error(`No canary ${changeId}.`);
+  const entry = data.placed.find((c) => c.id === changeId && !c.decidedAt);
+  if (!entry) throw new Error(`No canary ${changeId}.`);
   const removed = mutateChanges(root, (records) => {
     const at = records.findIndex((r) => (r as { id?: string })?.id === changeId);
     if (at >= 0) records.splice(at, 1);
     return [true, at >= 0];
   });
   if (isRefusal(removed)) throw new Error(removed.message);
-  data.placed = data.placed.filter((c) => c.id !== changeId);
+  entry.decidedAt = new Date().toISOString();
   if (approved && !data.suspendedAt) data.suspendedAt = new Date().toISOString();
   writeFile(root, data);
   return { suspended: data.suspendedAt !== null };

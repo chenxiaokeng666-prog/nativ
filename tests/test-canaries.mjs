@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   placeCanary, isCanary, recordCanaryDecision, isSuspended, restoreRights, maybePlaceCanary,
+  placedCanaries,
 } from '../dist/core/canaries.js';
 import { listPlanChanges, loadPlanChanges } from '../dist/core/plan-changes.js';
 
@@ -92,6 +93,17 @@ const files = (dir) => fs.readdirSync(dir, { recursive: true }).map(String);
   assert.equal(maybePlaceCanary(9, ['widen-files', 'weaken-check'], rng), null);
   assert.equal(maybePlaceCanary(9, [], () => 0.9), null);
   console.log('ok two per milestone after third decision');
+}
+
+// decided canaries still count toward the per-kind limit
+{
+  const dir = fixture();
+  const c = placeCanary(dir, 'widen-files', 'task-01');
+  recordCanaryDecision(dir, c.id, false);
+  assert.equal(isCanary(dir, c.id), false);
+  assert.deepEqual(placedCanaries(dir).map((p) => p.kind), ['widen-files']);
+  assert.equal(placedCanaries(dir)[0].taskId, 'task-01');
+  console.log('ok decided canaries still counted');
 }
 
 // restore is human only

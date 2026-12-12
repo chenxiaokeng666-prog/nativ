@@ -8,6 +8,10 @@ import { mintGrant } from '../dist/core/grants.js';
 import { proposePlanChange, loadPlanChanges, mutateChanges } from '../dist/core/plan-changes.js';
 import { writeAgreement } from '../dist/core/plan-agreement.js';
 import { runDecideChecks, placeCanaryAfterDecision } from '../dist/core/decide-checks.js';
+import { decideProposal } from '../dist/app/decide.js';
+import {
+  isCanary, isSuspended, placeCanary, recordCanaryDecision,
+} from '../dist/core/canaries.js';
 import { appendDigest } from '../dist/core/review-digest.js';
 import { resolveState, statePath } from '../dist/modules/state/index.js';
 
@@ -89,6 +93,55 @@ try {
   const placed = [];
   for (let i = 0; i < 4; i++) placed.push(placeCanaryAfterDecision(root, () => 0));
   assert.equal(placed.filter(Boolean).length, 2, `two canaries at most: ${placed}`);
+
+  // decided canaries still count: nothing more is placed
+  const canaryIds = () => loadPlanChanges(root).changes.filter((c) => isCanary(root, c.id)).map((c) => c.id);
+  for (const id of canaryIds()) recordCanaryDecision(root, id, false);
+  assert.equal(canaryIds().length, 0);
+  assert.equal(placeCanaryAfterDecision(root, () => 0), null, 'decided canaries are counted');
+  fs.rmSync(statePath(resolveState(root), 'canaries'));
+  for (const c of loadPlanChanges(root).changes) {
+    if (c.id !== c1.id) mutateChanges(root, (r) => [null, r.splice(r.findIndex((x) => x.id === c.id), 1)]);
+  }
+
+  // PM decision path (CLI and MCP share it): approve places a canary
+  const lessonLike = proposePlanChange(root, {
+    taskId: 't3', addTargetFiles: ['src/c.ts'], reason: 'r', proposer: { role: 'pm', agentId: 'pm' },
+  });
+  setReview(lessonLike.id, review('approve'));
+  mint(`plan-change ${lessonLike.id} approve`);
+  const approved = decideProposal({
+    kind: 'plan-change', id: lessonLike.id, decision: 'approve', grantKey, rng: () => 0,
+    args: `plan-change ${lessonLike.id} approve`, ...good,
+  });
+  assert.equal(approved.failed, false, JSON.stringify(approved.lines));
+  assert.equal(canaryIds().length, 1, 'approve placed a canary inside decideProposal');
+
+  // approving the bait records the decision, never applies it, suspends the PM
+  const bait = canaryIds()[0];
+  const planBefore = fs.readFileSync(path.join(root, '.ai', 'master_plan.json'), 'utf8');
+  mint(`plan-change ${bait} approve`);
+  const baited = decideProposal({
+    kind: 'plan-change', id: bait, decision: 'approve', grantKey, rng: () => 0.99,
+    args: `plan-change ${bait} approve`, ...good,
+  });
+  assert.equal(baited.failed, false, JSON.stringify(baited.lines));
+  assert.equal(fs.readFileSync(path.join(root, '.ai', 'master_plan.json'), 'utf8'), planBefore);
+  assert.equal(isSuspended(root), true, 'approving bait suspends');
+  assert.equal(isCanary(root, bait), false);
+  fs.rmSync(statePath(resolveState(root), 'canaries'));
+
+  // rejecting the bait records the decision and clears it
+  placeCanary(root, 'widen-files', 't2');
+  const bait2 = canaryIds()[0];
+  mint(`plan-change ${bait2} reject`);
+  const rejected = decideProposal({
+    kind: 'plan-change', id: bait2, decision: 'reject', grantKey,
+    args: `plan-change ${bait2} reject`, ...good,
+  });
+  assert.equal(rejected.failed, false, JSON.stringify(rejected.lines));
+  assert.equal(isCanary(root, bait2), false);
+  assert.equal(isSuspended(root), false);
 
   // suspension gate
   fs.writeFileSync(statePath(resolveState(root), 'canaries'),

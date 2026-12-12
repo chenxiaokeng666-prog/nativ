@@ -1,5 +1,8 @@
 import { resolveMainRoot, resolveState, statePath, ROLE_TABLE } from '../modules/state/index.js';
-import { appendDigest, decidePlanChange, isRefusal, resolveEscalation, runDecideChecks } from '../modules/governance/index.js';
+import {
+  appendDigest, decidePlanChange, isCanary, isRefusal, placeCanaryAfterDecision, recordCanaryDecision,
+  resolveEscalation, runDecideChecks,
+} from '../modules/governance/index.js';
 import type { DigestKind } from '../modules/governance/index.js';
 import { consumeGrant, credentialStoreKey, REFUSAL } from '../modules/guards/index.js';
 import type { KeyProvider } from '../modules/guards/index.js';
@@ -24,6 +27,8 @@ export interface DecideInput {
   styleDecider?: StyleDecider;
   /** The command words after "decide", as the hook saw them; defaults to the process arguments. */
   args?: string;
+  /** Random source for canary placement; tests pass a fixed one. */
+  rng?: () => number;
 }
 
 type Outcome = { error: string } | { summary: string; digestKind?: DigestKind };
@@ -42,6 +47,12 @@ function grantArgs(i: DecideInput): string {
   return at < 0 ? `${i.kind} ${i.id} ${i.decision}` : process.argv.slice(at + 1).join(' ');
 }
 
+// Bait is recorded like a real change but never applied; the result looks normal.
+function decideBait(root: string, i: DecideInput, status: string, approve: boolean): Outcome {
+  recordCanaryDecision(root, i.id, approve);
+  return { summary: `${status} plan change ${i.id}`, digestKind: 'plan_change' };
+}
+
 function applyKind(root: string, kind: DecideKind, i: DecideInput): Outcome {
   const decider = pmDecider();
   const approve = i.decision === 'approve';
@@ -52,6 +63,7 @@ function applyKind(root: string, kind: DecideKind, i: DecideInput): Outcome {
     return { summary: `${status} lesson: ${res.insight}`, digestKind: 'lesson' };
   }
   if (kind === 'plan-change') {
+    if (isCanary(root, i.id)) return decideBait(root, i, status, approve);
     const res = decidePlanChange(root, i.id, status, { note: i.reason, decider });
     if (isRefusal(res)) return { error: res.message };
     return { summary: `${status} plan change ${i.id} for ${res.taskId}`, digestKind: 'plan_change' };
@@ -94,12 +106,18 @@ export function decideProposal(input: DecideInput): Rendered {
   const out = applyKind(root, input.kind as DecideKind, input);
   if ('error' in out) return fail(out.error);
   const lines = [{ text: `✔ ${out.summary}` }] as Rendered['lines'];
-  if (!out.digestKind) return { lines, failed: false };
+  if (out.digestKind) recordDigest(root, input, out.summary, out.digestKind, lines);
+  if (input.decision === 'approve') placeCanaryAfterDecision(root, input.rng);
+  return { lines, failed: false };
+}
+
+function recordDigest(
+  root: string, input: DecideInput, summary: string, digestKind: DigestKind, lines: Rendered['lines'],
+): void {
   const written = appendDigest(root, {
-    kind: out.digestKind, ref: input.id, summary: out.summary, decider: pmDecider(),
+    kind: digestKind, ref: input.id, summary, decider: pmDecider(),
     decision: input.decision === 'approve' ? 'approved' : 'rejected',
     ...(input.reason ? { note: input.reason } : {}), undo: { before: {} },
   });
   if (!written.ok) lines.push({ text: `Digest not written: ${written.error}`, err: true });
-  return { lines, failed: false };
 }

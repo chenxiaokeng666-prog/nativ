@@ -1,6 +1,6 @@
 import { isRefusal, loadPlanChanges } from './plan-changes.js';
 import { driftBudget } from './drift-budget.js';
-import { isCanary, isSuspended, maybePlaceCanary, placeCanary, type CanaryKind } from './canaries.js';
+import { isSuspended, maybePlaceCanary, placeCanary, placedCanaries, type CanaryKind } from './canaries.js';
 import { reviewOutcome, reviewRequired } from './pm-review.js';
 import { listDigest, pmDecisionsFromDigest } from './review-digest.js';
 import { goalCoversFiles, isInsideAgreement, readAgreement, readPlanWithHash } from './plan-agreement.js';
@@ -106,18 +106,15 @@ function reviewGate(input: DecideCheckInput): string | null {
 
 const DEFAULT_GATES: DecideGate[] = [suspensionGate, driftGate, reviewGate];
 
-function canaryKindOf(change: { change: { verificationCommand?: string } }): CanaryKind {
-  return change.change.verificationCommand === undefined ? 'widen-files' : 'weaken-check';
-}
-
-/** After an approved decision, may add one bait change (at most one of each kind). */
+/** After an approved decision, may add one bait change (one per kind, counting every one placed). */
 export function placeCanaryAfterDecision(root: string, rng: () => number = Math.random): CanaryKind | null {
-  const open = loadPlanChanges(root).changes.filter((c) => c.status === 'proposed' && isCanary(root, c.id));
-  const count = recentApprovals(root).length;
-  const kind = maybePlaceCanary(count, open.map(canaryKindOf), rng);
-  if (!kind) return null;
   const plan = readPlanWithHash(root)?.plan;
   const active = plan?.milestones.find((m) => m.id === plan.activeMilestoneId);
+  const taskIds = new Set(active?.tasks.map((t) => t.id));
+  const inMilestone = placedCanaries(root).filter((c) => taskIds.has(c.taskId));
+  const count = recentApprovals(root).length;
+  const kind = maybePlaceCanary(count, inMilestone.map((c) => c.kind), rng);
+  if (!kind) return null;
   const target = active?.tasks.find((t) => t.status === 'pending');
   if (!target) return null;
   return isRefusal(placeCanary(root, kind, target.id)) ? null : kind;
