@@ -191,6 +191,11 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     load: async () => (await import('../state.js')).runForget as Fn,
   }),
   record({
+    id: 'unsetup', path: ['unsetup'], usage: 'unsetup [targetDir]',
+    description: 'Remove the project files nativ wrote, after a typed yes (human only, interactive)',
+    load: async () => (await import('../unsetup.js')).runUnsetup as Fn,
+  }),
+  record({
     id: 'watch', path: ['watch'], usage: 'watch [targetDir]',
     description: 'Watch agent activity live: lanes, status and recent events',
     options: [

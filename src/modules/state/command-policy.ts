@@ -12,6 +12,7 @@ export const HUMAN_ONLY_COMMANDS: string[] = [
   'digest seen',
   'db sync',
   'forget',
+  'unsetup',
 ];
 
 // Options only a person may pass, on a command an agent may otherwise run.
