@@ -73,6 +73,36 @@ const CONTEXT_EVENTS: Record<string, HookEvent[]> = {
   antigravity: ['session-start', 'pre-step'],
 };
 
+// Read, search and list tools per CLI (docs/provider-clis.md). Codex has none.
+const READ_TOOLS = new Set([
+  'Read', 'Grep', 'Glob', 'NotebookRead',
+  'read_file', 'read_many_files', 'glob', 'grep_search', 'list_directory',
+  'view_file', 'list_dir', 'find_by_name',
+]);
+
+export function isReadTool(toolName: string): boolean {
+  return READ_TOOLS.has(toolName);
+}
+
+const READ_PATH_KEYS = [
+  'file_path', 'notebook_path', 'path', 'dir_path', 'directory', 'Path', 'AbsolutePath',
+  'SearchPath', 'SearchDirectory', 'DirectoryPath', 'TargetFile',
+];
+const READ_PATTERN_KEYS = ['pattern', 'include', 'glob', 'Pattern', 'Includes'];
+
+function strings(value: unknown): string[] {
+  if (typeof value === 'string') return value.trim() ? [value] : [];
+  return Array.isArray(value) ? value.flatMap(strings) : [];
+}
+
+/** Every path a read tool may touch: path fields, patterns, and a pattern under each base path. */
+export function readTargets(toolInput: Record<string, unknown>): string[] {
+  const bases = READ_PATH_KEYS.flatMap((k) => strings(toolInput[k]));
+  const patterns = READ_PATTERN_KEYS.flatMap((k) => strings(toolInput[k]));
+  const joined = bases.flatMap((b) => patterns.map((p) => `${b.replace(/[\\/]+$/, '')}/${p}`));
+  return [...bases, ...patterns, ...joined, ...strings(toolInput.paths)];
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

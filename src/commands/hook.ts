@@ -6,6 +6,7 @@ import pc from 'picocolors';
 import {
   ARCHITECT_ROLE,
   ROLE_ENV,
+  checkStateSecretAccess,
   evaluateHookPayload,
   stateShellWriteReason,
   isTaskUnlocked,
@@ -23,7 +24,7 @@ import { credentialReadReason } from '../core/credential-read-guard.js';
 import { isWorkerRole, shellEditReason } from '../core/shell-edit-guard.js';
 import { recordRoleViolation }from '../core/telemetry.js';
 import {
-  detectDialect, formatHookAnswer, isDialect, normalizeHookInput,
+  detectDialect, formatHookAnswer, isDialect, isReadTool, normalizeHookInput, readTargets,
   type HookAnswer, type NormalizedHookInput,
 } from '../core/hooks/dialect.js';
 import {
@@ -114,8 +115,11 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
 // Every rule in order: stop flag, web, secret read, helper model, then file scope.
 async function decide(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
   const early = stopReason(payload, fallbackCwd) ?? webReason(payload, fallbackCwd)
-    ?? secretReason(payload, fallbackCwd) ?? stateShellReason(payload, fallbackCwd, options);
+    ?? secretReason(payload, fallbackCwd) ?? readSecretReason(payload, fallbackCwd, options)
+    ?? stateShellReason(payload, fallbackCwd, options);
   if (early) return deny(early);
+  // Read tools only face the secret check; they never reach the write scope rules.
+  if (isReadTool(String(payload.tool_name))) return { kind: 'allow' };
   const helper = await helperAnswer(payload, fallbackCwd, options);
   if (helper) return helper;
   const shellEdit = shellEditAnswer(payload, fallbackCwd, options);
@@ -195,6 +199,22 @@ function webReason(p: Raw, fallbackCwd: string): string | null {
     emitViolationEvent(root, p, { rule: 'web_leak', mode: 'deny', tool, path: verdict.check });
   }
   return verdict.message;
+}
+
+/** A read, search or list of a state credential is denied for every role, mode and CLI. */
+function readSecretReason(p: Raw, fallbackCwd: string, options: HookCheckOptions): string | null {
+  const tool = String(p.tool_name);
+  if (!isReadTool(tool)) return null;
+  const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : fallbackCwd;
+  for (const filePath of readTargets(asRaw(p.tool_input))) {
+    const hit = checkStateSecretAccess({ filePath, toolName: tool, cwd, role: options.role, mode: options.mode });
+    if (!hit) continue;
+    if (fs.existsSync(resolveState(hit.root).stateDir)) {
+      emitViolationEvent(hit.root, p, { rule: 'secret_path', mode: 'deny', tool, path: hit.relPath ?? 'state-secret' });
+    }
+    return hit.reason ?? 'nativ credential state is never read by agents.';
+  }
+  return null;
 }
 
 /** A shell command that writes into the state folder is denied for every role while enforcement is on. */
