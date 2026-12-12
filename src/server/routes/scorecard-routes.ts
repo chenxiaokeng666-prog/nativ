@@ -1,10 +1,11 @@
 import { loadModelPrices, type ModelPricing } from '../../core/prices.js';
 import {
-  NOT_RECORDED, lastClosedMilestone, minutesByTask, summarizeBenchmarks, type Suggestion,
+  NOT_RECORDED, familyOf, lastClosedMilestone, minutesByTask, summarizeBenchmarks, type Suggestion,
 } from '../../core/scorecard/benchmarks.js';
 import { readEvents } from '../../core/activity/event-log.js';
 import { scoreTasksOf } from '../../core/milestone-archive.js';
 import { foldScorecard } from '../../core/scorecard/fold.js';
+import { median } from '../../modules/insights/index.js';
 import { loadTelemetry } from '../../core/telemetry.js';
 import { loadSettings } from '../../core/settings/load.js';
 import { recordedDoers, scoresWithRollup } from '../../core/scorecard/rollup.js';
@@ -88,6 +89,28 @@ function suggestionText(s: Suggestion | null): string | null {
   return `${s.role} could use ${s.to} instead of ${s.from}${saving}`;
 }
 
+function timeKey(score: TaskScore, by: 'model' | 'role'): string {
+  const { doer } = score;
+  if (by === 'role') return doer.role ?? NOT_RECORDED;
+  if (doer.model === null) return NOT_RECORDED;
+  if (doer.model === 'mixed') return 'several models';
+  const family = familyOf(doer.model);
+  return family ? `${family} · ${doer.model}` : doer.model;
+}
+
+/** Median wall time per summary row key; keys with no timed task are absent. */
+export function medianWallByKey(scores: TaskScore[], by: 'model' | 'role'): Map<string, number> {
+  const walls = new Map<string, number[]>();
+  for (const s of scores) {
+    if (!s.time) continue;
+    const key = timeKey(s, by);
+    walls.set(key, [...(walls.get(key) ?? []), s.time.wallMs]);
+  }
+  const out = new Map<string, number>();
+  for (const [key, list] of walls) out.set(key, median(list) as number);
+  return out;
+}
+
 /** GET /api/pipeline/benchmarks/summary: verdicts, first-try rows, trend and one suggestion. */
 export function handleBenchmarksSummary(root: string, params: URLSearchParams) {
   const by = params.get('by') ?? 'model';
@@ -106,11 +129,13 @@ export function handleBenchmarksSummary(root: string, params: URLSearchParams) {
     minutesByTask: minutesByTask(telemetry.tasks.filter(Boolean)),
   });
   const measures = Object.entries(summary.measures).map(([id, m]) => ({ id, ...m }));
+  const walls = medianWallByKey(scores, by);
   const rows = summary.rows
     .filter((r) => r.key !== NOT_RECORDED)
     .map((r) => ({
       label: r.key, passed: r.firstTry.passed, total: r.firstTry.of,
       rate: r.firstTry.percent === null ? null : r.firstTry.percent / 100,
+      medianWallMs: walls.get(r.key) ?? null,
     }));
   const notRecorded = summary.rows.find((r) => r.key === NOT_RECORDED)?.tasks ?? 0;
   const trend = ids
