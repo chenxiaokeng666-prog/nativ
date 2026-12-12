@@ -97,6 +97,11 @@ export function sharesTarget(a: QueueTask, b: QueueTask): boolean {
   return a.targetFiles.some((x) => b.targetFiles.some((y) => matchesTarget(x, y) || matchesTarget(y, x)));
 }
 
+/** Ready tasks that share no file with running work or with each other. */
+export function pickAvailable(ready: QueueTask[], busy: QueueTask[]): QueueTask[] {
+  return pickDisjoint(ready, busy, ready.length, sharesTarget);
+}
+
 /** Sets or clears the owner pause on a running queue; the runner acts on its next tick. */
 export function setOwnerPause(root: string, on: boolean, afterStep = false): QueueState {
   const patch: Partial<OwnerState> = { pauseRequested: on, afterStep: on && afterStep };
@@ -427,7 +432,7 @@ export class QueueRunner {
       .filter((t) => !isDoc(t) || this.checked.has(m.id))
       .filter((t) => t.dependencies.every((d) => (done.has(d) || !this.inPlan(m, d)) && !unmerged.has(d)))
       .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
-    return pickDisjoint(ready, busy, ready.length, sharesTarget);
+    return pickAvailable(ready, busy);
   }
 
   /** A dependency outside this milestone was settled in an earlier one. */
