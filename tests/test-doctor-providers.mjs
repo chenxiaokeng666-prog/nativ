@@ -21,12 +21,14 @@ fs.writeFileSync(
 );
 
 const spawn = async () => ({ notFound: true, code: null, stdout: '', stderr: '', timedOut: false });
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-prov-home-'));
 const providerDeps = { hasBinary: () => false, env: {}, spawn };
 const checks = await collectChecks(root, {
   command: 'nativ',
   hasBinary: () => true,
   runVersion: () => ({ ok: true, output: '1' }),
   providerDeps,
+  safety: { home: fakeHome, listIgnored: () => [] },
 });
 const find = (id) => checks.find((c) => c.id === id);
 
@@ -45,4 +47,5 @@ assert.match(find('legacy-key:queue.checkModel').message, /ignored/);
 assert.match(find('legacy-key:queue.fixModel').message, /ignored/);
 
 fs.rmSync(root, { recursive: true, force: true });
+fs.rmSync(fakeHome, { recursive: true, force: true });
 console.log('✔ Doctor lists provider access, locked roles and legacy keys');

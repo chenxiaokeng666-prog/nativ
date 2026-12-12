@@ -189,7 +189,8 @@ function reportLines(report: DoctorReport, options: DoctorOptions): string[] {
   const mark: Record<CheckStatus, string> = { ok: '✔', warn: '⚠', fail: '✖', info: '·' };
   for (const c of checks) {
     const tag = c.fixable && !options.fix ? pc.dim('  (fixable)') : '';
-    lines.push(paint[c.status](`  ${mark[c.status]} ${c.message}`) + tag);
+    const label = c.severity ? `${c.severity}: ` : '';
+    lines.push(paint[c.status](`  ${mark[c.status]} ${label}${c.message}`) + tag);
   }
   if (fixed.length) lines.push(pc.green(`\n✔ Repaired: ${fixed.join(', ')}`));
   const fixable = checks.filter((c) => c.fixable).length;

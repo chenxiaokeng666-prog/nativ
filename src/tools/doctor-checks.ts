@@ -23,6 +23,8 @@ export interface DoctorCheck {
   message: string;
   /** True when `nativ doctor --fix` (which runs setup) can repair it. */
   fixable?: boolean;
+  /** Safety items only: how serious a non-ok finding is. Does not change `status`. */
+  severity?: 'warn' | 'risk';
 }
 
 
@@ -274,7 +276,11 @@ export function defaultListIgnored(root: string): string[] | null {
 function safetyCheck(f: SafetyLike): DoctorCheck {
   const status: CheckStatus = f.severity === 'ok' ? 'ok' : 'warn';
   const fix = f.fix ? ` Fix: ${f.fix}` : '';
-  return { id: `safety:${f.id}`, status, message: redactSecrets(`${f.message}${fix}`), fixable: false };
+  const check: DoctorCheck = {
+    id: `safety:${f.id}`, status, message: redactSecrets(`${f.message}${fix}`), fixable: false,
+  };
+  if (status === 'warn') check.severity = f.severity === 'risk' ? 'risk' : 'warn';
+  return check;
 }
 
 function pluginHooksFile(pluginRoot: string | undefined): unknown {

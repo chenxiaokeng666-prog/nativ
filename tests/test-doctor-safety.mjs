@@ -41,6 +41,27 @@ for (const c of checks.filter((x) => x.status !== 'ok')) {
 }
 assert.ok(checks.every((c) => !c.message.includes(secretToken)));
 
+// Severity: broad allow is risk, a warn-only item stays warn
+assert.equal(checks.find((c) => c.id === 'safety:broad-allow').severity, 'risk');
+assert.ok(checks.filter((c) => c.status === 'warn').every((c) => ['warn', 'risk'].includes(c.severity)));
+assert.ok(checks.some((c) => c.severity === 'warn'), 'a warn-only item exists');
+
+// Enforcement off is risk; text output labels risk and warn distinctly
+fs.mkdirSync(path.join(root, '.nativ'));
+fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify({ enforcement: 'off' }));
+const offChecks = safetyChecks(root, safety);
+assert.equal(offChecks.find((c) => c.id === 'safety:enforcement-off').severity, 'risk');
+const textRun = await runDoctorChecks(root, { safety, hasBinary: () => false });
+const text = textRun.lines.join('\n').replace(/\u001b\[[0-9;]*m/g, '');
+assert.match(text, /risk: .*allow "Bash\(\*\)"/);
+assert.match(text, /risk: .*nforcement/);
+assert.match(text, /warn: /);
+const jsonRun = await runDoctorChecks(root, { safety, hasBinary: () => false, json: true });
+const parsed = JSON.parse(jsonRun.lines[0]);
+assert.equal(parsed.checks.find((c) => c.id === 'safety:broad-allow').severity, 'risk');
+assert.equal(jsonRun.report.ok, textRun.report.ok);
+fs.rmSync(path.join(root, '.nativ'), { recursive: true, force: true });
+
 // A git failure is reported, not hidden
 const noGit = safetyChecks(root, { home, listIgnored: () => null });
 const skipped = noGit.find((c) => c.id === 'safety:secret-coverage');
