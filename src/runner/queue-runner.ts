@@ -22,6 +22,14 @@ export interface QueueTask {
   targetFiles: string[];
   assignedSubagent: string;
   complexity?: string;
+  pendingQuestion?: { id: string; question: string };
+}
+
+export interface QuestionHooks {
+  /** Past answers of a task, for the restart prompt. */
+  answers: (taskId: string) => { question: string; answer: string }[];
+  /** Runs the PM on the question; 'escalated' leaves the task waiting. */
+  pm: (task: QueueTask, pending: { id: string; question: string }) => Promise<'done' | 'escalated'>;
 }
 
 export interface QueueMilestone {
@@ -65,6 +73,8 @@ export interface QueueDeps {
   documenter: (m: QueueMilestone) => Promise<DocumenterOutcome>;
   archive: (m: QueueMilestone, ref: MilestoneBranchRef, summary: string) => Promise<FinishOutcome>;
   reviews?: { pending(): boolean; run(): Promise<LimitDetection> };
+  /** Question wait: absent means a pending question is not acted on. */
+  questions?: QuestionHooks;
   /** One tool-less call; true when the limit is gone. */
   probe: () => Promise<boolean>;
   /** First probe wait in ms from settings; read when the deps are built. */
@@ -119,6 +129,8 @@ export class QueueRunner {
   // Runs asked to stop after their step, then those held until the owner resumes.
   private readonly stepStopping = new Set<string>();
   private readonly ownerHeld = new Set<string>();
+  // Tasks parked on a question; the flag says the PM run already started.
+  private readonly waiting = new Map<string, boolean>();
 
   constructor(private readonly deps: QueueDeps) {}
 
@@ -156,9 +168,49 @@ export class QueueRunner {
     const ref = this.deps.ensureBranch(state, m.id);
     state = this.save({ milestoneId: m.id, branches: state.branches });
     if (this.readyToFinish(m, state)) return this.finishMilestone(m, ref, state);
+    await this.questionStep(m, state);
     await this.fill(m, ref, state);
-    if (!this.active.size) this.hold(m, this.deps.store.read());
+    if (!this.active.size && !this.waiting.size) this.hold(m, this.deps.store.read());
     return true;
+  }
+
+  /** Starts the PM once per waiting task; after the answer, resumes or restarts the worker. */
+  private async questionStep(m: QueueMilestone, state: QueueState): Promise<void> {
+    const hooks = this.deps.questions;
+    if (!hooks) return;
+    for (const [id, started] of [...this.waiting]) {
+      const task = m.tasks.find((t) => t.id === id);
+      if (!task) {
+        this.waiting.delete(id);
+        continue;
+      }
+      if (task.pendingQuestion) {
+        if (!started) this.startPm(hooks, task, task.pendingQuestion);
+        continue;
+      }
+      this.waiting.delete(id);
+      await this.afterAnswer(task, state, hooks);
+    }
+  }
+
+  private startPm(hooks: QuestionHooks, task: QueueTask, pending: { id: string; question: string }): void {
+    this.waiting.set(task.id, true);
+    hooks.pm(task, pending).catch((err: any) => {
+      this.deps.notify('queue_holding', `${task.id}:pm`, `The PM run for ${task.id} failed: ${err?.message ?? err}`);
+    });
+  }
+
+  /** The same worker continues; where it cannot resume, it restarts with the answers. */
+  private async afterAnswer(task: QueueTask, state: QueueState, hooks: QuestionHooks): Promise<void> {
+    try {
+      await this.deps.supervisor.resume(task.id);
+      this.active.set(task.id, task);
+      return;
+    } catch (err: any) {
+      if (err?.code !== 'TASK_NOT_PAUSED') throw err;
+    }
+    const answers = hooks.answers(task.id).map((a) => `Q: ${a.question}\nA: ${a.answer}`);
+    await this.dispatch(task, state, false, [resumePrompt(task.id), ...answers].join('\n\n'));
   }
 
   /** Owner pause: nothing new is dispatched; active runs finish. Resume clears the flag. */
@@ -243,10 +295,18 @@ export class QueueRunner {
     return this.deps.milestone()?.tasks.find((t) => t.id === id)?.status ?? null;
   }
 
+  private pendingOf(id: string): QueueTask['pendingQuestion'] {
+    return this.deps.milestone()?.tasks.find((t) => t.id === id)?.pendingQuestion;
+  }
+
   private async outcome(task: QueueTask, run: RunnerRecord | null, state: QueueState): Promise<void> {
     const status = this.taskStatus(task.id);
     if (status === 'completed') return this.mergeTask(task.id, state);
     if (status !== 'in_progress') return;
+    if (this.deps.questions && this.pendingOf(task.id)) {
+      this.waiting.set(task.id, false);
+      return;
+    }
     if (run?.status === 'aborted') {
       await this.deps.reclaim(task.id);
       this.save({ aborted: [...(state.aborted ?? []), task.id] });

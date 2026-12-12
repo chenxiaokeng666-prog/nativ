@@ -23,7 +23,7 @@ const settings = {
   disableAllHooks: true,
 };
 fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify(settings));
-const safety = { home, listIgnored: () => ['credentials.json', 'src/app.ts'] };
+const safety = { home, env: {}, listIgnored: () => ['credentials.json', 'src/app.ts'] };
 
 const checks = safetyChecks(root, safety);
 const ids = checks.map((c) => c.id);
@@ -72,7 +72,7 @@ const pluginHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-pl
 fs.mkdirSync(path.join(pluginHome, '.claude'));
 const pluginSettings = { enabledPlugins: { 'nativ@nativ': false } };
 fs.writeFileSync(path.join(pluginHome, '.claude', 'settings.json'), JSON.stringify(pluginSettings));
-const pluginChecks = safetyChecks(root, { home: pluginHome, listIgnored: () => [] });
+const pluginChecks = safetyChecks(root, { home: pluginHome, env: {}, listIgnored: () => [] });
 const pluginOff = pluginChecks.find((c) => c.id === 'safety:plugin-disabled');
 assert.equal(pluginOff.status, 'warn');
 assert.equal(pluginOff.severity, 'risk');
@@ -81,7 +81,7 @@ assert.match(pluginOff.message, /Fix: Set the nativ plugin to true/);
 fs.rmSync(pluginHome, { recursive: true, force: true });
 
 // A git failure is reported, not hidden
-const noGit = safetyChecks(root, { home, listIgnored: () => null });
+const noGit = safetyChecks(root, { home, env: {}, listIgnored: () => null });
 const skipped = noGit.find((c) => c.id === 'safety:secret-coverage');
 assert.equal(skipped.status, 'info');
 
@@ -114,7 +114,29 @@ assert.ok(!none.some((c) => c.id === 'safety:plugin-hooks-missing'), 'not instal
 assert.ok(!none.some((c) => c.severity === 'risk' && c.id.includes('plugin')));
 fs.rmSync(plugHome, { recursive: true, force: true });
 
+// The plugin check reads the injected home, never the process home
+const realHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-real-'));
+const markerHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-marker-'));
+fs.mkdirSync(path.join(realHome, '.claude'));
+fs.mkdirSync(path.join(markerHome, '.claude'));
+fs.writeFileSync(path.join(realHome, '.claude', 'settings.json'), '{}');
+const marker = { enabledPlugins: { 'nativ@marker': true } };
+fs.writeFileSync(path.join(markerHome, '.claude', 'settings.json'), JSON.stringify(marker));
+const savedHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+process.env.HOME = realHome;
+process.env.USERPROFILE = realHome;
+const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-plain-'));
+fs.mkdirSync(path.join(plain, '.ai'));
+const markerSafety = { home: markerHome, env: {}, listIgnored: () => [] };
+const markerRun = await collectChecks(plain, { safety: markerSafety, hasBinary: () => false });
+const pluginCheck = markerRun.find((c) => c.id === 'claude-plugin');
+assert.equal(pluginCheck.status, 'ok', 'plugin check reads the injected home');
+for (const [k, v] of Object.entries(savedHome)) {
+  if (v === undefined) delete process.env[k];
+  else process.env[k] = v;
+}
 const cleanup = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+for (const d of [realHome, markerHome, plain]) fs.rmSync(d, cleanup);
 fs.rmSync(root, cleanup);
 fs.rmSync(home, cleanup);
 console.log('--- Doctor Safety Tests Passed ---');

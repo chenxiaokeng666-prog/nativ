@@ -59,7 +59,8 @@ export interface TriageRunResult {
 function pendingEscalations(root: string): TriagedEscalationRecord[] {
   return loadEscalationFile(root, path.basename(root))
     .escalations
-    .filter((e) => e && typeof e.id === 'string' && e.status === 'pending_review') as TriagedEscalationRecord[];
+    .filter((e) => e && typeof e.id === 'string' && e.status === 'pending_review'
+      && (e.stage ?? 'architect') === 'architect') as TriagedEscalationRecord[];
 }
 
 export async function runTriage(

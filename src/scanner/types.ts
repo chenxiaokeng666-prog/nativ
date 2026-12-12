@@ -93,6 +93,8 @@ export interface MasterPlanTask {
   /** Set by `task start` while in_progress: who claimed it (NATIV_AGENT_ID or --agent) and when. */
   claimedBy?: string;
   claimedAt?: string;
+  /** Set by `task ask` while the worker waits for an answer; cleared by `task answer`. */
+  pendingQuestion?: { id: string; question: string; askedAt: string; askedBy: string };
   /** Human overrides that changed this task: what was bypassed, when, and by whom. */
   overrides?: TaskOverride[];
   /** Set only on dropped tasks. */
@@ -255,6 +257,8 @@ export interface EscalationRecord {
   details?: string;
   affectedContracts: string[];
   recommendedAction?: string;
+  /** Who handles it next; a record with no stage counts as architect. */
+  stage?: 'pm' | 'architect';
   status: 'pending_review' | 'resolved' | 'dismissed';
   resolutionNotes?: string;
   resolvedAt?: string;
