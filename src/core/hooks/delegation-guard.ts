@@ -3,6 +3,8 @@ import type { MasterPlan, MasterPlanTask } from '../../modules/state/index.js';
 
 // Roles that take an id (task, milestone or escalation) instead of a task brief.
 const ID_ROLES = ['architect', 'verifier', 'explorer', 'researcher', 'documenter'];
+// Read-only helper types that may take free text; matched on the bare name.
+const FREE_TEXT_TYPES = ['Explore', 'Plan', 'claude-code-guide', 'web-fetch', 'statusline-setup'];
 const BRIEF = /^Implement (\S+)\.$/;
 const ID_ONLY = /^[\w.-]*\d[\w.-]*$/;
 
@@ -53,14 +55,18 @@ function isWorkerType(type: string, plan: MasterPlan | null): boolean {
 
 /** Why an Agent/Task spawn is refused, or null when it may run. */
 export function delegationReason(input: DelegationInput): string | null {
-  const type = bareType(text(input.toolInput.subagent_type));
+  const rawType = text(input.toolInput.subagent_type);
+  if (FREE_TEXT_TYPES.includes(rawType)) return null;
+  const type = bareType(rawType);
   const prompt = text(input.toolInput.prompt);
   const id = BRIEF.exec(prompt)?.[1];
   if (!id && ID_ROLES.includes(type)) {
     return ID_ONLY.test(prompt) ? null : `A ${type} takes one id (task, milestone or escalation), not free text.`;
   }
-  if (!id && !isWorkerType(type, input.plan)) return null;
-  if (!id) return 'A worker brief is exactly "Implement <taskId>." and nothing else.';
+  if (!id && isWorkerType(type, input.plan)) {
+    return 'A worker brief is exactly "Implement <taskId>." and nothing else.';
+  }
+  if (!id) return `Agent type "${rawType}" may not take free text; use a nativ role with an id.`;
   const task = input.plan ? planStore.findTask(input.plan, id)?.task : null;
   if (!task) return `Task ${id} is not in the plan.`;
   return taskReason(task, input);

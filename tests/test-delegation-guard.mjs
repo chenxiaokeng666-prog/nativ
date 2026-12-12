@@ -67,6 +67,25 @@ assert.ok(!denied(await role('architect', 'task-1')), 'task id allowed');
 assert.ok(!denied(await role('architect', 'esc-12')), 'escalation id allowed');
 assert.ok(denied(await role('verifier', 'Check everything and report back')), 'free text denied');
 
+// unlisted types fail closed; read-only helpers take free text
+for (const type of ['general-purpose', 'claude', 'vendor:thing', 'nativ:Explore', 'nope']) {
+  const r = await spawn({ subagent_type: type, prompt: 'do stuff' });
+  assert.ok(denied(r), `${type} denied`);
+  assert.ok(r.hookSpecificOutput.permissionDecisionReason.includes(type), `${type} named`);
+}
+for (const type of ['Explore', 'Plan', 'claude-code-guide', 'web-fetch', 'statusline-setup']) {
+  assert.ok(!denied(await spawn({ subagent_type: type, prompt: 'look around please' })), `${type} free text`);
+}
+
+// unreadable plan
+const planFile = path.join(proj, '.ai', 'master_plan.json');
+fs.renameSync(planFile, planFile + '.bak');
+assert.ok(denied(await spawn({ subagent_type: 'backend', prompt: 'build it' })), 'specialist free text');
+assert.ok(denied(await spawn(worker('build it'))), 'worker free text, no plan');
+assert.ok(!denied(await role('architect', 'task-1')), 'id role, no plan');
+assert.ok(!denied(await spawn({ subagent_type: 'Explore', prompt: 'find x' })), 'helper, no plan');
+fs.renameSync(planFile + '.bak', planFile);
+
 // the architect template says it looks ids up itself
 for (const file of ['templates/claude-agents/architect.md', 'plugin/agents/architect.md']) {
   const body = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
