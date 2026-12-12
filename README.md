@@ -215,7 +215,7 @@ The nativ home is `NATIV_HOME` when set (it must be an absolute path). Otherwise
 
 - Windows: `%LOCALAPPDATA%\nativ`
 - macOS: `~/Library/Application Support/nativ`
-- Linux: `$XDG_DATA_HOME/nativ`, or `~/.local/share/nativ` when `XDG_DATA_HOME` is not set
+- Linux: `$XDG_DATA_HOME/nativ`, or `$HOME/.local/share/nativ` when `XDG_DATA_HOME` is not set
 
 Each project gets an id shaped `<slug>-<8 hex>`, stored in the repository's own git config as `nativ.projectId`. The registry in the nativ home records it. When nativ finds a project it decides whether the folder is new, the same project, moved, or a copy. It refuses to register a copy as a second project.
 
