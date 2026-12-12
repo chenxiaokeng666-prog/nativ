@@ -1,6 +1,7 @@
 import path from 'node:path';
 import pc from 'picocolors';
-import { applySetup, type SetupOptions, type SetupResult } from '../core/setup-assets.js';
+import { applySetup, type SetupResult } from '../core/setup-assets.js';
+import type { PlanOptions } from '../core/setup/setup-planner.js';
 import { setupResultLines } from '../tools/init.js';
 import type { EnforcementMode } from '../core/enforcement.js';
 
@@ -11,6 +12,8 @@ export interface SetupCommandOptions {
   force?: boolean;
   gitVisibility?: 'hidden' | 'shared';
   json?: boolean;
+  /** Writes the Claude project files the plugin now delivers. */
+  projectFiles?: boolean;
   /** Suppresses the report; `nativ init` prints its own. */
   quiet?: boolean;
 }
@@ -37,12 +40,13 @@ export async function runSetup(targetDirArg?: string, options: SetupCommandOptio
     return null;
   }
 
-  const setupOptions: SetupOptions & { dryRun?: boolean } = {
+  const setupOptions: PlanOptions & { dryRun?: boolean } = {
     command: options.command,
     enforcement: options.enforcement as EnforcementMode | undefined,
     force: options.force,
     gitVisibility: options.gitVisibility,
     dryRun: options.dryRun,
+    projectFiles: options.projectFiles,
   };
   const result = applySetup(targetDir, setupOptions);
 

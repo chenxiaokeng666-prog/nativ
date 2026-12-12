@@ -21,6 +21,8 @@ export interface InitOptions {
   design?: string;
   gitVisibility?: 'hidden' | 'shared';
   cli?: string[];
+  /** Also write the Claude project files the plugin now delivers. */
+  projectFiles?: boolean;
   detectBinary?: (binary: string) => boolean;
 }
 
@@ -181,7 +183,7 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
   // 8. Write root CLAUDE.md
   const claudeSrc = path.join(templatesDir, 'CLAUDE.md');
   const claudeDest = path.join(targetDir, 'CLAUDE.md');
-  if (fs.existsSync(claudeSrc) && (!fs.existsSync(claudeDest) || options.force)) {
+  if (options.projectFiles && fs.existsSync(claudeSrc) && (!fs.existsSync(claudeDest) || options.force)) {
     fs.writeFileSync(claudeDest, stampManaged(fs.readFileSync(claudeSrc, 'utf8')), 'utf8');
     say(pc.green('✔ Created CLAUDE.md (Project Manager Directive)'));
   }
@@ -197,7 +199,9 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
   // 10. Claude Code configuration: MCP server, hooks, permissions, agents, AGENTS.md. Merges; never overwrites.
   say(pc.yellow('Configuring Claude Code (MCP server, hooks, agents)...'));
   const clis = resolveSetupClis(options.cli, options.detectBinary);
-  const setup = applySetup(targetDir, { gitVisibility: options.gitVisibility, clis });
+  const setup = applySetup(targetDir, {
+    gitVisibility: options.gitVisibility, clis, projectFiles: options.projectFiles,
+  });
   for (const line of setupResultLines(setup)) say(line);
 
   const pendingRules = scanCodeStyle(say, targetDir);
