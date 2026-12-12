@@ -13,6 +13,7 @@
     "data",
     "bin",
     "templates",
+    "packs",
     "plugin",
     "CHANGELOG.md"
   ],
