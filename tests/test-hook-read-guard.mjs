@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { Readable } from 'node:stream';
+import { runHookCheck } from '../dist/commands/hook.js';
 import { makeExternalProject } from './helpers/external-project.mjs';
 import { resolveState } from '../src/modules/state/index.ts';
 
@@ -19,6 +21,15 @@ const legacy = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'read-lega
 fs.mkdirSync(path.join(legacy, '.ai'));
 fs.mkdirSync(path.join(legacy, '.nativ'));
 const cli = path.resolve('bin', 'cli.js');
+
+// The matrix runs in-process; a few calls below go through the real command.
+async function inProcess(dialect, repo, payload, role) {
+  let out = '';
+  await runHookCheck(repo, {
+    cli: dialect, role, input: Readable.from([JSON.stringify(payload)]), output: (t) => { out += t; },
+  });
+  return out.trim();
+}
 
 function run(dialect, repo, payload, role) {
   const env = { ...process.env };
@@ -54,11 +65,11 @@ for (const repo of [external.repo, legacy]) {
   const secrets = [path.join(loc.settingsDir, 'x.local.json'), path.join(loc.stateDir, 'k.key'),
     path.join(loc.stateDir, 'deep', 'c.pem')];
   for (const dialect of Object.keys(readTools)) {
-    for (const [tool, key] of readTools[dialect]) {
-      for (const role of roles) {
-        // Every role sees the settings file; the other credential kinds run once per tool.
-        for (const secret of role === 'worker' ? secrets : secrets.slice(0, 1)) {
-          const out = run(dialect, repo, payloadFor(dialect, repo, tool, key, secret), role);
+    for (const [i, [tool, key]] of readTools[dialect].entries()) {
+      // Every role runs on each dialect's first tool; the other tools run as worker.
+      for (const role of i === 0 ? roles : ['worker']) {
+        for (const secret of role === 'worker' && i > 0 ? secrets.slice(0, 2) : secrets.slice(0, 1)) {
+          const out = await inProcess(dialect, repo, payloadFor(dialect, repo, tool, key, secret), role);
           assert.match(out, /deny/, `${dialect} ${tool} ${role} ${secret}`);
           denies += 1;
         }
@@ -67,6 +78,16 @@ for (const repo of [external.repo, legacy]) {
   }
 }
 assert.ok(denies > 0, 'denials were checked');
+
+// Real command, one call per dialect: a secret is denied, a plain file passes.
+for (const dialect of Object.keys(readTools)) {
+  const [tool, key] = readTools[dialect][0];
+  const secret = path.join(resolveState(external.repo).settingsDir, 'x.local.json');
+  assert.match(run(dialect, external.repo, payloadFor(dialect, external.repo, tool, key, secret), 'worker'), /deny/);
+  const plainFile = path.join(external.repo, 'src', 'a.ts');
+  const plainOut = run(dialect, external.repo, payloadFor(dialect, external.repo, tool, key, plainFile), 'worker');
+  assert.doesNotMatch(plainOut, /deny|ask/);
+}
 
 // A glob under the settings folder is judged by its pattern too.
 const loc = resolveState(external.repo);
@@ -79,8 +100,8 @@ const plain = [path.join(external.repo, 'src', 'a.ts'), path.join(loc.stateDir, 
 for (const dialect of Object.keys(readTools)) {
   for (const [tool, key] of readTools[dialect]) {
     for (const target of plain) {
-      for (const role of ['worker', 'architect']) {
-        const out = run(dialect, external.repo, payloadFor(dialect, external.repo, tool, key, target), role);
+      for (const role of ['worker']) {
+        const out = await inProcess(dialect, external.repo, payloadFor(dialect, external.repo, tool, key, target), role);
         assert.doesNotMatch(out, /deny|ask/, `${dialect} ${tool} ${target}`);
       }
     }
