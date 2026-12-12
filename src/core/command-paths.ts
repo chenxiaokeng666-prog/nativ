@@ -1,0 +1,114 @@
+import path from 'node:path';
+
+export interface CommandEntry {
+  source: string;
+  name: string;
+  command: string;
+}
+
+export interface CommandPathFinding {
+  id: 'command-paths';
+  severity: 'ok' | 'warn' | 'risk';
+  message: string;
+  fix: string;
+}
+
+export interface CommandPathRoots {
+  projectRoot: string;
+  pluginRoot?: string;
+  installRoot?: string;
+}
+
+const TRUSTED_VARS = ['${CLAUDE_PLUGIN_ROOT}', '${CLAUDE_PROJECT_DIR}'];
+const LAUNCHERS = new Set(['node', 'npx', 'tsx', 'bun', 'deno', 'python', 'python3']);
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+// Hook commands live under hooks.<event>[].hooks[].command in a settings or hooks file.
+function hookEntries(config: Record<string, unknown>, source: string): CommandEntry[] {
+  const entries: CommandEntry[] = [];
+  for (const [event, groups] of Object.entries(asRecord(config.hooks))) {
+    if (!Array.isArray(groups)) continue;
+    for (const group of groups) {
+      const hooks = asRecord(group).hooks;
+      if (!Array.isArray(hooks)) continue;
+      for (const hook of hooks) {
+        const command = asRecord(hook).command;
+        if (typeof command === 'string') entries.push({ source, name: `hook ${event}`, command });
+      }
+    }
+  }
+  return entries;
+}
+
+// MCP servers live under mcpServers.<name>.{command,args}; args are kept for the script path.
+function mcpEntries(config: Record<string, unknown>, source: string): CommandEntry[] {
+  const entries: CommandEntry[] = [];
+  for (const [name, server] of Object.entries(asRecord(config.mcpServers))) {
+    const { command, args } = asRecord(server);
+    if (typeof command !== 'string') continue;
+    const rest = Array.isArray(args) ? args.filter((a) => typeof a === 'string') : [];
+    entries.push({ source, name: `mcp ${name}`, command: [quote(command), ...rest.map(quote)].join(' ') });
+  }
+  return entries;
+}
+
+function quote(token: string): string {
+  return /\s/.test(token) ? `"${token}"` : token;
+}
+
+export function collectCommandEntries(config: unknown, source: string): CommandEntry[] {
+  const record = asRecord(config);
+  return [...hookEntries(record, source), ...mcpEntries(record, source)];
+}
+
+// Splits a command line into tokens, keeping quoted parts together.
+function tokenize(command: string): string[] {
+  const tokens = command.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+  return tokens.map((t) => t.replace(/^["']|["']$/g, ''));
+}
+
+// The executable, plus the script when a launcher such as node runs one.
+function pathCandidates(command: string): string[] {
+  const [exe, ...rest] = tokenize(command);
+  if (!exe) return [];
+  const candidates = [exe];
+  const launcher = path.basename(exe).replace(/\.exe$/i, '');
+  const script = rest.find((t) => !t.startsWith('-'));
+  if (LAUNCHERS.has(launcher) && script) candidates.push(script);
+  return candidates.filter((t) => /[\\/]/.test(t));
+}
+
+function isInside(target: string, root: string): boolean {
+  const rel = path.relative(path.resolve(root), path.resolve(target));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function isTrusted(candidate: string, roots: CommandPathRoots): boolean {
+  if (TRUSTED_VARS.some((v) => candidate.startsWith(v))) return true;
+  if (!path.isAbsolute(candidate)) return true;
+  const trusted = [roots.projectRoot, roots.pluginRoot, roots.installRoot];
+  return trusted.some((root) => root !== undefined && isInside(candidate, root));
+}
+
+export function checkCommandPaths(
+  entries: CommandEntry[],
+  roots: CommandPathRoots,
+): CommandPathFinding[] {
+  const findings: CommandPathFinding[] = [];
+  for (const entry of entries) {
+    for (const candidate of pathCandidates(entry.command)) {
+      if (isTrusted(candidate, roots)) continue;
+      findings.push({
+        id: 'command-paths',
+        severity: 'risk',
+        message: `${entry.source}: ${entry.name} runs ${candidate}, outside the project and nativ install`,
+        fix: 'Point it at a trusted location or remove it, then check who can write that path.',
+      });
+    }
+  }
+  if (findings.length > 0) return findings;
+  return [{ id: 'command-paths', severity: 'ok', message: 'No command runs from an untrusted path', fix: '' }];
+}
