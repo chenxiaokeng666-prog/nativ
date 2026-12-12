@@ -37,14 +37,25 @@ function planPathRefusal(root: string, value: string): string | null {
   const rel = path.relative(root, abs);
   if (rel.startsWith('..') || path.isAbsolute(rel)) return 'A plan path must stay inside the project.';
   if (SECRET_FILE.test(rel)) return 'A plan path cannot name a secret file.';
-  return fs.existsSync(abs) ? null : `No file at ${value}.`;
+  if (!fs.existsSync(abs)) return `No file at ${value}.`;
+  if (!fs.statSync(abs).isFile()) return 'A plan source must be a file.';
+  // A link inside the project may point outside it, so check the real path too.
+  const real = path.relative(fs.realpathSync(root), fs.realpathSync(abs));
+  if (real.startsWith('..') || path.isAbsolute(real)) return 'A plan path must stay inside the project.';
+  return SECRET_FILE.test(real) ? 'A plan path cannot name a secret file.' : null;
 }
 
 function answerExists(root: string, id: string): boolean {
   const file = statePath(resolveState(root), 'answers');
   if (!fs.existsSync(file)) return false;
-  const all = JSON.parse(fs.readFileSync(file, 'utf8')) as Array<{ id: string }>;
-  return all.some((a) => a.id === id);
+  let all: unknown;
+  try {
+    all = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    throw new Error('The answers file is damaged; fix or remove it.');
+  }
+  if (!Array.isArray(all)) throw new Error('The answers file is not a list; fix or remove it.');
+  return all.some((a: { id?: string }) => a?.id === id);
 }
 
 function findingExists(root: string, id: string): boolean {
@@ -67,7 +78,13 @@ function refusalFor(root: string, ref: SourceRef): string | null {
   if (kind === 'lesson') {
     return missing(ref, loadLearnings(root).learnings.some((l) => l.id === value));
   }
-  if (kind === 'answer') return missing(ref, answerExists(root, value));
+  if (kind === 'answer') {
+    try {
+      return missing(ref, answerExists(root, value));
+    } catch (e) {
+      return `Cannot check answer "${value}": ${(e as Error).message}`;
+    }
+  }
   return missing(ref, findingExists(root, value));
 }
 

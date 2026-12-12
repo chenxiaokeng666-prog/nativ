@@ -5,6 +5,7 @@ import path from 'node:path';
 import { parseSourceRef, resolveSourceRef } from '../dist/core/source-ref.js';
 import { askQuestion, readAnswers, answerQuestion } from '../dist/core/questions.js';
 import { runTaskAnswer } from '../dist/commands/task/task-ask.js';
+import { resolveState, statePath } from '../dist/modules/state/index.js';
 import { mintGrant } from '../dist/core/grants.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'answer-source-'));
@@ -77,6 +78,31 @@ assert.equal(readAnswers(root, 't1')[0].source, 'plan:notes.md');
 // an answer id now resolves
 const id = readAnswers(root, 't1')[0].id;
 assert.equal(resolveSourceRef(root, `answer:${id}`).ok, true);
+
+// a link inside the project that points outside is refused
+const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'answer-outside-'));
+fs.writeFileSync(path.join(outside, 'secret.md'), 'x');
+try {
+  fs.symlinkSync(outside, path.join(root, 'link'), 'junction');
+  assert.equal(resolveSourceRef(root, 'plan:link/secret.md').ok, false);
+} catch (e) {
+  if (e.code !== 'EPERM') throw e;
+  console.log('note: link case skipped (EPERM)');
+}
+fs.rmSync(outside, { recursive: true, force: true });
+
+// a folder is refused, a plan source must be a file
+fs.mkdirSync(path.join(root, 'adir'));
+assert.equal(resolveSourceRef(root, 'plan:adir').ok, false);
+
+// a damaged answers file refuses instead of throwing
+const answersFile = statePath(resolveState(root), 'answers');
+for (const bad of ['{not json', '{"a":1}']) {
+  fs.writeFileSync(answersFile, bad);
+  const r = resolveSourceRef(root, 'answer:a-1');
+  assert.equal(r.ok, false, bad);
+  assert.match(r.reason, /answer/i);
+}
 
 fs.rmSync(root, { recursive: true, force: true });
 console.log('answer source ok');
