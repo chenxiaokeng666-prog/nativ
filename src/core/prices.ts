@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveState } from '../modules/state/index.js';
-import { resolveAssetDir } from './asset-dir.js';
+import { resolveAssetDir } from '../modules/state/index.js';
 
 export interface ModelPricing {
   inputPerM: number;

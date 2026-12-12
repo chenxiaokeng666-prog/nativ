@@ -1,5 +1,6 @@
 // Public surface of the state module: re-exports only, no logic.
 export * from '../../core/lock-manager.js';
+export * from '../../core/asset-dir.js';
 export * from '../../core/root-resolver.js';
 export * from '../../core/doc-paths.js';
 export * from '../../core/redact.js';

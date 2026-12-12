@@ -15,6 +15,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 export const EXTERNAL_DRIVERS = ['mysql2', 'pg', 'mongodb', '@google-cloud/firestore'];
 export const COPIED_DIRS = ['templates', 'data', 'packs'];
+const COPIED_FILES = ['package.json'];
 
 function parseOut(argv) {
   const at = argv.indexOf('--out');
@@ -48,6 +49,8 @@ export async function bundlePlugin(pluginDir) {
     if (!fs.existsSync(from)) continue;
     fs.cpSync(from, path.join(pluginDir, dir), { recursive: true });
   }
+  // The bundled CLI reads its version from this file
+  for (const file of COPIED_FILES) fs.copyFileSync(path.join(repoRoot, file), path.join(pluginDir, file));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

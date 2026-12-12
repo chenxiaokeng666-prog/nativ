@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveAssetDir } from '../core/asset-dir.js';
+import { resolveAssetDir } from '../modules/state/index.js';
 import pc from 'picocolors';
 import { detectProject, buildContextContent } from '../modules/state/index.js';
 import {

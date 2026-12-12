@@ -48,8 +48,7 @@ try {
   const opts = { encoding: 'utf8', cwd: elsewhere };
   const run = spawnSync(process.execPath, [bundle, '--version'], opts);
   assert.equal(run.status, 0, `bundled CLI exits 0: ${run.stderr}`);
-  // version.ts reads ../../package.json (outside this task); outside the repo it prints 0.0.0
-  assert.match(run.stdout.trim(), /^\d+\.\d+\.\d+/, 'bundled CLI prints a version');
+  assert.equal(run.stdout.trim(), pkg.version, 'bundled CLI prints the package version');
   const target = path.join(elsewhere, 'proj');
   const init = spawnSync(process.execPath, [bundle, 'init', target], opts);
   assert.ok(!/ENOENT/.test(init.stderr), `init finds its templates: ${init.stderr}`);

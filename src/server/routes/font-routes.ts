@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type http from 'node:http';
-import { resolveAssetDir } from '../../core/asset-dir.js';
+import { resolveAssetDir } from '../../modules/state/index.js';
 import { HttpError } from '../http-utils.js';
 
 const FONT_DIR = resolveAssetDir(import.meta.url, 'data/fonts');

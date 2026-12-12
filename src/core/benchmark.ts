@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveAssetDir } from './asset-dir.js';
+import { resolveAssetDir } from '../modules/state/index.js';
 import { planStore } from '../modules/plan/index.js';
 import { escalationStore } from '../modules/governance/index.js';
 import { seedContract } from '../modules/contracts/index.js';
