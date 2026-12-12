@@ -70,9 +70,10 @@ export interface RunData {
 }
 
 export interface TaskData {
-  action: 'start' | 'complete' | 'block' | 'reclaim' | 'escalate';
+  action: 'start' | 'complete' | 'block' | 'reclaim' | 'escalate' | 'next';
   by?: string;
   escalationType?: string;
+  learningsDelivered?: string[];
 }
 
 export interface VerifyData {
