@@ -6,7 +6,7 @@ import { resolveActiveProfileSettings } from '../modules/settings/index.js';
 import { resolveAgentId } from '../modules/plan/index.js';
 import {
   CircuitBreaker, TestIntegrityGuard, runTaskVerification, evaluateSkip, digestFailure,
-  resolveVerifyTimeout, formatDuration, isTimeout,
+  resolveVerifyTimeout, formatDuration, isTimeout, extractCodes,
 } from '../modules/gate/index.js';
 import type { VerificationResult } from '../modules/gate/index.js';
 import { recordGateResult } from '../modules/governance/index.js';
@@ -35,7 +35,7 @@ function laneEvent(root: string, taskId: string, kind: 'verify' | 'violation', d
 }
 
 /** Counts only: no output, digest text or messages reach the log. */
-async function emitVerifyEvent(root: string, taskId: string, r: VerificationResult): Promise<void> {
+export async function emitVerifyEvent(root: string, taskId: string, r: VerificationResult): Promise<void> {
   try {
     const facts = r.skipped ? null : await attemptFacts(root, taskId);
     const failed = r.phases?.find((p) => !p.success);
@@ -50,6 +50,8 @@ async function emitVerifyEvent(root: string, taskId: string, r: VerificationResu
     const phase = cleanText(failed?.name);
     if (phase) data.failedPhase = phase;
     if (r.skipped) data.skipped = true;
+    const codes = r.success ? [] : extractCodes(`${r.stdout ?? ''}\n${r.stderr ?? ''}`);
+    if (codes.length) data.codes = codes;
     if (issues.length) data.shape = { issues: issues.length, byKind };
     laneEvent(root, taskId, 'verify', data);
   } catch {

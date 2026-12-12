@@ -75,7 +75,7 @@
     "learning": {
       "layer": "L1",
       "part": "core",
-      "owns": ["src/core/learnings.ts", "src/modules/learning/**"]
+      "owns": ["src/core/learnings.ts", "src/core/lessons/**", "src/modules/learning/**"]
     },
     "insights": {
       "layer": "L1",
