@@ -120,7 +120,7 @@ export async function runTaskNext(targetDirArg?: string, options: { json?: boole
     const skills = skillsForTask(r.task, {
       projectRoot: targetDir,
       homeDir: os.homedir(),
-      pluginSkillDirs: pluginSkillDirs(os.homedir()),
+      pluginSkillDirs: pluginSkillDirs(os.homedir(), targetDir),
     });
     if (options.json) console.log(JSON.stringify({
       status: 'ready', milestoneId: r.milestoneId, milestoneName: r.milestoneName,
