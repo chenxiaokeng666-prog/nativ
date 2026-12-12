@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { runHookCheck } from '../dist/commands/hook.js';
+import { staticGuard, rawDenyReason } from '../dist/core/hooks/static-guard.js';
+
+for (const k of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY',
+  'NATIV_ANTHROPIC_API_KEY', 'NATIV_OPENAI_API_KEY', 'NATIV_GEMINI_API_KEY']) delete process.env[k];
+process.env.NATIV_PROVIDER_CHILD = '1';
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-home-'));
+process.env.NATIV_HOME = home;
+const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-'));
+
+const bash = (command) => ({ tool_name: 'Bash', tool_input: { command }, cwd: proj });
+
+async function hook(payload, options = {}) {
+  let out = '';
+  const input = Readable.from([payload]);
+  await runHookCheck(proj, { input, output: (t) => (out += t), mode: 'warn', ...options });
+  return out ? JSON.parse(out) : null;
+}
+const decision = (o) => o?.hookSpecificOutput?.permissionDecision ?? 'none';
+
+// Deny: every human-only verb, plain or compound, any invocation style.
+const denied = [
+  'nativ task unlock task-1', 'nativ learn approve 3', 'nativ learn reject 3', 'nativ plan approve',
+  'nativ plan reject', 'nativ style decide x', 'nativ digest undo', 'nativ digest seen', 'nativ db sync --yes',
+  'nativ task complete t1 --no-verify', 'nativ forget', 'nativ migrate --remove-old', 'nativ plan agree',
+  'nativ release publish', 'nativ eval rate 1', 'echo hi && nativ task unlock t',
+  'node /p/bin/nativ.mjs db sync', 'git config nativ.projectId x', 'sh -c "nativ forget"',
+];
+for (const command of denied) {
+  assert.equal(staticGuard(bash(command))?.kind, 'deny', command);
+  assert.equal(decision(await hook(JSON.stringify(bash(command)))), 'deny', command);
+  assert.equal(decision(await hook(JSON.stringify(bash(command)), { mode: 'off' })), 'deny', `${command} (off)`);
+}
+
+// Allow: one plain nativ call; compound calls and others get no allow.
+assert.equal(staticGuard(bash('nativ status --json'))?.kind, 'allow');
+assert.equal(staticGuard(bash('node /p/bin/nativ.mjs task next'))?.kind, 'allow');
+assert.equal(staticGuard(bash('nativ status && ls')), null);
+assert.equal(staticGuard(bash('nativ status | cat')), null);
+assert.equal(staticGuard(bash('ls src')), null);
+assert.equal(decision(await hook(JSON.stringify(bash('nativ status')))), 'none');
+
+// Ask: never falls through to allow.
+const askPayload = { tool_name: 'Edit', tool_input: { file_path: '/r/.git/config' }, cwd: proj };
+assert.equal(staticGuard(askPayload)?.kind, 'ask');
+assert.equal(decision(await hook(JSON.stringify(askPayload))), 'ask');
+
+// Fail closed: a throwing static stage denies and exits 2.
+process.exitCode = 0;
+const thrown = await hook(JSON.stringify(bash('ls')), { staticStage: () => { throw new Error('boom'); } });
+assert.equal(decision(thrown), 'deny');
+assert.equal(process.exitCode, 2);
+process.exitCode = 0;
+
+// Fail closed: unparseable text that matches a deny pattern.
+assert.ok(rawDenyReason('{"command": "nativ task unlock x"'));
+assert.equal(rawDenyReason('{"command": "ls"'), null);
+const rawOut = await hook('{"tool_input": {"command": "nativ db sync"');
+assert.equal(decision(rawOut), 'deny');
+assert.equal(process.exitCode, 2);
+process.exitCode = 0;
+assert.equal(await hook('not json at all'), null, 'unrelated garbage still fails open');
+assert.equal(process.exitCode ?? 0, 0);
+
+fs.rmSync(proj, { recursive: true, force: true });
+fs.rmSync(home, { recursive: true, force: true });
+console.log('static guard ok');
