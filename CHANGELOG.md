@@ -59,9 +59,14 @@
 - **Studio Transcript.** Filters for messages, tool calls and file changes, a live tail while a run works, and a download of the run's `.jsonl` file.
 - **Studio Agents page.** Every agent with its role, provider and model.
 - **Pause and sign-in pauses in the Studio.** **Pause all after step** on Home pauses the queue: each running agent stops after its current step and is held, and Run queue resumes them. When a provider's sign-in expires, its agents pause and resume by themselves once sign-in works. The Studio message box delivers a note to one agent before its next step.
+- **`nativ task quick <goal>`.** Adds and starts a one-off fast-path task in one step. It needs `--files` and `--check`; without `--check` it prints check commands, taken from a matching check pack when one applies. Tasks it creates carry `origin: "quick"`.
+- **Roles part ships six guides.** Architect, documenter, database, backend, frontend and qa-tester. `nativ validate` requires all six when `roles` is on.
+- **Turning a part on later.** `nativ parts on <part>` adds that part's template files and leaves the plan and your own files alone, so a lite project can move to full.
 
 ### Changed
 
+- **Lite projects validate and diagnose cleanly.** `nativ validate` and `nativ doctor` check each file only when the part that ships it is on: `contracts` (`db_schema.json`, `api_contracts.json`), `design` (`ui_specs.md`) and `roles` (role guides).
+- **`nativ task next` on an empty plan.** Returns `NO_TASKS` with the commands to add work, and exits 0. With `--json` it returns `{"ready": false, "reason": "NO_TASKS", "next": [...]}`.
 - **No Claude project files by default.** `nativ init` and `nativ setup` write no `.mcp.json`, `.claude/` files or `CLAUDE.md` for Claude Code. They print the `/plugin install` step. `--project-files` writes the old layout. Existing project files are left alone.
 - **Doctor checks the plugin.** With no Claude project files, `nativ doctor` checks that `nativ@nativ` is enabled in `enabledPlugins`. With project files, it checks and repairs them as before.
 - **`nativ update` refreshes only existing files.** It does not add Claude project files to a plugin-only project.

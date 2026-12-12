@@ -170,6 +170,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`task list`](#nativ-task-list) / `tasks` | List tasks with filters | You, Agent |
 | [`task show`](#nativ-task-show) | One task from the plan or its archive | You, Agent |
 | [`task add`](#nativ-task-add) | Add a task | Architect |
+| [`task quick`](#nativ-task-quick) | Add and start a one-off task in one step | You, Agent |
 | [`task start`](#nativ-task-start) | Mark a task in progress | Agent |
 | [`task reclaim`](#nativ-task-reclaim) | Free tasks left in progress by a stopped agent | You, Agent |
 | [`task complete`](#nativ-task-complete) | Complete a task through the gatekeeper | Agent |
@@ -348,6 +349,9 @@ The list is the `parts` key in `.nativ/config.json`. A project with no `parts` k
 - A command or MCP tool of a part that is off prints "The <part> part is off for this project. Turn it on: nativ parts on <part>" and exits with code 1. These are gated: `db` (`db status`, `inspect`, `diff`, `sync`, `ui`), `studio`, `queue` (`queue start`, `stop`, `pause`, `status`, `runs list` and `show`, and `stop`), `contracts` (`triage` and `test gen`), `review` (`review`, `digest list` and `seen`), `design` (`design check`) and `style` (`style scan` and `show`).
 - Approvals and undo, `validate`, `propose-patch`, and escalation (`task escalate`, `escalation resolve`) stay in the core.
 - The session context and the project manager playbook leave out sections for parts that are off.
+- `nativ validate` and `nativ doctor` check a file only when the part that ships it is on. `contracts` gates `db_schema.json` and `api_contracts.json`, `design` gates `ui_specs.md`, and `roles` gates the role guides.
+- The `roles` part ships six guides: architect, documenter, database, backend, frontend and qa-tester. When `roles` is on, `nativ validate` requires all six.
+- Turning a part on later adds only that part's missing template files. A lite project moved to full keeps its plan and its own files.
 
 #### `nativ doctor`
 
@@ -523,6 +527,25 @@ With `--json`, the task carries everything a worker needs:
 | `specSlices`, `specWarnings` | The referenced contract sections, size-capped, and any refs that did not resolve |
 | `priorEscalations` | The task's settled escalations with their resolution notes (last 3) |
 | `learnings` | Approved lessons that fit the task's role and files (at most 5) |
+
+On an empty plan (for example after `nativ init --lite`), `task next` is not an error. It returns `NO_TASKS` with the commands that add work (`task quick` or `task add`), and exits 0. With `--json` the same answer comes as `{"ready": false, "reason": "NO_TASKS", "next": [...]}`.
+
+#### `nativ task quick`
+
+Add a one-off task and start it in one step. It is a fast-path task, and its `origin` is `quick` in the plan.
+
+```bash
+nativ task quick "<goal>" [targetDir] --files "<globs>" --check "<command>" [-a <role>] [--json]
+```
+
+| Option | Description |
+| :--- | :--- |
+| `-f, --files <globs>` | Target files, required |
+| `-c, --check <command>` | Verification command the gate runs, required |
+| `-a, --agent <role>` | Assigned role (default `backend`) |
+| `--json` | Output the created task as JSON |
+
+Without `--files` or `--check` it refuses and exits 1. When `--check` is missing, the refusal suggests check commands: the ones from a [check pack](docs/check-packs.md) that matches the files, or a type check, test suite or build command when none matches. Use `nativ task add` for anything that needs a description, dependencies or acceptance criteria.
 
 #### `nativ task list`
 
