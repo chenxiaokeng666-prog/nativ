@@ -5,7 +5,7 @@ import { mergeAgentWorktree } from '../core/worktree-merge.js';
 import { formatDuration, isTimeout, resolveVerifyTimeout } from '../core/verify-timeout.js';
 import { appendEvent } from '../core/activity/event-log.js';
 import { attemptFacts } from '../core/activity/attempt-facts.js';
-import type { VerifyData } from '../core/activity/event-types.js';
+import type { EventLane, VerifyData } from '../core/activity/event-types.js';
 import type { MasterPlanTask } from '../scanner/types.js';
 import type { ActiveRun, RunnerRecord } from './types.js';
 
@@ -57,15 +57,28 @@ export async function runTaskVerificationStep(
   return timedOut ? 'timeout' : 'fail';
 }
 
+/** Run lane with the model and effort the run was sent with. */
+export function runLane(
+  record: Pick<RunnerRecord, 'runId' | 'model' | 'thinking'>,
+): EventLane {
+  const { runId, model, thinking } = record;
+  const effort = thinking?.effort;
+  return {
+    id: `run:${runId}`, runId,
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+  };
+}
+
 /** Attempt start or finish on the run lane. Best effort; never changes the check. */
 function emitAttemptEvent(rootDir: string, run: ActiveRun, phase: 'start' | 'finish'): void {
   try {
-    const { runId, taskId, model } = run.record;
+    const { taskId } = run.record;
     appendEvent(rootDir, {
       v: 1,
       at: new Date().toISOString(),
       src: 'runner',
-      lane: { id: `run:${runId}`, runId, ...(model ? { model } : {}) },
+      lane: runLane(run.record),
       task: { id: taskId, via: 'env' },
       kind: 'attempt',
       data: { phase },
@@ -96,7 +109,7 @@ async function emitRunnerVerifyEvent(
   result: VerificationResult
 ): Promise<void> {
   try {
-    const { runId, taskId, model } = run.record;
+    const { taskId } = run.record;
     const data: Omit<VerifyData, 'cause'> & { cause?: 'timeout' | 'spawn' } = {
       pass: result.success, durationMs: result.durationMs,
     };
@@ -111,7 +124,7 @@ async function emitRunnerVerifyEvent(
       v: 1,
       at: new Date().toISOString(),
       src: 'runner',
-      lane: { id: `run:${runId}`, runId, ...(model ? { model } : {}) },
+      lane: runLane(run.record),
       task: { id: taskId, via: 'env' },
       kind: 'verify',
       data: data as VerifyData,

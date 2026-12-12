@@ -7,6 +7,7 @@ import type { Doer, ScoreTask } from './types.js';
 export interface LaneInfo {
   role: string | null;
   model: string | null;
+  effort: string | null;
   /** Lane this helper lane inherited from, when it is not a nativ role. */
   parent?: string;
 }
@@ -40,10 +41,19 @@ export function laneInfos(events: ActivityEvent[]): Map<string, LaneInfo> {
     for (const m of eventModels(e)) set.add(m);
     models.set(e.lane.id, set);
   }
+  const efforts = new Map<string, Set<string>>();
+  for (const e of events) {
+    if (!e.lane.effort) continue;
+    const set = efforts.get(e.lane.id) ?? new Set<string>();
+    set.add(e.lane.effort);
+    efforts.set(e.lane.id, set);
+  }
   const infos = new Map<string, LaneInfo>();
   for (const [id, set] of models) {
     const model = set.size === 0 ? null : set.size === 1 ? [...set][0] : 'mixed';
-    infos.set(id, { role: roles.get(id) ?? null, model });
+    const eset = efforts.get(id);
+    const effort = !eset ? null : eset.size === 1 ? [...eset][0] : 'mixed';
+    infos.set(id, { role: roles.get(id) ?? null, model, effort });
   }
   inheritHelpers(events, infos);
   return infos;
@@ -73,7 +83,7 @@ function inheritHelpers(events: ActivityEvent[], infos: Map<string, LaneInfo>): 
     const parent = spawnerOf(events, e);
     const from = parent ? infos.get(parent) : undefined;
     if (!parent || !from) continue;
-    infos.set(e.lane.id, { role: from.role, model: from.model ?? own.model, parent });
+    infos.set(e.lane.id, { role: from.role, model: from.model ?? own.model, effort: from.effort ?? own.effort, parent });
   }
 }
 
@@ -115,7 +125,7 @@ export function doerLane(
 
 export function doerOf(lane: string | null, infos: Map<string, LaneInfo>): Doer {
   const info = lane ? infos.get(lane) : undefined;
-  return { role: info?.role ?? null, model: info?.model ?? null, lane };
+  return { role: info?.role ?? null, model: info?.model ?? null, lane, effort: info?.effort ?? null };
 }
 
 function liveSubagent(events: ActivityEvent[], at: string, session?: string): boolean {
