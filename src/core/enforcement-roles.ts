@@ -10,7 +10,7 @@ import { resolveProjectRoot } from './root-resolver.js';
 import { isDocPath } from './doc-paths.js';
 import { mutateJsonFileSync } from './lock-manager.js';
 import {
-  ARCHITECT_ROLE, ARCHITECT_ROLES, parseJsonLoose, ROLE_ENV, checkWrite, loadInProgressTasks, matchesTarget,
+  ARCHITECT_ROLE, ARCHITECT_ROLES, parseJsonLoose, ROLE_ENV, checkWrite, loadOpenTasks, matchesTarget,
   normalizeSlashes, toProjectRelative, worktreeTaskId,
   type EnforcementMode, type WriteCheckInput, type WriteCheckResult,
 } from './enforcement.js';
@@ -100,7 +100,7 @@ export function checkWorktreeEscape(input: WriteCheckInput, mainRoot: string): W
   const loc = resolveState(mainRoot);
   const inWorktrees = path.relative(loc.worktreesDir, path.resolve(input.cwd, input.filePath));
   if (!inWorktrees.startsWith('..') && !path.isAbsolute(inWorktrees)) return null;
-  const held = loadInProgressTasks(mainRoot).filter(
+  const held = loadOpenTasks(mainRoot).filter(
     (t) => holdsWorktree(mainRoot, t.id) && t.targetFiles.some((target) => matchesTarget(relPath, target)),
   );
   if (!held.length) return null;

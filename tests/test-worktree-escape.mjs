@@ -44,7 +44,7 @@ try {
 
   assert.notEqual(run(path.join(root, 'src', 'other.ts')).rule, 'worktree_escape', 'untargeted file');
   assert.notEqual(run(path.join(root, 'src', 'c.ts')).rule, 'worktree_escape', 'no worktree for t3');
-  assert.notEqual(run(path.join(root, 'src', 'd.ts')).rule, 'worktree_escape', 'task not in progress');
+  assert.equal(run(path.join(root, 'src', 'd.ts')).rule, 'worktree_escape', 'pending task with a worktree');
 
   assert.notEqual(run(path.join(root, 'src', 'a.ts'), 'warn', root).rule, 'worktree_escape', 'main session alone');
   const chat = (role, file = 'src/a.ts') => checkWrite({ filePath: path.join(root, file), toolName: 'Write', cwd: root, role });
