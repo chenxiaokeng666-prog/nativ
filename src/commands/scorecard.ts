@@ -1,5 +1,6 @@
 import path from 'node:path';
 import pc from 'picocolors';
+import { pmDigestSection } from '../modules/governance/index.js';
 import { resolveMainRoot } from '../modules/state/index.js';
 import { buildScorecard, type ScorecardOptions, type ScorecardResult } from '../modules/app/index.js';
 import { renderScorecard, renderTaskScore } from './scorecard-render.js';
@@ -12,9 +13,20 @@ function fail(message: string): void {
 export { buildScorecard };
 export type { ScorecardOptions, ScorecardResult };
 
+/** The PM section: approval rate, flags and score from the PM's digest decisions. */
+export function pmScorecardText(root: string): string {
+  return `PM score\n${pmDigestSection(root)}`;
+}
+
 /** `nativ scorecard`: first try, scope, cost and quality per role and model. */
-export function runScorecard(targetDirArg?: string, options: ScorecardOptions = {}): void {
+export function runScorecard(
+  targetDirArg?: string, options: ScorecardOptions & { pm?: boolean } = {},
+): void {
   const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
+  if (options.pm) {
+    console.log(pmScorecardText(root));
+    return;
+  }
   const result = buildScorecard(root, options);
   if ('error' in result) return fail(result.error);
   if (options.json) {

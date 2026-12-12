@@ -5,6 +5,7 @@ import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { parseJsonLoose } from './json-loose.js';
 import { redactSecrets } from './redact.js';
 import type { Decider } from './decider.js';
+import { pmScore, renderPmSection, type PmDecision } from '../modules/insights/index.js';
 
 /** nativ · Review digest store (design/agent-approvals.md#digest). Its lock is always taken last. */
 
@@ -151,6 +152,32 @@ export function listDigest(
   // Newest first; ids rise with time, so they break ties inside one millisecond.
   shown.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id.localeCompare(a.id));
   return { ok: true, value: { entries: shown, unread: all.filter(isUnread).length } };
+}
+
+/** PM decisions in the digest, oldest first, in the shape the PM score takes. */
+export function pmDecisionsFromDigest(entries: DigestEntry[]): PmDecision[] {
+  return entries
+    .filter((e) => e.decider.kind === 'agent' && e.decider.role === 'pm')
+    .reverse()
+    .map((e) => ({
+      kind: e.kind,
+      approved: e.decision !== 'rejected',
+      reason: e.reason,
+      milestone: e.taskId,
+      undone: e.undo.status === 'undone',
+    }));
+}
+
+/** The daily digest section: rate, flags, score and the three latest PM decisions. */
+export function pmDigestSection(root: string): string {
+  const res = listDigest(root);
+  if (!res.ok) return res.error;
+  const decisions = pmDecisionsFromDigest(res.value.entries);
+  const latest = res.value.entries
+    .filter((e) => e.decider.kind === 'agent' && e.decider.role === 'pm')
+    .slice(0, 3)
+    .map((e) => `  - ${e.decision} ${e.kind}: ${e.summary}`);
+  return [renderPmSection(pmScore(decisions)), ...latest].join('\n');
 }
 
 export function getDigestEntry(root: string, id: string): DigestResult<DigestEntry | undefined> {
