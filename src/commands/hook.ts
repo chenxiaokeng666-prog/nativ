@@ -27,6 +27,7 @@ import {
   detectDialect, formatHookAnswer, isDialect, isReadTool, normalizeHookInput, readTargets,
   type HookAnswer, type NormalizedHookInput,
 } from '../core/hooks/dialect.js';
+import { rawDenyReason, staticGuard, type StaticVerdict } from '../modules/state/index.js';
 import {
   emitSpawnEvent, emitViolationEvent, helperModelMessage, recordHelperViolation, readStdin,
 } from '../core/hooks/helper-model.js';
@@ -43,6 +44,8 @@ export interface HookCheckOptions {
   role?: string;
   /** The calling CLI; without it the payload picks the dialect. */
   cli?: string;
+  /** Replaces the static stage; tests use it to prove a throw denies. */
+  staticStage?: (payload: Record<string, unknown>) => StaticVerdict | null;
 }
 
 type Raw = Record<string, unknown>;
@@ -97,6 +100,8 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
     try {
       parsed = raw.trim() ? JSON.parse(raw) : null;
     } catch {
+      const reason = rawDenyReason(raw);
+      if (reason) return failClosed(reason, write);
       process.stderr.write('nativ hook check: stdin was not JSON; allowing.\n');
       return;
     }
@@ -114,6 +119,37 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
 
 // Every rule in order: stop flag, web, secret read, helper model, then file scope.
 async function decide(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
+  const verdict = runStaticStage(payload, options);
+  if (verdict?.kind === 'deny' || verdict?.kind === 'ask') return verdict;
+  const rest = await decideRest(payload, fallbackCwd, options);
+  // A static allow only stands when no later rule has something to say.
+  if (rest.kind === 'allow' && verdict?.kind === 'allow') return verdict;
+  return rest;
+}
+
+// A throw in the static stage denies; every other stage keeps failing open.
+function runStaticStage(payload: Raw, options: HookCheckOptions): StaticVerdict | null {
+  try {
+    return (options.staticStage ?? staticGuard)(payload);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    process.exitCode = 2;
+    process.stderr.write(`nativ hook check: static guard failed (${why}); denying.\n`);
+    return { kind: 'deny', reason: 'The nativ static guard failed, so the call is denied.' };
+  }
+}
+
+function failClosed(reason: string, write: (text: string) => void): void {
+  process.exitCode = 2;
+  process.stderr.write(`nativ hook check: ${reason}\n`);
+  write(JSON.stringify(formatDenyJson(reason)));
+}
+
+const formatDenyJson = (reason: string): object => ({
+  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
+});
+
+async function decideRest(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
   const early = stopReason(payload, fallbackCwd) ?? webReason(payload, fallbackCwd)
     ?? secretReason(payload, fallbackCwd) ?? readSecretReason(payload, fallbackCwd, options)
     ?? stateShellReason(payload, fallbackCwd, options);

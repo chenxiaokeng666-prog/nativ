@@ -27,6 +27,7 @@
         "src/core/decider.ts",
         "src/core/identity.ts",
         "src/core/hooks/dialect.ts",
+        "src/core/hooks/static-guard.ts",
         "src/core/hooks/tool-names.ts",
         "src/scanner/**",
         "src/modules/state/**"

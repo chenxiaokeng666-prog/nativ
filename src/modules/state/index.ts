@@ -17,3 +17,4 @@ export { resolveGitHead } from '../../core/git-head.js';
 export * from './role-guides.js';
 export * from './project-id.js';
 export * from './project-registry.js';
+export * from '../../core/hooks/static-guard.js';
