@@ -67,12 +67,23 @@ const ASSIGNABLE_IDS = [
   'database-agent', 'backend-agent', 'frontend-agent', 'qa-agent',
 ];
 
+// Literal copy of PM_ONLY_VERBS (caller.ts); a test keeps the two equal, as this file has no imports.
+const PM_ROW_VERBS = [
+  'decide', 'task answer', 'escalation settle', 'card open',
+  'skills map', 'parts on', 'parts off', 'release prepare',
+];
+
+function verbsOf(id: string): readonly string[] {
+  if (id === 'architect') return ['plan edit', 'escalation resolve'];
+  return id === 'pm' ? PM_ROW_VERBS : [];
+}
+
 function makeEntry(id: string, kind: RoleKind, aliasOf?: string): RoleEntry {
   const entry: RoleEntry = {
     id,
     kind,
     agentFile: AGENT_FILES[id] ?? null,
-    verbs: id === 'architect' ? ['plan edit', 'escalation resolve'] : [],
+    verbs: verbsOf(id),
     writeScope: WRITE_SCOPES[id] ?? 'targetFiles',
     studioLabel: kind === 'harness' ? STUDIO_LABELS[id] : null,
     lane: id === 'pm' ? 'main' : LANE_IDS.includes(id) ? id : null,
