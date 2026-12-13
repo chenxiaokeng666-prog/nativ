@@ -184,6 +184,7 @@
         "src/core/packs/**",
         "src/core/human-gate.ts",
         "src/core/verify-timeout.ts",
+        "src/core/test-timings.ts",
         "src/core/milestone-archive.ts",
         "src/governor/circuit-breaker.ts",
         "src/governor/test-integrity.ts",
