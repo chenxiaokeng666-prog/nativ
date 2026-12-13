@@ -174,7 +174,6 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
   const where = resolveState(targetDir).stateDir;
   say(pc.dim(`State directory: ${where}`));
   ensureSubagentsDir(targetDir);
-  ensureSubagentsDir(targetDir);
 
   const timestamp = new Date().toISOString();
 

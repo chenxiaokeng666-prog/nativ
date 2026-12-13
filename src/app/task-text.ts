@@ -1,5 +1,5 @@
-// Text for the task actions, shared by the CLI and the MCP tools. Pure: it builds lines,
-// the caller prints them and sets the exit code from `failed`.
+// Text for the task actions, shared by the CLI and the MCP tools. It builds lines, the caller
+// prints them and sets the exit code from `failed`. Only renderStart and takeInboxLines touch disk.
 import fs from 'node:fs';
 import pc from 'picocolors';
 import { inboxAgentKey, takeInboxMessages } from '../modules/governance/index.js';

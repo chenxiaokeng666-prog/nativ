@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { ensureProjectId, readProjectId, replaceProjectId } from './project-id.js';
+import { ensureProjectId, replaceProjectId } from './project-id.js';
 import { checkProject, copyRefusal, registerProject } from './project-registry.js';
 import { resolveStateHome } from './state-home.js';
 import { LEGACY_DIRS } from './state-names.js';
@@ -46,7 +46,6 @@ export function bootstrapState(opts: BootstrapOptions): BootstrapResult {
   if (opts.newId) {
     return finish(home, root, replaceProjectId(root), 'new');
   }
-  const hadId = readProjectId(root) !== null;
   const id = ensureProjectId(root);
   const check = checkProject(home, id, root);
   if (check.status === 'copy' && !opts.adopt) throw new Error(copyRefusal(check.oldRoot));
@@ -57,6 +56,5 @@ export function bootstrapState(opts: BootstrapOptions): BootstrapResult {
     if (!opts.confirm) throw new Error('--adopt needs --confirm <id> with the typed project id.');
     if (opts.confirm !== id) throw new Error('The confirm value does not match the project id.');
   }
-  const status = check.status === 'new' && hadId ? 'new' : check.status;
-  return finish(home, root, id, status);
+  return finish(home, root, id, check.status);
 }
