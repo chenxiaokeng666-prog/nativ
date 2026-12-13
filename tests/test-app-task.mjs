@@ -80,7 +80,7 @@ assert.equal(readPlan(addDir).milestones[0].tasks.length, 2, 'refused adds write
 const dir = makeProject([
   task('task-01', { verificationCommand: 'node -e 0' }),
   task('task-02', { dependencies: ['task-01'] }),
-  task('task-03', { verificationCommand: 'node -e process.exit(1)' }),
+  task('task-03', { verificationCommand: 'node -e "process.exit(1)"' }),
 ]);
 const missing = await silent(() => startTask({ taskId: 'nope', root: dir }, deps));
 assert.deepEqual([missing.ok, missing.code], [false, 'not_found']);
