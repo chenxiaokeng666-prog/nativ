@@ -4,10 +4,11 @@ import { spawn } from 'node:child_process';
 import { assertJobId } from './job-worker.js';
 import { jobLogPath, updateJob, type JobRecord } from './job-store.js';
 
-export function startDetached(job: JobRecord, opts: { entry: string; jobsDir: string }): number {
+export function startDetached(job: JobRecord, opts: { entry: string; jobsDir: string; cwd?: string }): number {
   assertJobId(job.id);
   const log = fs.openSync(jobLogPath(opts.jobsDir, job.id), 'a');
   const child = spawn(process.execPath, [opts.entry, 'job', 'run', job.id], {
+    cwd: opts.cwd,
     detached: true,
     stdio: ['ignore', log, log],
     windowsHide: true,

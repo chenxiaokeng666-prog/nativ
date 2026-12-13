@@ -204,7 +204,7 @@ const tests = {
     const config = JSON.parse(fs.readFileSync(path.join(dir, '.nativ', 'config.json'), 'utf8'));
     assert.deepEqual(config, { keep: 1, regressionCommand: 'node pass.cjs' });
     assert.equal(archive(dir, 'm2', '--summary', 'x').code, 0);
-    assert.equal(runs(dir), 2);
+    assert.equal(runs(dir), 1); // same commit: the passed job is reused
   },
 
   'several milestones run the suite once'() {

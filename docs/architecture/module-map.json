@@ -187,6 +187,7 @@
         "src/core/verify-timeout.ts",
         "src/core/test-timings.ts",
         "src/core/milestone-archive.ts",
+        "src/core/archive-job.ts",
         "src/governor/circuit-breaker.ts",
         "src/governor/test-integrity.ts",
         "src/modules/gate/**"

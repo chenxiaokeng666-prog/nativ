@@ -10,9 +10,9 @@ import { resolveState, statePath } from '../modules/state/index.js';
 import { settingsWrite } from '../modules/settings/index.js';
 import { loadSettings } from './settings/load.js';
 import { SETTINGS_DEFAULTS } from './settings/schema.js';
-import { resolveVerifyTimeout, isTimeout, type VerifyTimeout } from './verify-timeout.js';
-import { executeVerification } from './verifier/executor.js';
-import { digestOutput } from './verifier/output-digest.js';
+import { resolveVerifyTimeout, type VerifyTimeout } from './verify-timeout.js';
+import { runSuite } from './archive-job.js';
+import type { JobRecord } from './jobs/job-store.js';
 import { pruneEvents } from './activity/event-log.js';
 import { readCoveredThrough, refreshRollup } from './scorecard/rollup.js';
 import type { ScoreTask } from './scorecard/types.js';
@@ -37,6 +37,12 @@ export interface ArchiveDeps {
   readBack?: (file: string) => string;
   save?: (planPath: string, plan: MasterPlan) => boolean;
   remove?: (file: string) => void;
+  /** Suite job seams: start the worker, probe a pid, poll gap, wait cap, job id report. */
+  start?: (job: JobRecord, jobsDir: string) => void | Promise<void>;
+  isAlive?: (pid: number) => boolean;
+  pollMs?: number;
+  waitMs?: number;
+  onJob?: (id: string) => void;
 }
 
 export interface ArchiveRequest {
@@ -211,15 +217,6 @@ function assertRequest(ids: string[], summaries: Record<string, string>): void {
   }
 }
 
-/** Runs the suite; true when it was killed for running past its limit. */
-async function runSuite(command: string, targetDir: string, limit: VerifyTimeout): Promise<boolean> {
-  const result = await executeVerification(command, targetDir, limit.ms);
-  if (result.success) return false;
-  if (isTimeout(result.error)) return true;
-  const detail = digestOutput(`${result.stdout}\n${result.stderr}`.trim(), 15);
-  throw new ArchiveRefusal(`The test suite failed: ${result.error ?? command}\n${detail}`);
-}
-
 /** The archive suite limit: --timeout, then verify.timeoutMs, else checks.archiveSuiteMinutes. */
 export function suiteLimit(targetDir: string, suite: string, override?: number): VerifyTimeout {
   const limit = resolveVerifyTimeout(targetDir, { verificationCommand: suite }, override);
@@ -378,7 +375,7 @@ export async function archiveMilestones(
 
   // The lock stays free during the long suite, so everything is checked again once it is held.
   const limit = suiteLimit(targetDir, suite, request.timeout);
-  if (await runSuite(suite, request.cwd ?? targetDir, limit)) {
+  if (await runSuite(suite, request.cwd ?? targetDir, targetDir, limit, deps)) {
     return { archived: [], activeMilestoneId: before.activeMilestoneId, commit, warnings: [], timedOut: limit };
   }
   const result = await withFileLock(planPath, () => {
