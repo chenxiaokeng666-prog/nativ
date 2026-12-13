@@ -26,7 +26,7 @@ const template = (rel) => fs.readFileSync(path.join(TEMPLATES, ...rel.split('/')
 function freshProject() {
   const root = tmp('nativ-update-test-');
   write(root, 'package.json', JSON.stringify({ name: 'demo', version: '1.0.0' }));
-  assert.equal(nativ(root, 'init', root, '--project-files').status, 0);
+  assert.equal(nativ(root, 'init', root, '--project-files', '--legacy-state').status, 0);
   assert.equal(nativ(root, 'setup', root, '--project-files', '--command', `node ${CLI.replace(/\\/g, '/')}`).status, 0);
   return root;
 }
@@ -251,7 +251,7 @@ const line = (out, rel) => out.split('\n').find((l) => l.includes(rel)) ?? '';
 {
   const root = tmp('nativ-update-nofiles-');
   write(root, 'package.json', JSON.stringify({ name: 'demo', version: '1.0.0' }));
-  assert.equal(nativ(root, 'init', root).status, 0);
+  assert.equal(nativ(root, 'init', root, '--legacy-state').status, 0);
   assert.equal(nativ(root, 'update', root).status, 0);
   for (const rel of ['.mcp.json', '.claude', 'CLAUDE.md']) assert.ok(!exists(root, rel), `update must not create ${rel}`);
   fs.rmSync(root, { recursive: true, force: true });
