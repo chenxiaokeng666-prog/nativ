@@ -14,7 +14,7 @@ import { EVENT_LOG_VERSION } from '../activity/event-types.js';
 import { getDigestEntry, markUndone, type DigestEntry, type DigestResult } from '../review-digest.js';
 import type { ReviewState } from '../decider.js';
 import { planChange } from './undo-plan.js';
-import { restoreKinds } from '../release-classify.js';
+import { restoreKinds, type ArchiveUpdater } from '../release-classify.js';
 import type { MasterPlan, MasterPlanTask } from '../../scanner/types.js';
 
 /**
@@ -152,7 +152,7 @@ export type StyleUndoer = (
   root: string, rule: string, applied: string | undefined, reset: (rec: Json) => void,
 ) => string | null;
 export type ContractUndoer = (root: string, before: Json) => string | null;
-interface Registry { style?: StyleUndoer; contract?: ContractUndoer }
+interface Registry { style?: StyleUndoer; contract?: ContractUndoer; archive?: ArchiveUpdater }
 
 // The contracts part registers these, so core never imports it.
 const registry: Registry = {};
@@ -168,9 +168,14 @@ function neededUndoer(entry: DigestEntry, before: Json): keyof Registry | null {
   return null;
 }
 
+function classifyUndo(root: string, before: Json): string | null {
+  if (!registry.archive) return 'Undoing a release classify needs the archive writer registered.';
+  return restoreKinds(root, before.changes ?? [], registry.archive);
+}
+
 const UNDOERS: Record<DigestEntry['kind'], Undoer> = {
   lesson: (r, e) => lesson(r, e),
-  plan_change: (r, e, b) => (b.op === 'release-classify' ? restoreKinds(r, b.changes ?? []) : planChange(r, e, b)),
+  plan_change: (r, e, b) => (b.op === 'release-classify' ? classifyUndo(r, b) : planChange(r, e, b)),
   style,
   escalation,
   task_add: (r, e) => taskAdd(r, e),

@@ -7,7 +7,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = (rel) => import(pathToFileURL(path.join(repoRoot, 'dist', rel)).href);
-const { classifyTasks } = await load('core/release-classify.js');
+const { classifyTasks: classify } = await load('core/release-classify.js');
+const { updateArchivedTasks } = await load('modules/gate/index.js');
+const { registerUndoer } = await load('modules/governance/index.js');
+registerUndoer('archive', updateArchivedTasks);
+const classifyTasks = (root, ids, kind) => classify(root, ids, kind, updateArchivedTasks);
 const { statePath, resolveState } = await load('modules/state/index.js');
 const { planStore } = await load('modules/plan/index.js');
 const { listDigest } = await load('modules/governance/index.js');

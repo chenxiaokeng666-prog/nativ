@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseJsonLoose } from './enforcement.js';
-import { loadPlan, withFileLock, writeJsonAtomicSync } from './lock-manager.js';
+import { loadPlan, withFileLock, withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { planStore } from '../modules/plan/index.js';
 import { isSettled } from './plan-status.js';
 import { resolveMainRoot } from './root-resolver.js';
@@ -116,6 +116,27 @@ export function withArchivedAsDone(plan: MasterPlan): MasterPlan {
 const planPathOf = (targetDir: string) => planStore.planStorePath(targetDir);
 const archiveFile = (targetDir: string, id: string) =>
   path.join(statePath(resolveState(targetDir), 'archiveDir'), `${id}.json`);
+/**
+ * Runs mutate on an archive's tasks under the file lock; returning false skips the write.
+ * Throws when the archive cannot be read.
+ */
+export function updateArchivedTasks(
+  root: string, milestoneId: string, mutate: (tasks: MasterPlanTask[]) => boolean | void,
+): void {
+  assertSafeId(milestoneId);
+  const file = archiveFile(root, milestoneId);
+  withFileLockSync(file, () => {
+    let doc: { tasks?: MasterPlanTask[] };
+    try {
+      doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (err: any) {
+      throw new Error(`The archive of ${milestoneId} cannot be read: ${err?.message}`);
+    }
+    if (mutate(doc.tasks ?? []) === false) return;
+    writeJsonAtomicSync(file, doc);
+  });
+}
+
 const configFile = (targetDir: string) => settingsWrite.projectConfigPath(targetDir);
 // The default plan save goes through the plan owner; tests swap it through deps.save.
 const ownerSave = (targetDir: string) =>
