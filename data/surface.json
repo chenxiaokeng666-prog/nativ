@@ -404,6 +404,49 @@
       ]
     },
     {
+      "name": "job",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "job list",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "job run",
+      "aliases": [],
+      "arguments": [
+        "id"
+      ],
+      "options": []
+    },
+    {
+      "name": "job status",
+      "aliases": [],
+      "arguments": [
+        "id"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "job wait",
+      "aliases": [],
+      "arguments": [
+        "id"
+      ],
+      "options": [
+        "--json",
+        "--timeout <seconds>"
+      ]
+    },
+    {
       "name": "learn",
       "aliases": [],
       "arguments": [],

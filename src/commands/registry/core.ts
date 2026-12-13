@@ -39,6 +39,7 @@ export const CORE_GROUPS: GroupSpec[] = [
   { name: 'checks', description: 'Suggest verification checks from detected check packs' },
   { name: 'eval', description: 'Human ratings that check how far the judge can be trusted' },
   { name: 'skills', description: 'Skills found for this project and which files they match' },
+  { name: 'job', description: 'Background check jobs: run, status, wait and list' },
   { name: 'release', description: 'Plan the next version and changelog from completed tasks' },
 ];
 
@@ -209,6 +210,29 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       { flags: '--full', help: 'With --json, include every milestone task and per-task telemetry' },
     ],
     load: async () => (await import('../status.js')).runStatus as Fn,
+  }),
+  record({
+    id: 'job.run', path: ['job', 'run'], usage: 'run <id>',
+    description: 'Internal: run one queued check job (started by nativ itself)',
+    load: async () => (await import('../job.js')).runJobRun as Fn,
+  }),
+  record({
+    id: 'job.status', path: ['job', 'status'], usage: 'status <id>',
+    description: 'Show a job: status, commit, task, age and the last log lines',
+    options: [JSON_RESULT],
+    load: async () => (await import('../job.js')).runJobStatus as Fn,
+  }),
+  record({
+    id: 'job.wait', path: ['job', 'wait'], usage: 'wait <id>',
+    description: 'Wait for a job to finish (exit 0 passed, 1 failed or lost, 2 still running)',
+    options: [{ flags: '--timeout <seconds>', help: 'Stop waiting after this many seconds' }, JSON_RESULT],
+    load: async () => (await import('../job.js')).runJobWait as Fn,
+  }),
+  record({
+    id: 'job.list', path: ['job', 'list'], usage: 'list',
+    description: 'List jobs, newest first',
+    options: [JSON_RESULT],
+    load: async () => (await import('../job.js')).runJobList as Fn,
   }),
   record({
     id: 'release.plan', path: ['release', 'plan'], usage: 'plan [targetDir]',

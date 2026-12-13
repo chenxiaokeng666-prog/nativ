@@ -68,5 +68,41 @@ for (let i = 0; i < 60 && !fs.existsSync(marker); i++) await new Promise((r) => 
 assert.ok(fs.existsSync(marker), 'detached worker finished after parent was killed');
 assert.ok(readJob(jobsDir, det.id).pid > 0);
 assert.equal(typeof startDetached, 'function');
+
+// Handlers: status, wait and list on stored jobs.
+const { runJobStatus, runJobWait, runJobList } = await import('../dist/commands/job.js');
+const { updateJob } = await import('../dist/modules/gate/index.js');
+const quiet = async (fn) => {
+  const log = console.log; const err = console.error; const out = [];
+  console.log = (...a) => out.push(a.join(' ')); console.error = (...a) => out.push(a.join(' '));
+  process.exitCode = 0;
+  try { await fn(); } finally { console.log = log; console.error = err; }
+  const code = process.exitCode; process.exitCode = 0;
+  return { code, text: out.join('\n') };
+};
+const jd = fs.mkdtempSync(path.join(os.tmpdir(), 'job-cmd-'));
+const mkj = () => createJob(jd, { root: jd, command: 'x', commit: 'abc12345', fingerprint: 'f', timeoutMs: 1 });
+const opts = { jobsDir: jd, pollMs: 10, isAlive: () => true };
+const jp = updateJob(jd, mkj().id, { status: 'passed', exitCode: 0 });
+const jf = updateJob(jd, mkj().id, { status: 'failed', exitCode: 2 });
+const jr = updateJob(jd, mkj().id, { status: 'running', pid: 1, heartbeatAt: Date.now() });
+const jl = updateJob(jd, mkj().id, { status: 'running', pid: 1, heartbeatAt: Date.now() });
+const dead = { ...opts, isAlive: (p) => p !== 1 || false };
+assert.equal((await quiet(() => runJobWait(jp.id, opts))).code, 0);
+assert.equal((await quiet(() => runJobWait(jf.id, opts))).code, 1);
+const to = await quiet(() => runJobWait(jr.id, { ...opts, timeout: '0.05' }));
+assert.equal(to.code, 2);
+assert.equal(readJob(jd, jr.id).status, 'running');
+const lost = await quiet(() => runJobWait(jl.id, dead));
+assert.equal(lost.code, 1);
+assert.match(lost.text, /stopped without a result/);
+const st = await quiet(() => runJobStatus(jp.id, { ...opts, json: true }));
+assert.equal(JSON.parse(st.text).status, 'passed');
+const nope = await quiet(() => runJobStatus('jnope1', opts));
+assert.equal(nope.code, 1);
+assert.equal(nope.text.split('\n').length, 1);
+const ls = await quiet(() => runJobList({ ...opts, json: true }));
+assert.equal(JSON.parse(ls.text).length, 4);
+fs.rmSync(jd, { recursive: true, force: true });
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('job-worker ok');
