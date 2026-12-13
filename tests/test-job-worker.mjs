@@ -39,6 +39,29 @@ await new Promise((r) => setTimeout(r, 200));
 assert.ok(readJob(jobsDir, hb.id).heartbeatAt > t1);
 await first;
 
+// A queued job keeps its heartbeat while a live owner holds the lock.
+const lockFile = jobLockPath(home);
+fs.mkdirSync(home, { recursive: true });
+fs.writeFileSync(lockFile, JSON.stringify({ pid: 999999, jobId: 'jother' }));
+const qj = mk(q('0'));
+const waiting = runJob(qj.id, { ...deps, isAlive: () => true });
+await new Promise((r) => setTimeout(r, 250));
+const q1 = readJob(jobsDir, qj.id).heartbeatAt;
+await new Promise((r) => setTimeout(r, 200));
+const q2 = readJob(jobsDir, qj.id);
+assert.equal(q2.status, 'queued');
+assert.ok(q2.heartbeatAt > q1);
+fs.rmSync(lockFile, { force: true });
+assert.equal((await waiting).status, 'passed');
+
+// A waiting job whose heartbeat stopped reads as lost, by stale beat or by dead pid.
+const { effectiveStatus } = await import('../dist/core/jobs/job-store.js');
+const stale = { ...readJob(jobsDir, qj.id), status: 'queued', pid: null, heartbeatAt: 1 };
+assert.equal(effectiveStatus(stale, Date.now(), () => true), 'lost');
+const deadPid = { ...stale, pid: 4242, heartbeatAt: Date.now() };
+assert.equal(effectiveStatus(deadPid, Date.now(), () => false), 'lost');
+assert.equal(effectiveStatus(deadPid, Date.now(), () => true), 'queued');
+
 await assert.rejects(runJob('../evil', deps), /Invalid job id/);
 
 // Detached: a parent script starts the worker, then is killed; the result still lands.
