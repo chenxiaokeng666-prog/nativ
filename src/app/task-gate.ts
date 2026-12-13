@@ -1,19 +1,24 @@
 // The completion gate: test integrity, verification and their events.
+import fs from 'node:fs';
 import path from 'node:path';
-import { resolveMainRoot } from '../modules/state/index.js';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
 import type { MasterPlanTask } from '../modules/state/index.js';
 import { resolveActiveProfileSettings } from '../modules/settings/index.js';
 import { resolveAgentId } from '../modules/plan/index.js';
 import {
   CircuitBreaker, TestIntegrityGuard, runTaskVerification, evaluateSkip, digestFailure,
-  resolveVerifyTimeout, formatDuration, isTimeout, extractCodes,
+  resolveVerifyTimeout, formatDuration, isTimeout, extractCodes, runsFullSuite,
+  submitJob, startDetached, readJob, effectiveStatus, jobLogPath, treeFingerprint, pidAlive,
 } from '../modules/gate/index.js';
 import type { VerificationResult } from '../modules/gate/index.js';
 import { recordGateResult } from '../modules/governance/index.js';
 import { appendEvent, attemptFacts, cleanText, cleanPath, readEvents } from '../modules/insights/index.js';
 import type { VerifyData, ActivityEvent } from '../modules/insights/index.js';
 import { undoLesson, recordDelivery } from '../modules/learning/index.js';
-import { CompleteInput, VerificationNote, CompleteInfo, CompleteResult, VerifyFailure } from './task-shared.js';
+import type { VerifyTimeout, JobRecord } from '../modules/gate/index.js';
+import { GateJobDeps, CompleteInput, VerificationNote, CompleteInfo, CompleteResult, VerifyFailure } from './task-shared.js';
 import { blockTask } from './task-block.js';
 
 /** A check killed by a signal within seconds ran no test, so it is not the code's fault. */
@@ -163,7 +168,9 @@ export async function runGate(
   const profile = resolveActiveProfileSettings(resolveMainRoot(path.resolve(input.root)));
   const limit = resolveVerifyTimeout(targetDir, task, input.timeout);
   emitAttempt(targetDir, taskId, 'start');
-  const vResult = await runTaskVerification(task, { cwd: workDir, timeout: limit.ms, isolation: input.isolation });
+  const ran = await runCheck(input, task, workDir, targetDir, limit);
+  if ('stop' in ran) return ran;
+  const vResult = ran.vResult;
   emitAttempt(targetDir, taskId, 'finish');
   const timedOut = !vResult.success && isTimeout(vResult.error);
   await emitVerifyEvent(targetDir, taskId, vResult);
@@ -197,6 +204,82 @@ export async function runGate(
     command: task.verificationCommand, warnings: vResult.warnings ?? [],
   };
   return { vResult, note };
+}
+
+type Ran = { vResult: VerificationResult } | { stop: CompleteResult };
+
+const CLI_ENTRY = fileURLToPath(new URL('../../bin/cli.js', import.meta.url));
+const POLL_MS = 1000;
+const WAIT_SLACK_MS = 120_000;
+
+function startWorker(job: JobRecord, jobsDir: string): void {
+  startDetached(job, { entry: CLI_ENTRY, jobsDir });
+}
+
+function headCommit(dir: string): string {
+  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+}
+
+function jobResult(command: string, jobsDir: string, id: string): VerificationResult {
+  const job = readJob(jobsDir, id)!;
+  const logFile = jobLogPath(jobsDir, id);
+  const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+  const success = job.status === 'passed';
+  const durationMs = (job.finishedAt ?? Date.now()) - (job.startedAt ?? job.createdAt);
+  const result: VerificationResult = {
+    command, durationMs, exitCode: job.exitCode ?? 1, stdout: log, stderr: '', success,
+  };
+  if (success || !log.includes('[timeout]')) return result;
+  return { ...result, error: `Command timed out after ${job.timeoutMs}ms`, cause: 'timeout' };
+}
+
+async function pollJob(jobsDir: string, id: string, deadline: number, deps: GateJobDeps) {
+  const isAlive = deps.isAlive ?? pidAlive;
+  for (;;) {
+    const status = effectiveStatus(readJob(jobsDir, id)!, Date.now(), isAlive);
+    if (status === 'passed' || status === 'failed' || status === 'lost') return status;
+    if (Date.now() >= deadline) return 'pending';
+    await new Promise((r) => setTimeout(r, deps.pollMs ?? POLL_MS));
+  }
+}
+
+/** Runs a full-suite check as a background job: joins, reuses or starts one, then waits. */
+async function runJobCheck(
+  input: CompleteInput, task: MasterPlanTask, workDir: string, targetDir: string, limit: VerifyTimeout,
+): Promise<Ran> {
+  const deps = input.jobDeps ?? {};
+  const command = task.verificationCommand!;
+  const jobsDir = statePath(resolveState(targetDir), 'jobsDir');
+  const submitted = submitJob({
+    root: workDir, taskId: task.id, command, jobsDir, timeoutMs: limit.ms,
+    commit: headCommit(workDir),
+    fingerprint: treeFingerprint(workDir, task.targetFiles),
+    isAlive: deps.isAlive,
+  });
+  const job = submitted.job;
+  if (!submitted.joined && !submitted.reused) await (deps.start ?? startWorker)(job, jobsDir);
+  const deadline = Date.now() + (input.waitMs ?? limit.ms + WAIT_SLACK_MS);
+  const status = await pollJob(jobsDir, job.id, deadline, deps);
+  if (status === 'pending') {
+    const reason = `Check still running as job ${job.id}. Not counted as an attempt. ` +
+      `Run \`nativ task complete ${task.id}\` again to join it.`;
+    return { stop: { ok: false, code: 'pending', pending: true, jobId: job.id, reason } };
+  }
+  if (status === 'lost') {
+    const reason = `Check job ${job.id} stopped without a result. Not counted as an attempt. ` +
+      `Run \`nativ task complete ${task.id}\` again to start a new check.`;
+    return { stop: { ok: false, code: 'job_lost', jobId: job.id, reason } };
+  }
+  return { vResult: jobResult(command, jobsDir, job.id) };
+}
+
+async function runCheck(
+  input: CompleteInput, task: MasterPlanTask, workDir: string, targetDir: string, limit: VerifyTimeout,
+): Promise<Ran> {
+  const isFull = input.jobDeps?.isFullSuite ?? runsFullSuite;
+  if (isFull(task.verificationCommand)) return runJobCheck(input, task, workDir, targetDir, limit);
+  const opts = { cwd: workDir, timeout: limit.ms, isolation: input.isolation };
+  return { vResult: await runTaskVerification(task, opts) };
 }
 
 async function verifyFailed(
