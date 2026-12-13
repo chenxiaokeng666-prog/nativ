@@ -1,7 +1,9 @@
 // nativ migrate: --dry-run, --copy, --verify, and the human-only --remove-old.
 import path from 'node:path';
 import pc from 'picocolors';
-import { migrateDryRun, migrateCopy, migrateVerify, migrateAuto, planRemoveOld, applyRemoveOld } from '../modules/app/index.js';
+import {
+  migrateDryRun, migrateCopy, migrateVerify, migrateAuto, planRemoveOld, applyRemoveOld,
+} from '../modules/app/index.js';
 import readline from 'node:readline/promises';
 import { refuseHeadless } from '../modules/gate/index.js';
 
