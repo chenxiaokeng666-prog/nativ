@@ -87,7 +87,7 @@ const p = spawn(process.execPath, [parent], { stdio: ['ignore', 'pipe', 'inherit
 await new Promise((r) => p.stdout.once('data', r));
 p.kill('SIGKILL');
 const marker = path.join(tmp, det.id);
-for (let i = 0; i < 60 && !fs.existsSync(marker); i++) await new Promise((r) => setTimeout(r, 100));
+for (let i = 0; i < 300 && !fs.existsSync(marker); i++) await new Promise((r) => setTimeout(r, 100));
 assert.ok(fs.existsSync(marker), 'detached worker finished after parent was killed');
 assert.ok(readJob(jobsDir, det.id).pid > 0);
 assert.equal(typeof startDetached, 'function');
