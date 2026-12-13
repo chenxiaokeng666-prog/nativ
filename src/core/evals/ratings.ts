@@ -31,7 +31,17 @@ export const ratingsPath = (root: string): string =>
 export function loadRatings(root: string): Rating[] {
   const file = ratingsPath(root);
   if (!fs.existsSync(file)) return [];
-  return JSON.parse(fs.readFileSync(file, 'utf8')).ratings as Rating[];
+  const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { ratings?: unknown };
+  const list = parsed?.ratings;
+  if (!Array.isArray(list) || !list.every(isRating)) {
+    throw new Error(`${file} is not a valid ratings file: expected { "ratings": [...] }`);
+  }
+  return list;
+}
+
+function isRating(r: unknown): r is Rating {
+  const x = r as Partial<Rating> | null;
+  return typeof x?.taskId === 'string' && typeof x.score === 'number' && typeof x.at === 'string';
 }
 
 export function addRating(root: string, taskId: string, score: number, note?: string): Rating {
@@ -92,6 +102,6 @@ export function calibration(ratings: Rating[], judgements: Judgement[]): Calibra
     pairs: paired.length,
     meanAbsDiff,
     rankCorrelation: pearson(ranks(human), ranks(model)),
-    calibrated: ratings.length >= MIN_RATINGS,
+    calibrated: paired.length >= MIN_RATINGS,
   };
 }

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  addRating, loadRatings, calibration, MIN_RATINGS,
+  addRating, loadRatings, calibration, MIN_RATINGS, ratingsPath,
 } from '../src/core/evals/ratings.js';
 import { runEvalRate } from '../src/commands/eval.js';
 
@@ -36,6 +36,18 @@ const flip = calibration(humans, ids.map((id, i) => judged(id, 5 - (i % 5))));
 assert.ok(flip.rankCorrelation < 0);
 const none = calibration([], []);
 assert.equal(none.rankCorrelation, null);
+
+const lonely = Array.from({ length: MIN_RATINGS }, (_, i) => rate(`u${i}`, 3));
+assert.equal(calibration(lonely, []).calibrated, false, 'unjudged ratings do not calibrate');
+const mixed = calibration([...humans, ...lonely], ids.map((id, i) => judged(id, (i % 5) + 1)));
+assert.equal(mixed.calibrated, true);
+
+const bad = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-badrate-'));
+fs.mkdirSync(path.join(bad, '.ai'));
+const badFile = ratingsPath(bad);
+fs.mkdirSync(path.dirname(badFile), { recursive: true });
+fs.writeFileSync(badFile, JSON.stringify({ ratings: 'nope' }));
+assert.throws(() => loadRatings(bad), /ratings\.json/);
 
 process.exitCode = 0;
 await runEvalRate('task-9', '3', root, { interactive: false });

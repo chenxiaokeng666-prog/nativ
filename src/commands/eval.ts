@@ -6,6 +6,7 @@ import { completeWithChain } from '../modules/execution/index.js';
 import { resolveRole } from '../modules/settings/index.js';
 import {
   addRating, loadRatings, loadJudgements, calibration, runJudge,
+  inSample, DEFAULT_SAMPLE_RATE,
 } from '../modules/governance/index.js';
 import type { JudgeDeps, JudgeTask } from '../modules/governance/index.js';
 
@@ -71,12 +72,17 @@ export async function runEvalJudge(
   targetDirArg?: string, options: EvalJudgeOptions = {}, deps?: JudgeDeps,
 ) {
   const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
-  const rate = Number(options.rate ?? '0.2');
+  const rate = Number(options.rate ?? DEFAULT_SAMPLE_RATE);
   if (!(rate >= 0 && rate <= 1)) return fail('--rate must be a fraction from 0 to 1');
   try {
-    const all = await runJudge(root, doneTasks(root), deps ?? defaultJudgeDeps(root), rate);
+    const tasks = doneTasks(root);
+    const all = await runJudge(root, tasks, deps ?? defaultJudgeDeps(root), rate);
     const judged = all.filter((j) => j.status === 'judged').length;
     console.log(`Judged ${judged} tasks, ${all.length - judged} not measured`);
+    const done = new Set(all.map((j) => j.taskId));
+    if (tasks.some((t) => inSample(t.id, rate) && !done.has(t.id))) {
+      console.log('Stopped early: a usage limit or missing login ended the run; run it again later.');
+    }
   } catch (err) {
     return fail((err as Error).message);
   }
