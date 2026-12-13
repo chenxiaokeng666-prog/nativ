@@ -43,7 +43,7 @@ const bump = `require('fs').appendFileSync('runs.txt','x')`;
 const slow = (ms) => cmd(`${bump};setTimeout(()=>{},${ms})`);
 
 writePlan([
-  task('conc', slow(600)), task('wait', slow(1500)), task('bad', cmd(`console.log('MARKER-BAD');process.exit(2)`)),
+  task('conc', slow(600)), task('wait', slow(1500)), task('zero', slow(1400)), task('bad', cmd(`console.log('MARKER-BAD');process.exit(2)`)),
   task('lost', slow(10)), task('inline', `node -e "${bump}"`),
 ]);
 git('add', '-A');
@@ -94,6 +94,18 @@ assert.equal(statusOf('wait'), 'in_progress');
 const joined = await complete('wait');
 assert.equal(joined.ok, true, JSON.stringify(joined));
 assert.equal(starts, 3);
+
+// waitMs 0 (--no-wait): pending at once with a job id; the next complete joins it.
+const startsBeforeZero = starts;
+const zero = await complete('zero', { waitMs: 0 });
+assert.equal(zero.code, 'pending');
+assert.equal(zero.pending, true);
+assert.ok(zero.jobId);
+assert.equal(statusOf('zero'), 'in_progress');
+assert.equal(starts, startsBeforeZero + 1);
+const zeroJoined = await complete('zero');
+assert.equal(zeroJoined.ok, true, JSON.stringify(zeroJoined));
+assert.equal(starts, startsBeforeZero + 1);
 
 // Failed job: one failure with the log digest, task not blocked after one attempt.
 const bad = await complete('bad');
