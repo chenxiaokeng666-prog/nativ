@@ -29,6 +29,6 @@ export * from '../../governor/circuit-breaker.js';
 export * from '../../governor/test-integrity.js';
 export {
   pruneWithRollup, withArchivedAsDone, archivedTaskIds, archiveMilestones, restoreMilestone,
-  ArchiveRefusal, scoreTasksOf,
+  ArchiveRefusal, scoreTasksOf, updateArchivedTasks,
   DEFAULT_SUITE_TIMEOUT_MS, type ArchiveRequest, type ArchiveResult, type RestoreResult,
 } from '../../core/milestone-archive.js';

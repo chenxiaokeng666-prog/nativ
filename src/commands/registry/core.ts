@@ -1,10 +1,15 @@
 // Records for the core commands (init, setup, status, ...).
 import { InvalidArgumentError } from 'commander';
 import { assignableRoles, MCP_TOOLS, ROLE_TABLE } from '../../modules/state/index.js';
+import { registerUndoer } from '../../modules/governance/index.js';
+import { updateArchivedTasks } from '../../modules/gate/index.js';
 import { gatedLoad, record, type Fn } from './plan.js';
 import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 type Opts = Record<string, any>;
+
+// Release classify undo writes archives through their owner, registered here.
+registerUndoer('archive', updateArchivedTasks);
 
 function parseGitVisibility(value: string): 'hidden' | 'shared' {
   if (value !== 'hidden' && value !== 'shared') {
@@ -258,7 +263,11 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       JSON_RESULT,
     ],
     roles: planEditRoles(),
-    load: async () => (await import('../../modules/governance/index.js')).runReleaseClassify as Fn,
+    load: async () => {
+      const { runReleaseClassify } = await import('../../modules/governance/index.js');
+      return ((ids: string[], options: any) =>
+        runReleaseClassify(updateArchivedTasks, ids, options)) as Fn;
+    },
   }),
   record({
     id: 'skills.list', path: ['skills', 'list'], usage: 'list [targetDir]',
