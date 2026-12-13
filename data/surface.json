@@ -395,10 +395,14 @@
         "targetDir?"
       ],
       "options": [
+        "--adopt",
         "--cli <name>",
+        "--confirm <id>",
         "--design <profile>",
         "--git-visibility <mode>",
+        "--legacy-state",
         "--lite",
+        "--new-id",
         "--project-files",
         "-f, --force"
       ]
@@ -533,6 +537,7 @@
         "targetDir?"
       ],
       "options": [
+        "--auto",
         "--copy",
         "--dry-run",
         "--json",

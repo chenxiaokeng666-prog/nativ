@@ -113,9 +113,61 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--new-id",
+        "description": "Give this project a fresh id instead of reusing a copied one",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--adopt",
+        "description": "Adopt the state of a copied project (needs --confirm <id>)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--confirm <id>",
+        "description": "Typed project id that confirms --adopt",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--legacy-state",
+        "description": "Keep state inside the project in .ai/ (old layout)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ init [options] [targetDir]\n\nScaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code\nconfiguration in the target directory\n\nOptions:\n  -f, --force              Overwrite existing specification and directive files\n  --design <profile>       Design profile: nativ, taste-v1 or taste-v2\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex or\n                           antigravity); repeatable (default: [])\n  --project-files          Also write the Claude project files (.mcp.json,\n                           hooks, agents, CLAUDE.md) the plugin delivers\n  --lite                   Core only: empty plan, no contracts or guides (add\n                           with nativ parts on)\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ init [options] [targetDir]\n\nScaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code\nconfiguration in the target directory\n\nOptions:\n  -f, --force              Overwrite existing specification and directive files\n  --design <profile>       Design profile: nativ, taste-v1 or taste-v2\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex or\n                           antigravity); repeatable (default: [])\n  --project-files          Also write the Claude project files (.mcp.json,\n                           hooks, agents, CLAUDE.md) the plugin delivers\n  --lite                   Core only: empty plan, no contracts or guides (add\n                           with nativ parts on)\n  --new-id                 Give this project a fresh id instead of reusing a\n                           copied one\n  --adopt                  Adopt the state of a copied project (needs --confirm\n                           <id>)\n  --confirm <id>           Typed project id that confirms --adopt\n  --legacy-state           Keep state inside the project in .ai/ (old layout)\n  -h, --help               display help for command\n"
   },
   {
     "name": "nativ setup",
@@ -1116,6 +1168,19 @@
         "choices": null
       },
       {
+        "flags": "--auto",
+        "description": "Dry-run, copy and verify in one step; removal stays with you",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--json",
         "description": "Output as JSON",
         "required": false,
@@ -1129,7 +1194,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ migrate [options] [targetDir]\n\nMove project state outside the project in safe steps (dry-run, copy, verify,\nremove-old)\n\nOptions:\n  --dry-run     List the files, sizes, target and anything that blocks\n  --copy        Copy the state with a SHA-256 manifest (nothing is deleted)\n  --verify      Re-hash both sides and mark the copy verified\n  --remove-old  Move the old folders to the trash after re-verifying (human\n                only, interactive)\n  --json        Output as JSON\n  -h, --help    display help for command\n"
+    "help": "Usage: nativ migrate [options] [targetDir]\n\nMove project state outside the project in safe steps (dry-run, copy, verify,\nremove-old)\n\nOptions:\n  --dry-run     List the files, sizes, target and anything that blocks\n  --copy        Copy the state with a SHA-256 manifest (nothing is deleted)\n  --verify      Re-hash both sides and mark the copy verified\n  --remove-old  Move the old folders to the trash after re-verifying (human\n                only, interactive)\n  --auto        Dry-run, copy and verify in one step; removal stays with you\n  --json        Output as JSON\n  -h, --help    display help for command\n"
   },
   {
     "name": "nativ forget",
