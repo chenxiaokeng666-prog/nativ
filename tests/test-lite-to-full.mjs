@@ -16,7 +16,7 @@ console.log = () => {};
 
 function lite() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-l2f-'));
-  initProject(dir, { detectBinary: () => false, lite: true });
+  initProject(dir, { detectBinary: () => false, lite: true, legacyState: true });
   return dir;
 }
 

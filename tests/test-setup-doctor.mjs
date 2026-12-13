@@ -543,7 +543,7 @@ const doctorJson = async (root, options = {}) => {
 {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-init-test-'));
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0' }), 'utf8');
-  const first = await quiet(() => runInit(root, { projectFiles: true }));
+  const first = await quiet(() => runInit(root, { projectFiles: true, legacyState: true }));
   assert.match(first.text, /Configuring Claude Code/);
   assert.match(first.text, /architect/, 'next steps name the architect role, not a specific vendor');
   assert.ok(!/Antigravity\)? \(Tier 1/.test(first.text), 'no vendor-specific next step');
@@ -552,7 +552,7 @@ const doctorJson = async (root, options = {}) => {
   }
   const settingsBefore = read(root, '.claude/settings.json');
   fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# Edited after init\n', 'utf8');
-  await quiet(() => runInit(root, { projectFiles: true }));
+  await quiet(() => runInit(root, { projectFiles: true, legacyState: true }));
   assert.equal(read(root, '.claude/settings.json'), settingsBefore, 'a second init leaves the configuration alone');
   assert.equal(read(root, 'CLAUDE.md'), '# Edited after init\n', 'and never overwrites an edited directive');
   cleanup(root);
@@ -612,7 +612,7 @@ const doctorJson = async (root, options = {}) => {
 {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-wording-test-'));
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0' }), 'utf8');
-  const init = await quiet(() => runInit(root, { projectFiles: true }));
+  const init = await quiet(() => runInit(root, { projectFiles: true, legacyState: true }));
   assert.ok(!/Antigravity Mission Control/.test(init.text), 'init no longer calls GEMINI.md the Antigravity directive');
   assert.match(init.text, /optional Gemini\/Antigravity architect adapter/);
   assert.match(read(root, '.ai/context.md'), /Awaiting specification from the architect intake interview/);
