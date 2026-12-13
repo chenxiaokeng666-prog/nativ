@@ -1091,6 +1091,7 @@
         "--clean",
         "--isolation <mode>",
         "--no-verify",
+        "--no-wait",
         "--timeout <ms>",
         "-n, --notes <notes>"
       ]

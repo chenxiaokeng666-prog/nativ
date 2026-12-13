@@ -182,6 +182,7 @@ export const TASK_RECORDS: CommandRecord[] = [
     options: [
       { flags: '-n, --notes <notes>', help: 'Completion notes or summary' },
       { flags: '--no-verify', help: 'Skip automated verification command execution' },
+      { flags: '--no-wait', help: 'Return the check job id at once instead of waiting for the result' },
       { flags: '--timeout <ms>', help: 'Verification execution timeout in milliseconds', parser: INT },
       ISOLATION_ONE,
       CLEAN,
@@ -193,6 +194,7 @@ export const TASK_RECORDS: CommandRecord[] = [
         notes: (o as any).notes,
         skipVerify: (o as any).verify === false,
         timeout: (o as any).timeout,
+        noWait: (o as any).wait === false,
       });
     },
   }),

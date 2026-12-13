@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { completeTask } from '../dist/app/task-complete.js';
+import { renderComplete } from '../dist/app/task-text.js';
 import { runJob, updateJob } from '../dist/modules/gate/index.js';
 
 console.log('--- Gate full-suite job ---');
@@ -86,6 +87,9 @@ const pending = await complete('wait', { waitMs: 100 });
 assert.equal(pending.code, 'pending');
 assert.equal(pending.pending, true);
 assert.ok(pending.jobId);
+const text = renderComplete(pending, 'wait').lines.map((l) => l.text ?? String(l)).join('\n');
+assert.ok(text.includes(`nativ job wait ${pending.jobId}`), text);
+assert.ok(text.includes('not a failure'), text);
 assert.equal(statusOf('wait'), 'in_progress');
 const joined = await complete('wait');
 assert.equal(joined.ok, true, JSON.stringify(joined));

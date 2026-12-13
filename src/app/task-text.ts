@@ -136,6 +136,16 @@ function failedChecksLines(result: Extract<Failed, { code: 'verify_failed' }>): 
   return lines;
 }
 
+function pendingLines(result: Extract<Failed, { code: 'pending' }>): TextLine[] {
+  const id = result.jobId;
+  return [
+    out(pc.yellow(`\n⏳ Check still running as job ${id}. This is not a failure.`)),
+    out(`  The check keeps running without this agent. Not counted as an attempt.`),
+    out(`  Wait for it: nativ job wait ${id}   Look: nativ job status ${id}`),
+    out(`  Calling task complete again on the same task and commit joins this job.\n`),
+  ];
+}
+
 function completeFailureLines(result: Failed): TextLine[] {
   if (result.code === 'no_plan') {
     return [
@@ -150,6 +160,7 @@ function completeFailureLines(result: Failed): TextLine[] {
       err(pc.yellow('  Not counted as a failed attempt. Run `nativ task complete` again.\n')),
     ];
   }
+  if (result.code === 'pending') return pendingLines(result);
   if (result.code === 'timeout') return timeoutLines(result);
   if (result.code === 'verify_failed') return failedChecksLines(result);
   if (result.code === 'skip_blocked') {

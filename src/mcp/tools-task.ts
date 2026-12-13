@@ -74,6 +74,9 @@ async function readShow(root: string, taskId: string): Promise<void> {
   console.log(JSON.stringify({ ...r.json, ...brief }, null, 2));
 }
 
+// Short wait so the call returns well before any tool timeout.
+const MCP_COMPLETE_WAIT_MS = 20_000;
+
 export function registerTaskTools({ targetDir, registerNativTool, chooseCompleteDir }: ToolContext): void {
   registerNativTool(
     'task_next',
@@ -243,7 +246,9 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
         }
         const dir = chooseCompleteDir(targetDir, taskId, worktree);
         const humanTerminal = Boolean(process.stdin.isTTY);
-        const out = await completeTask({ taskId, root: dir, notes, humanTerminal });
+        const out = await completeTask({
+          taskId, root: dir, notes, humanTerminal, waitMs: MCP_COMPLETE_WAIT_MS,
+        });
         printRendered(renderComplete(out, taskId));
         if (out.ok) printInbox(dir);
       }),

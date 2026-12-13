@@ -92,7 +92,10 @@ export async function runTaskComplete(
   const { targetDir } = getPlanPath(targetDirArg);
   const { notes, skipVerify, timeout } = options;
   const humanTerminal = Boolean(process.stdin.isTTY);
-  const out = await completeTask({ taskId, root: targetDir, notes, skipVerify, timeout, isolation, humanTerminal });
+  const waitMs = options.noWait ? 0 : undefined;
+  const out = await completeTask({
+    taskId, root: targetDir, notes, skipVerify, timeout, isolation, humanTerminal, waitMs,
+  });
   printRendered(renderComplete(out, taskId));
   if (out.ok) printInbox(targetDir);
 }

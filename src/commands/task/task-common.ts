@@ -23,6 +23,8 @@ export interface TaskCompleteOptions {
   notes?: string;
   skipVerify?: boolean;
   timeout?: number;
+  /** Return the check job id at once instead of waiting. */
+  noWait?: boolean;
 }
 
 export interface TaskAddOptions {
