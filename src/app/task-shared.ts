@@ -4,6 +4,7 @@ import { resolvePerson, resolveState, worktreeDirFor } from '../modules/state/in
 import type { MasterPlan, MasterPlanTask, TaskOverride, TaskOverrideAction } from '../modules/state/index.js';
 import { resolveAgentId, planStore } from '../modules/plan/index.js';
 import { appendEvent, cleanText } from '../modules/insights/index.js';
+import type { JobRecord } from '../modules/gate/index.js';
 import type { BlockResult } from './task-block.js';
 
 /** Injected optional parts: a plan check (contracts) and a queue check (execution). */
@@ -107,6 +108,17 @@ export interface CompleteInput {
   isolation?: 'none' | 'clean';
   /** True when a person at a terminal runs it, so --no-verify may override the integrity guard. */
   humanTerminal?: boolean;
+  /** How long a full-suite check job is awaited; past it the result is pending. */
+  waitMs?: number;
+  /** Test seams for the background check job. */
+  jobDeps?: GateJobDeps;
+}
+
+export interface GateJobDeps {
+  isFullSuite?: (command: string | undefined) => boolean;
+  start?: (job: JobRecord, jobsDir: string) => void | Promise<void>;
+  pollMs?: number;
+  isAlive?: (pid: number) => boolean;
 }
 
 export type VerificationNote =
@@ -147,6 +159,8 @@ export type CompleteResult =
   | { ok: false; code: 'aborted_early'; reason: string; exitCode?: number }
   | { ok: false; code: 'timeout'; taskId: string; reason: string; took: string; source: string; blocked?: BlockResult }
   | { ok: false; code: 'verify_failed'; reason: string; failure: VerifyFailure; blocked?: BlockResult }
+  | { ok: false; code: 'pending'; pending: true; jobId: string; reason: string }
+  | { ok: false; code: 'job_lost'; jobId: string; reason: string }
   | { ok: false; code: 'skip_blocked'; reason: string; status: string }
   | { ok: false; code: 'changed'; reason: string; info: CompleteInfo }
   | (Refused & { code: 'not_found' | 'dropped' | 'blocked' | 'claim' | 'unreadable' | 'no_change' });
