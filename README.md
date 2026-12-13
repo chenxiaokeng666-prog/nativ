@@ -200,6 +200,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`queue start` / `stop` / `status`](#nativ-queue) | Run the plan in the background, merging into milestone branches | You, Agent |
 | [`stop`](#nativ-queue) | Ask chat-run agents to stop writing | You, Agent |
 | [`scorecard`](#nativ-scorecard) | First try, scope, cost and quality per role and model | You, Agent |
+| [`eval rate` / `eval judge`](#nativ-eval) | Rate finished tasks yourself, and run the LLM judge on a sample | `rate`: You only; `judge`: You, Agent |
 | [`studio`](#nativ-studio) / `db ui` | Local dashboard at <http://localhost:4983> | You |
 | [`runs list` / `show`](#nativ-runs) | List recorded agent runs and replay one turn by turn | You, Agent |
 | [`test gen`](#nativ-test-gen) | Generate contract and database tests | You, Agent |
@@ -1033,12 +1034,16 @@ Merge a finished milestone yourself with `git merge nativ/<milestoneId>`; the qu
 Shows, per role and model, how often a task passed on its first try, how far its changes stayed in scope, and what it cost. It reads the activity log and never changes the plan.
 
 ```bash
-nativ scorecard [targetDir] [--by role|model|both] [--milestone <id>] [--since <YYYY-MM-DD>] [--task <id>] [--json]
+nativ scorecard [targetDir] [--by role|model|effort|both] [--milestone <id>] [--since <YYYY-MM-DD>] [--task <id>] [--json]
 ```
 
 `--task <id>` lists every attempt for one task. The Studio Scorecard page shows the same numbers.
 
 Time: each task gets a wall time (first to last recorded event), an active time (wall time minus check attempts and waits), and the time in checks, PM questions and your decisions. Groups show the median wall and active time. A task with no timing events reads "not measured", never 0. A decision wait is recorded only for a card opened with `--proposal <id> --task <taskId>`; a card without both is not timed.
+
+Trend: after the table, `nativ scorecard` prints one line per group comparing the first-try rate of its last 5 tasks with the 5 before. With too few tasks it says "too few tasks" instead of a change.
+
+Judge agreement: when the judge has run (see `nativ eval judge`), the scorecard prints how often the judge agreed with your ratings. Below 10 of your ratings it says the judge is uncalibrated. `--json` carries the same fields as `judgeAgreement`.
 
 Who gets credit:
 
@@ -1153,6 +1158,21 @@ nativ test gen [targetDir] [options]
 ```bash
 nativ bench [-s concurrency|governor|verification|telemetry|e2e|all] [-c <workers>] [-o report.json] [--json]
 ```
+
+The benchmark output includes the worker's configured effort (`Effort:`, or "not measured" when none is set) and the mean judge score of judged tasks (`Judge score:`, or "not measured" when none were judged).
+
+#### `nativ eval`
+
+An LLM judge checks finished tasks against a rubric, and your own ratings check the judge.
+
+```bash
+nativ eval rate <taskId> <1-5> [--note <text>]
+nativ eval judge [targetDir] [--rate <fraction>]
+```
+
+- `eval rate` is for you only. It refuses to run without an interactive terminal. It stores the rating and prints how the judge agrees with your ratings so far.
+- `eval judge` judges a sample of finished tasks (default `--rate 0.2`) against each task's own role, using a model from a different provider or model family. If no configured model differs from the doer, the task reads "not measured"; the judge never uses the same model. Results go to `judgements.json` in the nativ state folder. The judge never changes whether a task completes. It prints how many tasks were judged and how many were not measured. If a usage limit or missing login ends the run early, it says so; run it again later. It never turns on paid overage.
+- Agreement is shown only once there are 10 human ratings on judged tasks. Below that the judge is "uncalibrated".
 
 #### `nativ mcp`
 
