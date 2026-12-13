@@ -60,5 +60,6 @@ try {
   assert.ok(fs.existsSync(stateDir), 'state dir must still exist');
   console.log('doctor external: ok');
 } finally {
-  fs.rmSync(tmp, { recursive: true, force: true });
+  // Windows can hold git objects read-only or open, so retry
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
