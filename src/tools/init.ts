@@ -198,7 +198,7 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
     .replace(/\{\{DETECTED_DATABASE_ENGINE\}\}/g, engine);
   if (full && seedContract(targetDir, 'db_schema', dbContent, { overwrite: options.force })) {
-    say(pc.green('✔ Created db_schema.json'));
+    say(pc.green('✔ Created db_schema.json')); // nativ-allow-state-literal: display text
   }
 
   // 5. Write .ai/api_contracts.json
@@ -206,12 +206,12 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp);
   if (full && seedContract(targetDir, 'api_contracts', apiContent, { overwrite: options.force })) {
-    say(pc.green('✔ Created api_contracts.json'));
+    say(pc.green('✔ Created api_contracts.json')); // nativ-allow-state-literal: display text
   }
 
   // 6. Write .ai/ui_specs.md
   if (full && seedUiSpecs(templatesDir, targetDir, { design: options.design, overwrite: options.force })) {
-    say(pc.green('✔ Created ui_specs.md'));
+    say(pc.green('✔ Created ui_specs.md')); // nativ-allow-state-literal: display text
   }
   if (full) {
     const tasteShown = installTasteBundle(templatesDir, targetDir, options.force);
@@ -224,7 +224,7 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
     .replace(/\{\{VERIFICATION_COMMAND\}\}/g, projectInfo.verificationCommand);
   if (full && planStore.seedPlan(targetDir, planContent, { overwrite: options.force })) {
-    say(pc.green('✔ Created master_plan.json'));
+    say(pc.green('✔ Created master_plan.json')); // nativ-allow-state-literal: display text
   }
 
   // 7. Write Sub-agent specifications
@@ -263,8 +263,9 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
   say(pc.bold('Next Steps:'));
   say(pc.white(` 1. Run ${pc.green('claude')} in this directory and ask the ${pc.magenta('architect')} agent to ` +
     `design your contracts (database, API, UI). You approve each step.`));
-  say(pc.white(` 2. The architect writes ${pc.cyan('db_schema.json')}, ` +
-    `${pc.cyan('api_contracts.json')}, ${pc.cyan('ui_specs.md')}, and ${pc.cyan('master_plan.json')} ` +
+  say(pc.white(` 2. The architect writes ${pc.cyan('db_schema.json')}, ` + // nativ-allow-state-literal: display text
+    `${pc.cyan('api_contracts.json')}, ${pc.cyan('ui_specs.md')}, ` + // nativ-allow-state-literal
+    `and ${pc.cyan('master_plan.json')} ` + // nativ-allow-state-literal
     `in ${pc.cyan(where)}.`));
   say(pc.white(` 3. Ask Claude to run ${pc.green('nativ task next')} and delegate each task to a ` +
     `${pc.magenta('worker')} agent; use ${pc.magenta('verifier')} for an independent check.`));
