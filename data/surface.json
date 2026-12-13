@@ -2318,6 +2318,7 @@
     "eventsPruneStamp": "settings:events-prune.stamp",
     "grants": "settings:grants",
     "inboxDir": "settings:inbox",
+    "jobsDir": "settings:jobs",
     "judgements": "state:judgements.json",
     "learnings": "state:learnings.json",
     "ledger": "state:.governor_ledger.json",
