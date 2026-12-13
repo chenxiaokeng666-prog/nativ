@@ -3,15 +3,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { LEGACY_DIRS, readProjectId, resolveState, resolveStateHome } from '../modules/state/index.js';
-import { AGENT_FILES, listGeneratedPaths } from '../modules/setup/index.js';
-import { writeExcludeBlock } from '../core/setup/git-exclude.js';
+import { APPEND_ONLY, LEGACY_DIRS, STATE_NAMES, readProjectId, resolveState, resolveStateHome } from '../modules/state/index.js';
+import { AGENT_FILES, listGeneratedPaths, writeExcludeBlock } from '../modules/setup/index.js';
 import { findBlockers, migrateVerify } from './migrate.js';
 import { moveError } from './migrate-errors.js';
 import { isAppendOnly } from './migrate-logs.js';
 import { readJournal, writeJournal, type Journal } from './migrate-journal.js';
 
-export type TrashFn = (paths: string[], id: string, home: string, stamp?: string) => void;
+type MoveFn = (paths: string[], id: string, home: string, stamp?: string) => void;
+
+// Moves into the nativ trash; handOff offers the moved folders to the OS trash afterwards.
+export type TrashFn = MoveFn & { handOff?: (paths: string[]) => void };
 
 export type RemovePlan =
   | { ok: false; reason: string }
@@ -56,15 +58,22 @@ export function moveInto(file: string, dir: string, ops: MoveOps = realOps): voi
 
 const newStamp = (): string => new Date().toISOString().replace(/[:.]/g, '-');
 
-/** The platform trash; where none works the folder moves to <home>/trash/<id>/<timestamp>/. */
+/** Folders always move to <home>/trash/<id>/<timestamp>/; the OS trash gets them later, best effort. */
 export function makeTrash(system: (file: string) => boolean, ops: MoveOps = realOps): TrashFn {
-  return (paths, id, home, when) => {
+  const move: TrashFn = (paths, id, home, when) => {
     const stamp = when ?? newStamp();
+    for (const file of paths) moveInto(file, path.join(home, 'trash', id, stamp), ops);
+  };
+  move.handOff = (paths) => {
     for (const file of paths) {
-      if (system(file)) continue;
-      moveInto(file, path.join(home, 'trash', id, stamp), ops);
+      try {
+        system(file);
+      } catch {
+        // The folder stays in the nativ trash, which is fine.
+      }
     }
   };
+  return move;
 }
 
 export const defaultTrash: TrashFn = makeTrash(systemTrash);
@@ -169,6 +178,12 @@ function walkFiles(dir: string): string[] {
   });
 }
 
+// A file next to a known log, so a log created after the copy counts as a log too.
+function isLogSibling(rel: string): boolean {
+  const dir = path.dirname(rel);
+  return APPEND_ONLY.some((name) => path.dirname(STATE_NAMES[name].rel) === dir);
+}
+
 // Log bytes written after the verify are copied from the trashed folder, so none are lost.
 function tailSync(journal: Journal, projectId: string, home: string): void {
   const target = path.join(home, 'projects', projectId);
@@ -178,7 +193,13 @@ function tailSync(journal: Journal, projectId: string, home: string): void {
     for (const file of walkFiles(e.to)) {
       const rel = path.relative(e.to, file);
       const copy = path.join(dest, rel);
-      if (!isAppendOnly(rel) || !fs.existsSync(copy)) continue;
+      const missing = !fs.existsSync(copy);
+      if (missing && isLogSibling(rel)) {
+        fs.mkdirSync(path.dirname(copy), { recursive: true });
+        fs.copyFileSync(file, copy);
+        continue;
+      }
+      if (!isAppendOnly(rel)) continue;
       const live = fs.readFileSync(file);
       const have = fs.statSync(copy).size;
       if (live.length > have) fs.appendFileSync(copy, live.subarray(have));
@@ -211,4 +232,5 @@ export function applyRemoveOld(
   runMoves(journal, trash, plan, home, ops, undo);
   tailSync(journal, plan.projectId, home);
   hideProviderFiles(plan.projectRoot);
+  trash.handOff?.(journal.entries.map((e) => e.to).filter((to) => fs.existsSync(to)));
 }
