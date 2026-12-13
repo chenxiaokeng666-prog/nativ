@@ -59,6 +59,13 @@ const kinds = out.findings.map((f) => `${f.kind}@${f.line}`);
 assert.deepEqual(kinds, ['placeholder@1', 'placeholder@1', 'setting@3', 'path@3', 'flag@4']);
 assert.equal(out.findings[0].file, 'bad.md');
 
+// State-folder paths are valid even when the project has no such folder
+fs.rmSync(path.join(root, '.ai'), { recursive: true, force: true });
+write('state.md', 'See `.ai/x/y.json` and `.nativ/logs/a.log`.\n\nAlso `gone/none.md`.\n');
+r = run('state.md', '--json');
+const sf = JSON.parse(r.stdout).findings.map((f) => f.token);
+assert.deepEqual(sf, ['gone/none.md']);
+
 // This repo's own docs report nothing
 const repo = spawnSync(process.execPath, [cli, 'check', 'docs', 'README.md', 'templates/AGENTS.md'], {
   cwd: path.resolve('.'), encoding: 'utf8',

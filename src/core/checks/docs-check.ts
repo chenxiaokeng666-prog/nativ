@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { resolveState, STATE_NAMES } from '../../modules/state/index.js';
+import { resolveState, STATE_NAMES, LEGACY_DIRS } from '../../modules/state/index.js';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -37,6 +37,9 @@ const RUNTIME_DIRS = [
   path.basename(RUNTIME_LOC.stateDir),
   path.basename(RUNTIME_LOC.settingsDir),
   path.basename(RUNTIME_LOC.worktreesDir),
+  LEGACY_DIRS.state,
+  LEGACY_DIRS.settings,
+  LEGACY_DIRS.worktrees,
   '.claude',
   'tests/contract',
 ];
