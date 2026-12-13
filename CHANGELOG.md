@@ -1,5 +1,34 @@
 # Changelog
 
+## 3.1.0 - 2026-12-13
+
+### Features
+
+- State bootstrap: id, register, create folders, copy and moved handling
+- Git exclude writer: common-dir aware, idempotent, removes only its own block
+- init bootstraps external state first; adds --new-id, --adopt, --legacy-state
+- Session-start lines for an unregistered repo and for in-tree state; texts name nativ where
+- migrate --auto: dry-run, copy, verify; never removes
+- describeStatePath helper in the state module
+
+### Fixes
+
+- Init always writes the gitignore block and never a dangling GEMINI pointer
+- Setup and gitignore plan read config and state through the resolver
+- Worktree create, resolve and merge in external mode
+- task start prints the absolute worktree path
+- Register init and migrate flags in the command registry
+- Docs checker treats state-folder paths as valid state references in every mode
+- Init next-steps text marked as display text so the single-writer baseline holds
+- Append-only state list; copy hashes the bytes it read; verify by prefix with tail append
+- Active-session detection and warning in dry-run and migrate --auto
+- remove-old: preflight, journal, rollback, resume and lock error text
+- migrate --remove-old command: resume and rollback report, lock text, final tail sync
+- Doctor messages and --fix stay out of the project tree in external mode
+- Messages in update, lock-manager, task-complete and harness-integrity name the real state location
+- remove-old hides provider files through .git/info/exclude and leaves .gitignore untouched
+- remove-old: always move to nativ's trash first, hand off to the OS trash after success; boundary import; tail sync copies a missing log
+
 ## Unreleased
 
 ### Features
