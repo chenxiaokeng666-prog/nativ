@@ -1,7 +1,7 @@
 // nativ migrate: --dry-run, --copy, --verify, and the human-only --remove-old.
 import path from 'node:path';
 import pc from 'picocolors';
-import { migrateDryRun, migrateCopy, migrateVerify, planRemoveOld, applyRemoveOld } from '../modules/app/index.js';
+import { migrateDryRun, migrateCopy, migrateVerify, migrateAuto, planRemoveOld, applyRemoveOld } from '../modules/app/index.js';
 import readline from 'node:readline/promises';
 import { refuseHeadless } from '../modules/gate/index.js';
 
@@ -9,6 +9,7 @@ export interface MigrateOptions {
   dryRun?: boolean;
   copy?: boolean;
   verify?: boolean;
+  auto?: boolean;
   removeOld?: boolean;
   json?: boolean;
 }
@@ -71,12 +72,34 @@ async function removeOld(dir: string): Promise<void> {
   console.log(pc.green('✔ Old folders moved to the trash; state is now served from outside.'));
 }
 
+function runAuto(options: MigrateOptions, dir: string): void {
+  const result = migrateAuto(dir);
+  if (options.json) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    for (const s of result.steps) console.log(`${s.ok ? pc.green('✔') : pc.red('✖')} ${s.name}: ${s.detail}`);
+  }
+  if (result.stoppedAt) {
+    process.exitCode = 1;
+    return;
+  }
+  console.log('Close all agent sessions for this project before removing the old folders.');
+  console.log(`Then run this yourself: ${result.removeOldCommand}`);
+}
+
 export async function runMigrate(targetDir?: string, options: MigrateOptions = {}): Promise<void> {
   const dir = path.resolve(targetDir || process.cwd());
   try {
     if (options.removeOld) return await removeOld(dir);
   } catch (err) {
     return fail((err as Error).message);
+  }
+  if (options.auto) {
+    try {
+      return runAuto(options, dir);
+    } catch (err) {
+      return fail((err as Error).message);
+    }
   }
   const step = chosenStep(options);
   if (!step) return fail('Choose exactly one of --dry-run, --copy or --verify.');

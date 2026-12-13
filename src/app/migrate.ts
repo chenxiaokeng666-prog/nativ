@@ -198,3 +198,37 @@ export function migrateVerify(startDir?: string, home = resolveStateHome()): Ver
   writeJsonAtomicSync(file, { ...manifest, verified: ok });
   return { ok, checked: manifest.files.length, problems };
 }
+
+export interface AutoStep {
+  name: 'dry-run' | 'copy' | 'verify';
+  ok: boolean;
+  detail: string;
+}
+
+export interface AutoResult {
+  steps: AutoStep[];
+  stoppedAt: AutoStep['name'] | null;
+  removeOldCommand: string | null;
+}
+
+/** Runs dry-run, copy, verify in order, stops at the first failure and never removes. */
+export function migrateAuto(startDir?: string, home = resolveStateHome()): AutoResult {
+  const steps: AutoStep[] = [];
+  const stop = (name: AutoStep['name'], detail: string): AutoResult => {
+    steps.push({ name, ok: false, detail });
+    return { steps, stoppedAt: name, removeOldCommand: null };
+  };
+  const listing = migrateDryRun(startDir, home);
+  if (listing.blockers.length) return stop('dry-run', listing.blockers.join('; '));
+  steps.push({ name: 'dry-run', ok: true, detail: `${listing.files.length} files` });
+  try {
+    const manifest = migrateCopy(startDir, home);
+    steps.push({ name: 'copy', ok: true, detail: `${manifest.files.length} files copied` });
+  } catch (err) {
+    return stop('copy', (err as Error).message);
+  }
+  const report = migrateVerify(startDir, home);
+  if (!report.ok) return stop('verify', report.problems.join('; '));
+  steps.push({ name: 'verify', ok: true, detail: `${report.checked} files match` });
+  return { steps, stoppedAt: null, removeOldCommand: 'nativ migrate --remove-old' };
+}
