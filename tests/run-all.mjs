@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { JOB_SUITES } from './helpers/job-suites.mjs';
 import {
-  SOLO_SUITES, STATE_DIRS, newStateDirs, parseRunnerArgs, poolSize, suiteCommand,
+  SOLO_SUITES, STATE_DIRS, guardBaseline, newStateDirs, parseRunnerArgs, poolSize, suiteCommand,
 } from './helpers/suite-plan.mjs';
 import { printResult, runPhases, runSuite } from './helpers/suite-pool.mjs';
 import { buildTimingsFile, formatSlowest, formatWallTime } from './helpers/suite-timing.mjs';
@@ -247,7 +247,9 @@ function presentStateDirs() {
 }
 
 // Fail a suite that leaves .ai or .nativ in a repo that had none at start.
-async function runGuarded(suite, ctx, before) {
+// Serial runs snapshot before each suite, so only the suite that made the folder is blamed.
+async function runGuarded(suite, ctx, runBefore, serial) {
+  const before = guardBaseline(serial, runBefore, presentStateDirs());
   const r = await runSuite(suite, ctx);
   const added = newStateDirs(before, presentStateDirs());
   if (!added.length) return r;
@@ -295,7 +297,8 @@ async function main() {
   });
   const before = presentStateDirs();
   const results = await runPhases(suites, {
-    size, solo: SOLO_SUITES, run: (s) => runGuarded(s, { cwd: root, env }, before), onDone: printResult,
+    size, solo: SOLO_SUITES, onDone: printResult,
+    run: (s) => runGuarded(s, { cwd: root, env }, before, size === 1),
   });
   for (const r of results) {
     timed.push({ name: r.name, ms: r.ms, code: r.code });
