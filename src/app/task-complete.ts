@@ -1,6 +1,7 @@
 // Complete use case.
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { loadPlan, resolveMainRoot } from '../modules/state/index.js';
 import { resolveActiveProfileSettings } from '../modules/settings/index.js';
 import { evaluateSkip } from '../modules/gate/index.js';
@@ -71,6 +72,8 @@ async function writeCompletion(
     }
     if (input.skipVerify) recordOverride(hit.task, 'complete --no-verify', targetDir);
     hit.task.status = 'completed';
+    const commit = headCommit(targetDir);
+    if (commit) hit.task.completionCommit = commit;
     delete hit.task.claimedBy;
     delete hit.task.claimedAt;
     if (input.notes) hit.task.notes = input.notes;
@@ -82,6 +85,13 @@ async function writeCompletion(
     }
   });
   return { outcome, written, milestone };
+}
+
+// The commit the gate passed on; none when git has no HEAD.
+function headCommit(cwd: string): string | null {
+  const res = spawnSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8', windowsHide: true });
+  if (res.status !== 0) return null;
+  return res.stdout.trim() || null;
 }
 
 export async function completeTask(input: CompleteInput): Promise<CompleteResult> {

@@ -35,7 +35,7 @@ export type ReleasePlan =
 
 interface Candidate {
   task: MasterPlanTask;
-  // Commit that archived the task's milestone; absent for tasks still in the plan.
+  // The task's own completion commit, else the one that archived its milestone.
   commit: string | null;
 }
 
@@ -82,7 +82,7 @@ function collectCandidates(root: string): Candidate[] {
     const info = milestone.archived;
     const tasks = info ? readArchivedTasks(root, info, milestone.id) : milestone.tasks;
     for (const task of tasks) {
-      if (task.status === 'completed') found.push({ task, commit: info?.commit ?? null });
+      if (task.status === 'completed') found.push({ task, commit: info?.commit ?? task.completionCommit ?? null });
     }
   }
   return found;

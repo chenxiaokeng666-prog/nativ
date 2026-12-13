@@ -115,3 +115,36 @@ test('failing breaking check is fine when a task is marked breaking', () => {
   setBreakingCheck(root, failing);
   assert.equal(planRelease(root).ok, true);
 });
+
+function setCommit(root, ids, commit) {
+  const file = path.join(root, '.ai', 'master_plan.json');
+  const plan = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const t of plan.milestones[0].tasks) if (ids.includes(t.id)) t.completionCommit = commit;
+  fs.writeFileSync(file, JSON.stringify(plan));
+}
+
+test('live task completed before the tag is not counted', () => {
+  const root = makeRepo([['task-1', 'feature']]);
+  setCommit(root, ['task-1'], git(root, 'rev-parse', 'HEAD'));
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'two');
+  git(root, 'tag', 'v1.0.0');
+  const res = planRelease(root);
+  assert.equal(res.ok, true);
+  assert.equal(res.taskCount, 0);
+  assert.equal(res.bump, 'none');
+});
+
+test('live tasks after the tag or with no commit are counted', () => {
+  const root = makeRepo([['task-1', 'feature'], ['task-2', 'fix'], ['task-3', 'fix']]);
+  git(root, 'tag', 'v1.0.0');
+  fs.writeFileSync(path.join(root, 'f.txt'), 'x');
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'later');
+  setCommit(root, ['task-1'], git(root, 'rev-parse', 'HEAD'));
+  setCommit(root, ['task-3'], git(root, 'rev-parse', 'HEAD~1'));
+  const res = planRelease(root);
+  assert.equal(res.taskCount, 2);
+  assert.deepEqual(res.changelog.features, ['Title n1']);
+  assert.deepEqual(res.changelog.fixes, ['Title n2']);
+});

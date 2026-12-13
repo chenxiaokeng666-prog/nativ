@@ -86,6 +86,8 @@ export interface MasterPlanTask {
   verificationKind?: VerificationKind;
   /** What the change means for a release; absent means unknown. */
   changeKind?: ChangeKind;
+  /** Git HEAD when the gate passed; absent for tasks completed earlier. */
+  completionCommit?: string;
   /** Plain-language "done when" lines. */
   acceptanceCriteria?: string[];
   /** Earlier tasks this one fixes, each with why. */
@@ -195,6 +197,9 @@ export function validateMasterPlanTask(task: unknown): string[] {
   }
   if (t.changeKind !== undefined && !(CHANGE_KINDS as readonly unknown[]).includes(t.changeKind)) {
     errors.push(`${label}: "changeKind" must be one of ${CHANGE_KINDS.join(', ')}`);
+  }
+  if (t.completionCommit !== undefined && typeof t.completionCommit !== 'string') {
+    errors.push(`${label}: "completionCommit" must be a string`);
   }
   if (t.overrides !== undefined && !(Array.isArray(t.overrides) && t.overrides.every(isTaskOverride))) {
     errors.push(`${label}: "overrides" must be an array of { action, at, by? } entries`);
