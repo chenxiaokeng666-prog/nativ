@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import {
-  resolveState, statePath, redactSecrets, resolvePluginsRoot, installedPluginsFor,
+  resolveState, statePath, describeStatePath, redactSecrets, resolvePluginsRoot, installedPluginsFor,
 } from '../modules/state/index.js';
 import {
   parseJsonLoose, loadEnforcementMode, readStoredEnforcement, checkConfigSafety, checkPluginHooks, checkSecretCoverage,
@@ -197,6 +197,7 @@ export function legacyKeyChecks(root: string): DoctorCheck[] {
   const config = readConfig(root);
   if (!config) return [];
   const checks: DoctorCheck[] = [];
+  const shown = describeStatePath(resolveState(root), 'config');
   for (const { key, replacement, kind } of LEGACY_KEYS) {
     let node: unknown = config;
     for (const part of key) {
@@ -207,7 +208,7 @@ export function legacyKeyChecks(root: string): DoctorCheck[] {
     checks.push({
       id: `legacy-key:${name}`,
       status: 'warn',
-      message: `${name} in .nativ/config.json is ${kind}. Use ${replacement} instead.`,
+      message: `${name} in ${shown} is ${kind}. Use ${replacement} instead.`,
     });
   }
   return checks;
