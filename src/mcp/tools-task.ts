@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getRoleGuide, getRecommendedContractSlice } from '../modules/state/index.js';
+import { getRoleGuide, getRecommendedContractSlice, CHANGE_KINDS, CHANGE_KIND_HELP } from '../modules/state/index.js';
 import { SUBAGENT_TYPES, ESCALATION_TYPES } from './tools-parts.js';
 import path from 'node:path';
 import pc from 'picocolors';
@@ -173,11 +173,13 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
         notes: z.string().optional().describe('Task notes; required for a manual check'),
         newMilestone: z.string().optional().describe('Create the next milestone with this name and add the task to it'),
         verifyTimeoutMs: z.number().optional().describe('Gate time limit in ms, 1000 to 3600000'),
+        changeKind: z.enum(CHANGE_KINDS as [string, ...string[]]).optional().describe(CHANGE_KIND_HELP),
       },
     },
     ({
       title, description, assignedSubagent, milestone, verificationCommand, targetFiles, dependencies, fastPath,
       specRefs, complexity, acceptanceCriteria, fixes, verificationKind, notes, newMilestone, verifyTimeoutMs,
+      changeKind,
     }) =>
       captureOutput(async () => {
         const options = {
@@ -196,6 +198,7 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
           fixes: fixes?.map((f: { taskId: string; reason: string }) => `${f.taskId}:${f.reason}`),
           newMilestone,
           verifyTimeout: verifyTimeoutMs,
+          change: changeKind,
           };
         const out = await addTask({ title, root: targetDir, options }, { planCheck: planCheckRefusal });
         printRendered(renderAdd(out, true, getRoleGuide));

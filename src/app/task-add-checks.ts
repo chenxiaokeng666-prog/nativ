@@ -1,8 +1,8 @@
 // Checks, ids and routing the add use case uses.
-import { isDocPath, FIX_REASONS, validateMasterPlanTask } from '../modules/state/index.js';
+import { isDocPath, FIX_REASONS, CHANGE_KINDS, validateMasterPlanTask } from '../modules/state/index.js';
 import type {
   MasterPlan, MasterPlanMilestone, MasterPlanTask, TaskFix, FixReason, TaskComplexity, VerificationKind,
-  SubagentType,
+  SubagentType, ChangeKind,
 } from '../modules/state/index.js';
 import { configuredInvocation, cliString, resolveCliInvocation } from '../modules/setup/index.js';
 import { archivedTaskIds } from '../modules/gate/index.js';
@@ -29,6 +29,7 @@ export interface AddTaskOptions {
   verifyTimeout?: number;
   fixes?: string | string[];
   retiresTests?: string | string[];
+  change?: string;
 }
 
 export interface TaskAddResult {
@@ -245,6 +246,10 @@ export function buildTask(
     .filter(Boolean);
   const complexity = o.complexity?.trim().toLowerCase();
   const kind = o.kind?.trim().toLowerCase();
+  const changeKind = o.change?.trim().toLowerCase();
+  if (changeKind !== undefined && !(CHANGE_KINDS as readonly string[]).includes(changeKind)) {
+    return failAdd('INVALID_CHANGE_KIND', `--change must be one of ${CHANGE_KINDS.join(', ')}`);
+  }
   const notes = (o.notes ?? '').trim();
   if (kind === 'manual' && !notes) {
     return failAdd('MANUAL_NEEDS_NOTES', 'A manual check needs --notes saying what the person must confirm');
@@ -273,6 +278,7 @@ export function buildTask(
     ...(skills.length ? { skills } : {}),
     ...(complexity ? { complexity: complexity as TaskComplexity } : {}),
     ...(kind ? { verificationKind: kind as VerificationKind } : {}),
+    ...(changeKind ? { changeKind: changeKind as ChangeKind } : {}),
     ...(links.fixes.length ? { fixes: links.fixes } : {}),
     ...(acceptanceCriteria.length ? { acceptanceCriteria } : {}),
   };

@@ -26,6 +26,8 @@ export interface TaskCompleteOptions {
 }
 
 export interface TaskAddOptions {
+  /** Change kind for release notes: breaking, feature, fix or internal. */
+  change?: string;
   /** Milestone ID or name; defaults to the active milestone (or the fast-path milestone with fastPath). */
   milestone?: string;
   /** Assigned sub-agent (default backend). */

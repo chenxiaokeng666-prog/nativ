@@ -65,6 +65,7 @@ export async function runTaskAdd(
     verifyTimeout?: number;
     fixes?: string | string[];
     retiresTests?: string | string[];
+    change?: string;
   } = {},
 ): Promise<(TaskAddResult & { retires?: RetiresOutcome }) | null> {
   if (options.skipPlanCheck && refuseHeadless('nativ task add --skip-plan-check')) return null;

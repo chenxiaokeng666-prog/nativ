@@ -1,6 +1,6 @@
 import { checkPlanChange, indexPlan } from '../plan-change-checks.js';
 import type { DigestEntry } from '../review-digest.js';
-import type { MasterPlan, MasterPlanTask } from '../../scanner/types.js';
+import type { ChangeKind, MasterPlan, MasterPlanTask } from '../../scanner/types.js';
 import { undoPlanChange } from '../plan-changes.js';
 import { backToProposed, type Json } from './undo.js';
 
@@ -48,6 +48,11 @@ function restoreTimeout(task: MasterPlanTask, before: Json): void {
 
 function restoreCommand(task: MasterPlanTask, before: Json): void {
   if (typeof before.verificationCommand === 'string') task.verificationCommand = before.verificationCommand;
+}
+
+function restoreChangeKind(task: MasterPlanTask, before: Json): void {
+  if (typeof before.changeKind === 'string') task.changeKind = before.changeKind as ChangeKind;
+  else delete task.changeKind;
 }
 
 function restoreRetires(task: MasterPlanTask, before: Json): void {
@@ -107,11 +112,15 @@ function revertInPlan(plan: MasterPlan, rec: Json, before: Json): string | null 
   if (c.retiresTests !== undefined && ['completed', 'dropped'].includes(task.status)) {
     return `${task.id} is ${task.status}.`;
   }
+  if (c.changeKind !== undefined && task.changeKind !== c.changeKind) {
+    return `The change kind of ${task.id} changed since.`;
+  }
   const refusal = revertLists(plan, task, rec, before);
   if (refusal) return refusal;
   if (c.notes !== undefined || c.release) restoreNotes(task, before);
   if (c.retiresTests !== undefined) restoreRetires(task, before);
   if (c.skills !== undefined) restoreSkills(task, before);
+  if (c.changeKind !== undefined) restoreChangeKind(task, before);
   if (c.verifyTimeoutMs !== undefined) restoreTimeout(task, before);
   if (c.verificationCommand !== undefined) restoreCommand(task, before);
   if (c.release) task.status = 'blocked';

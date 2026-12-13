@@ -75,6 +75,7 @@ function changeLines(c: PlanChange): string[] {
   if (b.skills) lines.push(`skills become ${b.skills.join(', ') || '(none)'}`);
   if (b.release) lines.push('release: blocked to pending');
   if (b.notes !== undefined) lines.push(`notes become: ${b.notes}`);
+  if (b.changeKind) lines.push(`change kind becomes ${b.changeKind}`);
   if (b.verifyTimeoutMs !== undefined) lines.push(`gate time limit becomes ${b.verifyTimeoutMs} ms`);
   if (b.verificationCommand !== undefined) lines.push(`verify command becomes: ${b.verificationCommand}`);
   if (b.drop) {
@@ -283,6 +284,7 @@ export interface PlanEditOptions {
   notes?: string;
   verifyTimeout?: number;
   verify?: string;
+  change?: string;
   release?: boolean;
   json?: boolean;
 }
@@ -300,6 +302,7 @@ export async function runPlanEdit(taskId: string, targetDirArg?: string, options
     notes: options.notes,
     verifyTimeoutMs: options.verifyTimeout,
     verificationCommand: options.verify,
+    changeKind: options.change,
     release: options.release,
     reason: options.reason,
   });

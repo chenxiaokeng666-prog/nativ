@@ -127,6 +127,7 @@ export const TASK_RECORDS: CommandRecord[] = [
       { flags: '--new-milestone <name>', help: 'Create the next milestone with this name and add the task to it' },
       { flags: '--force', help: 'With --new-milestone, allow it while a planned milestone is still open' },
       { flags: '--verify-timeout <ms>', help: 'Gate time limit in ms, 1000 to 3600000', parser: INT },
+      { flags: '--change <kind>', help: 'Change kind: breaking, feature, fix or internal' },
       SKIP_PLAN,
       { flags: '--json', help: 'Output the created task as JSON' },
     ],

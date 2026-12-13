@@ -15,7 +15,7 @@ import { checkPlanChange as checkBase, indexPlan, LIVE_PLAN_KEYS } from './plan-
 import { isSettled } from './plan-status.js';
 import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
-import type { MasterPlan } from '../scanner/types.js';
+import type { ChangeKind, MasterPlan } from '../scanner/types.js';
 import type { DigestEntry } from './review-digest.js';
 
 /** nativ · Proposed plan changes in the plan-changes record; only a human decides them.
@@ -67,6 +67,7 @@ export interface PlanChangeBody {
   notes?: string;
   verifyTimeoutMs?: number;
   verificationCommand?: string;
+  changeKind?: ChangeKind;
   release?: true;
   drop?: { reason: string; replacedBy?: string };
 }
@@ -114,6 +115,7 @@ export interface ProposePlanChangeInput {
   notes?: string;
   verifyTimeoutMs?: number;
   verificationCommand?: string;
+  changeKind?: string;
   release?: boolean;
   drop?: { reason?: string; replacedBy?: string };
   reason: string;
@@ -234,7 +236,7 @@ function equivalentKey(c: PlanChangeBody): string {
     sorted(c.addDependencies), sorted(c.removeDependencies), sorted(c.addTargetFiles),
     c.retiresTests ? sorted(c.retiresTests) : null,
     c.skills ? sorted(c.skills) : null,
-    !!c.release, c.verifyTimeoutMs ?? null, c.verificationCommand ?? null, c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
+    !!c.release, c.verifyTimeoutMs ?? null, c.verificationCommand ?? null, c.changeKind ?? null, c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
     Object.keys(c).every((k) => k === 'notes') ? c.notes : null,
   ]);
 }

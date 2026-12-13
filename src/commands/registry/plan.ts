@@ -61,6 +61,7 @@ const VERIFY_TIMEOUT: OptionSpec = {
   flags: '--verify-timeout <ms>', help: 'Gate time limit in ms, 1000 to 3600000', parser: INT,
 };
 const VERIFY: OptionSpec = { flags: '--verify <command>', help: 'Replace the task verification command' };
+const CHANGE: OptionSpec = { flags: '--change <kind>', help: 'Change kind: breaking, feature, fix or internal' };
 const RELEASE: OptionSpec = { flags: '--release', help: 'Move a blocked task back to pending' };
 const STORED_JSON: OptionSpec = { flags: '--json', help: 'Output the stored record as JSON' };
 
@@ -156,7 +157,7 @@ export const PLAN_RECORDS: CommandRecord[] = [
       { flags: '--reason <why>', help: 'Why the plan changes (required)' },
       ADD_DEPS, REMOVE_DEPS,
       { flags: '--set-deps <ids>', help: 'Replace the dependency list' },
-      ADD_FILES, RETIRES, SKILLS, NOTES, VERIFY_TIMEOUT, VERIFY, RELEASE, STORED_JSON,
+      ADD_FILES, RETIRES, SKILLS, NOTES, VERIFY_TIMEOUT, VERIFY, CHANGE, RELEASE, STORED_JSON,
     ],
     load: async () => (await planMod()).runPlanEdit as Fn,
   }),

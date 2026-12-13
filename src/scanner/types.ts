@@ -84,6 +84,8 @@ export interface MasterPlanTask {
   complexity?: TaskComplexity;
   /** What kind of check proves the task; absent means unspecified. */
   verificationKind?: VerificationKind;
+  /** What the change means for a release; absent means unknown. */
+  changeKind?: ChangeKind;
   /** Plain-language "done when" lines. */
   acceptanceCriteria?: string[];
   /** Earlier tasks this one fixes, each with why. */
@@ -129,6 +131,12 @@ export type VerificationKind = 'unit' | 'integration' | 'static-config' | 'docs'
 export const TASK_VERIFICATION_KINDS: readonly VerificationKind[] = [
   'unit', 'integration', 'static-config', 'docs', 'probe', 'manual',
 ];
+
+export type ChangeKind = 'breaking' | 'feature' | 'fix' | 'internal';
+
+export const CHANGE_KINDS: readonly ChangeKind[] = ['breaking', 'feature', 'fix', 'internal'];
+
+export const CHANGE_KIND_HELP = `One of ${CHANGE_KINDS.join(', ')}`;
 
 /** Names that lift the human gate; a check command must never set them. */
 export const CHECK_OVERRIDE_NAMES = /NATIV_(CI_OVERRIDE|HEADLESS_OVERRIDE|HOME\b)/;
@@ -184,6 +192,9 @@ export function validateMasterPlanTask(task: unknown): string[] {
   }
   if (t.verificationKind !== undefined && !(TASK_VERIFICATION_KINDS as readonly unknown[]).includes(t.verificationKind)) {
     errors.push(`${label}: "verificationKind" must be one of ${TASK_VERIFICATION_KINDS.join(', ')}`);
+  }
+  if (t.changeKind !== undefined && !(CHANGE_KINDS as readonly unknown[]).includes(t.changeKind)) {
+    errors.push(`${label}: "changeKind" must be one of ${CHANGE_KINDS.join(', ')}`);
   }
   if (t.overrides !== undefined && !(Array.isArray(t.overrides) && t.overrides.every(isTaskOverride))) {
     errors.push(`${label}: "overrides" must be an array of { action, at, by? } entries`);

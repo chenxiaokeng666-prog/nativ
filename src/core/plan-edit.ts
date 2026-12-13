@@ -7,7 +7,7 @@ import { appendDigest } from './review-digest.js';
 import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
 import { isSettled, settleMilestone } from './plan-status.js';
-import type { MasterPlan, MasterPlanTask } from '../scanner/types.js';
+import { CHANGE_KINDS, type ChangeKind, type MasterPlan, type MasterPlanTask } from '../scanner/types.js';
 import {
   checkPlanChange, clean, isRefusal, MAX_COMMAND, MAX_ID, MAX_NOTES, MAX_PATH, MAX_REASON, mutateChanges, nextId,
   planPath, readPlan, refuse,
@@ -47,12 +47,16 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
   if (limit !== undefined && !isVerifyTimeout(limit)) {
     return no('The verify timeout must be a whole number of ms from 1000 to 3600000.');
   }
+  const kind = input.changeKind;
+  if (kind !== undefined && !(CHANGE_KINDS as readonly string[]).includes(kind)) {
+    return no(`--change must be one of ${CHANGE_KINDS.join(', ')}.`);
+  }
   const command = clean(input.verificationCommand, MAX_COMMAND + 1);
   if (input.verificationCommand !== undefined && !command) return no('The verify command cannot be empty.');
   if (command && command.length > MAX_COMMAND) return no(`The verify command is over ${MAX_COMMAND} characters.`);
   if (input.drop) {
     const others = add || remove || files || retires || skills || notes !== undefined || limit !== undefined
-      || command || input.release;
+      || command || kind || input.release;
     if (others) return no('--drop excludes every other change option.');
     const reason = clean(input.drop.reason, MAX_REASON);
     if (!reason) return no('A drop needs a reason.');
@@ -68,6 +72,7 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
     ...(notes !== undefined ? { notes } : {}),
     ...(limit !== undefined ? { verifyTimeoutMs: limit } : {}),
     ...(command ? { verificationCommand: command } : {}),
+    ...(kind ? { changeKind: kind as ChangeKind } : {}),
     ...(input.release ? { release: true as const } : {}),
   };
   return Object.keys(body).length ? body : no('A plan change needs at least one change.');
@@ -84,6 +89,7 @@ export function inEffect(task: MasterPlanTask | undefined, r: PlanChange): boole
   if (c.skills && JSON.stringify(task.skills ?? []) !== JSON.stringify(c.skills)) return false;
   if (c.verifyTimeoutMs !== undefined && task.verifyTimeoutMs !== c.verifyTimeoutMs) return false;
   if (c.verificationCommand !== undefined && task.verificationCommand !== c.verificationCommand) return false;
+  if (c.changeKind !== undefined && task.changeKind !== c.changeKind) return false;
   if (!(c.addTargetFiles ?? []).every((f) => task.targetFiles.includes(f))) return false;
   if (!(c.addDependencies ?? []).every((d) => task.dependencies.includes(d))) return false;
   return !(c.removeDependencies ?? []).some((d) => task.dependencies.includes(d));
@@ -117,6 +123,7 @@ export function applyChange(plan: MasterPlan, r: PlanChange, rewired: Rewire[]):
   if (c.skills) setSkills(task, c.skills);
   if (c.verifyTimeoutMs !== undefined) task.verifyTimeoutMs = c.verifyTimeoutMs;
   if (c.verificationCommand !== undefined) task.verificationCommand = c.verificationCommand;
+  if (c.changeKind !== undefined) task.changeKind = c.changeKind;
   if (c.release) {
     task.status = 'pending';
     if (c.notes === undefined) task.notes = `Released by plan change ${r.id}`;
@@ -148,6 +155,7 @@ export interface EditPlanInput {
   notes?: string;
   verifyTimeoutMs?: number;
   verificationCommand?: string;
+  changeKind?: string;
   release?: boolean;
   reason?: string;
 }
@@ -233,6 +241,7 @@ function applyEdit(root: string, item: PlanChange): Record<string, unknown> | Pl
       ...(task.verifyTimeoutMs !== undefined ? { verifyTimeoutMs: task.verifyTimeoutMs } : {}),
       ...(task.retiresTests ? { retiresTests: [...task.retiresTests] } : {}),
       ...(task.skills ? { skills: [...task.skills] } : {}),
+      ...(task.changeKind ? { changeKind: task.changeKind } : {}),
       verificationCommand: task.verificationCommand,
       targetFiles: [...task.targetFiles],
       dependencies: [...task.dependencies],
