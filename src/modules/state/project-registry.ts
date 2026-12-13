@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mutateJsonFileSync } from '../../core/lock-manager.js';
 import { readProjectId, readRootCommit } from './project-id.js';
+import { sameCanonicalPath } from './canonical-path.js';
 
 export interface RegistryEntry {
   root: string;
@@ -31,7 +32,7 @@ export function readRegistry(home: string): Record<string, RegistryEntry> {
 }
 
 function sameFolder(a: string, b: string): boolean {
-  return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+  return sameCanonicalPath(a, b);
 }
 
 /** True when the old root still exists and carries the same id and first commit. */
