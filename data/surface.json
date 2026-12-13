@@ -764,6 +764,22 @@
       ]
     },
     {
+      "name": "release prepare",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
+      "name": "release publish",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
       "name": "review",
       "aliases": [],
       "arguments": [
