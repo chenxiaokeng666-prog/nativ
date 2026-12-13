@@ -1,0 +1,2 @@
+// The job track adds its suite names here, so it never edits run-all.mjs.
+export const JOB_SUITES = [];

@@ -1,9 +1,13 @@
 // Runs every suite even after one fails, then reports all failures.
 // `node tests/run-all.mjs studio` runs the matching suites.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { performance } from 'node:perf_hooks';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { JOB_SUITES } from './helpers/job-suites.mjs';
+import { buildTimingsFile, formatSlowest } from './helpers/suite-timing.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -82,7 +86,8 @@ const NODE_SUITES = [
   'scorecard-time-view', 'setup-no-project-files', 'setup-user-deny-mirror',
   'suite-registry', 'task-next-by-id', 'task-next-empty',
   'task-show-brief', 'test-integrity-merge', 'timing-events', 'user-deny-mirror',
-  'verify-event-codes', 'worker-brief', 'suite-registry',
+  'verify-event-codes', 'worker-brief', 'suite-registry', 'suite-timing',
+  ...JOB_SUITES,
 ];
 const TSX_SUITES = [
   'scorecard-agreement', 'change-kind',
@@ -189,7 +194,40 @@ function loadKnown() {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
-function main() {
+function startupMs(cmd, args, shell) {
+  const t = performance.now();
+  spawnSync(cmd, args, { cwd: root, stdio: 'ignore', shell });
+  return performance.now() - t;
+}
+
+// Estimate start-up once per runner kind, times the number of suites using it.
+function estimateStartup(suites) {
+  const shell = process.platform === 'win32';
+  const nodeCount = suites.filter((s) => s.cmd !== 'npx').length;
+  const tsxCount = suites.length - nodeCount;
+  const node = nodeCount ? startupMs(process.execPath, ['-e', '0'], false) : 0;
+  const tsx = tsxCount ? startupMs('npx', ['tsx', '-e', '0'], shell) : 0;
+  return Math.round(node * nodeCount + tsx * tsxCount);
+}
+
+async function writeTimings(data) {
+  let out = 'test-timings.json';
+  try {
+    const { resolveState, statePath } = await import('../dist/modules/state/index.js');
+    out = statePath(resolveState(root), 'testTimings');
+    mkdirSync(path.dirname(out), { recursive: true });
+    writeFileSync(out, JSON.stringify(data, null, 2));
+  } catch (err) {
+    console.error(`Warning: could not write ${out}: ${err.message}`);
+  }
+}
+
+function headCommit() {
+  const r = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' });
+  return r.status === 0 ? r.stdout.trim() : 'unknown';
+}
+
+async function main() {
   const filter = process.argv[2];
   const known = loadKnown();
   const suites = [
@@ -213,12 +251,16 @@ function main() {
   const kept = env.NODE_OPTIONS || '';
   if (!kept.includes(blockUrl)) env.NODE_OPTIONS = `${kept} --import ${blockUrl}`.trim();
 
+  const timed = [];
+  const runStart = performance.now();
   const failed = [];
   const knownFailed = [];
   const nowPass = [];
   for (const s of suites) {
     const shell = process.platform === 'win32' && s.cmd === 'npx';
+    const t0 = performance.now();
     const r = spawnSync(s.cmd, s.args, { cwd: root, env, stdio: 'inherit', shell });
+    timed.push({ name: s.name, ms: Math.round(performance.now() - t0), code: r.status });
     const verdict = judgeSuite(s.name, r.status === 0, known);
     if (verdict === 'failed') failed.push(s.name);
     if (verdict === 'known-failure') knownFailed.push(s.name);
@@ -231,7 +273,14 @@ function main() {
     console.error(`Now passes, remove it from tests/known-failures.json: ${nowPass.join(', ')}`);
   }
   if (failed.length) console.error(`Failed: ${failed.join(', ')}`);
+  const totalMs = Math.round(performance.now() - runStart);
+  const data = buildTimingsFile({
+    commit: headCommit(), mode: 'serial', jobs: 1, totalMs,
+    startupMs: estimateStartup(suites), suites: timed,
+  });
+  await writeTimings(data);
+  for (const line of formatSlowest(data, 15)) console.log(line);
   if (failed.length || nowPass.length) process.exit(1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

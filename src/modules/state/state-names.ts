@@ -58,6 +58,7 @@ export const STATE_NAMES = {
   inboxDir: settings('record', 'inbox', true),
   runsDir: settings('record', 'runs', true),
   logsDir: settings('record', 'logs', true),
+  testTimings: settings('record', 'test-timings.json'),
   queue: settings('record', 'queue.json'),
   scorecard: settings('record', 'scorecard.json'),
   providerState: settings('record', 'provider-state.json'),
