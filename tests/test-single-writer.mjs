@@ -42,6 +42,8 @@ const OWNERS = {
   reviewLock: ['src/core/review/review-run.ts'],
   scorecardLock: ['src/core/scorecard/rollup.ts'],
   ledger: ['src/core/task-ledger.ts'],
+  judgements: ['src/core/evals/judge.ts'],
+  ratings: ['src/core/evals/ratings.ts'],
   logsDir: ['src/core/verifier/output-digest.ts'],
   modelsCache: ['src/providers/discovery.ts'],
   runsDir: ['src/runner/agent-supervisor.ts'],

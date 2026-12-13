@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { resolveState } from '../../modules/state/index.js';
+import { ROLE_TABLE, resolveState } from '../../modules/state/index.js';
+import type { SettingsRole as ProviderRole } from '../../modules/settings/index.js';
 import { TASK_RUBRIC, parseTaskJudgement } from '../review/rubric.js';
 
 /**
@@ -25,7 +26,7 @@ export interface Judgement {
   at: string;
 }
 
-type JudgeRole = 'architect' | 'verifier';
+type JudgeRole = ProviderRole;
 
 export interface JudgeRequest {
   system: string;
@@ -40,7 +41,7 @@ export interface RoleChoice {
 
 export interface JudgeDeps {
   /** Required: the role settings lookup, passed by the caller. */
-  resolve?: (role: 'worker' | 'architect' | 'verifier') => RoleChoice;
+  resolve?: (role: ProviderRole) => RoleChoice;
   /** Required to judge: the caller passes the provider chain call (core may not import providers). */
   complete?: (role: JudgeRole, root: string, req: JudgeRequest) => Promise<{
     provider: string; model: string; text: string;
@@ -50,7 +51,10 @@ export interface JudgeDeps {
 
 /** Decision O12: a fifth of finished tasks, never paid overage. */
 export const DEFAULT_SAMPLE_RATE = 0.2;
-const JUDGE_ROLES = ['architect', 'verifier'] as const;
+// Candidates are the canonical harness roles, in table order.
+const JUDGE_ROLES: ProviderRole[] = ROLE_TABLE
+  .filter((e) => e.kind === 'harness' && !e.aliasOf)
+  .map((e) => e.id as ProviderRole);
 
 export const judgementsPath = (root: string): string =>
   path.join(resolveState(root).stateDir, 'judgements.json');
@@ -90,7 +94,7 @@ export function sameFamily(doer: RoleChoice, judge: RoleChoice): boolean {
 export function pickJudgeRole(
   doer: RoleChoice,
   resolve: NonNullable<JudgeDeps['resolve']>,
-): 'architect' | 'verifier' | null {
+): ProviderRole | null {
   return JUDGE_ROLES.find((role) => !sameFamily(doer, resolve(role))) ?? null;
 }
 

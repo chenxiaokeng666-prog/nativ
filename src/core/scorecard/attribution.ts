@@ -125,7 +125,9 @@ export function doerLane(
 
 export function doerOf(lane: string | null, infos: Map<string, LaneInfo>): Doer {
   const info = lane ? infos.get(lane) : undefined;
-  return { role: info?.role ?? null, model: info?.model ?? null, lane, effort: info?.effort ?? null };
+  const doer: Doer = { role: info?.role ?? null, model: info?.model ?? null, lane };
+  if (info) doer.effort = info.effort;
+  return doer;
 }
 
 function liveSubagent(events: ActivityEvent[], at: string, session?: string): boolean {
