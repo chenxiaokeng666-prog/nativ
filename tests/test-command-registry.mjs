@@ -61,6 +61,24 @@ assert.deepEqual(policy.PALETTE_COMMANDS, [
   ['nativ bench', 'bench benchmark speed tests'],
 ]);
 
+// Each init and migrate flag parses to the option key the handler reads.
+const { Command } = await import('commander');
+const { buildCli } = await load('commands/registry/build-cli.js');
+const { ALL_RECORDS, ALL_GROUPS } = await load('commands/registry/index.js');
+const program = new Command();
+buildCli(program, ALL_RECORDS, ALL_GROUPS);
+const optsFor = (name, argv) => {
+  const cmd = program.commands.find((c) => c.name() === name);
+  cmd.parseOptions(argv);
+  return cmd.opts();
+};
+const init = optsFor('init', ['--new-id', '--adopt', '--confirm', 'abc', '--legacy-state']);
+assert.equal(init.newId, true);
+assert.equal(init.adopt, true);
+assert.equal(init.confirm, 'abc');
+assert.equal(init.legacyState, true);
+assert.equal(optsFor('migrate', ['--auto']).auto, true);
+
 // The server throws if the policy and its registrations differ, so it must build with the real list.
 const { createMcpServer } = await load('mcp/server.js');
 assert.ok(createMcpServer(root), 'server registers every policy tool');

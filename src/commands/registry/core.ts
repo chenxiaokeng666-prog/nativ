@@ -66,6 +66,10 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       CLI_NAMES,
       PROJECT_FILES,
       { flags: '--lite', help: 'Core only: empty plan, no contracts or guides (add with nativ parts on)' },
+      { flags: '--new-id', help: 'Give this project a fresh id instead of reusing a copied one' },
+      { flags: '--adopt', help: 'Adopt the state of a copied project (needs --confirm <id>)' },
+      { flags: '--confirm <id>', help: 'Typed project id that confirms --adopt' },
+      { flags: '--legacy-state', help: 'Keep state inside the project in .ai/ (old layout)' },
     ],
     load: async () => {
       const { runInit } = await import('../init.js');
@@ -311,6 +315,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
         flags: '--remove-old',
         help: 'Move the old folders to the trash after re-verifying (human only, interactive)',
       },
+      { flags: '--auto', help: 'Dry-run, copy and verify in one step; removal stays with you' },
       { flags: '--json', help: 'Output as JSON' },
     ],
     load: async () => (await import('../migrate.js')).runMigrate as Fn,
