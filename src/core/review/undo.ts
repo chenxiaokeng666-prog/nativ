@@ -14,6 +14,7 @@ import { EVENT_LOG_VERSION } from '../activity/event-types.js';
 import { getDigestEntry, markUndone, type DigestEntry, type DigestResult } from '../review-digest.js';
 import type { ReviewState } from '../decider.js';
 import { planChange } from './undo-plan.js';
+import { restoreKinds } from '../release-classify.js';
 import type { MasterPlan, MasterPlanTask } from '../../scanner/types.js';
 
 /**
@@ -169,7 +170,7 @@ function neededUndoer(entry: DigestEntry, before: Json): keyof Registry | null {
 
 const UNDOERS: Record<DigestEntry['kind'], Undoer> = {
   lesson: (r, e) => lesson(r, e),
-  plan_change: (r, e, b) => planChange(r, e, b),
+  plan_change: (r, e, b) => (b.op === 'release-classify' ? restoreKinds(r, b.changes ?? []) : planChange(r, e, b)),
   style,
   escalation,
   task_add: (r, e) => taskAdd(r, e),

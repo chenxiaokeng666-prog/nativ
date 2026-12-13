@@ -743,7 +743,7 @@
     "description": "Plan the next version and changelog from completed tasks",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ release [options] [command]\n\nPlan the next version and changelog from completed tasks\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  plan [options] [targetDir]  Show the next version and a changelog draft from\n                              tasks completed since the last tag\n  prepare [targetDir]         PM only: branch, bump the version files and\n                              changelog, make one commit (no tag, no push)\n  publish [targetDir]         Human only: after a typed yes, tag the release\n                              and push the tag (CI publishes)\n  help [command]              display help for command\n"
+    "help": "Usage: nativ release [options] [command]\n\nPlan the next version and changelog from completed tasks\n\nOptions:\n  -h, --help                       display help for command\n\nCommands:\n  plan [options] [targetDir]       Show the next version and a changelog draft\n                                   from tasks completed since the last tag\n  prepare [targetDir]              PM only: branch, bump the version files and\n                                   changelog, make one commit (no tag, no push)\n  publish [targetDir]              Human only: after a typed yes, tag the\n                                   release and push the tag (CI publishes)\n  classify [options] <taskIds...>  Set the change kind on completed tasks, live\n                                   or archived, for the release plan\n  help [command]                   display help for command\n"
   },
   {
     "name": "nativ release plan",
@@ -809,6 +809,50 @@
     ],
     "options": [],
     "help": "Usage: nativ release publish [options] [targetDir]\n\nHuman only: after a typed yes, tag the release and push the tag (CI publishes)\n\nOptions:\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ release classify",
+    "aliases": [],
+    "description": "Set the change kind on completed tasks, live or archived, for the release plan",
+    "arguments": [
+      {
+        "name": "taskIds",
+        "required": true,
+        "variadic": true,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--change <kind>",
+        "description": "breaking, feature, fix or internal",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ release classify [options] <taskIds...>\n\nSet the change kind on completed tasks, live or archived, for the release plan\n\nOptions:\n  --change <kind>  breaking, feature, fix or internal\n  --json           Output the result as JSON\n  -h, --help       display help for command\n"
   },
   {
     "name": "nativ skills",

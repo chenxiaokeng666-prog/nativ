@@ -251,6 +251,16 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     load: async () => (await import('../release.js')).runReleasePublish as Fn,
   }),
   record({
+    id: 'release.classify', path: ['release', 'classify'], usage: 'classify <taskIds...>',
+    description: 'Set the change kind on completed tasks, live or archived, for the release plan',
+    options: [
+      { flags: '--change <kind>', help: 'breaking, feature, fix or internal', required: true },
+      JSON_RESULT,
+    ],
+    roles: planEditRoles(),
+    load: async () => (await import('../../modules/governance/index.js')).runReleaseClassify as Fn,
+  }),
+  record({
     id: 'skills.list', path: ['skills', 'list'], usage: 'list [targetDir]',
     description: 'List the skills found for this project and the skill map',
     options: [JSON_RESULT],

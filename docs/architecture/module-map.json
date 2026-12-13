@@ -102,6 +102,7 @@
       "part": "core",
       "owns": [
         "src/core/review-digest.ts",
+        "src/core/release-classify.ts",
         "src/core/evals/**",
         "src/core/review/bulk.ts",
         "src/core/review/hard-rules.ts",

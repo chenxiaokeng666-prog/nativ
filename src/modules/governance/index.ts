@@ -1,6 +1,7 @@
 // Public surface of the governance module: re-exports only, no logic.
 export * from '../../core/review-digest.js';
 export * from '../../core/architect-edits.js';
+export * from '../../core/release-classify.js';
 export * from '../../core/inbox.js';
 export * from '../../core/plan-agreement.js';
 export * from '../../core/source-ref.js';

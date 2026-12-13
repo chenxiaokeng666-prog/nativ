@@ -797,6 +797,17 @@
       "options": []
     },
     {
+      "name": "release classify",
+      "aliases": [],
+      "arguments": [
+        "taskIds"
+      ],
+      "options": [
+        "--change <kind>",
+        "--json"
+      ]
+    },
+    {
       "name": "release plan",
       "aliases": [],
       "arguments": [
