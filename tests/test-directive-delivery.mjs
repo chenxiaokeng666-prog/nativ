@@ -13,7 +13,9 @@ const { renderPlugin } = await import(pathToFileURL(path.join(root, 'scripts', '
 // The rendered text comes from the template file, not an embedded copy.
 const DIRECTIVE_TEXT = directiveText();
 const template = read('templates', 'AGENTS.md');
-assert.ok(template.includes(renderDirective().trim()));
+// The code appends the critical list after the template text.
+const body = template.replace(/^# .*\n+/, '').trimEnd();
+assert.ok(renderDirective().trim().startsWith(body));
 assert.ok(renderDirective().includes('## Roles'));
 assert.ok(!read('src', 'core', 'setup', 'directive.ts').includes('## Roles'));
 
