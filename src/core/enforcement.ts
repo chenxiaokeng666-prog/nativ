@@ -16,6 +16,7 @@ import { isSecretPath } from './redact.js';
 import { parseJsonLoose } from './json-loose.js';
 import type { EnforcementMode } from './profiles.js';
 import { matchesTarget, normalizeSlashes, toProjectRelative } from './path-match.js';
+import { canonicalPath } from '../modules/state/canonical-path.js';
 import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
 import { checkWorktreeEscape, homeStateHit, isTaskUnlocked } from './enforcement-roles.js';
 
@@ -208,7 +209,7 @@ function verdict(
 }
 
 function isUnderDir(dir: string, target: string): boolean {
-  const rel = path.relative(path.resolve(dir), target);
+  const rel = path.relative(canonicalPath(dir), canonicalPath(target));
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 

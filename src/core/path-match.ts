@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { canonicalPath } from '../modules/state/canonical-path.js';
 import { resolveState } from '../modules/state/index.js';
 /** Path normalising and target matching shared by the guards. */
 
@@ -43,7 +44,7 @@ export function matchesTarget(relPath: string, target: string): boolean {
 
 // Path inside a worktree folder of the resolver, relative to that worktree; else null.
 function worktreeRelative(root: string, absolute: string): string | null {
-  const rel = path.relative(resolveState(root).worktreesDir, absolute);
+  const rel = path.relative(canonicalPath(resolveState(root).worktreesDir), canonicalPath(absolute));
   if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
   const parts = normalizeSlashes(rel).split('/');
   return parts.length > 1 ? parts.slice(1).join('/') : null;
