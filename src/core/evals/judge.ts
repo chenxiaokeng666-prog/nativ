@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { ROLE_TABLE, resolveState } from '../../modules/state/index.js';
+import { ROLE_TABLE, canonicalRole, resolveState } from '../../modules/state/index.js';
 import type { SettingsRole as ProviderRole } from '../../modules/settings/index.js';
 import { TASK_RUBRIC, parseTaskJudgement } from '../review/rubric.js';
 
@@ -15,6 +15,7 @@ export interface JudgeTask {
   title: string;
   description?: string;
   targetFiles?: string[];
+  assignedSubagent?: string;
 }
 
 export interface Judgement {
@@ -62,7 +63,16 @@ export const judgementsPath = (root: string): string =>
 export function loadJudgements(root: string): Judgement[] {
   const file = judgementsPath(root);
   if (!fs.existsSync(file)) return [];
-  return JSON.parse(fs.readFileSync(file, 'utf8')).judgements as Judgement[];
+  let data: { judgements?: unknown };
+  try {
+    data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    throw new Error(`Cannot read ${file}: ${(err as Error).message}`);
+  }
+  if (!data || !Array.isArray(data.judgements)) {
+    throw new Error(`${file} is malformed: expected a "judgements" array.`);
+  }
+  return data.judgements as Judgement[];
 }
 
 /** Same task id always gives the same pick, so a rerun does not change the sample. */
@@ -103,6 +113,12 @@ function packet(task: JudgeTask): string {
   return `Task ${task.id}: ${task.title}\n${task.description ?? ''}\nTarget files: ${files}`;
 }
 
+/** The task's own role through the role table; tasks with no known role ran as a worker. */
+function doerRole(task: JudgeTask): ProviderRole {
+  const canonical = task.assignedSubagent ? canonicalRole(task.assignedSubagent) : null;
+  return (canonical ?? 'worker') as ProviderRole;
+}
+
 function notMeasured(taskId: string, at: string): Judgement {
   return { taskId, status: 'not_measured', at };
 }
@@ -114,7 +130,7 @@ export async function judgeTask(root: string, task: JudgeTask, deps: JudgeDeps =
   const complete = deps.complete;
   if (!complete) throw new Error('judgeTask needs deps.complete (the provider chain call).');
   const at = (deps.now ?? (() => new Date()))().toISOString();
-  const doer = resolve('worker');
+  const doer = resolve(doerRole(task));
   const role = pickJudgeRole(doer, resolve);
   if (!role) return notMeasured(task.id, at);
   const reply = await complete(role, root, { system: TASK_RUBRIC, prompt: packet(task), json: true });
@@ -143,10 +159,14 @@ export async function runJudge(
   rate: number = DEFAULT_SAMPLE_RATE,
 ): Promise<Judgement[]> {
   const kept = loadJudgements(root);
-  const seen = new Set(kept.map((j) => j.taskId));
+  // A not_measured entry is retried: a differing role may exist now.
+  const seen = new Set(kept.filter((j) => j.status === 'judged').map((j) => j.taskId));
   for (const task of tasks.filter((t) => inSample(t.id, rate) && !seen.has(t.id))) {
     try {
-      kept.push(await judgeTask(root, task, deps));
+      const result = await judgeTask(root, task, deps);
+      const old = kept.findIndex((j) => j.taskId === task.id);
+      if (old >= 0) kept.splice(old, 1);
+      kept.push(result);
     } catch (err) {
       const code = (err as { code?: string }).code;
       if (!code || !STOP_CODES.has(code)) throw err;
