@@ -53,6 +53,8 @@ order(release, [
   'npm test', 'bundle-plugin', 'check-plugin-paths', 'plugin-release', 'git push', 'npm publish',
 ], 'release.yml');
 assert.match(release, /contents: write/, 'release job can push');
+assert.match(release, /id-token: write/, 'release job can use trusted publishing');
+assert.ok(!/NPM_TOKEN|NODE_AUTH_TOKEN/.test(release), 'release publishes without a stored npm token');
 assert.ok(!/--force|git push[^\n]*(\s-f\b|\s\+)/.test(release), 'no force push');
 assert.match(release, /git (fetch|checkout)[^\n]*plugin-release/, 'builds on plugin-release');
 assert.match(release, /git commit[^\n]*\$\{?\{?\s*(github\.ref_name|GITHUB_REF_NAME)/, 'commit names the tag');

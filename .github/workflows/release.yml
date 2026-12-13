@@ -24,6 +24,8 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      # Trusted publishing (OIDC) needs npm 11.5.1 or newer; Node 22 ships npm 10.
+      - run: npm install -g npm@11
       - run: npm ci
       - run: npm run build
       - run: npm test
@@ -50,5 +52,3 @@ jobs:
           git commit --allow-empty -m "Release ${GITHUB_REF_NAME} plugin bundle"
           git push origin plugin-release
       - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
