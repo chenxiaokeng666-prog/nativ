@@ -33,12 +33,6 @@ export type ReleasePlan =
   }
   | { ok: false; error: string; unknown?: UnknownTask[] };
 
-interface Candidate {
-  task: MasterPlanTask;
-  // The commit that archived its milestone, if any.
-  commit: string | null;
-}
-
 function git(cwd: string, args: string[]) {
   const res = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
   if (res.error) throw new Error(`git failed: ${res.error.message}`);
@@ -56,13 +50,6 @@ function lastTag(root: string): string | null {
   return out.split('\n')[0]?.trim() || null;
 }
 
-function isAncestor(root: string, ancestor: string, descendant: string): boolean {
-  const res = git(root, ['merge-base', '--is-ancestor', ancestor, descendant]);
-  if (res.status === 0) return true;
-  if (res.status === 1) return false;
-  throw new Error(`git merge-base failed: ${res.err}`);
-}
-
 function readArchivedTasks(root: string, info: MilestoneArchiveInfo, id: string): MasterPlanTask[] {
   const file = path.join(statePath(resolveState(root), 'archiveDir'), `${id}.json`);
   let saved: { tasks?: MasterPlanTask[] };
@@ -74,20 +61,6 @@ function readArchivedTasks(root: string, info: MilestoneArchiveInfo, id: string)
   return saved.tasks ?? [];
 }
 
-function collectCandidates(root: string): Candidate[] {
-  const plan = planStore.readPlan(root);
-  if (!plan) throw new Error('No plan found for this project.');
-  const found: Candidate[] = [];
-  for (const milestone of plan.milestones) {
-    const info = milestone.archived;
-    const tasks = info ? readArchivedTasks(root, info, milestone.id) : milestone.tasks;
-    for (const task of tasks) {
-      if (task.status === 'completed') found.push({ task, commit: info?.commit ?? null });
-    }
-  }
-  return found;
-}
-
 // The creation time of the tag, in ms.
 function tagTime(root: string, tag: string): number {
   const out = gitOrThrow(root, ['for-each-ref', `refs/tags/${tag}`, '--format=%(creatordate:iso-strict)']);
@@ -96,15 +69,31 @@ function tagTime(root: string, tag: string): number {
   return time;
 }
 
-// A task counts when it completed after the tag. With no time, its archive commit is
-// used: in HEAD and not in the tag. With neither, it counts.
-function isAfterTag(root: string, c: Candidate, tag: string | null): boolean {
-  if (!tag) return true;
-  const at = c.task.completedAt ? Date.parse(c.task.completedAt) : NaN;
-  if (!Number.isNaN(at)) return at > tagTime(root, tag);
-  if (!c.commit) return true;
-  if (!isAncestor(root, c.commit, 'HEAD')) return false;
-  return !isAncestor(root, c.commit, tag);
+function isDoneAfter(task: MasterPlanTask, tagMs: number | null, stamped: boolean): boolean {
+  if (task.status !== 'completed') return false;
+  if (tagMs === null) return true;
+  if (!task.completedAt) return stamped;
+  return Date.parse(task.completedAt) > tagMs;
+}
+
+// Live tasks count by completedAt; one with none counts only when a sibling has it.
+// Archived milestones count by archivedAt, and older archives are not read.
+function collectTasksAfter(root: string, tagMs: number | null): MasterPlanTask[] {
+  const plan = planStore.readPlan(root);
+  if (!plan) throw new Error('No plan found for this project.');
+  const found: MasterPlanTask[] = [];
+  for (const milestone of plan.milestones) {
+    const info = milestone.archived;
+    if (!info) {
+      const stamped = milestone.tasks.some((t) => t.completedAt);
+      found.push(...milestone.tasks.filter((t) => isDoneAfter(t, tagMs, stamped)));
+      continue;
+    }
+    if (tagMs !== null && Date.parse(info.archivedAt) <= tagMs) continue;
+    const tasks = readArchivedTasks(root, info, milestone.id);
+    found.push(...tasks.filter((t) => t.status === 'completed'));
+  }
+  return found;
 }
 
 function parseVersion(tag: string | null): [number, number, number] {
@@ -158,7 +147,7 @@ function breakingCheckError(root: string, tasks: MasterPlanTask[]): string | nul
 function buildPlan(root: string): ReleasePlan {
   gitOrThrow(root, ['rev-parse', '--verify', 'HEAD']);
   const tag = lastTag(root);
-  const tasks = collectCandidates(root).filter((c) => isAfterTag(root, c, tag)).map((c) => c.task);
+  const tasks = collectTasksAfter(root, tag ? tagTime(root, tag) : null);
   const unknown = tasks.filter((t) => !t.changeKind).map((t) => ({ id: t.id, title: t.title }));
   if (unknown.length > 0) {
     const error = `${unknown.length} completed task(s) have no change kind. `
