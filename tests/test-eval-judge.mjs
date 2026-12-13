@@ -42,7 +42,35 @@ assert.equal(parseTaskJudgement('nope'), null);
 
 assert.equal(inSample('a', 1), true);
 assert.equal(inSample('a', 0), false);
-assert.equal(inSample('task-7') , inSample('task-7'));
+const ids = Array.from({ length: 2000 }, (_, i) => `task-${i}`);
+const hits = ids.filter((id) => inSample(id, 0.2)).length;
+assert.ok(hits > 300 && hits < 500, `rate 0.2 sampled ${hits} of 2000`);
+assert.ok(ids.every((id) => inSample(id, 0.2) === inSample(id, 0.2)));
+
+// The doer is the task's own role, not always worker.
+const asked = [];
+const roleDeps = {
+  resolve: (r) => { asked.push(r); return r === 'documenter' ? gemini : claude; },
+  complete: async () => reply({ provider: 'openai-api', model: 'gpt-5' }),
+};
+await judgeTask(root, { ...task, assignedSubagent: 'documenter' }, roleDeps);
+assert.equal(asked[0], 'documenter');
+await judgeTask(root, { ...task, assignedSubagent: 'backend-agent' }, roleDeps);
+assert.ok(asked.includes('backend'));
+
+// Malformed judgements file is refused by name; not_measured is retried.
+const bad = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-judge-'));
+fs.mkdirSync(path.join(bad, '.ai'));
+fs.mkdirSync(path.dirname(judgementsPath(bad)), { recursive: true });
+fs.writeFileSync(judgementsPath(bad), '{"nope":1}');
+assert.throws(() => loadJudgements(bad), /judgements\.json/);
+fs.writeFileSync(judgementsPath(bad), JSON.stringify({ version: 1, judgements: [
+  { taskId: 't0', status: 'not_measured', at: 'x' },
+] }));
+const retried = await runJudge(bad, [{ ...task, id: 't0' }], diff, 1);
+assert.equal(retried.length, 1);
+assert.equal(retried[0].status, 'judged');
+fs.rmSync(bad, { recursive: true, force: true });
 
 const tasks = Array.from({ length: 10 }, (_, i) => ({ ...task, id: `t${i}` }));
 const out = await runJudge(root, tasks, diff, 1);
