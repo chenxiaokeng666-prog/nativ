@@ -53,6 +53,11 @@ try {
   assert.ok(path.isAbsolute(brief.worktree), 'brief gives an absolute worktree path');
   same(brief.worktree, wt);
 
+  const { renderStart } = await import('../src/app/task-text.ts');
+  const started = renderStart({ ok: true, taskId: 't1' }, 't1', proj.repo);
+  const startText = started.lines.map((l) => l.text).join('\n');
+  assert.ok(startText.includes(path.normalize(brief.worktree)), 'task start prints the absolute worktree path');
+
   // Merge brings the agent work back and cleans up.
   fs.writeFileSync(path.join(wt, 'agent.txt'), 'work');
   const out = mergeAgentWorktree(proj.repo, 't1');
