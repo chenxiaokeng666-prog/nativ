@@ -61,6 +61,28 @@ test('prepare branches, writes version files and changelog, one commit, no tag',
   assert.equal(git(root, 'status', '--porcelain'), '');
 });
 
+test('prepare bumps the lockfile and the marketplace entry', () => {
+  const lock = JSON.stringify({ name: 'p', version: '0.0.0', packages: { '': { version: '0.0.0' } } });
+  const market = JSON.stringify({ plugins: [{ name: 'p', version: '0.0.0' }] });
+  const root = makeRepo('feature', {
+    'package.json': pkg('0.0.0'), 'package-lock.json': lock,
+    '.claude-plugin/marketplace.json': market,
+  });
+  assert.equal(prepareRelease(root).ok, true);
+  const read = (rel) => JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8'));
+  const bumped = read('package-lock.json');
+  assert.equal(bumped.version, '0.1.0');
+  assert.equal(bumped.packages[''].version, '0.1.0');
+  assert.equal(read('.claude-plugin/marketplace.json').plugins[0].version, '0.1.0');
+});
+
+test('prepare fails when the plugin sync check reports drift', () => {
+  const root = makeRepo('feature', {
+    'package.json': pkg('0.0.0'), 'scripts/sync-plugin.mjs': 'process.exit(1);\n',
+  });
+  assert.match(prepareRelease(root).error, /out of sync/);
+});
+
 test('prepare refuses a dirty tree, unknown kinds, a none bump and disagreeing files', () => {
   const dirty = makeRepo('feature', { 'package.json': pkg('0.0.0') });
   write(dirty, 'x.txt', 'x');

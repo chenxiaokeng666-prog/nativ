@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { makeTmpRoot } from './helpers/tmp-root.mjs';
 import { execFileSync } from 'node:child_process';
 import { runTaskShow } from '../dist/commands/task/task-show.js';
 import { resolveState, statePath } from '../dist/modules/state/index.js';
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'show-brief-'));
+const root = makeTmpRoot('show-brief-');
 const git = (...args) => execFileSync('git', args, { cwd: root, stdio: 'pipe' }).toString();
 git('init', '-q');
 git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'first');

@@ -115,6 +115,8 @@ function resolveCandidate(candidate: string, roots: CommandPathRoots): string | 
 
 function isTrusted(candidate: string, roots: CommandPathRoots): boolean {
   if (startsWithTrustedVar(candidate)) return true;
+  // A drive-letter or UNC path is foreign on Linux and macOS, so never trusted there.
+  if (path.win32.isAbsolute(candidate) && !path.isAbsolute(candidate)) return false;
   const resolved = resolveCandidate(candidate, roots);
   if (resolved === undefined) return false;
   const trusted = [roots.projectRoot, roots.pluginRoot, roots.installRoot];

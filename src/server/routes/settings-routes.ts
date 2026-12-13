@@ -136,7 +136,8 @@ export async function handleSettingsSave(
     throw new HttpError(400, 'VALIDATION_ERROR', (err as Error).message);
   }
   const { access, catalog } = await loadAll(root, deps);
-  const issues = checkRoleModels(next, access, catalog);
+  const changed = isRecord(patch.roles) ? Object.keys(patch.roles) : [];
+  const issues = checkRoleModels(next, access, catalog).filter((i) => changed.includes(i.role));
   if (issues.length > 0) {
     const error = `Fix ${issues.length} locked model${issues.length === 1 ? '' : 's'} to save`;
     return { status: 400, body: { ok: false, error, code: 'LOCKED_MODEL', issues } };

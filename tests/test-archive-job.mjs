@@ -39,12 +39,13 @@ const runs = () => (fs.existsSync(runsFile) ? fs.readFileSync(runsFile, 'utf8').
 const bump = `require('fs').appendFileSync('runs.txt','x')`;
 const cmd = (body) => `node -e "${body}" FAKESUITE`;
 let starts = 0;
+const running = [];
 const deps = {
   pollMs: 30,
   onJob: () => {},
   start: (job, jobsDir) => {
     starts += 1;
-    void runJob(job.id, { jobsDir, home, pollMs: 20 });
+    running.push(runJob(job.id, { jobsDir, home, pollMs: 20 }));
   },
 };
 const archive = (check, extra = {}) => archiveMilestones(
@@ -103,6 +104,7 @@ await assert.rejects(
   (e) => e instanceof ArchiveRefusal && lostId && e.message.includes(lostId),
 );
 
-// The slow job may still hold the folder on Windows; the OS temp cleaner takes it.
-try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* still in use */ }
+// Wait for every started job so none holds the folder when it is removed.
+await Promise.allSettled(running);
+fs.rmSync(dir, { recursive: true, force: true });
 console.log('Archive suite job checks passed.');

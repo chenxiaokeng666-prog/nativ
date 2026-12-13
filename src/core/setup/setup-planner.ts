@@ -29,6 +29,7 @@ import type { GitVisibility } from './gitignore-block.js';
 import { loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
 import { loadSettings } from '../settings/load.js';
 import { settingsWrite } from '../../modules/settings/index.js';
+import { LEGACY_DIRS, STATE_NAMES } from '../../modules/state/index.js';
 import { planAgentFiles, readManagedHistory } from './agent-files.js';
 import type { SettingsRole } from '../settings/schema.js';
 
@@ -86,6 +87,16 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
     '/.agents/hooks.json',
   ];
   return canonical.filter((p) => disk.includes(p) || created.has(p));
+}
+
+/** True when .ai/ or .nativ/ is on disk or this run creates a file in one. */
+function hasNativState(root: string, changes: AssetChange[]): boolean {
+  const dirs: string[] = [LEGACY_DIRS.state, LEGACY_DIRS.settings];
+  if (dirs.some((d) => fs.existsSync(path.join(root, d)))) return true;
+  // The bare state config alone does not count: it is written for every setup
+  const bareConfig = `${LEGACY_DIRS.settings}/${STATE_NAMES.config.rel}`;
+  const made = changes.filter((c) => c.action === 'created' && c.path !== bareConfig);
+  return made.some((c) => dirs.some((d) => c.path.startsWith(d + '/')));
 }
 
 /** Shown instead of writing Claude project files: the plugin delivers hooks, MCP, agents and the directive. */
@@ -256,7 +267,10 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
   }
   const pointers: [string, string][] = [];
   if (claudeFiles) pointers.push(['CLAUDE.md', 'Claude Code']);
-  if (wantsDirective) pointers.push(['GEMINI.md', 'Gemini / Antigravity']);
+  // GEMINI.md points at AGENTS.md, so it needs that file written or present
+  const hasAgents = changes.some((c) => c.path === 'AGENTS.md' && c.action !== 'skipped')
+    || readText(path.join(root, 'AGENTS.md')) !== null;
+  if (wantsDirective && hasAgents) pointers.push(['GEMINI.md', 'Gemini / Antigravity']);
   for (const [file, title] of pointers) {
     const existing = readText(path.join(root, file));
     if (existing === null) record(file, null, stampManaged(`# ${title} directive\n\n@AGENTS.md\n`));
@@ -286,7 +300,10 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
   // .gitignore: the managed block, from what is on disk plus what this run creates
   const paths = blockPaths(root, visibility, changes);
   const ignore = readText(path.join(root, '.gitignore'));
-  if (wantsDirective) record('.gitignore', ignore, applyBlock(ignore, paths), 'nativ block');
+  // A Claude-only setup with no nativ state has nothing to ignore
+  if (wantsDirective || hasNativState(root, changes)) {
+    record('.gitignore', ignore, applyBlock(ignore, paths), 'nativ block');
+  }
   const gitRmCommand = trackedNativPaths(root, paths).command;
   if (gitRmCommand) warnings.push(`nativ files are already tracked by git. To stop tracking them, run: ${gitRmCommand}`);
 

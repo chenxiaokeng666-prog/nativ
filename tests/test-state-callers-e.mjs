@@ -1,7 +1,6 @@
 // Hook entry points, notify and stop read and write external state; hooks stay quiet without state.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 // Stay offline: no provider keys, no notify targets, and a provider child never starts another.
@@ -10,6 +9,7 @@ for (const k of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'ANTHROPIC_API_KEY', 'OPENA
   'NATIV_NOTIFY_WEBHOOK', 'NATIV_NOTIFY_COMMAND']) delete process.env[k];
 process.env.NATIV_PROVIDER_CHILD = '1';
 import { makeExternalProject, git } from './helpers/external-project.mjs';
+import { makeTmpRoot } from './helpers/tmp-root.mjs';
 
 const p = makeExternalProject();
 process.env.NATIV_HOME = p.home;
@@ -112,7 +112,7 @@ const cat = await checkAnswer(wt, 'Bash', { command: `cat ${secret}` });
 assert.equal(cat?.permissionDecision, 'deny', 'shell read of a local settings file is denied');
 
 // Quiet: no state of either kind. Silent, exit 0, nothing created.
-const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'bare-'));
+const bare = makeTmpRoot('bare-');
 git(bare, 'init', '-q');
 const homeBefore = fs.readdirSync(p.home).sort().join();
 let silent = '';

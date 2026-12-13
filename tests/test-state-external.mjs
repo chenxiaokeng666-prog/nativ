@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { makeTmpRoot } from './helpers/tmp-root.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { resolveState, ensureProjectId, registerProject } from '../src/modules/state/index.ts';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'state-ext-'));
+const tmp = makeTmpRoot('state-ext-');
 const home = path.join(tmp, 'home');
 fs.mkdirSync(home);
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' });

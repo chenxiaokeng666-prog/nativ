@@ -9,7 +9,9 @@
  * and tells the agent. A stored `off` reads as `warn`. Anything the check cannot understand is allowed.
  */
 
-import { resolveState, resolveStateHome, statePath, isStatePath, taskOfWorktree, LEGACY_DIRS, ROLE_TABLE } from '../modules/state/index.js';
+import {
+  canonicalPath, resolveState, resolveStateHome, statePath, isStatePath, taskOfWorktree, LEGACY_DIRS, ROLE_TABLE,
+} from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isSecretPath } from './redact.js';
@@ -208,7 +210,7 @@ function verdict(
 }
 
 function isUnderDir(dir: string, target: string): boolean {
-  const rel = path.relative(path.resolve(dir), target);
+  const rel = path.relative(canonicalPath(dir), canonicalPath(target));
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 

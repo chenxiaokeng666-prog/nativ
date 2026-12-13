@@ -48,3 +48,15 @@ export function parseRunnerArgs(argv, env) {
   }
   return out;
 }
+
+export const STATE_DIRS = ['.ai', '.nativ'];
+
+// State folders that exist now but were absent at the start of the run.
+export function newStateDirs(before, now) {
+  return STATE_DIRS.filter((dir) => now.includes(dir) && !before.includes(dir));
+}
+
+// Serial: the folders present before this suite. Parallel: those from the run start.
+export function guardBaseline(serial, runStart, beforeSuite) {
+  return serial ? beforeSuite : runStart;
+}

@@ -2,14 +2,16 @@
 // `node tests/run-all.mjs studio` runs the matching suites.
 // NATIV_TEST_TIMINGS_DIR (tests only) writes test-timings.json there, not to project state.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { JOB_SUITES } from './helpers/job-suites.mjs';
-import { SOLO_SUITES, parseRunnerArgs, poolSize, suiteCommand } from './helpers/suite-plan.mjs';
+import {
+  SOLO_SUITES, STATE_DIRS, guardBaseline, newStateDirs, parseRunnerArgs, poolSize, suiteCommand,
+} from './helpers/suite-plan.mjs';
 import { printResult, runPhases, runSuite } from './helpers/suite-pool.mjs';
 import { buildTimingsFile, formatSlowest, formatWallTime } from './helpers/suite-timing.mjs';
 
@@ -90,7 +92,7 @@ const NODE_SUITES = [
   'scorecard-time-view', 'setup-no-project-files', 'setup-user-deny-mirror',
   'suite-registry', 'task-next-by-id', 'task-next-empty',
   'task-show-brief', 'test-integrity-merge', 'timing-events', 'user-deny-mirror',
-  'verify-event-codes', 'worker-brief', 'suite-registry', 'suite-timing',
+  'verify-event-codes', 'worker-brief', 'suite-registry', 'suite-timing', 'run-all-state-guard',
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [
@@ -240,6 +242,21 @@ async function writeTimings(data) {
   }
 }
 
+function presentStateDirs() {
+  return STATE_DIRS.filter((dir) => existsSync(path.join(root, dir)));
+}
+
+// Fail a suite that leaves .ai or .nativ in a repo that had none at start.
+// Serial runs snapshot before each suite, so only the suite that made the folder is blamed.
+async function runGuarded(suite, ctx, runBefore, serial) {
+  const before = guardBaseline(serial, runBefore, presentStateDirs());
+  const r = await runSuite(suite, ctx);
+  const added = newStateDirs(before, presentStateDirs());
+  if (!added.length) return r;
+  console.error(`Suite ${suite.name} left ${added.join(', ')} in the repo root.`);
+  return { ...r, code: r.code || 1 };
+}
+
 function headCommit() {
   const r = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' });
   return r.status === 0 ? r.stdout.trim() : 'unknown';
@@ -278,8 +295,10 @@ async function main() {
   const size = serial ? 1 : poolSize({
     totalMemBytes: os.totalmem(), cpus: os.cpus().length, requested,
   });
+  const before = presentStateDirs();
   const results = await runPhases(suites, {
-    size, solo: SOLO_SUITES, run: (s) => runSuite(s, { cwd: root, env }), onDone: printResult,
+    size, solo: SOLO_SUITES, onDone: printResult,
+    run: (s) => runGuarded(s, { cwd: root, env }, before, size === 1),
   });
   for (const r of results) {
     timed.push({ name: r.name, ms: r.ms, code: r.code });

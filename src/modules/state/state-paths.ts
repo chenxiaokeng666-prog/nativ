@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { resolveGitMainRoot, resolveMainRoot } from '../../core/root-resolver.js';
 import { readProjectId } from './project-id.js';
 import { checkProject } from './project-registry.js';
+import { canonicalPath } from './canonical-path.js';
 import { resolveStateHome } from './state-home.js';
 import { LEGACY_DIRS, STATE_NAMES, type StateKind, type StateName } from './state-names.js';
 
@@ -72,15 +73,15 @@ function isUnder(parent: string, child: string): boolean {
 
 // Kind of the state file at absPath, or null when it is not state.
 export function isStatePath(loc: StateLocation, absPath: string): StateKind | null {
-  const target = path.resolve(absPath);
-  if (path.basename(target).endsWith('.local.json') && isUnder(loc.settingsDir, target)) {
+  const target = canonicalPath(absPath);
+  if (path.basename(target).endsWith('.local.json') && isUnder(canonicalPath(loc.settingsDir), target)) {
     return 'secret';
   }
   let best: { kind: StateKind; len: number } | null = null;
   for (const name of Object.keys(STATE_NAMES) as StateName[]) {
     if (name === 'localSettings') continue;
     const entry = STATE_NAMES[name];
-    const full = statePath(loc, name);
+    const full = canonicalPath(statePath(loc, name));
     const hit = entry.isDir ? isUnder(full, target) || target === full : target === full;
     if (hit && (!best || full.length > best.len)) best = { kind: entry.kind, len: full.length };
   }
@@ -94,8 +95,12 @@ export function worktreeDirFor(loc: StateLocation, taskId: string): string {
 
 // Task id of a path inside a task worktree, or null when it is not in one.
 export function taskOfWorktree(loc: StateLocation, absPath: string): string | null {
-  const rel = path.relative(loc.worktreesDir, path.resolve(absPath));
+  const resolved = path.resolve(absPath);
+  const rel = path.relative(canonicalPath(loc.worktreesDir), canonicalPath(resolved));
   if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
-  const first = rel.split(path.sep)[0];
+  // Count from the end so the id keeps the case of the input path.
+  const depth = rel.split(path.sep).length;
+  const parts = resolved.split(path.sep);
+  const first = parts[parts.length - depth];
   return first.startsWith('task-') && first.length > 5 ? first.slice(5) : null;
 }
