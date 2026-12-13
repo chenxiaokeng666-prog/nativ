@@ -660,7 +660,10 @@ nativ task complete <taskId> [targetDir] [options]
 | `--timeout <ms>` | Verification timeout (default 120000) |
 | `--isolation <mode>` | Run the check in place (`none`) or in a clean copy of the repo (`clean`). Accepts `none` or `clean`. See [Verification](#verification) |
 | `--clean` | Short for `--isolation clean` |
+| `--no-wait` | Return the check's job id at once instead of waiting for the result. The check keeps running |
 | `--no-verify` | Skip verification. *You only*: needs an interactive terminal, is denied to agents, and the MCP tool refuses it |
+
+A full-suite check (the command the timeout detector recognises as a full suite) runs as a background job, not inside the calling process. The job is detached, so it keeps running if the caller is closed or killed. The complete call waits for the result by default; the MCP tool waits about 20 seconds and then returns the job id. A pending job does not count as a failed attempt. Calling `task complete` again on the same task and commit joins the running job instead of starting a second suite run. A passed job on the same commit and the same uncommitted changes is reused, so a repeat complete does not rerun the suite. Short checks still run inline. Check progress with `nativ job status <id>` or `nativ job wait <id>`.
 
 #### `nativ task block`
 
@@ -1137,6 +1140,47 @@ nativ runs show <run> [targetDir] [--full] [--json]
 
 Recording is advisory: it never stops or slows a run, and it never writes a secret. API keys, key-shaped strings, and any field named like a credential (`password`, `token`, `api_key` and so on) are masked before they reach the file. A field is cut at 20,000 characters (the start and the end are kept), a transcript stops at 5 MB with a marker (the closing event is always written), and nativ keeps the newest 200 transcripts. Set `"transcripts": false` in `.nativ/config.json` to turn it off.
 
+#### `nativ job`
+
+Background check jobs. A job is stored under the nativ state folder with its status, commit, task and log. `status` and `list` report a job whose process has stopped, or whose heartbeat is older than 60 seconds, as `lost`, never as running.
+
+```bash
+nativ job status <id> [--json]
+nativ job wait <id> [--timeout <seconds>] [--json]
+nativ job list [--json]
+```
+
+`job wait` exits 0 when the job passed, 1 when it failed or was lost, and 2 when it is still running at the timeout. A timeout does not stop the job. `job run <id>` is internal: it is the process a detached start runs.
+
+#### `nativ test timings`
+
+Shows when and on which commit the last full test run happened, its mode and job count, the total time, the estimated share spent starting runners, and the slowest suites (15 by default).
+
+```bash
+nativ test timings [targetDir] [--json] [--top <n>]
+```
+
+The full runner writes this record after each `npm test`. Wall time of a parallel run is shown next to the last serial run's time when both are recorded.
+
+#### Test runner
+
+`npm test` runs the suites in a bounded parallel pool. Suites that cannot share the machine (for example those that use a fixed port or the real state folder) run one at a time after the pool, from an explicit list in `tests/helpers/suite-plan.mjs`. Each suite's output is printed whole when it ends. By default the pool size is the CPU count minus one, limited by total memory (about 1.5 GB per suite after 2 GB is reserved), and kept between 1 and 8.
+
+```bash
+npm test -- --jobs 4      # set the pool size
+npm test -- --serial      # run one suite at a time, as before
+```
+
+A bad `--jobs` value fails with a message that names the flag. The summary lines and exit codes are unchanged.
+
+#### `nativ release classify`
+
+Sets the change kind on completed and archived tasks, so `nativ release plan` can count them. Every id must be a completed task; an unknown id or a task that is not completed refuses the whole call and changes nothing. One review-digest entry is written per call, and `nativ digest undo` restores each task's previous kind.
+
+```bash
+nativ release classify <taskIds...> --change <breaking|feature|fix|internal>
+```
+
 #### `nativ test gen`
 
 Generate API contract and database integrity tests from `.ai/api_contracts.json` and `.ai/db_schema.json`.
@@ -1512,6 +1556,21 @@ A route that hits a usage limit is remembered in `.nativ/provider-state.json` an
 
 ---
 
+## Upgrading from 2.x
+
+Version 3.0.0 has two breaking changes and several behaviour changes.
+
+**Breaking: provider keys.** nativ reads only its own key names: `NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY` and `NATIV_GEMINI_API_KEY`. Generic names such as `OPENAI_API_KEY` are ignored, and `nativ doctor` warns when one is set without its `NATIV_` name. Rename the variables in the environment that runs nativ.
+
+**Breaking: legacy Gemini wrapper.** The legacy `gemini` provider wrapper and its model name were removed. Use the current ids `gemini-api` or `gemini-cli`. The older id `gemini` is still read as `gemini-api`.
+
+**Behaviour changes:**
+
+- Enforcement blocks by default. A prototype design profile only warns.
+- `nativ init` and setup write no Claude files into the project. They print the one-time plugin install step to run inside Claude Code.
+- The automatic Claude-to-Gemini fallback is gone. Routes are tried only as listed in `providers.fallback`.
+- Full-suite checks and milestone archives run as background jobs (see [Tasks](#tasks) and [Studio, tests and benchmarks](#studio-tests-and-benchmarks)).
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -1556,7 +1615,7 @@ npm test
 npm run sync-plugin      # after changing a template or the setup generator; a test fails if plugin/ is stale
 ```
 
-A `v*` tag publishes from `.github/workflows/release.yml` with `npm publish --provenance`.
+A `v*` tag publishes from `.github/workflows/release.yml` with `npm publish --provenance`. The workflow uses npm trusted publishing (OIDC), so no npm token is stored in the repository.
 
 Some suites need a temp folder outside any git repository. If your home folder is a git repository and temp sits inside it, `learnings`, `verify-gatekeeper` and `clean-tree` fail; point `TEMP`, `TMP` and `TMPDIR` elsewhere when you run `npm test`.
 
