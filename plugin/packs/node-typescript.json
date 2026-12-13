@@ -1,0 +1,32 @@
+{
+  "id": "node-typescript",
+  "name": "Node.js with TypeScript",
+  "formatVersion": 1,
+  "detect": {
+    "allFiles": ["package.json"],
+    "anyFiles": ["tsconfig.json"],
+    "packageJson": { "anyDependency": ["typescript"] }
+  },
+  "checks": [
+    { "id": "typecheck", "kind": "static-config", "command": "npx tsc --noEmit", "timeoutSeconds": 180 },
+    {
+      "id": "test-file",
+      "kind": "unit",
+      "command": "npx vitest run {testFile}",
+      "requires": { "packageJson": { "anyDependency": ["vitest"] } }
+    },
+    {
+      "id": "test-files",
+      "kind": "unit",
+      "command": "npx vitest run {files}",
+      "perFile": true,
+      "requires": { "packageJson": { "anyDependency": ["vitest"] } }
+    },
+    {
+      "id": "build-smoke",
+      "kind": "integration",
+      "command": "{pm} run build",
+      "requires": { "packageJson": { "scripts": ["build"] } }
+    }
+  ]
+}

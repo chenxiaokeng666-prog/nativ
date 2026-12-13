@@ -1,0 +1,72 @@
+{
+  "name": "@njeybe/nativ",
+  "version": "3.0.0",
+  "description": "Role-based multi-agent workflow harness: Claude Code by default, other AI agents pluggable",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "nativ": "bin/cli.js"
+  },
+  "files": [
+    "dist",
+    "data",
+    "bin",
+    "templates",
+    "packs",
+    "plugin",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "sync-plugin": "node scripts/sync-plugin.mjs",
+    "bundle-plugin": "node scripts/bundle-plugin.mjs",
+    "watch": "tsc -w",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm run build && node scripts/sync-plugin.mjs --check && npm run bundle-plugin && node scripts/check-plugin-paths.mjs",
+    "start": "node bin/cli.js",
+    "test": "node tests/run-all.mjs"
+  },
+  "keywords": [
+    "ai",
+    "agent",
+    "workflow",
+    "claude-code",
+    "antigravity",
+    "orchestration",
+    "cli"
+  ],
+  "author": "JB Natividad",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/njeybe/nativ.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.128.0",
+    "@google-cloud/firestore": "^9.2.0",
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "commander": "^12.1.0",
+    "mongodb": "^7.6.0",
+    "mysql2": "^3.24.4",
+    "pg": "^8.23.0",
+    "picocolors": "^1.1.0",
+    "proper-lockfile": "^4.1.2",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.5.0",
+    "@types/pg": "^8.23.1",
+    "@types/proper-lockfile": "^4.1.4",
+    "esbuild": "0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^5.5.4"
+  }
+}

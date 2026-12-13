@@ -1,0 +1,62 @@
+# Nativ Zero-Credential AI Air-Gap
+# Files that must never be read into an AI agent's context.
+# Database credentials live only in these files and in the local nativ process memory.
+
+# Environment files (connection strings, API keys, secrets)
+.env
+.env.*
+.env*.local
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Nativ local runtime state (saved connections, session data)
+.nativ/*.local.json
+.agentj/*.local.json
+**/*.local.json
+
+# Private keys & certificates
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Local database files (may contain real data; agents only need .ai/db_schema.json)
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Database dumps & backups
+*.dump
+*.sql.gz
+*.bak
+
+# Cloud & tooling credentials
+.npmrc
+.pgpass
+.my.cnf
+**/credentials.json
+**/service-account*.json
+
+# Build outputs, compiler caches & coverage (token bloat prevention)
+dist/
+build/
+coverage/
+.next/
+*.tsbuildinfo
+
+# Isolated worktrees & dependency trees
+.worktrees/
+node_modules/
+
+# Package manager lockfiles (massive non-code context)
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+
