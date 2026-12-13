@@ -8,7 +8,8 @@ import {
   writeJsonAtomicSync, LEGACY_DIRS, STATE_NAMES, statePath,
 } from '../modules/state/index.js';
 import type { StateLocation } from '../modules/state/index.js';
-import { isAppendOnly, isPrefix, sessionWarnings } from './migrate-logs.js';
+import { isAppendOnly, isPrefix } from './migrate-logs.js';
+import { activeSessionWarnings } from './migrate-sessions.js';
 import { planStore } from '../modules/plan/index.js';
 
 export type MigrateSide = 'state' | 'local';
@@ -151,7 +152,10 @@ export function migrateDryRun(startDir?: string, home = resolveStateHome()): Mig
     files,
     totalBytes: files.reduce((sum, f) => sum + f.size, 0),
     blockers: findBlockers(loc),
-    warnings: sessionWarnings(files.map((f) => ({ path: f.path, mtimeMs: f.mtimeMs ?? 0 }))),
+    warnings: activeSessionWarnings(
+      files.map((f) => ({ path: f.path, mtimeMs: f.mtimeMs ?? 0 })),
+      runningQueue(loc.projectRoot),
+    ),
   };
 }
 
