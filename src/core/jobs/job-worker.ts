@@ -1,6 +1,7 @@
 // Runs one queued check job: waits its turn, runs the command, records the result.
 import fs from 'node:fs';
 import { executeVerification } from '../verifier/executor.js';
+import { openIsolation } from '../verifier/isolation.js';
 import { acquireTurn, type TurnOptions } from './job-lock.js';
 import { jobLogPath, readJob, updateJob, type JobRecord } from './job-store.js';
 
@@ -32,7 +33,11 @@ export async function runJob(jobId: string, deps: JobWorkerDeps): Promise<JobRec
     updateJob(deps.jobsDir, jobId, {
       status: 'running', pid: process.pid, startedAt: now, heartbeatAt: now,
     });
-    const result = await executeVerification(job.command, job.root, job.timeoutMs);
+    const plan = await openIsolation(job.root, job.root, job.isolation ?? 'none');
+    updateJob(deps.jobsDir, jobId, { ranIsolation: plan.mode, warnings: plan.warnings });
+    const result = await executeVerification(
+      job.command, plan.dir ?? job.root, job.timeoutMs, { env: plan.env },
+    ).finally(() => plan.dispose?.());
     appendLog(deps.jobsDir, jobId, result.stdout + result.stderr);
     if (result.cause === 'timeout') appendLog(deps.jobsDir, jobId, '\n[timeout]\n');
     return updateJob(deps.jobsDir, jobId, {

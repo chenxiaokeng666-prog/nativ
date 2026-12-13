@@ -24,10 +24,13 @@ export interface JobRecord {
   finishedAt: number | null;
   exitCode: number | null;
   timeoutMs: number;
+  isolation?: 'none' | 'clean';
+  ranIsolation?: 'none' | 'clean';
+  warnings?: string[];
 }
 
 export type JobInput = Pick<JobRecord, 'command' | 'commit' | 'root' | 'fingerprint' | 'timeoutMs'>
-  & Partial<Pick<JobRecord, 'taskId'>>;
+  & Partial<Pick<JobRecord, 'taskId' | 'isolation'>>;
 
 export const HEARTBEAT_STALE_MS = 60_000;
 export const KEEP_FINISHED_JOBS = 50;
@@ -53,8 +56,11 @@ export function treeFingerprint(root: string, paths?: string[]): string {
   return hash.digest('hex');
 }
 
-export function jobKey(root: string, commit: string, fingerprint: string, command: string): string {
-  return sha256([path.resolve(root), commit, fingerprint, command].join('\0')).slice(0, 16);
+export function jobKey(
+  root: string, commit: string, fingerprint: string, command: string, isolation = 'none',
+): string {
+  const parts = [path.resolve(root), commit, fingerprint, command, isolation];
+  return sha256(parts.join('\0')).slice(0, 16);
 }
 
 // Short, lowercase and unique enough; only characters that are safe in file names everywhere.
@@ -85,7 +91,7 @@ export function createJob(dir: string, input: JobInput, now = Date.now()): JobRe
   const job: JobRecord = {
     v: 1,
     id: newJobId(),
-    key: jobKey(input.root, input.commit, input.fingerprint, input.command),
+    key: jobKey(input.root, input.commit, input.fingerprint, input.command, input.isolation),
     fingerprint: input.fingerprint,
     taskId: input.taskId ?? null,
     command: input.command,
@@ -99,6 +105,7 @@ export function createJob(dir: string, input: JobInput, now = Date.now()): JobRe
     finishedAt: null,
     exitCode: null,
     timeoutMs: input.timeoutMs,
+    isolation: input.isolation ?? 'none',
   };
   writeJsonAtomicSync(jobFile(dir, job.id), job);
   pruneJobs(dir);

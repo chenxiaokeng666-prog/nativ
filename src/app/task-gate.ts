@@ -10,7 +10,7 @@ import { resolveAgentId } from '../modules/plan/index.js';
 import {
   CircuitBreaker, TestIntegrityGuard, runTaskVerification, evaluateSkip, digestFailure,
   resolveVerifyTimeout, formatDuration, isTimeout, extractCodes, runsFullSuite,
-  submitJob, startDetached, readJob, effectiveStatus, jobLogPath, treeFingerprint, pidAlive,
+  submitJob, startDetached, finishVerification, readJob, effectiveStatus, jobLogPath, treeFingerprint, pidAlive,
 } from '../modules/gate/index.js';
 import type { VerificationResult } from '../modules/gate/index.js';
 import { recordGateResult } from '../modules/governance/index.js';
@@ -228,7 +228,9 @@ function jobResult(command: string, jobsDir: string, id: string): VerificationRe
   const durationMs = (job.finishedAt ?? Date.now()) - (job.startedAt ?? job.createdAt);
   const result: VerificationResult = {
     command, durationMs, exitCode: job.exitCode ?? 1, stdout: log, stderr: '', success,
+    isolation: job.ranIsolation ?? 'none',
   };
+  if (job.warnings?.length) result.warnings = [...job.warnings];
   if (success || !log.includes('[timeout]')) return result;
   return { ...result, error: `Command timed out after ${job.timeoutMs}ms`, cause: 'timeout' };
 }
@@ -250,8 +252,10 @@ async function runJobCheck(
   const deps = input.jobDeps ?? {};
   const command = task.verificationCommand!;
   const jobsDir = statePath(resolveState(targetDir), 'jobsDir');
+  const settings = resolveActiveProfileSettings(resolveMainRoot(workDir));
+  const isolation = input.isolation ?? settings.verifyIsolation;
   const submitted = submitJob({
-    root: workDir, taskId: task.id, command, jobsDir, timeoutMs: limit.ms,
+    root: workDir, taskId: task.id, command, jobsDir, timeoutMs: limit.ms, isolation,
     commit: headCommit(workDir),
     fingerprint: treeFingerprint(workDir, task.targetFiles),
     isAlive: deps.isAlive,
@@ -270,7 +274,9 @@ async function runJobCheck(
       `Run \`nativ task complete ${task.id}\` again to start a new check.`;
     return { stop: { ok: false, code: 'job_lost', jobId: job.id, reason } };
   }
-  return { vResult: jobResult(command, jobsDir, job.id) };
+  const ran = jobResult(command, jobsDir, job.id);
+  const opts = { cwd: workDir, timeout: limit.ms, isolation };
+  return { vResult: await finishVerification(task, opts, ran, settings.verifyIsolationFailure) };
 }
 
 async function runCheck(

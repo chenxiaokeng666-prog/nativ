@@ -58,7 +58,7 @@ const deps = {
     void runJob(job.id, { jobsDir, home, pollMs: 20 });
   },
 };
-const complete = (taskId, extra = {}) => completeTask({ taskId, root: dir, jobDeps: deps, ...extra });
+const complete = (taskId, extra = {}) => completeTask({ taskId, root: dir, jobDeps: deps, isolation: 'none', ...extra });
 process.env.NATIV_AGENT_ID = 'a1';
 
 // Two concurrent completes start one job.

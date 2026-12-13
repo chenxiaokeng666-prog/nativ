@@ -76,6 +76,19 @@ function settingsFailure(message: string): VerificationResult {
   return { success: false, exitCode: 1, command, stdout: '', stderr: error, durationMs: 0, error };
 }
 
+/** What follows any run: diagnose a clean failure, then the code-shape and encoding checks. */
+export async function finishVerification(
+  task: MasterPlanTask,
+  options: RunOptions,
+  ran: VerificationResult,
+  failure: 'warn' | 'block',
+): Promise<VerificationResult> {
+  const result = ran.isolation === 'clean' && !ran.success
+    ? await diagnose(task, options, ran, failure)
+    : ran;
+  return applyEncodingCheck(applyCodeShape(result, options.cwd, task), options.cwd, task);
+}
+
 export async function runTaskVerification(
   task: MasterPlanTask,
   baseOptions: RunOptions,
@@ -96,13 +109,10 @@ export async function runTaskVerification(
       ? await openIsolation(options.cwd, configDir, wanted)
       : NO_ISOLATION);
   try {
-    let result = await runInPlan(task, options, plan);
+    const result = await runInPlan(task, options, plan);
     result.isolation = plan.mode;
     if (plan.warnings.length) result.warnings = [...plan.warnings];
-    if (plan.mode === 'clean' && !result.success) {
-      result = await diagnose(task, options, result, settings.verifyIsolationFailure);
-    }
-    return applyEncodingCheck(applyCodeShape(result, options.cwd, task), options.cwd, task);
+    return await finishVerification(task, options, result, settings.verifyIsolationFailure);
   } finally {
     if (owned) await plan.dispose?.();
   }

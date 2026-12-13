@@ -13,6 +13,7 @@ export interface SubmitInput {
   commit: string;
   fingerprint: string;
   timeoutMs: number;
+  isolation?: 'none' | 'clean';
   jobsDir: string;
   isAlive?: (pid: number) => boolean;
 }
@@ -33,7 +34,7 @@ function findExisting(input: SubmitInput, key: string): SubmitResult | null {
 }
 
 export function submitJob(input: SubmitInput): SubmitResult {
-  const key = jobKey(input.root, input.commit, input.fingerprint, input.command);
+  const key = jobKey(input.root, input.commit, input.fingerprint, input.command, input.isolation);
   const guard = path.join(input.jobsDir, 'submit');
   return withFileLockSync(guard, () => {
     const existing = findExisting(input, key);
