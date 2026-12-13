@@ -1,5 +1,8 @@
 // Bounded parallel pool and buffered suite spawning for the test runner.
 import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
 // Start at most `size` runs at once; results come back in input order.
@@ -20,15 +23,20 @@ export async function runPool(items, { size, run }) {
 
 // Spawn one suite without a shell and buffer its whole output.
 export function runSuite(suite, { cwd, env }) {
+  // Each suite gets its own nativ home so none touches the real one.
+  const home = mkdtempSync(path.join(tmpdir(), 'nativ-suite-home-'));
   return new Promise((resolve) => {
     const t0 = performance.now();
     const chunks = [];
     const finish = (code, extra = '') => {
+      rmSync(home, { recursive: true, force: true });
       const ms = Math.round(performance.now() - t0);
       const output = Buffer.concat(chunks).toString('utf8') + extra;
       resolve({ name: suite.name, code, ms, output });
     };
-    const child = spawn(suite.cmd, suite.args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const childEnv = { ...env, NATIV_HOME: home };
+    const stdio = ['ignore', 'pipe', 'pipe'];
+    const child = spawn(suite.cmd, suite.args, { cwd, env: childEnv, stdio });
     child.stdout.on('data', (c) => chunks.push(c));
     child.stderr.on('data', (c) => chunks.push(c));
     child.on('error', (err) => finish(null, `Could not start ${suite.name}: ${err.message}\n`));

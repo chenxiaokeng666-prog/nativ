@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runPhases, runPool, runSuite } from './helpers/suite-pool.mjs';
@@ -60,4 +60,22 @@ const missing = { name: 'nope', cmd: path.join(dir, 'missing-binary'), args: [] 
 const bad = await runSuite(missing, opts);
 assert.notEqual(bad.code, 0);
 assert.match(bad.output, /Could not start nope/);
+// Each suite gets its own temp nativ home, removed afterwards.
+const homeFile = path.join(dir, 'home.mjs');
+writeFileSync(homeFile, `import { existsSync } from 'node:fs';
+const h = process.env.NATIV_HOME;
+console.log(h + '|' + existsSync(h));`);
+const homeSuite = { name: 'home', cmd: process.execPath, args: [homeFile] };
+const parentEnv = { ...process.env, NATIV_HOME: 'parent-home' };
+const [h1, h2] = await Promise.all([
+  runSuite(homeSuite, { cwd: dir, env: parentEnv }),
+  runSuite(homeSuite, { cwd: dir, env: parentEnv }),
+]);
+const [p1, e1] = h1.output.trim().split('|');
+const [p2] = h2.output.trim().split('|');
+assert.notEqual(p1, p2);
+assert.notEqual(p1, 'parent-home');
+assert.equal(e1, 'true');
+assert.equal(existsSync(p1), false);
+assert.equal(parentEnv.NATIV_HOME, 'parent-home');
 console.log('suite-pool tests passed');
