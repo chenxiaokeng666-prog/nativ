@@ -83,7 +83,9 @@ function inheritHelpers(events: ActivityEvent[], infos: Map<string, LaneInfo>): 
     const parent = spawnerOf(events, e);
     const from = parent ? infos.get(parent) : undefined;
     if (!parent || !from) continue;
-    infos.set(e.lane.id, { role: from.role, model: from.model ?? own.model, effort: from.effort ?? own.effort, parent });
+    const model = from.model ?? own.model;
+    const effort = from.effort ?? own.effort;
+    infos.set(e.lane.id, { role: from.role, model, effort, parent });
   }
 }
 

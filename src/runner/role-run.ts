@@ -107,7 +107,7 @@ export function unsupportedProvider(role: HeadlessRole, provider?: string): stri
 
 /** The effort set for this role in the settings, read at run start; null when none. */
 export function roleRunEffort(root: string, role: HeadlessRole): string | null {
-  return resolveRole(root, role === 'pm' ? 'pm' : role).effort;
+  return resolveRole(root, role).effort;
 }
 
 /** Runs one headless role. A usage limit comes back as `limited`, not as a failure. */

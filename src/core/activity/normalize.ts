@@ -204,7 +204,7 @@ export function agentTypeFields(session: string, agentType: string): Partial<Eve
   return { helperOf: `s:${session}` };
 }
 
-// A settings load error propagates: hooks already fail loudly on bad config.
+// A settings load error propagates; hook-event catches it and drops the whole event.
 function roleEffort(agentType: string, cwd: string): Partial<EventLane> {
   const role = agentType.replace(/^nativ:/, '') as SettingsRole;
   if (!isNativRole(agentType) || !ROLES.includes(role)) return {};
