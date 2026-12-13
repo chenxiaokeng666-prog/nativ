@@ -59,6 +59,7 @@ test('no tag: all completed tasks, grouped changelog without ids', () => {
 test('tag: version builds on it', () => {
   const root = makeRepo([['task-1', 'fix']]);
   git(root, 'tag', 'v1.4.2');
+  setCompleted(root, ['task-1'], '2999-01-01T00:00:00Z');
   const res = planRelease(root);
   assert.equal(res.lastTag, 'v1.4.2');
   assert.equal(res.next, '1.4.3');
@@ -151,7 +152,7 @@ test('task completed after a tag on its base commit is counted', () => {
   assert.deepEqual(res.changelog.features, ['Title n1']);
 });
 
-test('completedAt wins over a later archive commit', () => {
+test('archive older than the tag is not counted', () => {
   const root = makeRepo([['task-1', 'feature']]);
   setCompleted(root, ['task-1'], past);
   tagAt(root, mid);
@@ -163,14 +164,73 @@ test('completedAt wins over a later archive commit', () => {
   const archive = path.join(root, '.ai', 'archive');
   fs.mkdirSync(archive, { recursive: true });
   fs.writeFileSync(path.join(archive, 'm1.json'), JSON.stringify({ tasks: plan.milestones[0].tasks }));
-  plan.milestones[0].archived = { commit: git(root, 'rev-parse', 'HEAD') };
+  plan.milestones[0].archived = { commit: null, archivedAt: past };
   plan.milestones[0].tasks = [];
   fs.writeFileSync(file, JSON.stringify(plan));
   assert.equal(planRelease(root).taskCount, 0);
 });
 
-test('task with no completedAt and no commit is counted', () => {
+test('live task with no completedAt anywhere in its milestone is old', () => {
   const root = makeRepo([['task-1', 'feature']]);
   tagAt(root, mid);
-  assert.equal(planRelease(root).taskCount, 1);
+  assert.equal(planRelease(root).taskCount, 0);
+});
+
+test('live task with no completedAt counts when a sibling has one', () => {
+  const root = makeRepo([['task-1', 'feature'], ['task-2', 'fix']]);
+  setCompleted(root, ['task-2'], future);
+  tagAt(root, mid);
+  const res = planRelease(root);
+  assert.equal(res.taskCount, 2);
+});
+
+function addArchive(root, id, archivedAt, tasks) {
+  const file = path.join(root, '.ai', 'master_plan.json');
+  const plan = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const dir = path.join(root, '.ai', 'archive');
+  fs.mkdirSync(dir, { recursive: true });
+  if (tasks) fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify({ tasks }));
+  plan.milestones.push({
+    id, name: id, status: 'completed', tasks: [], archived: { archivedAt, commit: 'deadbeef' },
+  });
+  fs.writeFileSync(file, JSON.stringify(plan));
+}
+
+const archived = (id) => ({
+  id, title: 'Title ' + id, description: 'd', assignedSubagent: 'backend', dependencies: [],
+  targetFiles: [], status: 'completed', verificationCommand: 'true', changeKind: 'fix',
+});
+
+test('archives count by archivedAt; older ones are not read', () => {
+  const root = makeRepo([['task-1', 'feature']]);
+  setCompleted(root, ['task-1'], past);
+  addArchive(root, 'm-old', past); // no archive file: reading it would fail
+  addArchive(root, 'm-new', future, [archived('task-a'), archived('task-b')]);
+  tagAt(root, mid);
+  const res = planRelease(root);
+  assert.equal(res.ok, true);
+  assert.equal(res.taskCount, 2);
+});
+
+function gitCallsFor(taskTotal) {
+  const ids = Array.from({ length: taskTotal }, (_, i) => ['task-' + (i + 1), 'fix']);
+  const root = makeRepo(ids);
+  setCompleted(root, ids.map(([id]) => id), future);
+  tagAt(root, mid);
+  const trace = path.join(root, 'trace.log');
+  process.env.GIT_TRACE = trace;
+  try {
+    planRelease(root);
+  } finally {
+    delete process.env.GIT_TRACE;
+  }
+  const text = fs.existsSync(trace) ? fs.readFileSync(trace, 'utf8') : '';
+  return text.split('\n').filter((l) => /trace: (built-in|exec|run_command): /.test(l)).length;
+}
+
+test('git process count does not grow with the number of tasks', () => {
+  const few = gitCallsFor(2);
+  const many = gitCallsFor(20);
+  assert.ok(few > 0);
+  assert.equal(many, few);
 });
