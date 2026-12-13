@@ -11,6 +11,8 @@ assert.match(wf, /tags:\s*\n\s*- "v\*"/);
 assert.match(wf, /id-token: write/);
 assert.match(wf, /contents: read/);
 assert.match(wf, /npm publish --provenance --access public/);
-assert.match(wf, /NODE_AUTH_TOKEN: \$\{\{ secrets\.[A-Z_]+ \}\}/);
+// Trusted publishing: npm 11.5.1 or newer, and no stored npm token.
+assert.match(wf, /npm install -g npm@1[1-9]/);
+assert.ok(!/NODE_AUTH_TOKEN|NPM_TOKEN/.test(wf));
 
 console.log("release config ok");
