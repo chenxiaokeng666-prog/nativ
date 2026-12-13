@@ -2,14 +2,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { register } from 'tsx/esm/api';
 
-register(); // src imports use .js names for .ts files
 const { makeExternalProject, git } = await import('./helpers/external-project.mjs');
 const { worktreeCreate, worktreeRemove } = await import('../src/runner/worktree-actions.ts');
 const { mergeAgentWorktree } = await import('../src/core/worktree-merge.ts');
 const { resolveMainRoot, resolveProjectRoot } = await import('../src/core/root-resolver.ts');
 const { worktreeTaskFromPath } = await import('../src/core/enforcement.ts');
+const { checkWrite } = await import('../src/core/enforcement.ts');
+const { workerBrief } = await import('../src/runner/worker-brief.ts');
+const { statePath } = await import('../src/modules/state/index.ts');
 const { resolveState } = await import('../src/modules/state/index.ts');
 
 const proj = makeExternalProject();
@@ -40,6 +41,17 @@ try {
   // Scope guard: the path is recognised as that task's worktree.
   assert.equal(worktreeTaskFromPath(path.join(wt, 'src', 'a.js'), proj.repo), 't1');
   assert.equal(worktreeTaskFromPath(path.join(proj.repo, 'a.js'), proj.repo), null);
+
+  // Plan with t1 owning a.js, so the guard has a task to protect.
+  const plan = { milestones: [{ tasks: [{ id: 't1', status: 'in_progress', targetFiles: ['a.js'] }] }] };
+  fs.mkdirSync(path.dirname(statePath(loc, 'plan')), { recursive: true });
+  fs.writeFileSync(statePath(loc, 'plan'), JSON.stringify(plan));
+  const escape = checkWrite({ cwd: wt, filePath: path.join(proj.repo, 'a.js'), mode: 'block' });
+  assert.equal(escape.decision, 'deny', 'write into the main checkout is blocked');
+  assert.equal(escape.rule, 'worktree_escape');
+  const brief = await workerBrief(proj.repo, 't1');
+  assert.ok(path.isAbsolute(brief.worktree), 'brief gives an absolute worktree path');
+  same(brief.worktree, wt);
 
   // Merge brings the agent work back and cleans up.
   fs.writeFileSync(path.join(wt, 'agent.txt'), 'work');
