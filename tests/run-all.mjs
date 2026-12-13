@@ -1,5 +1,6 @@
 // Runs every suite even after one fails, then reports all failures.
 // `node tests/run-all.mjs studio` runs the matching suites.
+// NATIV_TEST_TIMINGS_DIR (tests only) writes test-timings.json there, not to project state.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
@@ -212,10 +213,16 @@ function estimateStartup(suites) {
   return Math.round(node * nodeCount + tsx * tsxCount);
 }
 
+async function timingsPath() {
+  const dir = process.env.NATIV_TEST_TIMINGS_DIR;
+  if (dir) return path.join(dir, 'test-timings.json');
+  const { resolveState, statePath } = await import('../dist/modules/state/index.js');
+  return statePath(resolveState(root), 'testTimings');
+}
+
 async function readPreviousSerialMs() {
   try {
-    const { resolveState, statePath } = await import('../dist/modules/state/index.js');
-    const prev = JSON.parse(readFileSync(statePath(resolveState(root), 'testTimings'), 'utf8'));
+    const prev = JSON.parse(readFileSync(await timingsPath(), 'utf8'));
     return typeof prev.serialTotalMs === 'number' ? prev.serialTotalMs : undefined;
   } catch {
     return undefined; // no earlier file, or an unreadable one
@@ -225,8 +232,7 @@ async function readPreviousSerialMs() {
 async function writeTimings(data) {
   let out = 'test-timings.json';
   try {
-    const { resolveState, statePath } = await import('../dist/modules/state/index.js');
-    out = statePath(resolveState(root), 'testTimings');
+    out = await timingsPath();
     mkdirSync(path.dirname(out), { recursive: true });
     writeFileSync(out, JSON.stringify(data, null, 2));
   } catch (err) {

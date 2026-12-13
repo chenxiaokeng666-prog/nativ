@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildTimingsFile, formatSlowest, formatWallTime } from './helpers/suite-timing.mjs';
@@ -31,14 +32,23 @@ assert.equal(formatWallTime(fresh), 'Wall time 8m12s (parallel, 4 jobs)');
 const ser = buildTimingsFile({ ...base, mode: 'serial', jobs: 1, previousSerialMs: 5 });
 assert.equal(ser.serialTotalMs, 492000);
 
-const r = spawnSync(process.execPath, ['tests/run-all.mjs', 'role-registry'], {
-  cwd: root, encoding: 'utf8',
-});
-assert.equal(r.status, 0, r.stdout + r.stderr);
-const out = statePath(resolveState(root), 'testTimings');
-assert.ok(existsSync(out), `missing ${out}`);
-const saved = JSON.parse(readFileSync(out, 'utf8'));
-assert.equal(saved.suites[0].name, 'role-registry');
-assert.ok(r.stdout.includes('Slowest'));
-assert.ok(r.stdout.includes('Wall time'));
+const real = statePath(resolveState(root), 'testTimings');
+const realBefore = existsSync(real) ? readFileSync(real) : null;
+const tmp = mkdtempSync(path.join(os.tmpdir(), 'timings-'));
+try {
+  const r = spawnSync(process.execPath, ['tests/run-all.mjs', 'role-registry'], {
+    cwd: root, encoding: 'utf8', env: { ...process.env, NATIV_TEST_TIMINGS_DIR: tmp },
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const out = path.join(tmp, 'test-timings.json');
+  assert.ok(existsSync(out), `missing ${out}`);
+  const saved = JSON.parse(readFileSync(out, 'utf8'));
+  assert.equal(saved.suites[0].name, 'role-registry');
+  assert.ok(r.stdout.includes('Slowest'));
+  assert.ok(r.stdout.includes('Wall time'));
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}
+const realAfter = existsSync(real) ? readFileSync(real) : null;
+assert.deepEqual(realAfter, realBefore, 'real test-timings.json was changed');
 console.log('suite-timing ok');
