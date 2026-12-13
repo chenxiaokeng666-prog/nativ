@@ -9,14 +9,15 @@
  * and tells the agent. A stored `off` reads as `warn`. Anything the check cannot understand is allowed.
  */
 
-import { resolveState, resolveStateHome, statePath, isStatePath, taskOfWorktree, LEGACY_DIRS, ROLE_TABLE } from '../modules/state/index.js';
+import {
+  canonicalPath, resolveState, resolveStateHome, statePath, isStatePath, taskOfWorktree, LEGACY_DIRS, ROLE_TABLE,
+} from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isSecretPath } from './redact.js';
 import { parseJsonLoose } from './json-loose.js';
 import type { EnforcementMode } from './profiles.js';
 import { matchesTarget, normalizeSlashes, toProjectRelative } from './path-match.js';
-import { canonicalPath } from '../modules/state/canonical-path.js';
 import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
 import { checkWorktreeEscape, homeStateHit, isTaskUnlocked } from './enforcement-roles.js';
 
