@@ -34,6 +34,7 @@ function printListing(options: MigrateOptions, dir: string): void {
     for (const f of listing.files) console.log(`${f.side}/${f.path}  ${f.size} B`);
     console.log(`${listing.files.length} files, ${listing.totalBytes} bytes -> ${listing.targetDir}`);
     for (const b of listing.blockers) console.log(pc.yellow(`Blocked: ${b}`));
+    for (const w of listing.warnings ?? []) console.log(pc.yellow(`⚠ ${w}`));
   }
   if (listing.blockers.length) process.exitCode = 1;
 }
@@ -78,6 +79,7 @@ function runAuto(options: MigrateOptions, dir: string): void {
     console.log(JSON.stringify(result, null, 2));
   } else {
     for (const s of result.steps) console.log(`${s.ok ? pc.green('✔') : pc.red('✖')} ${s.name}: ${s.detail}`);
+    for (const w of result.warnings) console.log(pc.yellow(`⚠ ${w}`));
   }
   if (result.stoppedAt) {
     process.exitCode = 1;
