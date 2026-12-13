@@ -48,9 +48,17 @@ assert.ok(fs.existsSync(planFile));
 assert.ok(fs.existsSync(path.join(nativ, 'config.json')));
 assert.deepEqual(snapshot(), [['master_plan.json'], ['config.json']]);
 
-// The CLI text tells the user to close agent sessions before --remove-old.
-const cli = fs.readFileSync(new URL('../src/commands/migrate.ts', import.meta.url), 'utf8');
-assert.match(cli, /Close all agent sessions[^\n]*before removing/);
+// The CLI output tells the user to close agent sessions before --remove-old.
+const { runMigrate } = await import('../src/commands/migrate.ts');
+const lines = [];
+const realLog = console.log;
+console.log = (...args) => lines.push(args.join(' '));
+try {
+  await runMigrate(repo, { auto: true });
+} finally {
+  console.log = realLog;
+}
+assert.match(lines.join('\n'), /Close all agent sessions[^\n]*before removing/);
 
 project.cleanup();
 console.log('migrate --auto: ok');
