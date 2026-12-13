@@ -247,7 +247,13 @@ nativ forget [targetDir]                 # human only, interactive
 
 `migrate` refuses to run while a task, a worktree, the queue or the Studio is running.
 
-`--remove-old` re-verifies the copy, lists what it will move, and asks you to type exactly `yes`. It moves the old in-repository state folders to the system trash on macOS and Linux. On Windows, or where no trash is available, it moves them to `<home>/trash/<id>/<timestamp>/`. It deletes nothing outright. It removes only nativ's managed block from `.gitignore`; your own lines stay.
+`--remove-old` re-verifies the copy, lists what it will move, and asks you to type exactly `yes`. Append-only logs are checked by prefix: the copy must be the start of the live file, and any bytes the live log gained after the copy are appended before the move.
+
+The move is all or nothing. Every platform first moves the old in-repository state folders into `<home>/trash/<id>/<timestamp>/`. After a successful move, nativ copies any log bytes written since the verify, then writes the provider files to `.git/info/exclude`. Only after that does it hand each trashed folder to the system trash, on a best-effort basis. If a move fails, nativ rolls the moves back and reports that. An interrupted run is finished by the next `--remove-old`, which says so in plain words. Nothing is deleted outright.
+
+`--remove-old` no longer edits `.gitignore`. Provider files are hidden through `.git/info/exclude`, so they stay out of git on your machine only. The managed `nativ` block in `.gitignore` is left in place for the team; once everyone has migrated, remove it in a normal commit.
+
+Before any move, nativ renames each folder to a sibling and back. A folder that is locked, for example by an open editor or agent session, stops the run before anything moves.
 
 `forget` asks you to type the project id, then removes the project's state folder, its worktrees folder, its registry entry and `nativ.projectId`. Your working tree is not touched.
 

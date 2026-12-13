@@ -13,6 +13,10 @@
 ### Changes
 
 - In-tree state (`.ai/` and `.nativ/`) keeps working unchanged. Moving it out is still a choice, and `--remove-old` stays a human-only step
+- `nativ migrate --remove-old` checks append-only logs by prefix and appends any bytes written after the copy before the move
+- `nativ migrate --remove-old` is all or nothing: it rolls back a failed move, and an interrupted run resumes on the next run
+- `nativ migrate --remove-old` moves old folders into nativ's own trash on every platform, then hands them to the system trash only after success (best effort)
+- `nativ migrate --remove-old` no longer edits `.gitignore`; provider files are hidden through `.git/info/exclude`. Remove the managed `.gitignore` block in a normal commit once the team has migrated
 
 ## 3.0.0 - 2026-12-13
 
