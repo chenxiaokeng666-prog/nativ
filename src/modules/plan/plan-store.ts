@@ -111,6 +111,7 @@ export function claim(root: string, taskId: string, agent?: string) {
 export function complete(root: string, taskId: string, notes?: string) {
   return run(root, onTask(taskId, ({ task, milestone }, plan) => {
     task.status = 'completed';
+    task.completedAt = new Date().toISOString();
     delete task.claimedBy;
     delete task.claimedAt;
     if (notes) task.notes = notes;
