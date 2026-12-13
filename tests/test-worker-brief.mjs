@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { makeTmpRoot } from './helpers/tmp-root.mjs';
 import { execSync } from 'node:child_process';
 import { workerBrief, WORKER_RULES } from '../dist/modules/execution/index.js';
 import { resolveState, worktreeDirFor } from '../dist/modules/state/index.js';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'worker-brief-'));
+const tmp = makeTmpRoot('worker-brief-');
 const git = (cmd) => execSync(cmd, { cwd: tmp, stdio: 'ignore' });
 
 try {
