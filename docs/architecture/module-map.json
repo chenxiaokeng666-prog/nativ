@@ -180,6 +180,7 @@
       "owns": [
         "src/core/verifier.ts",
         "src/core/verifier/**",
+        "src/core/jobs/**",
         "src/core/checks/**",
         "src/core/packs/**",
         "src/core/human-gate.ts",
