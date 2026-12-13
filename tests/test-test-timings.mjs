@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { statePath } from '../dist/modules/state/index.js';
+import { statePath, resolveState } from '../dist/modules/state/index.js';
 import { readTestTimings, slowestSuites } from '../dist/modules/gate/index.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'timings-'));
@@ -26,6 +26,24 @@ fs.writeFileSync(file, JSON.stringify(data));
 const read = readTestTimings(loc);
 assert.equal(read.commit, 'abc');
 assert.deepEqual(slowestSuites(read, 2).map((s) => s.name), ['b', 'c']);
+
+const { runTestTimings } = await import('../dist/commands/test-timings.js');
+const real = statePath(resolveState(dir), 'testTimings');
+fs.mkdirSync(path.dirname(real), { recursive: true });
+fs.writeFileSync(real, JSON.stringify(data));
+const lines = [];
+const orig = console.log;
+console.log = (m) => lines.push(String(m));
+runTestTimings(dir, { json: true, top: '1' });
+console.log = orig;
+assert.deepEqual(JSON.parse(lines[0]).suites.map((s) => s.name), ['b']);
+lines.length = 0;
+console.log = (m) => lines.push(String(m));
+runTestTimings(dir, {});
+fs.rmSync(real);
+runTestTimings(dir, {});
+console.log = orig;
+assert.match(lines.join('\n'), /commit abc[\s\S]*No full test run/);
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('test-test-timings: ok');

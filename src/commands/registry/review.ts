@@ -145,6 +145,15 @@ export const TEST_RECORDS: CommandRecord[] = [
     ],
     load: () => gatedLoad('test.gen', async () => (await import('../test-gen.js')).runTestGen as Fn, 0),
   }),
+  record({
+    id: 'test.timings', path: ['test', 'timings'], usage: 'timings [targetDir]',
+    description: "Show when and how long the last full test run took and its slowest suites",
+    options: [
+      { flags: '--top <n>', help: 'How many of the slowest suites to list (default 15)' },
+      { flags: '--json', help: 'Output the recorded timings as JSON' },
+    ],
+    load: async () => (await import('../test-timings.js')).runTestTimings as Fn,
+  }),
 ];
 
 export const TRIAGE_RECORDS: CommandRecord[] = [

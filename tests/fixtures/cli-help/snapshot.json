@@ -5861,7 +5861,7 @@
     "description": "Generate contract and database integrity tests from .ai/ contracts",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ test [options] [command]\n\nGenerate contract and database integrity tests from .ai/ contracts\n\nOptions:\n  -h, --help                 display help for command\n\nCommands:\n  gen [options] [targetDir]  Synthesize API contract and DB integrity test\n                             suites from .ai/api_contracts.json and\n                             .ai/db_schema.json\n  help [command]             display help for command\n"
+    "help": "Usage: nativ test [options] [command]\n\nGenerate contract and database integrity tests from .ai/ contracts\n\nOptions:\n  -h, --help                     display help for command\n\nCommands:\n  gen [options] [targetDir]      Synthesize API contract and DB integrity test\n                                 suites from .ai/api_contracts.json and\n                                 .ai/db_schema.json\n  timings [options] [targetDir]  Show when and how long the last full test run\n                                 took and its slowest suites\n  help [command]                 display help for command\n"
   },
   {
     "name": "nativ test gen",
@@ -5945,6 +5945,50 @@
       }
     ],
     "help": "Usage: nativ test gen [options] [targetDir]\n\nSynthesize API contract and DB integrity test suites from\n.ai/api_contracts.json and .ai/db_schema.json\n\nOptions:\n  -o, --output <dir>      Output directory, relative to the project (default\n                          tests/contract)\n  -f, --framework <name>  Test framework (vitest, jest, node:test, pytest, go)\n                          (default vitest)\n  -b, --base-url <url>    Base URL the API suites call (default\n                          http://localhost:3000)\n  --dry-run               Show what would be generated without writing files\n  --json                  Output the generation result as JSON\n  -h, --help              display help for command\n"
+  },
+  {
+    "name": "nativ test timings",
+    "aliases": [],
+    "description": "Show when and how long the last full test run took and its slowest suites",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--top <n>",
+        "description": "How many of the slowest suites to list (default 15)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the recorded timings as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ test timings [options] [targetDir]\n\nShow when and how long the last full test run took and its slowest suites\n\nOptions:\n  --top <n>   How many of the slowest suites to list (default 15)\n  --json      Output the recorded timings as JSON\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ triage",
