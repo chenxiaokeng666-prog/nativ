@@ -5,7 +5,7 @@ import { buildDesiredConfig, isObject, nativHookGroups, WantedHook } from './con
 import type { DesiredClaudeConfig, Json } from './config-merger.js';
 import { codexHookGroups } from './codex-hooks.js';
 import { ANTIGRAVITY_HOOK_KEY, onlyNativAntigravity } from './antigravity-hooks.js';
-import { LEGACY_DIRS, legacyRelPath } from '../../modules/state/index.js';
+import { LEGACY_DIRS, legacyRelPath, resolveState } from '../../modules/state/index.js';
 import { AGENT_FILES, MCP_SERVER_NAME, managedState } from './types.js';
 
 export const BLOCK_START = '# >>> nativ (managed) >>>';
@@ -186,7 +186,10 @@ function onlyNativAgentsHooks(root: string): boolean {
 /** Root-anchored paths nativ generated in this project, per the git-visibility choice. */
 export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hidden'): string[] {
   if (visibility === 'shared') return [...SHARED_PATHS];
-  const paths = [LEGACY_DIRS.state, LEGACY_DIRS.settings, LEGACY_DIRS.worktrees].map((d) => `/${d}/`);
+  // External mode keeps state outside the project, so there are no state folders to ignore
+  const external = resolveState(root).mode === 'external';
+  const dirs = external ? [] : [LEGACY_DIRS.state, LEGACY_DIRS.settings, LEGACY_DIRS.worktrees];
+  const paths = dirs.map((d) => `/${d}/`);
   for (const file of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']) {
     if (isNativOwnedFile(read(root, file), true)) paths.push(`/${file}`);
   }

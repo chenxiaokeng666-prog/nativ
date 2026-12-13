@@ -11,8 +11,21 @@ const { git, makeExternalProject } = await import('./helpers/external-project.mj
 const { writeExcludeBlock, removeExcludeBlock, excludeFilePath } =
   await import('../src/core/setup/git-exclude.ts');
 const { BLOCK_START } = await import('../src/core/setup/gitignore-block.ts');
+const { applySetup } = await import('../src/core/setup/setup-planner.ts');
 
-const readExclude = (repo) => fs.readFileSync(path.join(repo, '.git', 'info', 'exclude'), 'utf8');
+const opts = { command: 'nativ', hasBinary: () => true };
+const providerFiles = {
+  codex: ['AGENTS.md', '.codex/hooks.json'],
+  gemini: ['AGENTS.md', 'GEMINI.md', '.gemini/settings.json'],
+  antigravity: ['AGENTS.md', 'GEMINI.md', '.agents/hooks.json'],
+};
+const claudeFiles = ['.mcp.json', '.claude', 'CLAUDE.md', '.ai', '.nativ', '.gitignore'];
+const projectEntries = (repo) => fs.readdirSync(repo).filter((name) => name !== '.git');
+
+const readExclude = (repo) => {
+  const file = path.join(repo, '.git', 'info', 'exclude');
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+};
 const excludeLines = (repo) =>
   readExclude(repo).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
@@ -48,6 +61,50 @@ try {
   assert.equal(removeExcludeBlock(project.repo), false, 'second removal is a no-op');
 } finally {
   project.cleanup();
+}
+
+const home = process.env.NATIV_HOME;
+const setupProject = makeExternalProject();
+process.env.NATIV_HOME = setupProject.home;
+try {
+  // Claude only: zero project files, clean status, nothing excluded.
+  applySetup(setupProject.repo, opts);
+  assert.deepEqual(projectEntries(setupProject.repo), [], 'Claude writes zero project files');
+  assert.equal(git(setupProject.repo, 'status', '--porcelain').trim(), '');
+  assert.equal(excludeLines(setupProject.repo).some((l) => /AGENTS|GEMINI|\.codex/.test(l)), false);
+
+  // Each other CLI writes only its own files, all excluded, status clean.
+  for (const [cli, files] of Object.entries(providerFiles)) {
+    const one = makeExternalProject();
+    process.env.NATIV_HOME = one.home;
+    applySetup(one.repo, { ...opts, clis: [cli] });
+    for (const rel of files) {
+      assert.ok(fs.existsSync(path.join(one.repo, rel)), `${cli}: ${rel} written`);
+    }
+    for (const rel of claudeFiles) {
+      assert.equal(fs.existsSync(path.join(one.repo, rel)), false, `${cli}: no ${rel}`);
+    }
+    const lines = excludeLines(one.repo);
+    for (const rel of files) {
+      assert.ok(lines.some((l) => l.replace(/^\//, '') === rel || rel.startsWith(l.replace(/^\/|\/$/g, '') + '/')),
+        `${cli}: ${rel} listed in .git/info/exclude`);
+    }
+    assert.equal(git(one.repo, 'status', '--porcelain').trim(), '', `${cli}: git status clean`);
+    one.cleanup();
+  }
+
+  // Shared visibility: the team commits the files, so no exclude is written.
+  const shared = makeExternalProject();
+  process.env.NATIV_HOME = shared.home;
+  const before = readExclude(shared.repo);
+  applySetup(shared.repo, { ...opts, clis: ['codex'], gitVisibility: 'shared' });
+  assert.equal(readExclude(shared.repo), before, 'shared writes no exclude');
+  assert.ok(fs.existsSync(path.join(shared.repo, 'AGENTS.md')));
+  shared.cleanup();
+} finally {
+  if (home === undefined) delete process.env.NATIV_HOME;
+  else process.env.NATIV_HOME = home;
+  setupProject.cleanup();
 }
 
 console.log('init footprint: ok');
