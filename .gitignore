@@ -41,3 +41,4 @@ Thumbs.db
 /plugin/templates/
 /plugin/data/
 /plugin/packs/
+/plugin/package.json

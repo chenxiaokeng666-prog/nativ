@@ -48,9 +48,9 @@ assert.equal(
 // ci.yml
 order(ci, ['run: npm test', 'bundle-plugin', 'check-plugin-paths'], 'ci.yml');
 
-// release.yml
+// release.yml: publish while still on the tag, before the append step commits the bundle elsewhere
 order(release, [
-  'npm test', 'bundle-plugin', 'check-plugin-paths', 'plugin-release', 'git push', 'npm publish',
+  'npm test', 'bundle-plugin', 'check-plugin-paths', 'npm publish', 'plugin-release', 'git push',
 ], 'release.yml');
 assert.match(release, /contents: write/, 'release job can push');
 assert.match(release, /id-token: write/, 'release job can use trusted publishing');
