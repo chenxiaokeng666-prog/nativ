@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { JOB_SUITES } from './helpers/job-suites.mjs';
 import { SOLO_SUITES, parseRunnerArgs, poolSize, suiteCommand } from './helpers/suite-plan.mjs';
 import { printResult, runPhases, runSuite } from './helpers/suite-pool.mjs';
-import { buildTimingsFile, formatSlowest } from './helpers/suite-timing.mjs';
+import { buildTimingsFile, formatSlowest, formatWallTime } from './helpers/suite-timing.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -212,6 +212,16 @@ function estimateStartup(suites) {
   return Math.round(node * nodeCount + tsx * tsxCount);
 }
 
+async function readPreviousSerialMs() {
+  try {
+    const { resolveState, statePath } = await import('../dist/modules/state/index.js');
+    const prev = JSON.parse(readFileSync(statePath(resolveState(root), 'testTimings'), 'utf8'));
+    return typeof prev.serialTotalMs === 'number' ? prev.serialTotalMs : undefined;
+  } catch {
+    return undefined; // no earlier file, or an unreadable one
+  }
+}
+
 async function writeTimings(data) {
   let out = 'test-timings.json';
   try {
@@ -283,9 +293,11 @@ async function main() {
   const data = buildTimingsFile({
     commit: headCommit(), mode: size > 1 ? 'parallel' : 'serial', jobs: size, totalMs,
     startupMs: estimateStartup(suites), suites: timed,
+    previousSerialMs: await readPreviousSerialMs(),
   });
   await writeTimings(data);
   for (const line of formatSlowest(data, 15)) console.log(line);
+  console.log(formatWallTime(data));
   if (failed.length || nowPass.length) process.exit(1);
 }
 

@@ -31,6 +31,9 @@ export function runTestTimings(targetDirArg?: string, options: TestTimingsOption
   console.log(pc.bold(`Last full run: ${file.at} on commit ${file.commit}`));
   console.log(`Mode ${file.mode}, ${file.jobs} job(s), total ${file.totalMs} ms, `
     + `start-up about ${file.startupMs} ms`);
+  if (file.serialTotalMs !== undefined) {
+    console.log(`Last serial run: total ${file.serialTotalMs} ms`);
+  }
   console.log(`Slowest ${suites.length} suites:`);
   for (const s of suites) console.log(`  ${String(s.ms).padStart(7)} ms  ${s.name}${s.code ? ' (failed)' : ''}`);
 }

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildTimingsFile, formatSlowest } from './helpers/suite-timing.mjs';
+import { buildTimingsFile, formatSlowest, formatWallTime } from './helpers/suite-timing.mjs';
 import { JOB_SUITES } from './helpers/job-suites.mjs';
 import { resolveState, statePath } from '../dist/modules/state/index.js';
 
@@ -21,6 +21,16 @@ assert.ok(!lines.some((l) => l.endsWith('  a')));
 assert.ok(lines.join('\n').includes('20%'));
 assert.ok(Array.isArray(JOB_SUITES));
 
+const base = { commit: 'a', jobs: 4, totalMs: 492000, startupMs: 1, suites: [] };
+const par = buildTimingsFile({ ...base, mode: 'parallel', previousSerialMs: 1600000 });
+assert.equal(par.serialTotalMs, 1600000);
+assert.equal(formatWallTime(par), 'Wall time 8m12s (parallel, 4 jobs); last serial run 26m40s');
+const fresh = buildTimingsFile({ ...base, mode: 'parallel' });
+assert.ok(!('serialTotalMs' in fresh));
+assert.equal(formatWallTime(fresh), 'Wall time 8m12s (parallel, 4 jobs)');
+const ser = buildTimingsFile({ ...base, mode: 'serial', jobs: 1, previousSerialMs: 5 });
+assert.equal(ser.serialTotalMs, 492000);
+
 const r = spawnSync(process.execPath, ['tests/run-all.mjs', 'role-registry'], {
   cwd: root, encoding: 'utf8',
 });
@@ -30,4 +40,5 @@ assert.ok(existsSync(out), `missing ${out}`);
 const saved = JSON.parse(readFileSync(out, 'utf8'));
 assert.equal(saved.suites[0].name, 'role-registry');
 assert.ok(r.stdout.includes('Slowest'));
+assert.ok(r.stdout.includes('Wall time'));
 console.log('suite-timing ok');

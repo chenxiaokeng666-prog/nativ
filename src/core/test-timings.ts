@@ -16,6 +16,7 @@ export interface TestTimingsFile {
   totalMs: number;
   startupMs: number;
   suites: SuiteTiming[];
+  serialTotalMs?: number;
 }
 
 // Returns null when no run has been recorded yet.
