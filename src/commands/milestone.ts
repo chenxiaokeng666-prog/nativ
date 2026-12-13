@@ -53,6 +53,7 @@ export async function runMilestoneArchive(
     summariesFile: options.summaries,
     check: options.check,
     timeout: options.timeout,
+    onJob: (id) => process.stderr.write(`Test suite job: ${id}\n`),
   });
   if (!out.ok) {
     console.error(pc.red(`

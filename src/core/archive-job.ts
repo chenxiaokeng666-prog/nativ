@@ -41,8 +41,7 @@ export async function runSuite(
   const jobsDir = statePath(resolveState(targetDir), 'jobsDir');
   const submitted = submitSuite(command, dir, jobsDir, limit.ms, deps);
   const id = submitted.job.id;
-  const report = deps.onJob ?? ((jid: string) => process.stderr.write(`Test suite job: ${jid}\n`));
-  report(id);
+  deps.onJob?.(id);
   const start = deps.start ?? ((j, d) => void startDetached(j, { entry: CLI_ENTRY, jobsDir: d, cwd: targetDir }));
   if (!submitted.joined && !submitted.reused) await start(submitted.job, jobsDir);
   const deadline = Date.now() + (deps.waitMs ?? limit.ms + WAIT_SLACK_MS);

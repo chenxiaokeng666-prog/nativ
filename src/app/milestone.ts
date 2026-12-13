@@ -43,6 +43,7 @@ export interface ArchiveInput {
   summariesFile?: string;
   check?: string;
   timeout?: number;
+  onJob?: (id: string) => void;
 }
 
 function readSummaries(file: string): Record<string, string> {
@@ -75,7 +76,7 @@ export async function archiveMilestone(input: ArchiveInput): Promise<ArchiveOutc
     const summaries = pickSummaries(input);
     const result = await archiveMilestones(input.root, {
       ids: input.ids, summaries, check: input.check, timeout: input.timeout,
-    });
+    }, { onJob: input.onJob });
     return { ok: true, ...result };
   } catch (err) {
     if (err instanceof ArchiveRefusal) return refused('refused', err.message);
