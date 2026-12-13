@@ -16,13 +16,16 @@ const { LEGACY_DIRS, STATE_NAMES, clearProjectId } = await import('../src/module
 const { migrateCopy, planRemoveOld, applyRemoveOld } = await import('../src/app/index.ts');
 const { applyBlock } = await import('../src/core/setup/gitignore-block.ts');
 
-clearProjectId(repo);
-const ai = path.join(repo, LEGACY_DIRS.state);
-const nativ = path.join(repo, LEGACY_DIRS.settings);
-fs.mkdirSync(ai, { recursive: true });
-fs.mkdirSync(nativ, { recursive: true });
-fs.writeFileSync(path.join(ai, STATE_NAMES.plan.rel), JSON.stringify({ milestones: [] }));
-fs.writeFileSync(path.join(nativ, 'config.json'), '{"x":1}');
+// Each run removes the legacy folders, so every run starts from a fresh legacy project.
+const seedLegacy = () => {
+  clearProjectId(repo);
+  const ai = path.join(repo, LEGACY_DIRS.state);
+  const nativ = path.join(repo, LEGACY_DIRS.settings);
+  fs.mkdirSync(ai, { recursive: true });
+  fs.mkdirSync(nativ, { recursive: true });
+  fs.writeFileSync(path.join(ai, STATE_NAMES.plan.rel), JSON.stringify({ milestones: [] }));
+  fs.writeFileSync(path.join(nativ, 'config.json'), '{"x":1}');
+};
 
 // Provider files that exist in the project.
 const files = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.mcp.json', '.claude/agents/worker.md'];
@@ -37,6 +40,7 @@ git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'ignore'
 const before = fs.readFileSync(gitignore);
 
 const removeOld = () => {
+  seedLegacy();
   migrateCopy(repo, home);
   const plan = planRemoveOld(repo, home);
   assert.equal(plan.ok, true);
