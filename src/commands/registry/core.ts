@@ -39,6 +39,7 @@ export const CORE_GROUPS: GroupSpec[] = [
   { name: 'checks', description: 'Suggest verification checks from detected check packs' },
   { name: 'eval', description: 'Human ratings that check how far the judge can be trusted' },
   { name: 'skills', description: 'Skills found for this project and which files they match' },
+  { name: 'release', description: 'Plan the next version and changelog from completed tasks' },
 ];
 
 const SKILLS_FILES: OptionSpec = { flags: '--files <globs>', help: 'Comma-separated file globs', required: true };
@@ -208,6 +209,12 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       { flags: '--full', help: 'With --json, include every milestone task and per-task telemetry' },
     ],
     load: async () => (await import('../status.js')).runStatus as Fn,
+  }),
+  record({
+    id: 'release.plan', path: ['release', 'plan'], usage: 'plan [targetDir]',
+    description: 'Show the next version and a changelog draft from tasks completed since the last tag',
+    options: [JSON_RESULT],
+    load: async () => (await import('../release.js')).runReleasePlan as Fn,
   }),
   record({
     id: 'skills.list', path: ['skills', 'list'], usage: 'list [targetDir]',

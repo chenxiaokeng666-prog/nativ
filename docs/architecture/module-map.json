@@ -58,7 +58,7 @@
     "release": {
       "layer": "L1",
       "part": "core",
-      "owns": ["src/core/version.ts", "src/modules/release/**"]
+      "owns": ["src/core/version.ts", "src/core/release/**", "src/modules/release/**"]
     },
     "plan": {
       "layer": "L1",
@@ -301,7 +301,7 @@
     "state": [],
     "settings": ["state"],
     "db": ["state"],
-    "release": ["state"],
+    "release": ["state", "plan", "settings"],
     "plan": ["state", "settings", "learning"],
     "learning": ["state", "settings"],
     "insights": ["state", "settings", "plan"],

@@ -35,7 +35,7 @@ const NODE_SUITES = [
   'studio-digest-api', 'studio-decide-api', 'review-wording', 'style-decider', 'plan-change-proposer',
   'release-attempts', 'triage-digest-read-error', 'plan-edit', 'plan-agree', 'plan-goals', 'drift-budget',
   'escalation-resolve', 'escalation-settle', 'escalation-pm-stage', 'milestone-activate', 'architect-verbs-guard', 'documenter-role',
-  'documenter-validate', 'role-scopes', 'web-guard', 'playbook', 'review-split',
+  'documenter-validate', 'release-plan', 'role-scopes', 'web-guard', 'playbook', 'review-split',
   'review-consistency', 'approval-policy', 'pm-proposal-review','runner-prompt-delivery', 'style-slice',
   'activity-queue-events', 'activity-scorecard-events', 'complete-blocked', 'documenter-tools',
   'finding-command', 'h9-paths', 'mcp-complete-worktree', 'milestone-branch', 'milestone-check-findings',
