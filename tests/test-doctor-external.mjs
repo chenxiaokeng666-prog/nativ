@@ -61,5 +61,13 @@ try {
   console.log('doctor external: ok');
 } finally {
   // Windows can hold git objects read-only or open, so retry
-  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      break;
+    } catch (err) {
+      if (attempt >= 20 || (err.code !== 'EPERM' && err.code !== 'EBUSY')) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
 }
