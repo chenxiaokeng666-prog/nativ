@@ -2262,7 +2262,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ task complete [options] <taskId> [targetDir]\n\nMark a task as completed (executes verification command unless --no-verify is\npassed)\n\nOptions:\n  -n, --notes <notes>  Completion notes or summary\n  --no-verify          Skip automated verification command execution\n  --no-wait            Return the check job id at once instead of waiting for the\n                       result\n  --timeout <ms>       Verification execution timeout in milliseconds\n  --isolation <mode>   Run the check in place (none) or in a clean copy (clean)\n  --clean              Short for --isolation clean\n  -h, --help           display help for command\n"
+    "help": "Usage: nativ task complete [options] <taskId> [targetDir]\n\nMark a task as completed (executes verification command unless --no-verify is\npassed)\n\nOptions:\n  -n, --notes <notes>  Completion notes or summary\n  --no-verify          Skip automated verification command execution\n  --no-wait            Return the check job id at once instead of waiting for\n                       the result\n  --timeout <ms>       Verification execution timeout in milliseconds\n  --isolation <mode>   Run the check in place (none) or in a clean copy (clean)\n  --clean              Short for --isolation clean\n  -h, --help           display help for command\n"
   },
   {
     "name": "nativ task verify",
