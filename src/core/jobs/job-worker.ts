@@ -23,12 +23,13 @@ export async function runJob(jobId: string, deps: JobWorkerDeps): Promise<JobRec
   assertJobId(jobId);
   const job = readJob(deps.jobsDir, jobId);
   if (!job) throw new Error(`Job ${jobId} does not exist.`);
-  const release = await acquireTurn(jobId, deps);
   const beat = setInterval(
     () => updateJob(deps.jobsDir, jobId, { heartbeatAt: Date.now() }),
     deps.heartbeatMs ?? 15_000,
   );
+  let release = () => {};
   try {
+    release = await acquireTurn(jobId, deps);
     const now = Date.now();
     updateJob(deps.jobsDir, jobId, {
       status: 'running', pid: process.pid, startedAt: now, heartbeatAt: now,
