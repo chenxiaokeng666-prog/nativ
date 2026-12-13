@@ -17,7 +17,7 @@ import { AI_DIR, readPlan } from '../plan-utils.js';
 import path from 'node:path';
 import { STATE_NAMES, resolveState, statePath } from '../../modules/state/index.js';
 
-const BY_VALUES = ['role', 'model', 'both'];
+const BY_VALUES = ['role', 'model', 'effort', 'both'];
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function requirePlan(root: string) {

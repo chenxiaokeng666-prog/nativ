@@ -37,7 +37,7 @@ export function registerPartTools({ targetDir, registerNativTool }: ToolContext)
     {
       description: 'Read-only scorecard of first try, scope, cost and quality per role and model.',
       inputSchema: {
-        by: z.enum(['role', 'model', 'both']).optional().describe('Grouping, default both'),
+        by: z.enum(['role', 'model', 'effort', 'both']).optional().describe('Grouping, default both'),
         milestone: z.string().optional().describe('Only this milestone'),
         since: z.string().optional().describe('Only events from this day, YYYY-MM-DD'),
         task: z.string().optional().describe('One task with every attempt'),

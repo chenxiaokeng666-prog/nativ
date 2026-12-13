@@ -341,7 +341,7 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
     id: 'scorecard', path: ['scorecard'], usage: 'scorecard [targetDir]',
     description: 'First try, scope, cost and quality per role and model',
     options: [
-      { flags: '--by <by>', help: 'role, model or both (default both)' },
+      { flags: '--by <by>', help: 'role, model, effort or both (default both)' },
       { flags: '--milestone <id>', help: 'Only this milestone' },
       { flags: '--since <date>', help: 'Only events from this day (YYYY-MM-DD)' },
       { flags: '--task <id>', help: 'One task with every attempt' },

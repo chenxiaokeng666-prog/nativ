@@ -19,7 +19,7 @@ export interface ScorecardOptions {
 
 export type ScorecardResult = { scorecard: Scorecard } | { task: TaskScore } | { error: string };
 
-const BY_VALUES = ['role', 'model', 'both'];
+const BY_VALUES = ['role', 'model', 'effort', 'both'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function thresholdsOf(root: string) {
