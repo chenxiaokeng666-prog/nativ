@@ -22,7 +22,7 @@ const contractProblems = (checks) =>
 
 // Lite: validate is clean and doctor reports no contract or guide problems.
 const lite = fresh();
-assert.equal(initProject(lite, { ...opts, lite: true }).failed, false);
+assert.equal(initProject(lite, { ...opts, lite: true, legacyState: true }).failed, false);
 const liteRun = validateContracts(lite);
 assert.equal(liteRun.failed, false, liteRun.lines.join('\n'));
 assert.equal(liteRun.lines.some((l) => /Missing/.test(l)), false);
@@ -30,7 +30,7 @@ assert.deepEqual(contractProblems(await collectChecks(lite, doctorOpts)), []);
 
 // Full: a missing contract is still an error.
 const full = fresh();
-assert.equal(initProject(full, opts).failed, false);
+assert.equal(initProject(full, { ...opts, legacyState: true }).failed, false);
 assert.equal(validateContracts(full).failed, false);
 fs.rmSync(path.join(full, '.ai', 'db_schema.json'));
 const missing = validateContracts(full);
@@ -45,7 +45,7 @@ assert.ok(broken.lines.some((l) => /Malformed JSON/.test(l)));
 
 // Lite then parts on contracts: the checks come back.
 const up = fresh();
-initProject(up, { ...opts, lite: true });
+initProject(up, { ...opts, lite: true, legacyState: true });
 runParts('on', 'contracts', up);
 fs.rmSync(path.join(up, '.ai', 'db_schema.json'));
 const back = validateContracts(up);
@@ -55,7 +55,7 @@ assert.equal(back.lines.some((l) => /Missing: .*subagents/.test(l)), false);
 
 // Only contracts on: validate passes and doctor shows no role-guide problem.
 const only = fresh();
-initProject(only, { ...opts, lite: true });
+initProject(only, { ...opts, lite: true, legacyState: true });
 runParts('on', 'contracts', only);
 const onlyRun = validateContracts(only);
 assert.equal(onlyRun.failed, false, onlyRun.lines.join('\n'));
@@ -83,7 +83,7 @@ assert.equal(fs.readFileSync(path.join(only, '.ai', 'subagents', 'backend.md'), 
 // Full: deleting one core guide, then all four, fails validate.
 const guideFile = (g) => path.join(full2, '.ai', 'subagents', `${g}.md`);
 const full2 = fresh();
-assert.equal(initProject(full2, opts).failed, false);
+assert.equal(initProject(full2, { ...opts, legacyState: true }).failed, false);
 assert.equal(validateContracts(full2).failed, false);
 fs.rmSync(guideFile('backend'));
 const noBackend = validateContracts(full2);
