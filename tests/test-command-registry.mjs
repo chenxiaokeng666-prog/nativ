@@ -61,23 +61,27 @@ assert.deepEqual(policy.PALETTE_COMMANDS, [
   ['nativ bench', 'bench benchmark speed tests'],
 ]);
 
-// Each init and migrate flag parses to the option key the handler reads.
+// Parse through the real commands; a stub load() captures the options the handler would get.
 const { Command } = await import('commander');
 const { buildCli } = await load('commands/registry/build-cli.js');
 const { ALL_RECORDS, ALL_GROUPS } = await load('commands/registry/index.js');
-const program = new Command();
-buildCli(program, ALL_RECORDS, ALL_GROUPS);
-const optsFor = (name, argv) => {
-  const cmd = program.commands.find((c) => c.name() === name);
-  cmd.parseOptions(argv);
-  return cmd.opts();
+const reaching = async (name, argv) => {
+  let seen;
+  const records = ALL_RECORDS.map((r) => (r.cli?.path.join(' ') === name
+    ? { ...r, load: async () => (...args) => { seen = args; } }
+    : r));
+  const program = new Command().exitOverride();
+  buildCli(program, records, ALL_GROUPS);
+  await program.parseAsync(['node', 'nativ', name, ...argv]);
+  assert.ok(seen, `${name} handler was called`);
+  return seen[seen.length - 1];
 };
-const init = optsFor('init', ['--new-id', '--adopt', '--confirm', 'abc', '--legacy-state']);
+const init = await reaching('init', ['--new-id', '--adopt', '--confirm', 'abc', '--legacy-state']);
 assert.equal(init.newId, true);
 assert.equal(init.adopt, true);
 assert.equal(init.confirm, 'abc');
 assert.equal(init.legacyState, true);
-assert.equal(optsFor('migrate', ['--auto']).auto, true);
+assert.equal((await reaching('migrate', ['--auto'])).auto, true);
 
 // The server throws if the policy and its registrations differ, so it must build with the real list.
 const { createMcpServer } = await load('mcp/server.js');
