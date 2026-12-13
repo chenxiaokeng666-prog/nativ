@@ -62,16 +62,24 @@ function osTrash(home, seen = []) {
   assert.equal(fs.readFileSync(copied, 'utf8'), 'late\n');
 }
 
-// A failing second move restores the first folder, even when the OS trash took it.
+// A failing second forward move into nativ's trash restores the first folder.
 {
   const s = setup(makeExternalProject({ register: false }));
-  let calls = 0;
-  const system = (file) => {
-    calls += 1;
-    if (calls === 2) throw new Error('EPERM: locked');
-    return osTrash(s.home)(file);
+  const trashDir = path.join(s.home, 'trash') + path.sep;
+  let moves = 0;
+  const ops = {
+    rename: (from, to) => {
+      if (to.startsWith(trashDir)) {
+        moves += 1;
+        if (moves === 2) throw new Error('EPERM: locked');
+      }
+      fs.renameSync(from, to);
+    },
+    copy: (from, to) => fs.cpSync(from, to, { recursive: true }),
   };
-  assert.throws(() => applyRemoveOld(s.p, s.home, makeTrash(system)));
+  const noOsTrash = () => false;
+  assert.throws(() => applyRemoveOld(s.p, s.home, makeTrash(noOsTrash, ops), ops));
+  assert.equal(moves, 2, 'the second move was attempted');
   assert.ok(fs.existsSync(s.ai) && fs.existsSync(s.nativ), 'both folders restored');
 }
 
