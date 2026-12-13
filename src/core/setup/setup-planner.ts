@@ -29,6 +29,7 @@ import type { GitVisibility } from './gitignore-block.js';
 import { loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
 import { loadSettings } from '../settings/load.js';
 import { settingsWrite } from '../../modules/settings/index.js';
+import { LEGACY_DIRS, STATE_NAMES } from '../../modules/state/index.js';
 import { planAgentFiles, readManagedHistory } from './agent-files.js';
 import type { SettingsRole } from '../settings/schema.js';
 
@@ -90,10 +91,11 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
 
 /** True when .ai/ or .nativ/ is on disk or this run creates a file in one. */
 function hasNativState(root: string, changes: AssetChange[]): boolean {
-  const dirs = ['.ai', '.nativ'];
+  const dirs: string[] = [LEGACY_DIRS.state, LEGACY_DIRS.settings];
   if (dirs.some((d) => fs.existsSync(path.join(root, d)))) return true;
   // The bare state config alone does not count: it is written for every setup
-  const made = changes.filter((c) => c.action === 'created' && c.path !== '.nativ/config.json');
+  const bareConfig = `${LEGACY_DIRS.settings}/${STATE_NAMES.config.rel}`;
+  const made = changes.filter((c) => c.action === 'created' && c.path !== bareConfig);
   return made.some((c) => dirs.some((d) => c.path.startsWith(d + '/')));
 }
 
