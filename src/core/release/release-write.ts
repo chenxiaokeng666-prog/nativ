@@ -52,6 +52,44 @@ function existingVersionFiles(root: string): string[] {
   return VERSION_FILES.filter((rel) => fs.existsSync(path.join(root, rel)));
 }
 
+// Bumped but not compared: the lockfile and the marketplace entry follow package.json.
+const FOLLOW_FILES = ['package-lock.json', '.claude-plugin/marketplace.json'];
+
+function writeLockfile(file: string, version: string): void {
+  const lock = JSON.parse(fs.readFileSync(file, 'utf8'));
+  lock.version = version;
+  if (lock.packages?.['']) lock.packages[''].version = version;
+  fs.writeFileSync(file, `${JSON.stringify(lock, null, 2)}\n`);
+}
+
+function writeMarketplace(file: string, version: string): void {
+  const market = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const plugin of market.plugins ?? []) plugin.version = version;
+  fs.writeFileSync(file, `${JSON.stringify(market, null, 2)}\n`);
+}
+
+function writeFollowers(root: string, version: string): string[] {
+  const done: string[] = [];
+  for (const rel of FOLLOW_FILES) {
+    const file = path.join(root, rel);
+    if (!fs.existsSync(file)) continue;
+    if (rel === 'package-lock.json') writeLockfile(file, version);
+    else writeMarketplace(file, version);
+    done.push(rel);
+  }
+  return done;
+}
+
+function pluginSyncError(root: string): string | null {
+  const script = path.join(root, 'scripts', 'sync-plugin.mjs');
+  if (!fs.existsSync(script)) return null;
+  const res = spawnSync(process.execPath, [script, '--check'], {
+    cwd: root, encoding: 'utf8', windowsHide: true,
+  });
+  if (res.status === 0) return null;
+  return `The plugin is out of sync: ${(res.stderr || res.stdout || '').trim()}`;
+}
+
 function disagreement(root: string, rels: string[]): string | null {
   const versions = rels.map((rel) => ({ rel, v: readVersion(path.join(root, rel)) }));
   if (new Set(versions.map((x) => x.v)).size <= 1) return null;
@@ -72,8 +110,9 @@ function prependChangelog(root: string, version: string, markdown: string): void
 
 function writeRelease(root: string, version: string, markdown: string, rels: string[]): string[] {
   for (const rel of rels) writeVersion(path.join(root, rel), version);
+  const followers = writeFollowers(root, version);
   prependChangelog(root, version, markdown);
-  return [...rels, 'CHANGELOG.md'];
+  return [...rels, ...followers, 'CHANGELOG.md'];
 }
 
 function buildPrepare(root: string): PrepareResult {
@@ -89,6 +128,8 @@ function buildPrepare(root: string): PrepareResult {
   const branch = `release/v${plan.next}`;
   gitOrThrow(root, ['checkout', '-b', branch]);
   const files = writeRelease(root, plan.next, plan.markdown, rels);
+  const drift = pluginSyncError(root);
+  if (drift) return { ok: false, error: drift };
   gitOrThrow(root, ['add', '--', ...files]);
   gitOrThrow(root, ['commit', '-q', '-m', `Release ${plan.next}`]);
   return { ok: true, version: plan.next, branch, files };
