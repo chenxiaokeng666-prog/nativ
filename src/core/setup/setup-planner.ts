@@ -256,7 +256,10 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
   }
   const pointers: [string, string][] = [];
   if (claudeFiles) pointers.push(['CLAUDE.md', 'Claude Code']);
-  if (wantsDirective) pointers.push(['GEMINI.md', 'Gemini / Antigravity']);
+  // GEMINI.md points at AGENTS.md, so it needs that file written or present
+  const hasAgents = changes.some((c) => c.path === 'AGENTS.md' && c.action !== 'skipped')
+    || readText(path.join(root, 'AGENTS.md')) !== null;
+  if (wantsDirective && hasAgents) pointers.push(['GEMINI.md', 'Gemini / Antigravity']);
   for (const [file, title] of pointers) {
     const existing = readText(path.join(root, file));
     if (existing === null) record(file, null, stampManaged(`# ${title} directive\n\n@AGENTS.md\n`));
@@ -286,7 +289,7 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
   // .gitignore: the managed block, from what is on disk plus what this run creates
   const paths = blockPaths(root, visibility, changes);
   const ignore = readText(path.join(root, '.gitignore'));
-  if (wantsDirective) record('.gitignore', ignore, applyBlock(ignore, paths), 'nativ block');
+  record('.gitignore', ignore, applyBlock(ignore, paths), 'nativ block');
   const gitRmCommand = trackedNativPaths(root, paths).command;
   if (gitRmCommand) warnings.push(`nativ files are already tracked by git. To stop tracking them, run: ${gitRmCommand}`);
 

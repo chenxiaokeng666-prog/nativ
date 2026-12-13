@@ -32,6 +32,8 @@ try {
 
   // init: the managed block exists and git sees no nativ path
   assert.match(fs.readFileSync(at('.gitignore'), 'utf8'), />>> nativ \(managed\)/);
+  assert.match(fs.readFileSync(at('.gitignore'), 'utf8'), /\.ai\//);
+  assert.match(fs.readFileSync(at('.gitignore'), 'utf8'), /\.nativ\//);
   const status = git('status', '--porcelain').stdout;
   assert.ok(!/\.ai|\.nativ|AGENTS|CLAUDE|GEMINI|\.claude|\.mcp|\.worktrees/.test(status), status);
 
