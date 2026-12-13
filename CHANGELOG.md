@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- `nativ init` keeps a new project's state outside the repository by default, under the nativ home
+- `nativ init --legacy-state` creates the older in-tree `.ai/` layout for a new project
+- `nativ init --new-id` and `--adopt --confirm <id>` handle a copied project
+- `nativ migrate --auto` runs the dry-run, copy and verify steps and never removes the old folders
+- Session start tells an unregistered repository to run `nativ init`, and a project with in-tree state to run `nativ migrate --auto`
+
+### Changes
+
+- In-tree state (`.ai/` and `.nativ/`) keeps working unchanged. Moving it out is still a choice, and `--remove-old` stays a human-only step
+
 ## 3.0.0 - 2026-12-13
 
 ### Breaking
