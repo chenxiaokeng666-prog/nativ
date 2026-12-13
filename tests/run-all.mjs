@@ -96,7 +96,7 @@ const NODE_SUITES = [
 const TSX_SUITES = [
   'scorecard-agreement', 'change-kind',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
-  'plan-store', 'escalation-store', 'settings-write', 'parts', 'part-gate',
+  'plan-store', 'plan-store-complete', 'escalation-store', 'settings-write', 'parts', 'part-gate',
   'part-gate-all', 'parts-command', 'pm-scaffold', 'pm-score', 'canaries',
   'parts-templates', 'init-lite', 'caller', 'parallel-picks', 'models-suggest', 'check-quick',
   'scorecard-by-effort', 'scorecard-effort', 'scorecard-effort-wiring', 'chat-lane-effort',
