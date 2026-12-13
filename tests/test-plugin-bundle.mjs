@@ -45,11 +45,16 @@ try {
   for (const rel of ['data/model-prices.json', 'data/fonts', 'templates']) {
     assert.ok(fs.existsSync(path.join(out, rel)), `bundle ships ${rel}`);
   }
-  const opts = { encoding: 'utf8', cwd: elsewhere };
+  const home = path.join(elsewhere, 'home');
+  fs.mkdirSync(home);
+  const opts = { encoding: 'utf8', cwd: elsewhere, env: { ...process.env, NATIV_HOME: home } };
   const run = spawnSync(process.execPath, [bundle, '--version'], opts);
   assert.equal(run.status, 0, `bundled CLI exits 0: ${run.stderr}`);
   assert.equal(run.stdout.trim(), pkg.version, 'bundled CLI prints the package version');
   const target = path.join(elsewhere, 'proj');
+  fs.mkdirSync(target);
+  const gitInit = spawnSync('git', ['init', '-q', target], { encoding: 'utf8' });
+  assert.equal(gitInit.status, 0, `git init works: ${gitInit.stderr}`);
   const init = spawnSync(process.execPath, [bundle, 'init', target], opts);
   assert.ok(!/ENOENT/.test(init.stderr), `init finds its templates: ${init.stderr}`);
   assert.equal(init.status, 0, `bundled init exits 0: ${init.stderr}`);
