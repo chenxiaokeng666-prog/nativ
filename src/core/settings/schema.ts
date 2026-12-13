@@ -20,6 +20,7 @@ export interface Settings {
   queue: { concurrency: number };
   checks: { timeoutSeconds: number; fullSuiteGateSeconds: number; archiveSuiteMinutes: number };
   review: { timeoutSeconds: number };
+  release: { breakingCheck: string | null };
   benchmarks: { minRate: number; fewTasks: number; targets: Record<string, number> };
   activity: { retainDays: number; retainMegabytes: number };
   parts: string[];
@@ -41,6 +42,7 @@ export const SETTINGS_DEFAULTS: Settings = {
   queue: { concurrency: 2 },
   checks: { timeoutSeconds: 120, fullSuiteGateSeconds: 900, archiveSuiteMinutes: 30 },
   review: { timeoutSeconds: 120 },
+  release: { breakingCheck: null },
   benchmarks: {
     minRate: 5,
     fewTasks: 10,
@@ -129,6 +131,15 @@ function readTargets(bench: Raw): Record<string, number> {
   return targets;
 }
 
+function readBreakingCheck(root: Raw): string | null {
+  const value = readSection(root, 'release').breakingCheck;
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Error('Setting release.breakingCheck must be a command string.');
+  }
+  return value;
+}
+
 function readStudio(root: Raw): Settings['studio'] {
   const home = readSection(readSection(root, 'studio'), 'home');
   const tiles = home.tiles ?? null;
@@ -186,6 +197,7 @@ export function parseSettings(rawConfig: unknown): Settings {
     review: {
       timeoutSeconds: readInt(review, 'timeoutSeconds', 'review.timeoutSeconds', 10, 3600, 120),
     },
+    release: { breakingCheck: readBreakingCheck(root) },
     benchmarks: {
       minRate: readInt(bench, 'minRate', 'benchmarks.minRate', 1, 1000, 5),
       fewTasks: readInt(bench, 'fewTasks', 'benchmarks.fewTasks', 1, 1000, 10),

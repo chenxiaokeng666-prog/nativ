@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { planStore } from '../../modules/plan/index.js';
 import { resolveState, statePath } from '../../modules/state/index.js';
+import { loadSettings } from '../../modules/settings/index.js';
 import type { MasterPlanTask, MilestoneArchiveInfo } from '../../modules/state/index.js';
 
 export type Bump = 'major' | 'minor' | 'patch' | 'none';
@@ -131,6 +132,17 @@ export function renderChangelog(draft: ChangelogDraft): string {
     .join('\n\n');
 }
 
+// Runs the project's own breaking-change check; null when it passes or is unset.
+function breakingCheckError(root: string, tasks: MasterPlanTask[]): string | null {
+  const command = loadSettings(root).release.breakingCheck;
+  if (!command) return null;
+  if (tasks.some((t) => t.changeKind === 'breaking')) return null;
+  const res = spawnSync(command, { cwd: root, shell: true, encoding: 'utf8', windowsHide: true });
+  if (res.status === 0) return null;
+  return `The release.breakingCheck command failed (${command}) and no task is marked breaking. `
+    + 'Mark the task that changed the public surface breaking, or fix the check.';
+}
+
 function buildPlan(root: string): ReleasePlan {
   gitOrThrow(root, ['rev-parse', '--verify', 'HEAD']);
   const tag = lastTag(root);
@@ -141,6 +153,8 @@ function buildPlan(root: string): ReleasePlan {
       + 'The PM must classify them first (nativ plan edit --change <kind>).';
     return { ok: false, error, unknown };
   }
+  const checkError = breakingCheckError(root, tasks);
+  if (checkError) return { ok: false, error: checkError };
   const current = parseVersion(tag).join('.');
   const bump = computeBump(tasks.map((t) => t.changeKind as string), current);
   const changelog = draftChangelog(tasks);

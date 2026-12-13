@@ -1,0 +1,2328 @@
+{
+  "cli": [
+    {
+      "name": "bench",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "-c, --concurrency <number>",
+        "-o, --output <file>",
+        "-s, --scenario <scenario>"
+      ]
+    },
+    {
+      "name": "card",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "card open",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        "--dir <dir>",
+        "--item <n>",
+        "--proposal <id>",
+        "--reason <text>",
+        "--task <id>"
+      ]
+    },
+    {
+      "name": "check",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "check docs",
+      "aliases": [],
+      "arguments": [
+        "files"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "check quick",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--files <list>",
+        "--json"
+      ]
+    },
+    {
+      "name": "checks",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "checks suggest",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--files <list>",
+        "--json"
+      ]
+    },
+    {
+      "name": "checks try",
+      "aliases": [],
+      "arguments": [
+        "spec",
+        "targetDir?"
+      ],
+      "options": [
+        "--files <list>"
+      ]
+    },
+    {
+      "name": "db",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "db diff",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--exit-code",
+        "--json",
+        "--target <target>"
+      ]
+    },
+    {
+      "name": "db inspect",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "-e, --env <env>",
+        "-t, --table <name>"
+      ]
+    },
+    {
+      "name": "db status",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "db sync",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "-s, --source <env>",
+        "-y, --yes"
+      ]
+    },
+    {
+      "name": "db ui",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--no-open",
+        "-p, --port <port>"
+      ]
+    },
+    {
+      "name": "decide",
+      "aliases": [],
+      "arguments": [
+        "kind",
+        "id",
+        "decision",
+        "targetDir?"
+      ],
+      "options": [
+        "--goal <text>",
+        "--reason <text>",
+        "--risk <text>",
+        "--serves <text>",
+        "--source <text>"
+      ]
+    },
+    {
+      "name": "design",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "design check",
+      "aliases": [],
+      "arguments": [
+        "paths?"
+      ],
+      "options": [
+        "--json",
+        "--profile <id>"
+      ]
+    },
+    {
+      "name": "digest",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "digest list",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        "--dir <dir>",
+        "--json",
+        "--kind <kind>",
+        "--unread"
+      ]
+    },
+    {
+      "name": "digest seen",
+      "aliases": [],
+      "arguments": [
+        "ids?"
+      ],
+      "options": [
+        "--all",
+        "--dir <dir>"
+      ]
+    },
+    {
+      "name": "digest undo",
+      "aliases": [],
+      "arguments": [
+        "id"
+      ],
+      "options": [
+        "--dir <dir>"
+      ]
+    },
+    {
+      "name": "doctor",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--command <cli>",
+        "--fix",
+        "--json",
+        "--no-deep"
+      ]
+    },
+    {
+      "name": "escalation",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "escalation resolve",
+      "aliases": [],
+      "arguments": [
+        "escId",
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "--notes <text>",
+        "--release"
+      ]
+    },
+    {
+      "name": "escalation settle",
+      "aliases": [],
+      "arguments": [
+        "escId",
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "--notes <text>",
+        "--to <stage>"
+      ]
+    },
+    {
+      "name": "eval",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "eval judge",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--rate <fraction>"
+      ]
+    },
+    {
+      "name": "eval rate",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "score",
+        "targetDir?"
+      ],
+      "options": [
+        "--note <text>"
+      ]
+    },
+    {
+      "name": "finding",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "finding add",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--file <path>",
+        "--kind <kind>",
+        "--severity <severity>"
+      ]
+    },
+    {
+      "name": "finding list",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "--task <id>"
+      ]
+    },
+    {
+      "name": "forget",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
+      "name": "hook",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "hook check",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--cli <name>"
+      ]
+    },
+    {
+      "name": "hook context",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--cli <name>"
+      ]
+    },
+    {
+      "name": "hook event",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--cli <name>"
+      ]
+    },
+    {
+      "name": "hook inbox",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--cli <name>"
+      ]
+    },
+    {
+      "name": "hook status",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--cli <name>",
+        "--json"
+      ]
+    },
+    {
+      "name": "init",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--cli <name>",
+        "--design <profile>",
+        "--git-visibility <mode>",
+        "--lite",
+        "--project-files",
+        "-f, --force"
+      ]
+    },
+    {
+      "name": "learn",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "learn approve",
+      "aliases": [],
+      "arguments": [
+        "id",
+        "targetDir?"
+      ],
+      "options": [
+        "-n, --note <note>",
+        "-y, --yes"
+      ]
+    },
+    {
+      "name": "learn list",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "--role <role>",
+        "-s, --status <status>"
+      ]
+    },
+    {
+      "name": "learn propose",
+      "aliases": [],
+      "arguments": [
+        "insight",
+        "targetDir?"
+      ],
+      "options": [
+        "--by <who>",
+        "--files <globs>",
+        "--json",
+        "--role <role>",
+        "--task <taskId>",
+        "-d, --details <details>"
+      ]
+    },
+    {
+      "name": "learn reject",
+      "aliases": [],
+      "arguments": [
+        "id",
+        "targetDir?"
+      ],
+      "options": [
+        "-n, --note <note>",
+        "-y, --yes"
+      ]
+    },
+    {
+      "name": "lessons",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "lessons mine",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
+      "name": "mcp",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
+      "name": "migrate",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--copy",
+        "--dry-run",
+        "--json",
+        "--remove-old",
+        "--verify"
+      ]
+    },
+    {
+      "name": "milestone",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "milestone activate",
+      "aliases": [],
+      "arguments": [
+        "id",
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
+      "name": "milestone archive",
+      "aliases": [],
+      "arguments": [
+        "ids",
+        "targetDir?"
+      ],
+      "options": [
+        "--check <command>",
+        "--summaries <file>",
+        "--summary <text>",
+        "--timeout <ms>"
+      ]
+    },
+    {
+      "name": "milestone restore",
+      "aliases": [],
+      "arguments": [
+        "id",
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
+      "name": "models",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--disconnect <provider>",
+        "--json",
+        "--refresh"
+      ]
+    },
+    {
+      "name": "models suggest",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "--kind <kind>",
+        "--role <role>"
+      ]
+    },
+    {
+      "name": "notify",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "notify test",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
+      "name": "parts",
+      "aliases": [],
+      "arguments": [
+        "action?",
+        "part?",
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "plan",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "plan agree",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--goal <G1=text@areas>",
+        "--milestone <ids>",
+        "-y, --yes"
+      ]
+    },
+    {
+      "name": "plan approve",
+      "aliases": [],
+      "arguments": [
+        "id",
+        "targetDir?"
+      ],
+      "options": [
+        "-n, --note <note>",
+        "-y, --yes"
+      ]
+    },
+    {
+      "name": "plan edit",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--add-deps <ids>",
+        "--add-files <paths>",
+        "--change <kind>",
+        "--json",
+        "--notes <text>",
+        "--reason <why>",
+        "--release",
+        "--remove-deps <ids>",
+        "--retires-tests <paths>",
+        "--set-deps <ids>",
+        "--skills <names>",
+        "--verify <command>",
+        "--verify-timeout <ms>"
+      ]
+    },
+    {
+      "name": "plan list",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "--task <taskId>",
+        "-s, --status <status>"
+      ]
+    },
+    {
+      "name": "plan propose",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--add-deps <ids>",
+        "--add-files <paths>",
+        "--by <who>",
+        "--drop",
+        "--json",
+        "--notes <text>",
+        "--reason <why>",
+        "--release",
+        "--remove-deps <ids>",
+        "--replaced-by <taskId>",
+        "--retires-tests <paths>",
+        "--task <taskId>",
+        "--verify <command>",
+        "--verify-timeout <ms>"
+      ]
+    },
+    {
+      "name": "plan reject",
+      "aliases": [],
+      "arguments": [
+        "id",
+        "targetDir?"
+      ],
+      "options": [
+        "-n, --note <note>",
+        "-y, --yes"
+      ]
+    },
+    {
+      "name": "profile",
+      "aliases": [],
+      "arguments": [
+        "profile?",
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "queue",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "queue pause",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--after-step",
+        "--json",
+        "--resume"
+      ]
+    },
+    {
+      "name": "queue start",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--concurrency <n>",
+        "--detach",
+        "--engine <engine>"
+      ]
+    },
+    {
+      "name": "queue status",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "queue stop",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--now"
+      ]
+    },
+    {
+      "name": "release",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "release plan",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "review",
+      "aliases": [],
+      "arguments": [
+        "ids?"
+      ],
+      "options": [
+        "--dir <dir>",
+        "--dry-run",
+        "--json",
+        "--kind <kind>",
+        "--max <n>"
+      ]
+    },
+    {
+      "name": "runs",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "runs list",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "-n, --limit <count>",
+        "-t, --task <taskId>"
+      ]
+    },
+    {
+      "name": "runs show",
+      "aliases": [
+        "replay"
+      ],
+      "arguments": [
+        "run",
+        "targetDir?"
+      ],
+      "options": [
+        "--full",
+        "--json"
+      ]
+    },
+    {
+      "name": "scorecard",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--by <by>",
+        "--json",
+        "--milestone <id>",
+        "--pm",
+        "--since <date>",
+        "--task <id>"
+      ]
+    },
+    {
+      "name": "setup",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--command <cli>",
+        "--dry-run",
+        "--enforcement <mode>",
+        "--git-visibility <mode>",
+        "--json",
+        "--project-files",
+        "-f, --force"
+      ]
+    },
+    {
+      "name": "skills",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "skills list",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "skills map",
+      "aliases": [],
+      "arguments": [
+        "skill",
+        "targetDir?"
+      ],
+      "options": [
+        "--files <globs>",
+        "--role <role>"
+      ]
+    },
+    {
+      "name": "skills unmap",
+      "aliases": [],
+      "arguments": [
+        "skill",
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
+      "name": "status",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--full",
+        "--json",
+        "-t, --telemetry"
+      ]
+    },
+    {
+      "name": "stop",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--clear",
+        "--task <id>"
+      ]
+    },
+    {
+      "name": "studio",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--no-open",
+        "-p, --port <port>"
+      ]
+    },
+    {
+      "name": "style",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "style decide",
+      "aliases": [],
+      "arguments": [
+        "rule",
+        "targetDir?"
+      ],
+      "options": [
+        "--follow <choice>",
+        "-y, --yes"
+      ]
+    },
+    {
+      "name": "style scan",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--dry-run",
+        "--json"
+      ]
+    },
+    {
+      "name": "style show",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--files <list>",
+        "--json"
+      ]
+    },
+    {
+      "name": "task",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "task add",
+      "aliases": [],
+      "arguments": [
+        "title",
+        "targetDir?"
+      ],
+      "options": [
+        "--accept <text>",
+        "--change <kind>",
+        "--complexity <level>",
+        "--deps <ids>",
+        "--fast-path",
+        "--fixes <taskId:reason>",
+        "--force",
+        "--json",
+        "--kind <kind>",
+        "--new-milestone <name>",
+        "--notes <text>",
+        "--retires-tests <paths>",
+        "--skills <names>",
+        "--skip-plan-check",
+        "--spec-refs <refs>",
+        "--verify-timeout <ms>",
+        "-a, --agent <name>",
+        "-d, --description <text>",
+        "-f, --files <paths>",
+        "-m, --milestone <id>",
+        "-v, --verify <command>"
+      ]
+    },
+    {
+      "name": "task answer",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "answer",
+        "targetDir?"
+      ],
+      "options": [
+        "--source <source>"
+      ]
+    },
+    {
+      "name": "task ask",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "question",
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
+      "name": "task block",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "-r, --reason <reason>"
+      ]
+    },
+    {
+      "name": "task complete",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--clean",
+        "--isolation <mode>",
+        "--no-verify",
+        "--timeout <ms>",
+        "-n, --notes <notes>"
+      ]
+    },
+    {
+      "name": "task escalate",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "-a, --affected <contracts>",
+        "-d, --details <details>",
+        "-t, --type <type>"
+      ]
+    },
+    {
+      "name": "task list",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--fast-path",
+        "--full",
+        "--json",
+        "-a, --available",
+        "-m, --milestone <id>",
+        "-s, --status <status>"
+      ]
+    },
+    {
+      "name": "task next",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "--task <id>"
+      ]
+    },
+    {
+      "name": "task propose-patch",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--base-hash <hash>",
+        "--json",
+        "--op <operation>",
+        "--path <path>",
+        "--target <target>",
+        "--value <jsonOrString>",
+        "-r, --reason <reason>"
+      ]
+    },
+    {
+      "name": "task quick",
+      "aliases": [],
+      "arguments": [
+        "goal",
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "-a, --agent <role>",
+        "-c, --check <command>",
+        "-f, --files <globs>"
+      ]
+    },
+    {
+      "name": "task reclaim",
+      "aliases": [],
+      "arguments": [
+        "taskId?",
+        "targetDir?"
+      ],
+      "options": [
+        "--dry-run",
+        "--force",
+        "--json",
+        "--older-than <hours>"
+      ]
+    },
+    {
+      "name": "task show",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "task start",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--agent <id>",
+        "--force",
+        "--skip-plan-check"
+      ]
+    },
+    {
+      "name": "task unlock",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--revoke",
+        "-r, --reason <reason>"
+      ]
+    },
+    {
+      "name": "task verify",
+      "aliases": [],
+      "arguments": [
+        "taskId?",
+        "targetDir?"
+      ],
+      "options": [
+        "--clean",
+        "--isolation <mode>",
+        "--json",
+        "--timeout <ms>",
+        "-a, --all",
+        "-m, --milestone <id>"
+      ]
+    },
+    {
+      "name": "tasks",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--fast-path",
+        "--full",
+        "--json",
+        "-a, --available",
+        "-m, --milestone <id>",
+        "-s, --status <status>"
+      ]
+    },
+    {
+      "name": "test",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "test gen",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--dry-run",
+        "--json",
+        "-b, --base-url <url>",
+        "-f, --framework <name>",
+        "-o, --output <dir>"
+      ]
+    },
+    {
+      "name": "triage",
+      "aliases": [],
+      "arguments": [
+        "escalationId?",
+        "targetDir?"
+      ],
+      "options": [
+        "--apply",
+        "--json",
+        "--threshold <policy>",
+        "-a, --all"
+      ]
+    },
+    {
+      "name": "unsetup",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
+      "name": "update",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--cli <name>",
+        "--git-visibility <mode>",
+        "-f, --force"
+      ]
+    },
+    {
+      "name": "validate",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--strict"
+      ]
+    },
+    {
+      "name": "verify",
+      "aliases": [],
+      "arguments": [
+        "taskId?",
+        "targetDir?"
+      ],
+      "options": [
+        "--clean",
+        "--isolation <mode>",
+        "--json",
+        "--timeout <ms>",
+        "-a, --all",
+        "-m, --milestone <id>"
+      ]
+    },
+    {
+      "name": "watch",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "--plain",
+        "--task <id>",
+        "--window <minutes>"
+      ]
+    },
+    {
+      "name": "where",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "worktree",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "worktree create",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "worktree list",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "worktree merge",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "-f, --force"
+      ]
+    },
+    {
+      "name": "worktree remove",
+      "aliases": [
+        "cleanup"
+      ],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "-f, --force"
+      ]
+    }
+  ],
+  "mcpTools": [
+    {
+      "name": "nativ_bench",
+      "input": {
+        "concurrency": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Number of simulated concurrent agent workers (default 6)",
+          "type": "number"
+        },
+        "scenario": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Target scenario to benchmark (default all)",
+          "type": "string",
+          "enum": [
+            "all",
+            "concurrency",
+            "governor",
+            "verification",
+            "telemetry",
+            "e2e"
+          ]
+        }
+      }
+    },
+    {
+      "name": "nativ_db_diff",
+      "input": {
+        "target": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Comparison target (default contract)",
+          "type": "string",
+          "enum": [
+            "contract",
+            "prod"
+          ]
+        }
+      }
+    },
+    {
+      "name": "nativ_db_inspect",
+      "input": {
+        "env": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Environment to inspect (default dev)",
+          "type": "string",
+          "enum": [
+            "dev",
+            "prod"
+          ]
+        },
+        "table": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Only return a single table or collection",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "nativ_db_status",
+      "input": {}
+    },
+    {
+      "name": "nativ_decide",
+      "input": {
+        "decision": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "enum": [
+            "approve",
+            "reject"
+          ]
+        },
+        "goal": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string"
+        },
+        "id": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string"
+        },
+        "kind": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "enum": [
+            "lesson",
+            "plan-change",
+            "style",
+            "escalation"
+          ]
+        },
+        "reason": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "maxLength": 300
+        },
+        "risk": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string"
+        },
+        "serves": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string"
+        },
+        "source": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "nativ_digest",
+      "input": {
+        "kind": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Only this kind",
+          "type": "string"
+        },
+        "unread": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Only unread entries",
+          "type": "boolean"
+        }
+      }
+    },
+    {
+      "name": "nativ_doctor",
+      "input": {}
+    },
+    {
+      "name": "nativ_finding_add",
+      "input": {
+        "file": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "File the finding is about",
+          "type": "string"
+        },
+        "kind": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "enum": [
+            "defect",
+            "missed-criteria",
+            "contract",
+            "test-gap",
+            "security",
+            "style",
+            "harness-gap"
+          ],
+          "description": "Kind of finding"
+        },
+        "severity": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "description": "Severity"
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task ID the defect belongs to"
+        }
+      }
+    },
+    {
+      "name": "nativ_inbox",
+      "input": {
+        "agent": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Your agent id; defaults to the current agent",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "nativ_init",
+      "input": {
+        "mode": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "lite or full (default full)",
+          "type": "string",
+          "enum": [
+            "lite",
+            "full"
+          ]
+        }
+      }
+    },
+    {
+      "name": "nativ_learn_propose",
+      "input": {
+        "details": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Longer explanation",
+          "type": "string"
+        },
+        "files": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Files, dirs or globs; only tasks touching them see it",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "insight": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "One line: what the next worker must know"
+        },
+        "role": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Only workers with this role see it",
+          "type": "string",
+          "enum": [
+            "backend",
+            "frontend",
+            "database",
+            "qa-tester",
+            "flutter-developer",
+            "devops-agent",
+            "security-auditor",
+            "db-migration",
+            "documenter",
+            "database-agent",
+            "backend-agent",
+            "frontend-agent",
+            "qa-agent"
+          ]
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "The task where it came up",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "nativ_milestone_archive",
+      "input": {
+        "check": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Regression command; saved as regressionCommand",
+          "type": "string"
+        },
+        "ids": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Milestone ID, or comma-separated IDs"
+        },
+        "summaries": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Path to a JSON file of milestone ID to summary",
+          "type": "string"
+        },
+        "summary": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "One-line summary (required for one milestone)",
+          "type": "string"
+        },
+        "timeout": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Suite timeout in ms (default 10 minutes)",
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    {
+      "name": "nativ_plan_propose",
+      "input": {
+        "addDependencies": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Task ids to add as dependencies",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "addTargetFiles": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Files to add to the task targetFiles",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "drop": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Drop the task; excludes every other change",
+          "type": "boolean"
+        },
+        "fromTask": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "The task where it came up",
+          "type": "string"
+        },
+        "notes": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Replaces the task notes",
+          "type": "string"
+        },
+        "reason": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why the change is needed"
+        },
+        "release": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Move a blocked task back to pending",
+          "type": "boolean"
+        },
+        "removeDependencies": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Task ids to remove from dependencies",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "replacedBy": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "With drop: the task that replaces it",
+          "type": "string"
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "The task the change is for"
+        }
+      }
+    },
+    {
+      "name": "nativ_queue_status",
+      "input": {}
+    },
+    {
+      "name": "nativ_queue_stop",
+      "input": {
+        "now": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Abort the active runs instead of waiting for them",
+          "type": "boolean"
+        }
+      }
+    },
+    {
+      "name": "nativ_review",
+      "input": {
+        "dryRun": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Show what would be reviewed",
+          "type": "boolean"
+        },
+        "ids": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Proposal ids to review",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "kind": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "enum": [
+            "lesson",
+            "plan_change",
+            "style",
+            "escalation"
+          ]
+        },
+        "max": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Most proposals in one run",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    {
+      "name": "nativ_scorecard",
+      "input": {
+        "by": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Grouping, default both",
+          "type": "string",
+          "enum": [
+            "role",
+            "model",
+            "effort",
+            "both"
+          ]
+        },
+        "milestone": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Only this milestone",
+          "type": "string"
+        },
+        "since": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Only events from this day, YYYY-MM-DD",
+          "type": "string"
+        },
+        "task": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "One task with every attempt",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "nativ_status",
+      "input": {}
+    },
+    {
+      "name": "nativ_task_add",
+      "input": {
+        "acceptanceCriteria": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Plain-language \"done when\" lines",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "assignedSubagent": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Sub-agent role (default backend)",
+          "type": "string",
+          "enum": [
+            "backend",
+            "frontend",
+            "database",
+            "qa-tester",
+            "flutter-developer",
+            "devops-agent",
+            "security-auditor",
+            "db-migration",
+            "documenter",
+            "database-agent",
+            "backend-agent",
+            "frontend-agent",
+            "qa-agent"
+          ]
+        },
+        "changeKind": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "One of breaking, feature, fix, internal",
+          "type": "string",
+          "enum": [
+            "breaking",
+            "feature",
+            "fix",
+            "internal"
+          ]
+        },
+        "complexity": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "simple, standard or complex",
+          "type": "string"
+        },
+        "dependencies": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Task IDs that must be completed first",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "What the task must accomplish",
+          "type": "string"
+        },
+        "fastPath": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Route to the fast-path track",
+          "type": "boolean"
+        },
+        "fixes": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Earlier tasks this one fixes, with the reason",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "taskId": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "regression",
+                  "finding",
+                  "gap"
+                ]
+              }
+            },
+            "required": [
+              "taskId",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "milestone": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Target milestone ID or name",
+          "type": "string"
+        },
+        "newMilestone": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Create the next milestone with this name and add the task to it",
+          "type": "string"
+        },
+        "notes": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Task notes; required for a manual check",
+          "type": "string"
+        },
+        "specRefs": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Spec anchors, e.g. ui_specs.md#appointment-list",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "targetFiles": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Files the task may modify",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "title": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task title"
+        },
+        "verificationCommand": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Command the task complete gatekeeper runs",
+          "type": "string"
+        },
+        "verificationKind": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "unit, integration, static-config, docs, probe or manual",
+          "type": "string"
+        },
+        "verifyTimeoutMs": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Gate time limit in ms, 1000 to 3600000",
+          "type": "number"
+        }
+      }
+    },
+    {
+      "name": "nativ_task_block",
+      "input": {
+        "reason": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Why the task is blocked"
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task ID, e.g. task-12"
+        }
+      }
+    },
+    {
+      "name": "nativ_task_complete",
+      "input": {
+        "notes": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Completion notes or summary",
+          "type": "string"
+        },
+        "skipVerify": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Not accepted: only a human at a terminal may skip"
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task ID, e.g. task-12"
+        },
+        "worktree": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Gate .worktrees/task-<taskId> instead of the main checkout",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "nativ_task_escalate",
+      "input": {
+        "affected": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Affected contract paths, e.g. [\".ai/db_schema.json\"]",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "details": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Explanation of the contract gap or blocker"
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task ID, e.g. task-12"
+        },
+        "type": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "enum": [
+            "contract_drift",
+            "schema_flaw",
+            "missing_credential",
+            "dependency_conflict",
+            "architectural_ambiguity"
+          ],
+          "description": "Escalation type"
+        }
+      }
+    },
+    {
+      "name": "nativ_task_list",
+      "input": {
+        "available": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Only tasks that are unblocked and ready for execution",
+          "type": "boolean"
+        },
+        "fastPath": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Only fast-path tasks",
+          "type": "boolean"
+        },
+        "full": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Return every task field; the default is a short summary per task",
+          "type": "boolean"
+        },
+        "milestone": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Filter by milestone ID or name",
+          "type": "string"
+        },
+        "status": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Filter by task status",
+          "type": "string",
+          "enum": [
+            "pending",
+            "in_progress",
+            "completed",
+            "blocked",
+            "dropped"
+          ]
+        }
+      }
+    },
+    {
+      "name": "nativ_task_next",
+      "input": {
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Return exactly this task, or a refusal",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "nativ_task_propose_patch",
+      "input": {
+        "baseHash": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Base schema hash to prevent concurrent dirty writes",
+          "type": "string"
+        },
+        "operation": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "enum": [
+            "ADD",
+            "ALTER",
+            "DROP",
+            "RENAME"
+          ],
+          "description": "Operation type"
+        },
+        "path": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Dot-notation path to modify (e.g. users.columns.phone)"
+        },
+        "reason": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Technical rationale for proposing this patch"
+        },
+        "target": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "enum": [
+            "db_schema",
+            "api_contracts"
+          ],
+          "description": "Target contract to patch"
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task ID, e.g. task-12"
+        },
+        "value": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Value or schema definition to apply"
+        }
+      }
+    },
+    {
+      "name": "nativ_task_reclaim",
+      "input": {
+        "dryRun": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Report without changing the plan",
+          "type": "boolean"
+        },
+        "olderThanHours": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Age at which a claim counts as abandoned",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Reclaim only this task",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "nativ_task_show",
+      "input": {
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task ID, e.g. task-12"
+        }
+      }
+    },
+    {
+      "name": "nativ_task_start",
+      "input": {
+        "agent": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Your agent id, so parallel agents do not take the same task",
+          "type": "string"
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task ID, e.g. task-12"
+        }
+      }
+    },
+    {
+      "name": "nativ_test_gen",
+      "input": {
+        "baseUrl": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Base URL the API suites call (default http://localhost:3000)",
+          "type": "string"
+        },
+        "dryRun": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Return the generated files without writing them",
+          "type": "boolean"
+        },
+        "framework": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Test framework (default vitest)",
+          "type": "string",
+          "enum": [
+            "vitest",
+            "jest",
+            "node:test",
+            "pytest",
+            "go"
+          ]
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Output directory relative to the project (default tests/contract)",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "nativ_triage",
+      "input": {
+        "apply": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Write proven safe patches and unblock tasks (default true)",
+          "type": "boolean"
+        },
+        "escalationId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Triage only this escalation, e.g. esc-03; default: every pending one",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "nativ_validate",
+      "input": {}
+    },
+    {
+      "name": "nativ_verify",
+      "input": {
+        "all": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Run verification commands for all completed tasks to detect regressions",
+          "type": "boolean"
+        },
+        "isolation": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "In place or clean copy; default is the profile",
+          "type": "string",
+          "enum": [
+            "none",
+            "clean"
+          ]
+        },
+        "milestone": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Filter by milestone ID or name",
+          "type": "string"
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Task ID to verify. Defaults to active in_progress task.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "nativ_worktree_create",
+      "input": {
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task ID, e.g. task-12"
+        }
+      }
+    },
+    {
+      "name": "nativ_worktree_list",
+      "input": {}
+    },
+    {
+      "name": "nativ_worktree_merge",
+      "input": {
+        "force": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Bypass Safe Merge Gatekeeper checks",
+          "type": "boolean"
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task ID, e.g. task-12"
+        }
+      }
+    },
+    {
+      "name": "nativ_worktree_remove",
+      "input": {
+        "force": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Force removal",
+          "type": "boolean"
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task ID, e.g. task-12"
+        }
+      }
+    }
+  ],
+  "planFormat": "master_plan.json",
+  "stateLayout": {
+    "answers": "state:answers.json",
+    "apiContracts": "state:api_contracts.json",
+    "archiveDir": "state:archive",
+    "attention": "settings:attention.json",
+    "auditLog": "state:audit_log.jsonl",
+    "benchmarkReport": "state:benchmark_report.json",
+    "canaries": "settings:canaries.json",
+    "cards": "state:cards.json",
+    "checkProofs": "state:check_proofs.json",
+    "codebaseMap": "state:codebase_map.md",
+    "codeStyle": "state:code_style.json",
+    "config": "settings:config.json",
+    "context": "state:context.md",
+    "conversations": "settings:conversations.json",
+    "dbSchema": "state:db_schema.json",
+    "designDir": "state:design",
+    "escalations": "state:escalation.json",
+    "eventsDir": "settings:events",
+    "eventsPruneStamp": "settings:events-prune.stamp",
+    "grants": "settings:grants",
+    "inboxDir": "settings:inbox",
+    "judgements": "state:judgements.json",
+    "learnings": "state:learnings.json",
+    "ledger": "state:.governor_ledger.json",
+    "lessonCandidates": "state:lesson_candidates.json",
+    "localSettings": "settings:*.local.json",
+    "logsDir": "settings:logs",
+    "migration": "state:migration.json",
+    "modelPrices": "settings:model-prices.json",
+    "modelsCache": "settings:models-cache.json",
+    "notifyState": "settings:notify-state.json",
+    "plan": "state:master_plan.json",
+    "planAgreement": "state:plan_agreement.json",
+    "planChanges": "state:plan_changes.json",
+    "prodAudit": "settings:prod_audit.log",
+    "providerState": "settings:provider-state.json",
+    "queue": "settings:queue.json",
+    "queueLock": "settings:queue.lock",
+    "queueLog": "settings:queue.log",
+    "ratings": "state:ratings.json",
+    "reviewBulk": "state:review_bulk.json",
+    "reviewDigest": "state:review_digest.json",
+    "reviewLock": "settings:review.lock",
+    "runsDir": "settings:runs",
+    "scorecard": "settings:scorecard.json",
+    "scorecardLock": "settings:scorecard.lock",
+    "skillMap": "state:skill_map.json",
+    "stop": "settings:stop.json",
+    "subagentsDir": "state:subagents",
+    "tasteDir": "state:design/taste",
+    "telemetry": "state:telemetry.json",
+    "transcriptsDir": "settings:runs/transcripts",
+    "uiSpecs": "state:ui_specs.md",
+    "unlocks": "settings:unlocks.json"
+  }
+}

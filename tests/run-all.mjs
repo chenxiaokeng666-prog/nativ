@@ -74,7 +74,7 @@ const NODE_SUITES = [
   'attention-move-provider', 'studio-refresh-provider', 'studio-route-gaps', 'studio-worktree-guard',
   'transcript-check-status', 'transcript-writers', 'verify-full-suite-timeout', 'module-map', 'module-entries',
   'known-failures', 'command-records', 'command-registry', 'role-consumers',
-  'hook-read-matcher',
+  'hook-read-matcher', 'public-surface',
 ];
 const TSX_SUITES = [
   'scorecard-agreement',
