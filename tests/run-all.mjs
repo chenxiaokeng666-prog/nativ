@@ -276,7 +276,7 @@ async function main() {
   const nowPass = [];
   const requested = jobs;
   const size = serial ? 1 : poolSize({
-    freeMemBytes: os.freemem(), cpus: os.cpus().length, requested,
+    totalMemBytes: os.totalmem(), cpus: os.cpus().length, requested,
   });
   const results = await runPhases(suites, {
     size, solo: SOLO_SUITES, run: (s) => runSuite(s, { cwd: root, env }), onDone: printResult,

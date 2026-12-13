@@ -15,12 +15,12 @@ assert.deepEqual(node.args, ['tests/test-y.mjs']);
 for (const name of SOLO_SUITES) assert.ok(SUITE_NAMES.includes(name), name);
 assert.ok(Array.isArray(SOLO_WHEN_REGISTERED));
 
-assert.equal(poolSize({ freeMemBytes: 100 * GB, cpus: 64 }), 8);
-assert.equal(poolSize({ freeMemBytes: 0, cpus: 1 }), 1);
-assert.equal(poolSize({ freeMemBytes: 6 * GB, cpus: 16 }), 4);
-assert.equal(poolSize({ freeMemBytes: 100 * GB, cpus: 4 }), 3);
-assert.equal(poolSize({ freeMemBytes: 1 * GB, cpus: 2, requested: 5 }), 5);
-assert.equal(poolSize({ freeMemBytes: GB, cpus: 2, requested: 50 }), 8);
+assert.equal(poolSize({ totalMemBytes: 100 * GB, cpus: 64 }), 8);
+assert.equal(poolSize({ totalMemBytes: 0, cpus: 1 }), 1);
+assert.equal(poolSize({ totalMemBytes: 8 * GB, cpus: 16 }), 4);
+assert.equal(poolSize({ totalMemBytes: 100 * GB, cpus: 4 }), 3);
+assert.equal(poolSize({ totalMemBytes: 1 * GB, cpus: 2, requested: 5 }), 5);
+assert.equal(poolSize({ totalMemBytes: GB, cpus: 2, requested: 50 }), 8);
 
 assert.deepEqual(parseRunnerArgs([], {}), { filter: undefined, serial: false, jobs: undefined });
 assert.equal(parseRunnerArgs(['studio'], {}).filter, 'studio');

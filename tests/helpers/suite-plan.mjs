@@ -7,10 +7,11 @@ export const SOLO_SUITES = [
   'studio-worktree-guard', // touches the repo git state
   'm16-e2e', // writes the real state folder and git state
   'data-studio', // binds a fixed port
+  'role-scopes', // passes serially, failed only beside other suites
+  'plugin-bundle', // writes the real state folder; fails when run beside others
 ];
 
-// Solo once registered: plugin-bundle (writes the real state folder, not in SUITE_NAMES yet).
-export const SOLO_WHEN_REGISTERED = ['plugin-bundle'];
+export const SOLO_WHEN_REGISTERED = [];
 
 // Start a suite with the current node, never npx and never a shell.
 export function suiteCommand(suite) {
@@ -22,9 +23,9 @@ export function suiteCommand(suite) {
   return { cmd: process.execPath, args: [file, ...extra] };
 }
 
-export function poolSize({ freeMemBytes, cpus, requested }) {
+export function poolSize({ totalMemBytes, cpus, requested }) {
   if (requested) return Math.min(MAX_POOL, Math.max(1, requested));
-  const byMem = Math.floor(freeMemBytes / (1.5 * GB));
+  const byMem = Math.floor((totalMemBytes - 2 * GB) / (1.5 * GB));
   return Math.min(MAX_POOL, Math.max(1, Math.min(cpus - 1, byMem)));
 }
 
