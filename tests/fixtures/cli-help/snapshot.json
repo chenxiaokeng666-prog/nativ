@@ -621,7 +621,7 @@
     "description": "Plan the next version and changelog from completed tasks",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ release [options] [command]\n\nPlan the next version and changelog from completed tasks\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  plan [options] [targetDir]  Show the next version and a changelog draft from\n                              tasks completed since the last tag\n  help [command]              display help for command\n"
+    "help": "Usage: nativ release [options] [command]\n\nPlan the next version and changelog from completed tasks\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  plan [options] [targetDir]  Show the next version and a changelog draft from\n                              tasks completed since the last tag\n  prepare [targetDir]         PM only: branch, bump the version files and\n                              changelog, make one commit (no tag, no push)\n  publish [targetDir]         Human only: after a typed yes, tag the release\n                              and push the tag (CI publishes)\n  help [command]              display help for command\n"
   },
   {
     "name": "nativ release plan",
@@ -653,6 +653,40 @@
       }
     ],
     "help": "Usage: nativ release plan [options] [targetDir]\n\nShow the next version and a changelog draft from tasks completed since the last\ntag\n\nOptions:\n  --json      Output the result as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ release prepare",
+    "aliases": [],
+    "description": "PM only: branch, bump the version files and changelog, make one commit (no tag, no push)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [],
+    "help": "Usage: nativ release prepare [options] [targetDir]\n\nPM only: branch, bump the version files and changelog, make one commit (no tag,\nno push)\n\nOptions:\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ release publish",
+    "aliases": [],
+    "description": "Human only: after a typed yes, tag the release and push the tag (CI publishes)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [],
+    "help": "Usage: nativ release publish [options] [targetDir]\n\nHuman only: after a typed yes, tag the release and push the tag (CI publishes)\n\nOptions:\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ skills",
