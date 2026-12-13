@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { resolveGitMainRoot, resolveMainRoot } from '../../core/root-resolver.js';
 import { readProjectId } from './project-id.js';
 import { checkProject } from './project-registry.js';
+import { canonicalPath } from './canonical-path.js';
 import { resolveStateHome } from './state-home.js';
 import { LEGACY_DIRS, STATE_NAMES, type StateKind, type StateName } from './state-names.js';
 
@@ -72,15 +73,15 @@ function isUnder(parent: string, child: string): boolean {
 
 // Kind of the state file at absPath, or null when it is not state.
 export function isStatePath(loc: StateLocation, absPath: string): StateKind | null {
-  const target = path.resolve(absPath);
-  if (path.basename(target).endsWith('.local.json') && isUnder(loc.settingsDir, target)) {
+  const target = canonicalPath(absPath);
+  if (path.basename(target).endsWith('.local.json') && isUnder(canonicalPath(loc.settingsDir), target)) {
     return 'secret';
   }
   let best: { kind: StateKind; len: number } | null = null;
   for (const name of Object.keys(STATE_NAMES) as StateName[]) {
     if (name === 'localSettings') continue;
     const entry = STATE_NAMES[name];
-    const full = statePath(loc, name);
+    const full = canonicalPath(statePath(loc, name));
     const hit = entry.isDir ? isUnder(full, target) || target === full : target === full;
     if (hit && (!best || full.length > best.len)) best = { kind: entry.kind, len: full.length };
   }

@@ -76,6 +76,13 @@ const legacyWt = path.join(legacyLoc.worktreesDir, 'task-t8', 'src');
 assert.equal(worktreeTaskId(legacy.repo, legacyWt), 't8');
 assert.equal(worktreeTaskFromPath(path.join(legacyWt, 'a.ts')), 't8');
 
+// A different spelling of the state folder is still the state folder (case-insensitive disks).
+if (process.platform === 'win32') {
+  const respelled = plan.toUpperCase();
+  assert.notEqual(respelled, plan);
+  assert.equal(check(respelled, 'worker', 'block').decision, 'deny', 'other spelling denied');
+}
+
 legacy.cleanup();
 project.cleanup();
 console.log('state guard: ok');
