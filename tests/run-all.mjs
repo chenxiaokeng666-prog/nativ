@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { JOB_SUITES } from './helpers/job-suites.mjs';
+import { parseRunnerArgs, suiteCommand } from './helpers/suite-plan.mjs';
 import { buildTimingsFile, formatSlowest } from './helpers/suite-timing.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,7 +15,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NODE_SUITES = [
   'role-registry', 'role-table', 'static-guard-roles', 'critical-list', 'stop-rules','card-open','no-role-literals', 'lazy-commands',
   'profiles', 'task-router', 'task-fields','design-templates', 'spec-slices', 'learnings',
-  'contract-generator', 'test-timings',
+  'contract-generator', 'test-timings', 'suite-plan',
   'verify-gatekeeper', 'mcp-server', 'data-studio', 'fragmented-env', 'env-example-detection', 'contract-governor',
   'worktree-lifecycle', 'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',
   'task-claims', 'grants', 'task-questions', 'task-next-answers',
@@ -202,11 +203,10 @@ function startupMs(cmd, args, shell) {
 
 // Estimate start-up once per runner kind, times the number of suites using it.
 function estimateStartup(suites) {
-  const shell = process.platform === 'win32';
-  const nodeCount = suites.filter((s) => s.cmd !== 'npx').length;
+  const nodeCount = suites.filter((s) => !s.args.includes('--import')).length;
   const tsxCount = suites.length - nodeCount;
   const node = nodeCount ? startupMs(process.execPath, ['-e', '0'], false) : 0;
-  const tsx = tsxCount ? startupMs('npx', ['tsx', '-e', '0'], shell) : 0;
+  const tsx = tsxCount ? startupMs(process.execPath, ['--import', 'tsx', '-e', '0'], false) : 0;
   return Math.round(node * nodeCount + tsx * tsxCount);
 }
 
@@ -228,13 +228,13 @@ function headCommit() {
 }
 
 async function main() {
-  const filter = process.argv[2];
+  const { filter } = parseRunnerArgs(process.argv.slice(2), process.env);
   const known = loadKnown();
   const suites = [
-    ...NODE_SUITES.map((name) => ({ name, cmd: process.execPath, args: [`tests/test-${name}.mjs`] })),
-    ...TSX_SUITES.map((name) => ({ name, cmd: 'npx', args: ['tsx', `tests/test-${name}.mjs`] })),
+    ...NODE_SUITES.map((name) => ({ name, ...suiteCommand({ name, runner: 'node' }) })),
+    ...TSX_SUITES.map((name) => ({ name, ...suiteCommand({ name, runner: 'tsx' }) })),
     ...SCOPED_SUITES.map((s) => ({
-      name: s.name, cmd: 'npx', args: ['tsx', `tests/test-${s.name}.mjs`, ...s.args],
+      name: s.name, ...suiteCommand({ name: s.name, runner: 'tsx', args: s.args }),
     })),
   ].filter((s) => !filter || s.name.includes(filter));
 
@@ -257,9 +257,8 @@ async function main() {
   const knownFailed = [];
   const nowPass = [];
   for (const s of suites) {
-    const shell = process.platform === 'win32' && s.cmd === 'npx';
     const t0 = performance.now();
-    const r = spawnSync(s.cmd, s.args, { cwd: root, env, stdio: 'inherit', shell });
+    const r = spawnSync(s.cmd, s.args, { cwd: root, env, stdio: 'inherit' });
     timed.push({ name: s.name, ms: Math.round(performance.now() - t0), code: r.status });
     const verdict = judgeSuite(s.name, r.status === 0, known);
     if (verdict === 'failed') failed.push(s.name);
