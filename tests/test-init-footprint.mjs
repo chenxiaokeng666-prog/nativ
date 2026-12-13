@@ -65,6 +65,7 @@ try {
 
 const home = process.env.NATIV_HOME;
 const setupProject = makeExternalProject();
+const extras = [];
 process.env.NATIV_HOME = setupProject.home;
 try {
   // Claude only: zero project files, clean status, nothing excluded.
@@ -76,6 +77,7 @@ try {
   // Each other CLI writes only its own files, all excluded, status clean.
   for (const [cli, files] of Object.entries(providerFiles)) {
     const one = makeExternalProject();
+    extras.push(one);
     process.env.NATIV_HOME = one.home;
     applySetup(one.repo, { ...opts, clis: [cli] });
     for (const rel of files) {
@@ -90,20 +92,20 @@ try {
         `${cli}: ${rel} listed in .git/info/exclude`);
     }
     assert.equal(git(one.repo, 'status', '--porcelain').trim(), '', `${cli}: git status clean`);
-    one.cleanup();
   }
 
   // Shared visibility: the team commits the files, so no exclude is written.
   const shared = makeExternalProject();
+  extras.push(shared);
   process.env.NATIV_HOME = shared.home;
   const before = readExclude(shared.repo);
   applySetup(shared.repo, { ...opts, clis: ['codex'], gitVisibility: 'shared' });
   assert.equal(readExclude(shared.repo), before, 'shared writes no exclude');
   assert.ok(fs.existsSync(path.join(shared.repo, 'AGENTS.md')));
-  shared.cleanup();
 } finally {
   if (home === undefined) delete process.env.NATIV_HOME;
   else process.env.NATIV_HOME = home;
+  for (const extra of extras) extra.cleanup();
   setupProject.cleanup();
 }
 
