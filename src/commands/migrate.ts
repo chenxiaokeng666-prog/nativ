@@ -65,11 +65,17 @@ async function removeOld(dir: string): Promise<void> {
   if (refuseHeadless('nativ migrate --remove-old')) return;
   const plan = planRemoveOld(dir);
   if (!plan.ok) return fail(plan.reason);
-  console.log(`Verified ${plan.checked} files. These will be moved to the trash:`);
+  if (plan.resume) console.log('An earlier run stopped partway; finishing it now.');
+  else console.log(`Verified ${plan.checked} files. These will be moved to the trash:`);
   plan.paths.forEach((p) => console.log(`  ${p}`));
   console.log('The nativ block in .gitignore will be removed; your own lines stay.');
   if (!(await askTypedYes('Type yes to continue: '))) return fail('Not confirmed; nothing was moved.');
-  applyRemoveOld(plan);
+  try {
+    applyRemoveOld(plan);
+  } catch (err) {
+    // The message says what to close; the journal records that the moves were rolled back.
+    return fail(`${(err as Error).message} Any folder already moved was put back.`);
+  }
   console.log(pc.green('✔ Old folders moved to the trash; state is now served from outside.'));
 }
 

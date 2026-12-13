@@ -7,6 +7,7 @@ import { LEGACY_DIRS, readProjectId, resolveState, resolveStateHome } from '../m
 import { removeBlock } from '../modules/setup/index.js';
 import { findBlockers, migrateVerify } from './migrate.js';
 import { moveError } from './migrate-errors.js';
+import { isAppendOnly } from './migrate-logs.js';
 import { readJournal, writeJournal, type Journal } from './migrate-journal.js';
 
 export type TrashFn = (paths: string[], id: string, home: string, stamp?: string) => void;
@@ -116,20 +117,29 @@ function preflight(paths: string[], ops: MoveOps): void {
   }
 }
 
-function rollback(journal: Journal): void {
+type Rename = (from: string, to: string) => void;
+
+function rollback(journal: Journal, rename: Rename): void {
   for (const e of [...journal.entries].reverse()) {
-    if (e.status === 'done' && fs.existsSync(e.to)) fs.renameSync(e.to, e.from);
+    if (e.status === 'done' && fs.existsSync(e.to)) rename(e.to, e.from);
   }
 }
 
-function runMoves(journal: Journal, trash: TrashFn, plan: { projectId: string }, home: string, ops: MoveOps): void {
+function runMoves(
+  journal: Journal,
+  trash: TrashFn,
+  plan: { projectId: string },
+  home: string,
+  ops: MoveOps,
+  undo: Rename,
+): void {
   const save = (): void => writeJournal(home, plan.projectId, journal);
   for (const e of journal.entries) {
     if (e.status === 'done') continue;
     try {
       trash([e.from], plan.projectId, home, path.basename(path.dirname(e.to)));
     } catch (err) {
-      rollback(journal);
+      rollback(journal, undo);
       journal.status = 'rolled-back';
       save();
       throw moveError(err, path.basename(e.from));
@@ -141,12 +151,37 @@ function runMoves(journal: Journal, trash: TrashFn, plan: { projectId: string },
   save();
 }
 
+function walkFiles(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
+    const full = path.join(dir, d.name);
+    return d.isDirectory() ? walkFiles(full) : [full];
+  });
+}
+
+// Log bytes written after the verify are copied from the trashed folder, so none are lost.
+function tailSync(journal: Journal, projectId: string, home: string): void {
+  const target = path.join(home, 'projects', projectId);
+  for (const e of journal.entries) {
+    if (!fs.existsSync(e.to)) continue;
+    const dest = path.basename(e.from) === LEGACY_DIRS.state ? target : path.join(target, 'local');
+    for (const file of walkFiles(e.to)) {
+      const rel = path.relative(e.to, file);
+      const copy = path.join(dest, rel);
+      if (!isAppendOnly(rel) || !fs.existsSync(copy)) continue;
+      const live = fs.readFileSync(file);
+      const have = fs.statSync(copy).size;
+      if (live.length > have) fs.appendFileSync(copy, live.subarray(have));
+    }
+  }
+}
+
 /** Moves the old folders to the trash all-or-nothing, then removes the managed .gitignore block. */
 export function applyRemoveOld(
   plan: RemovePlan,
   home = resolveStateHome(),
   trash: TrashFn = defaultTrash,
   ops: MoveOps = realOps,
+  undo: Rename = fs.renameSync,
 ): void {
   if (!plan.ok) throw new Error(plan.reason);
   const existing = readJournal(home, plan.projectId);
@@ -162,6 +197,7 @@ export function applyRemoveOld(
     journal = { status: 'moving', entries };
     writeJournal(home, plan.projectId, journal);
   }
-  runMoves(journal, trash, plan, home, ops);
+  runMoves(journal, trash, plan, home, ops, undo);
+  tailSync(journal, plan.projectId, home);
   dropGitignoreBlock(plan.projectRoot);
 }
