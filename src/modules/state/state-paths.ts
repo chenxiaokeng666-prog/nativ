@@ -95,8 +95,12 @@ export function worktreeDirFor(loc: StateLocation, taskId: string): string {
 
 // Task id of a path inside a task worktree, or null when it is not in one.
 export function taskOfWorktree(loc: StateLocation, absPath: string): string | null {
-  const rel = path.relative(loc.worktreesDir, path.resolve(absPath));
+  const resolved = path.resolve(absPath);
+  const rel = path.relative(canonicalPath(loc.worktreesDir), canonicalPath(resolved));
   if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
-  const first = rel.split(path.sep)[0];
+  // Count from the end so the id keeps the case of the input path.
+  const depth = rel.split(path.sep).length;
+  const parts = resolved.split(path.sep);
+  const first = parts[parts.length - depth];
   return first.startsWith('task-') && first.length > 5 ? first.slice(5) : null;
 }
