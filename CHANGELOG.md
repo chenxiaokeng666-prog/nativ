@@ -1,5 +1,381 @@
 # Changelog
 
+## 3.0.0 - 2026-12-13
+
+### Breaking
+
+- Remove the legacy gemini provider wrapper and its model name
+- API providers call with nativ's own key only
+
+### Features
+
+- Event log: schema, append, segments, prune and cursor reader
+- Normalise hook payloads and runner tool calls into events
+- nativ hook event command on the fast path
+- Setup registers the activity hooks
+- Plugin hooks include the activity hooks
+- Task, gate and violation events
+- Runner runs write events through an activity bridge
+- Lane fold and task attribution
+- Changed files from git per task
+- nativ watch terminal view
+- Studio activity feed and activity_change frames
+- Activity, task changes and run transcript routes
+- Studio shell: activity slice, SSE mapping and pulse icon
+- Inspector Changes tab for main-tree tasks
+- Activity page
+- Dropped status in the plan types and a shared settle helper
+- Plan-change store: propose, check, decide and apply under locks
+- nativ plan propose, approve, reject and list
+- Task list, show and status show dropped tasks
+- MCP plan-propose tool, dropped filter, and the breaker leaves settled tasks alone
+- Deny rules for plan approve and reject; doctor lists waiting plan changes
+- Studio session key for human decisions
+- Studio plan-change routes, dropped counts and dispatch guard
+- Decision Queue rows for plan changes
+- Dropped tasks in the Studio task list, inspector and flow
+- The gate counts failed checks and blocks the task on the third
+- Decider and proposer records on lessons, plan changes and style decisions
+- Decision event kind in the activity log
+- Plan changes can add target files
+- Review digest store
+- Review hard rules, packets and rubric
+- Agent review run
+- Undo of digest entries
+- nativ review and nativ digest commands, MCP tools and deny rules
+- Tier 1 auto-applied patches go to the digest
+- Studio digest and review routes with auto review
+- Studio owner decisions: lessons, style, release; key for triage config
+- Studio shell: digest and lesson slices, needs-you rules, review count
+- Studio Review page
+- Home Decision Queue: lesson, style and release rows and the agent review list
+- Propose messages, refusal hint and doctor point at agent review
+- Style decisions carry decider and review fields and refuse agent deciders on held records
+- Tier 1 records the applied value and its classification on escalations
+- A style re-scan keeps the decider, review and hold
+- Plan changes take an explicit proposer
+- Sidebar Review count and the dim pulse tone
+- Researcher and documenter agent files
+- Setup and the plugin ship six agents
+- Validate, role guide and contract slice for documenter tasks
+- Role scopes for the researcher and documenter
+- Web guard for searches and fetches
+- nativ plan edit: architect plan edits recorded in the digest
+- nativ escalation resolve recorded in the digest
+- Keep the active milestone on --new-milestone; add nativ milestone activate
+- Only the architect may run plan edit and escalation resolve
+- Plan-change review gives the same answer on every path
+- After the web guard: doctor matchers, typed violation rules, path check fallback
+- Queue and limit events, paused run lanes
+- Limit detection and paused run fields
+- Supervisor pauses and resumes runs at a usage limit
+- Orchestrator lock, queue state and the task-start refusal
+- Milestone branches and merges into the milestone worktree
+- Role runs and the milestone check with its fix round
+- Documenter step, archive and advance
+- Queue loop
+- nativ queue start, stop and status
+- Stop flag for chat-run agents
+- Studio queue routes
+- Studio queue control
+- Deny writes to the main-checkout copy of a worktree task's files
+- Gate timeout from the task or config; a timeout is not a failed attempt
+- Set verifyTimeoutMs from task add and MCP; the runner gate uses it
+- Tier 1 sends a scope gap to architect review, not to the owner
+- Event types for attempt facts, use ids and findings
+- Pass rate counts failed checks; runner usage keeps every model
+- The gate records attempt facts and test-integrity refusals
+- Runner gate writes verify events
+- Violations carry use ids and their own lane and task
+- nativ finding add and list, MCP finding tool
+- fixes link on plan tasks
+- Scorecard fold: attribution, attempt classes, cost, quality
+- Scorecard rollup file and prune watermark
+- Refresh the rollup at prune and archive; ignore it in shared mode
+- nativ scorecard and the MCP read tool
+- One scorecard line in nativ status
+- Studio scorecard routes
+- Studio Scorecard page
+- Team page First try and Findings columns
+- Usage share of the limit window
+- Owner pause and keyed runner controls
+- Scorecard leaves unstarted tasks out of every group
+- Finished tasks without events go to a Not recorded bucket
+- Helper lanes take the role, task and model of the lane that spawned them
+- New helper lanes are written with helperOf and an inherited role
+- Scorecard command and Studio page show Not recorded
+- Usage window reuses the scorecard's fresh-token count
+- Score tasks carry their completed state, archived tasks included
+- nativ queue pause command and pauseRequested on the queue state
+- Credit the agent that did the work, not the session that started the task
+- Settings schema with every default in one module
+- Provider ids, families and roles for every provider
+- Provider access check that never reads a secret
+- Codex CLI and OpenAI API providers for nativ's own calls
+- Gemini CLI and Claude API providers for nativ's own calls
+- Register every provider and drop the fixed default models
+- Model prices in a data file; an unknown price reads price unknown
+- Model discovery from each provider with a cache
+- Role model resolver replaces complexity routing
+- Locked-model check with its messages and fallback
+- nativ models shows providers, models and the role table
+- Providers share one process-launch helper
+- Antigravity provider id and family
+- Antigravity CLI provider adapter
+- Antigravity access check without reading secrets
+- API key writer for the project's .env
+- Start a CLI's own sign-in from nativ
+- Connect re-checks access and refreshes models
+- Antigravity adapter sends the prompt as stream-json on stdin, and docs record the confirmed CLI facts
+- Sign-in waits by polling access, and access checks take an explicit fresh option
+- Locked-role check covers roles with no model and says when a sign-in expired
+- Model tiers come from family patterns in the data file
+- Codex effort levels read the real supported_reasoning_levels field
+- Access results say where a key was found, never its value
+- System credential store module for nativ's API keys
+- One API key resolver: nativ variable, then the system credential store
+- Prompt redaction and the native runner use the new key rules
+- Access check finds API keys in nativ variables and the credential store only
+- Connect saves API keys in the credential store and the .env writer is removed
+- nativ models --disconnect removes a saved API key
+- Doctor warns once about generic provider keys nativ does not use
+- Provider CLI calls and sign-in run without provider keys in their environment
+- Credential-read guard classifies shell commands
+- hook check and the native tool shell deny credential-store reads
+- Notify payloads, telemetry and logs can never carry a secret
+- Release workflow publishes to npm with provenance
+- Task start records the worktree HEAD as the start commit
+- Plan changes can set a task's retiresTests, with undo
+- nativ plan edit and plan propose take --retires-tests
+- Agent review accepts plan changes that retire tests
+- Masking local logs never opens the credential store
+- nativ's Claude client sends its key only to Anthropic's own address
+- Check commands and the notify command run without nativ's own keys
+- The hook guards PowerShell commands the same way as Bash
+- Runner defaults come from the role, not a model name
+- Timeouts and cooldowns come from settings
+- Concurrency, benchmark thresholds and log retention come from settings
+- Agent templates carry no model; setup writes it from the role config
+- Studio shows the configured triage model
+- Doctor reports provider access, locked roles and legacy keys
+- Effort levels for models without metadata come from family rules in the data file
+- Last hardcoded model ids leave telemetry, benchmark, queue and review; failed API lists show no models
+- The credential guard checks quoted text unless it is known data
+- Give the synthetic benchmark a priced model again without naming one
+- Hook dialects: read and answer Claude Code, Gemini CLI and Codex
+- hook check serves every CLI and guards helper models
+- hook context serves every CLI
+- hook event serves every CLI
+- Inbox store for owner messages
+- nativ hook inbox delivers owner messages
+- Inbox fallback: MCP tool and task start or complete
+- Install the inbox hook for Claude Code
+- Install nativ hooks for Gemini CLI
+- Install nativ hooks for Codex
+- Doctor checks nativ hooks on every CLI
+- Antigravity hook dialect
+- Antigravity sessions map to their task at session start
+- Inbox for Antigravity through PreInvocation
+- Install nativ hooks into .agents/hooks.json
+- Doctor checks Antigravity hooks
+- hook event reads the --cli dialect and records Codex exec_command as a shell call
+- Claude Code hooks: inbox between steps and --cli claude on every nativ hook
+- Antigravity events map by their own names, PreInvocation included
+- init and update install hooks for every CLI found on PATH or named with --cli
+- nativ init and update offer --cli and detect installed CLIs
+- Helper-model guard: tested block deny, telemetry record, hook.ts under 300 lines
+- Owner message delivery adds an owner transcript event on every route
+- Telemetry records helper-model violations under their own helper_model rule
+- Project id in git config, registry, copy and move detection
+- State home per OS and NATIV_HOME
+- External mode in the resolver; root detection by git top-level and id
+- nativ where and nativ forget (human-only)
+- migrate --dry-run, --copy, --verify with hash manifest
+- migrate --remove-old (human-only), trash, managed .gitignore block removal
+- Worktrees outside the tree; no .ai junction
+- Credential guard covers state keys; NATIV_HOME forbidden in checks and agent shells
+- Static guard stage: deny, allow, ask; fail-closed on deny patterns
+- PreToolUse matcher adds reads and nativ MCP tools
+- Bundle script for the plugin CLI (output git-ignored)
+- Plugin hooks and MCP use ${CLAUDE_PLUGIN_ROOT}
+- /nativ:init and nativ_init modes
+- setup writes no project files for Claude; prints the plugin install step
+- nativ unsetup: remove managed project files after a yes
+- User-level deny mirror per O3
+- Hooks exit quietly and fast outside registered projects
+- init --lite
+- task quick
+- task next with nothing to do
+- validate and doctor in lite mode
+- Lite to full by turning parts on
+- Pack schema and loader; packs/ shipped
+- Five check packs
+- Pack detection and checks suggest
+- checks try with proof on a clean copy
+- Check suggestions in task add, task quick, task next
+- Check packs contributor guide
+- Safety check: broad allows, bypass, enforcement off
+- Safety check: Claude Code plugin hooks present and not disabled
+- Safety check: secret coverage by file names
+- Safety check: command paths outside the project and install
+- Doctor safety group with fixes, excluded from --fix
+- Skill discovery (frontmatter only)
+- skills task field, task add --skills, plan edit --skills
+- Skill map and nativ skills command
+- task next reports skills
+- Block by default; prototype warns
+- plan agree (human-only) and agreement record
+- Caller identity from payload and hook environment
+- Signed grants: mint in hook, consume once
+- Approval matrix with no-self-approval and no-loosening rules
+- nativ decide and nativ_decide; PM decider; digest and undo
+- Static guard: PM-only verbs for the PM, human-only verbs for nobody
+- task ask and task answer; answers store
+- Queue: question wait, PM run, worker resume
+- Escalations to the PM first; escalation settle
+- Past answers in task next
+- Goal ids and file areas in the plan agreement
+- Critical list; decision cards must name an item and are PM-only
+- Structured decide fields, their checks, and hard pre-checks
+- task answer --source
+- Delegation check on the Agent tool
+- Drift budget
+- PM score: approval rate, speed, sameness, outcomes; daily digest section
+- Canaries and suspension of PM approval rights
+- Architect review of PM proposals; can block, PM cannot overrule
+- Error codes in VerifyData; lesson fingerprint
+- Lesson candidate store, caps, expiry
+- Lesson miner over events, findings, escalations, answers
+- Routing of contract and guardrail lesson candidates
+- One drafting call per lesson candidate over threshold
+- PM decision on suggested lessons; Studio list
+- Lesson delivery record, effect on scorecard, expiry
+- Timing events: attempts, runs, waits
+- TaskScore.time and group medians
+- Show time in scorecard and Studio
+- Effort on Doer and in scorecard groups
+- Scorecard trends against earlier work
+- Eval judge on a different model; task rubric; sample
+- Human ratings and judge calibration
+- Benchmark includes time, effort, judge
+- changeKind field, task add --change, plan edit --change
+- release plan: bump and changelog draft
+- nativ's own public surface snapshot test; release.breakingCheck setting
+- release prepare (PM) and release publish (human)
+- Task size warning at task add
+- Queue picks tasks with disjoint targetFiles for parallel worktrees
+- nativ models suggest: cheapest model passing first try per role and kind
+- nativ check quick: per-file pack checks for changed files
+- Module map and allowed-edges table as data
+- Architecture decision record: modules, layers, owners, phase rules
+- Gate runs from a pinned released build during phases 1-2
+- The architecture record lists the allowed edges, the owner's choices and the open questions
+- The zero-emoji checks allow the plain check mark the approved Review design uses
+- Plan check rules as one pure module
+- validate --strict runs the plan check
+- task add and task start refuse a task the plan check rejects
+- Hook blocks shell commands that write into source files
+- Gate rejects files in the diff that are not UTF-8
+- Harness gaps are filed as findings
+- A person can override the plan check from the command line on task add and task start
+- Governance files read JSON through the state helper
+- Enforcement mode belongs to settings
+- State module: path resolver and state catalogue, legacy mode only
+- State catalogue: add the names the routing tasks need
+- Config readers and setup write through the settings module
+- Provider state has one writer
+- Init and update seed the project through the owners
+- The benchmark writes its sandbox through the owners
+- Style and contract undo register through the contracts module
+- Command record types, CLI builder and the db/queue/runs/mcp group
+- Studio palette's named commands come from the command policy
+- MCP project tools stop calling commands (init, status, validate, doctor, bench)
+- MCP db and contracts tools call their part entries (db status, inspect, diff, test-gen, propose-patch)
+- MCP queue, triage and worktree tools call the execution entry
+- Part registry and parts setting
+- Part gate for commands and MCP tools
+- nativ parts command and doctor parts report
+- Session context and playbook omit parts that are off
+- Database drivers load only when used, with a clear message when missing
+- nativ parts is reachable from the CLI and nativ studio honours the studio part
+- Doctor passes the style check into the harness check, so the core stops reading the style store
+- nativ parts on writes only that part's missing template files
+- Role guides for a part are written by their owner, project-seed
+- Add `nativ test timings` to show the last run's timings
+- Run suites in a bounded parallel pool with whole buffered output
+- Show the parallel wall time next to the last serial time
+- Add `nativ job` commands: run, status, wait and list
+- Task complete runs a full-suite check as a background job
+- MCP and CLI complete return a job id quickly and can wait
+- Milestone archive runs its regression suite as a background job
+- Add `nativ release classify` to set change kinds on completed and archived tasks
+
+### Fixes
+
+- Runner settings carry the enforcement hook when the worktree has no project settings
+- Use the real worktree folder name in the normaliser and git changes
+- Chat spawns are recorded once, from PreToolUse
+- Hook-written events skip runner runs and follow the air-gap caps
+- nativ watch keeps its plan fresh, survives read errors and filters by lane task
+- Task lifecycle refuses dropped tasks and settles milestones
+- Diffs over the git buffer limit are truncated, not errors
+- Studio model carries drop details and leaves dropped tasks out of milestone counts
+- task escalate refuses a dropped task
+- A person's release resets the attempt count on every path
+- Tier 1 digest entries never mistake a read error for a missing path
+- Restore rules lost in the m27 directive trims
+- The architect-verb guard sees through flags, wrappers and Windows paths
+- Undo of a plan edit that combines release with deps or files reverts all of it
+- Web guard reports its own failures; H9 holds on the architect's direct paths
+- The queue fails loudly when a run has no milestone id
+- A check that dies before any test runs does not use up an attempt
+- Main-session violations are not charged to a task the session touched
+- Scorecard groups keep the recorded doer of archived tasks
+- Unknown prices stay unknown all the way to the screens
+- Access check finds installed CLIs for real and providers report a missing model distinctly
+- API providers report a missing model as NO_MODEL and the legacy gemini default is gone
+- A slow Antigravity probe is not reported as signed out
+- Sign-in stops the CLI once connected
+- A failed API-key connect leaves .env and the access cache as they were
+- Model lists say why they fell back, keep only chat models, and show real effort levels
+- Codex models show their effort levels, and Claude Code's known list is not reported as an error
+- A broken credential store is reported, not treated as signed out
+- Approving a plan change keeps the previous retired-tests list for undo
+- A connect that crashes puts the previous key back
+- Scorecard keeps a missing role or model as empty, not as the words unknown
+- Scorecard fold tidy-up and a guard that no group is named unknown
+- Access cache has one owner: connect restores it through access.ts
+- CLIs without a model list are not reported as errors, and the OpenAI API list keeps chat models only
+- Studio top strip shows the active milestone, not an old fast-path one
+- A worker the queue resumes can complete its task
+- Key messages only name ways to set a key that exist
+- The credential guard stops common accidental key prints and ignores quoted text
+- The architect-only check sees through common PowerShell wrappers
+- Milestone verifier refuses a provider it cannot run
+- Native dispatch cannot start one task twice and keeps the role's effort
+- A milestone held by a setting says so in the notification
+- The wait after a usage limit comes from settings
+- Studio keeps running when a setting is invalid
+- Doctor's access check leaves provider state untouched
+- Credential guard stops blocking harmless heredocs and says which rule matched
+- nativ update recognises a directive file that matches any template version nativ shipped
+- hook check keeps the tool-use id and the CLI's own tool name in activity events
+- Antigravity hooks use an absolute nativ command path, and doctor checks it
+- The inbox fallback reads messages posted under the agent's lane id
+- Inbox fallback matches the agent by its exact stored key, not a file-name suffix
+- Inbox store drops the unreleased old file format and skips unreadable files
+- Inbox writes refuse to overwrite a file they could not read
+- Directive delivery test matches the template again
+- Resolving an escalation with release keeps the task notes
+- Plan check: allow-list lines at line start and no refusal for tests a dependency changes
+- Listing transcripts for a missing folder returns nothing
+- Contract undo refuses on drift before looking for the contracts handler
+- Every optional part's commands and MCP tools stop when the part is off
+- Missing-driver message only when the driver package itself is missing
+- Job-run full-suite checks keep isolation, diagnosis, code-shape and encoding checks
+- Release plan counts tasks by completion time or archive time, with no per-task git
+- A queued check job keeps its heartbeat while it waits for its turn
+
 ## Unreleased
 
 ### Added
