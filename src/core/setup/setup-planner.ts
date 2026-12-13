@@ -88,6 +88,15 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
   return canonical.filter((p) => disk.includes(p) || created.has(p));
 }
 
+/** True when .ai/ or .nativ/ is on disk or this run creates a file in one. */
+function hasNativState(root: string, changes: AssetChange[]): boolean {
+  const dirs = ['.ai', '.nativ'];
+  if (dirs.some((d) => fs.existsSync(path.join(root, d)))) return true;
+  // The bare state config alone does not count: it is written for every setup
+  const made = changes.filter((c) => c.action === 'created' && c.path !== '.nativ/config.json');
+  return made.some((c) => dirs.some((d) => c.path.startsWith(d + '/')));
+}
+
 /** Shown instead of writing Claude project files: the plugin delivers hooks, MCP, agents and the directive. */
 export const PLUGIN_INSTALL_STEP =
   'Claude Code: nativ writes no files into this project. Install the plugin once: ' +
@@ -289,7 +298,10 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
   // .gitignore: the managed block, from what is on disk plus what this run creates
   const paths = blockPaths(root, visibility, changes);
   const ignore = readText(path.join(root, '.gitignore'));
-  record('.gitignore', ignore, applyBlock(ignore, paths), 'nativ block');
+  // A Claude-only setup with no nativ state has nothing to ignore
+  if (wantsDirective || hasNativState(root, changes)) {
+    record('.gitignore', ignore, applyBlock(ignore, paths), 'nativ block');
+  }
   const gitRmCommand = trackedNativPaths(root, paths).command;
   if (gitRmCommand) warnings.push(`nativ files are already tracked by git. To stop tracking them, run: ${gitRmCommand}`);
 
