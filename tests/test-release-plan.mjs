@@ -85,3 +85,33 @@ test('outside a git repo reports an error', () => {
   assert.equal(res.ok, false);
   assert.ok(res.error.length > 0);
 });
+
+function setBreakingCheck(root, command) {
+  fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
+  const config = { release: { breakingCheck: command } };
+  fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify(config));
+}
+
+const failing = 'node -e "process.exit(1)"';
+const passing = 'node -e "process.exit(0)"';
+
+test('failing breaking check with no breaking task refuses', () => {
+  const root = makeRepo([['task-1', 'feature']]);
+  setBreakingCheck(root, failing);
+  const res = planRelease(root);
+  assert.equal(res.ok, false);
+  assert.match(res.error, /release\.breakingCheck/);
+  assert.equal(res.next, undefined);
+});
+
+test('passing breaking check does not refuse', () => {
+  const root = makeRepo([['task-1', 'feature']]);
+  setBreakingCheck(root, passing);
+  assert.equal(planRelease(root).ok, true);
+});
+
+test('failing breaking check is fine when a task is marked breaking', () => {
+  const root = makeRepo([['task-1', 'breaking']]);
+  setBreakingCheck(root, failing);
+  assert.equal(planRelease(root).ok, true);
+});
