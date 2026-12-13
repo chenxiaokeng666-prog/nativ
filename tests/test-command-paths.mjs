@@ -71,5 +71,8 @@ assert.equal(rel("node --require='../../../../evil dir/x.js' ./ok.js"), 'risk');
 assert.equal(rel('node --import="../../../../evil dir/x.js" ./ok.js'), 'risk');
 assert.equal(rel('node --require="./in project/x.js" ./ok.js'), 'ok');
 
+assert.equal(rel('node C:\\evil\\x.js'), 'risk');
+assert.equal(rel('node \\\\host\\share\\x.js'), 'risk');
+
 fs.rmSync(base, { recursive: true, force: true });
 console.log('command-paths tests passed');
