@@ -84,7 +84,7 @@ const passToArchitect = () => {
 
 try {
   // 1. init scaffolds the workflow and the Claude Code configuration in one go
-  const init = nativ('init', root, '--project-files');
+  const init = nativ('init', root, '--project-files', '--legacy-state');
   assert.equal(init.status, 0, init.stderr);
   for (const rel of ['.ai/master_plan.json', '.mcp.json', '.claude/settings.json', '.claude/agents/architect.md', '.claude/agents/worker.md', '.claude/agents/verifier.md', 'AGENTS.md', 'CLAUDE.md', '.nativ/config.json']) {
     assert.ok(exists(rel), `init must create ${rel}`);
