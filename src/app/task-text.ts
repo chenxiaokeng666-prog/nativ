@@ -1,8 +1,9 @@
 // Text for the task actions, shared by the CLI and the MCP tools. Pure: it builds lines,
 // the caller prints them and sets the exit code from `failed`.
+import fs from 'node:fs';
 import pc from 'picocolors';
 import { inboxAgentKey, takeInboxMessages } from '../modules/governance/index.js';
-import { resolveMainRoot } from '../modules/state/index.js';
+import { resolveMainRoot, resolveState, worktreeDirFor } from '../modules/state/index.js';
 import type { SubagentType } from '../modules/state/index.js';
 import type { BlockResult } from './task-block.js';
 import type { StartResult } from './task-start.js';
@@ -25,10 +26,18 @@ export function takeInboxLines(root: string, agent?: string): TextLine[] {
   return takeInboxMessages(mainRoot, inboxAgentKey(agent), 'task-cli').map((line) => out(pc.cyan(line)));
 }
 
-export function renderStart(result: StartResult, taskId: string): Rendered {
+export function renderStart(
+  result: StartResult,
+  taskId: string,
+  root: string = process.cwd(),
+): Rendered {
   if (!result.ok) return refusal(result.reason);
-  const text = pc.green(`\n✔ Task [${pc.bold(taskId)}] marked as `) + pc.yellow('▶ in_progress') + '\n';
-  return { lines: [out(text)], failed: false };
+  const text = pc.green(`\n✔ Task [${pc.bold(taskId)}] marked as `) + pc.yellow('▶ in_progress');
+  const lines = [out(text)];
+  const worktree = worktreeDirFor(resolveState(root), taskId);
+  if (fs.existsSync(worktree)) lines.push(out(pc.dim(`  Worktree: ${worktree}`)));
+  lines.push(out(''));
+  return { lines, failed: false };
 }
 
 function blockLines(result: BlockResult): TextLine[] {
