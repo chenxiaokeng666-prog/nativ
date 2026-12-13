@@ -6,12 +6,14 @@ import { spawnSync } from 'node:child_process';
 import { LEGACY_DIRS, readProjectId, resolveState, resolveStateHome } from '../modules/state/index.js';
 import { removeBlock } from '../modules/setup/index.js';
 import { findBlockers, migrateVerify } from './migrate.js';
+import { moveError } from './migrate-errors.js';
+import { readJournal, writeJournal, type Journal } from './migrate-journal.js';
 
-export type TrashFn = (paths: string[], id: string, home: string) => void;
+export type TrashFn = (paths: string[], id: string, home: string, stamp?: string) => void;
 
 export type RemovePlan =
   | { ok: false; reason: string }
-  | { ok: true; projectRoot: string; projectId: string; paths: string[]; checked: number };
+  | { ok: true; projectRoot: string; projectId: string; paths: string[]; checked: number; resume?: boolean };
 
 function systemTrash(file: string): boolean {
   const run = (cmd: string, args: string[]): boolean =>
@@ -50,13 +52,15 @@ export function moveInto(file: string, dir: string, ops: MoveOps = realOps): voi
   }
 }
 
+const newStamp = (): string => new Date().toISOString().replace(/[:.]/g, '-');
+
 /** The platform trash; where none works the folder moves to <home>/trash/<id>/<timestamp>/. */
-export function makeTrash(system: (file: string) => boolean): TrashFn {
-  return (paths, id, home) => {
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+export function makeTrash(system: (file: string) => boolean, ops: MoveOps = realOps): TrashFn {
+  return (paths, id, home, when) => {
+    const stamp = when ?? newStamp();
     for (const file of paths) {
       if (system(file)) continue;
-      moveInto(file, path.join(home, 'trash', id, stamp));
+      moveInto(file, path.join(home, 'trash', id, stamp), ops);
     }
   };
 }
@@ -66,6 +70,8 @@ export const defaultTrash: TrashFn = makeTrash(systemTrash);
 /** Re-verifies the copy and lists what would be moved. A failed verify changes nothing. */
 export function planRemoveOld(startDir?: string, home = resolveStateHome()): RemovePlan {
   const loc = resolveState(startDir, { home });
+  const pending = resumePlan(loc.projectRoot, home);
+  if (pending) return pending;
   if (loc.mode === 'external') return { ok: false, reason: 'This project already keeps its state outside.' };
   const blockers = findBlockers(loc);
   if (blockers.length) return { ok: false, reason: `Migration blocked: ${blockers.join('; ')}` };
@@ -87,9 +93,75 @@ function dropGitignoreBlock(root: string): void {
   if (next !== text) fs.writeFileSync(file, next);
 }
 
-/** Moves the old folders to the trash, then removes the managed .gitignore block. */
-export function applyRemoveOld(plan: RemovePlan, home = resolveStateHome(), trash: TrashFn = defaultTrash): void {
+// An unfinished journal means a past run stopped midway; it is finished without re-verifying.
+function resumePlan(root: string, home: string): RemovePlan | null {
+  const projectId = readProjectId(root);
+  if (!projectId) return null;
+  const journal = readJournal(home, projectId);
+  if (journal?.status !== 'moving') return null;
+  const paths = journal.entries.filter((e) => e.status === 'pending').map((e) => e.from);
+  return { ok: true, projectRoot: root, projectId, paths, checked: 0, resume: true };
+}
+
+// Renames each folder to a sibling and back, so a locked folder stops everything before any move.
+function preflight(paths: string[], ops: MoveOps): void {
+  for (const file of paths) {
+    const probe = `${file}.nativ-preflight`;
+    try {
+      ops.rename(file, probe);
+      ops.rename(probe, file);
+    } catch (err) {
+      throw moveError(err, path.basename(file));
+    }
+  }
+}
+
+function rollback(journal: Journal): void {
+  for (const e of [...journal.entries].reverse()) {
+    if (e.status === 'done' && fs.existsSync(e.to)) fs.renameSync(e.to, e.from);
+  }
+}
+
+function runMoves(journal: Journal, trash: TrashFn, plan: { projectId: string }, home: string, ops: MoveOps): void {
+  const save = (): void => writeJournal(home, plan.projectId, journal);
+  for (const e of journal.entries) {
+    if (e.status === 'done') continue;
+    try {
+      trash([e.from], plan.projectId, home, path.basename(path.dirname(e.to)));
+    } catch (err) {
+      rollback(journal);
+      journal.status = 'rolled-back';
+      save();
+      throw moveError(err, path.basename(e.from));
+    }
+    e.status = 'done';
+    save();
+  }
+  journal.status = 'done';
+  save();
+}
+
+/** Moves the old folders to the trash all-or-nothing, then removes the managed .gitignore block. */
+export function applyRemoveOld(
+  plan: RemovePlan,
+  home = resolveStateHome(),
+  trash: TrashFn = defaultTrash,
+  ops: MoveOps = realOps,
+): void {
   if (!plan.ok) throw new Error(plan.reason);
-  trash(plan.paths, plan.projectId, home);
+  const existing = readJournal(home, plan.projectId);
+  let journal = existing?.status === 'moving' ? existing : null;
+  if (!journal) {
+    preflight(plan.paths, ops);
+    const dest = path.join(home, 'trash', plan.projectId, newStamp());
+    const entries = plan.paths.map((from) => ({
+      from,
+      to: path.join(dest, path.basename(from)),
+      status: 'pending' as const,
+    }));
+    journal = { status: 'moving', entries };
+    writeJournal(home, plan.projectId, journal);
+  }
+  runMoves(journal, trash, plan, home, ops);
   dropGitignoreBlock(plan.projectRoot);
 }
