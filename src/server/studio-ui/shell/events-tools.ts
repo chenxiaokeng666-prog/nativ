@@ -66,16 +66,9 @@ export const eventsToolsScript = String.raw`  // ─── Events: live runner c
   });
 
   // ─── Events: Tier 1 strategist chip ────────────────────────────────────────
-  $('t1-chip').addEventListener('click', function () { setTriageMenu($('t1-menu').hidden); });
   $('t1-auto').addEventListener('click', function () { setAutoTriage(!(pipe.triage && pipe.triage.autoTriageEnabled)); });
-  document.addEventListener('click', function (e) {
-    if (!$('t1-menu').hidden && !e.target.closest('#t1')) setTriageMenu(false);
-  });
-  $('t1').addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape' || $('t1-menu').hidden) return;
-    e.stopPropagation();
-    setTriageMenu(false);
-    $('t1-chip').focus();
+  $('t1-dialog').addEventListener('close', function () {
+    if (t1Opener && t1Opener.focus) t1Opener.focus();
   });
 
   // ─── Events: dispatch modal ────────────────────────────────────────────────

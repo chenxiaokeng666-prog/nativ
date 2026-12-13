@@ -1,12 +1,15 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawnSync, type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath, worktreeDirFor } from '../modules/state/index.js';
 import Anthropic from '@anthropic-ai/sdk';
+import { createPinnedAnthropicClient } from '../providers/claude-api.js';
 import { loadMasterPlan } from '../core/verifier.js';
 import { writeJsonAtomicSync } from '../core/lock-manager.js';
 import { withArchivedAsDone } from '../core/milestone-archive.js';
+import { AuthWatch } from './auth-pause.js';
 import {
   cacheHitRate,
   computeActualCostUsd,
@@ -23,8 +26,20 @@ import {
   safeUnlinkWorktreeNodeModules,
 } from '../core/root-resolver.js';
 import type { MasterPlanTask } from '../scanner/types.js';
-import { resolveWorkerModel, toNativeModelId } from '../core/model-routing.js';
-import { resolveAnthropicApiKey, resolveGeminiApiKey } from '../providers/index.js';
+import { ClaudeStreamReader, type StreamLineEvent } from './launchers/claude-cli.js';
+import type { AgentLauncher, LaunchOutcome } from './launchers/types.js';
+import {
+  chooseLauncher,
+  raiseAuthCard,
+  startCommand,
+  type LaunchDeps,
+  type RunOutcome,
+} from './supervisor-launch.js';
+import { resolveRole, roleForTask } from '../core/model-routing.js';
+import { resolveModelEfforts } from '../core/prices.js';
+import { listModels } from '../providers/discovery.js';
+import { secretsToRedact } from '../providers/redact-keys.js';
+import { resolveApiKey } from '../providers/api-key.js';
 
 import {
   DEFAULT_IDLE_TIMEOUT_SECONDS,
@@ -33,7 +48,6 @@ import {
   DEFAULT_MAX_LOG_BUFFER_BYTES,
   DEFAULT_NATIVE_ALLOWED_COMMANDS,
   DEFAULT_NATIVE_MAX_TURNS,
-  DEFAULT_NATIVE_MODEL,
   DEFAULT_NATIVE_TOOL_TIMEOUT_MS,
   DEFAULT_RUNNER_COMMAND,
   DEFAULT_RUNNER_ENGINE,
@@ -60,6 +74,7 @@ import {
   buildRunnerEnv,
   buildRunnerPermissions,
   buildRunnerPrompt,
+  runnerSettingsPath,
   formatClaudeStreamLine,
   parseRunnerAllowList,
   usesClaudeStreamJson,
@@ -69,6 +84,7 @@ import {
 import { resolveToolShell } from './native-tools.js';
 import {
   describeNativeError,
+  nativeLimit,
   normalizeEngine,
   normalizeModel,
   normalizeThinkingBudget,
@@ -76,10 +92,27 @@ import {
   supportsServerFallback,
 } from './native-engine.js';
 import { runNativeLoop, readRoleGuide } from './native-driver.js';
-import { runTaskVerificationStep, mergeWorktreeStep, resetLogFile } from './run-lifecycle.js';
+import { detectLimit, readCooldownMs, type LimitDetection } from './limit.js';
+import {
+  PauseBook,
+  isQuickResumeFail,
+  loadPausedRuns,
+  resumeCommand,
+  resumePrompt,
+  writePauseStatus,
+  withoutResume,
+  type PauseDeps,
+} from './pause-resume.js';
+import {
+  runTaskVerificationStep,
+  mergeWorktreeStep,
+  resetLogFile,
+  type VerifyStepOutcome,
+} from './run-lifecycle.js';
 import {
   DEFAULT_MAX_TRANSCRIPTS,
   TranscriptWriter,
+  type TranscriptPart,
   pruneTranscripts,
   streamLineParts,
   transcriptDir,
@@ -96,6 +129,16 @@ export * from './native-engine.js';
 export * from './native-driver.js';
 export * from './run-lifecycle.js';
 
+/** How a dispatch continues a paused run: its command, prompt and the record it replaces. */
+interface ResumePlan {
+  prior: RunnerRecord;
+  command?: string;
+  prompt?: string;
+}
+
+/** `queueOwnsResume`: the queue resumes paused runs and sends the pause notice; no own timers. */
+export type SupervisorOptions = AgentSupervisorOptions & { pause?: PauseDeps; queueOwnsResume?: boolean };
+
 /**
  * Supervises autonomous agent runs: detached spawn inside an isolated git
  * worktree, a timeout killswitch, a bounded streaming log buffer, and
@@ -103,6 +146,16 @@ export * from './run-lifecycle.js';
  *
  * Emits `runner_status` and `runner_log` events for SSE fan-out.
  */
+/** Dispatch options the queue adds: its own run id and the branch to start from. */
+export type QueueDispatchOptions = DispatchOptions & { runId?: string; baseRef?: string; prompt?: string };
+
+// The key comes from nativ's resolver, never the SDK's own environment lookup.
+export function defaultAnthropicClient(fetch?: typeof globalThis.fetch): Anthropic {
+  const apiKey = resolveApiKey('claude-api');
+  if (!apiKey) throw new Error('No Claude API key is saved');
+  return createPinnedAnthropicClient(apiKey, fetch);
+}
+
 export class AgentSupervisor extends EventEmitter {
   private readonly rootDir: string;
   private readonly runsDir: string;
@@ -113,7 +166,8 @@ export class AgentSupervisor extends EventEmitter {
   private readonly idleTimeoutMs: number;
   private readonly maxHistory: number;
   private readonly defaultEngine: RunnerEngine;
-  private readonly defaultNativeModel: string;
+  private readonly defaultNativeModel: string | null;
+  private readonly modelEfforts: (model: string) => Promise<string[] | null>;
   private readonly nativeMaxTurns: number;
   private readonly nativeToolTimeoutMs: number;
   private readonly nativeAllowedCommands: ReadonlySet<string>;
@@ -123,11 +177,18 @@ export class AgentSupervisor extends EventEmitter {
   private readonly active = new Map<string, ActiveRun>();
   private history: RunnerRecord[] = [];
   private closed = false;
+  private readonly pauses: PauseBook;
+  private readonly authWatch: AuthWatch;
+  private readonly stepStops = new Set<string>();
+  private readonly readers = new WeakMap<ActiveRun, ClaudeStreamReader>();
+  private readonly lastResults = new Map<string, ClaudeStreamResult>();
+  private readonly runOptions = new Map<string, DispatchOptions>();
+  private readonly launchDeps: LaunchDeps;
 
-  constructor(options: AgentSupervisorOptions = {}) {
+  constructor(options: SupervisorOptions = {}) {
     super();
     this.rootDir = resolveProjectRoot(options.cwd);
-    this.runsDir = path.join(this.rootDir, '.nativ', 'runs');
+    this.runsDir = statePath(resolveState(this.rootDir), 'runsDir');
     this.defaultRunnerCommand =
       options.defaultRunnerCommand ?? process.env.NATIV_RUNNER_COMMAND ?? DEFAULT_RUNNER_COMMAND;
     this.defaultTimeoutSeconds = options.defaultTimeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS;
@@ -141,14 +202,25 @@ export class AgentSupervisor extends EventEmitter {
       DEFAULT_RUNNER_ENGINE,
     );
     this.defaultNativeModel =
-      normalizeModel(options.defaultNativeModel ?? process.env.NATIV_NATIVE_MODEL) ?? DEFAULT_NATIVE_MODEL;
+      normalizeModel(options.defaultNativeModel ?? process.env.NATIV_NATIVE_MODEL);
+    this.modelEfforts = options.modelEfforts ?? ((model) => this.discoverEfforts(model));
     this.nativeMaxTurns = options.nativeMaxTurns ?? DEFAULT_NATIVE_MAX_TURNS;
     this.nativeToolTimeoutMs = options.nativeToolTimeoutMs ?? DEFAULT_NATIVE_TOOL_TIMEOUT_MS;
     this.nativeAllowedCommands = new Set(options.nativeAllowedCommands ?? DEFAULT_NATIVE_ALLOWED_COMMANDS);
-    this.anthropicClientFactory = options.anthropicClientFactory ?? (() => new Anthropic());
+    this.anthropicClientFactory = options.anthropicClientFactory ?? defaultAnthropicClient;
     this.toolShell = options.nativeShell ?? resolveToolShell();
     this.transcriptsOption = options.transcripts;
+    this.launchDeps = options.launch ?? {};
     this.restoreHistory();
+    this.pauses = new PauseBook(this.rootDir, { ...options.pause, manual: options.queueOwnsResume });
+    this.authWatch = new AuthWatch(this.rootDir, {
+      check: options.pause?.authCheck,
+      setTimer: options.pause?.setTimer,
+      resume: (id) => this.resumeLater(id),
+    });
+    for (const record of loadPausedRuns(this.runsDir)) {
+      this.pauses.adopt(record, (id) => this.resumeLater(id));
+    }
   }
 
   get projectRoot(): string {
@@ -157,7 +229,14 @@ export class AgentSupervisor extends EventEmitter {
 
   // ─── Dispatch ───────────────────────────────────────────────────────────────
 
-  async dispatch(options: DispatchOptions): Promise<RunnerRecord> {
+  private async discoverEfforts(model: string): Promise<string[] | null> {
+    const list = await listModels(this.rootDir, 'claude-api');
+    const found = list.models.find((entry) => entry.id === model);
+    // Listed: its levels as they are (null takes none). Unlisted: the family rules decide.
+    return found ? found.efforts : resolveModelEfforts(model, this.rootDir);
+  }
+
+  async dispatch(options: QueueDispatchOptions, resume?: ResumePlan): Promise<RunnerRecord> {
     if (this.closed) throw new SupervisorError('SHUTTING_DOWN', 'Supervisor is shutting down', 503);
 
     const taskId = (options.taskId || '').trim();
@@ -172,15 +251,25 @@ export class AgentSupervisor extends EventEmitter {
     const engine = normalizeEngine(options.runnerEngine, this.defaultEngine);
     const thinkingBudget = normalizeThinkingBudget(options.thinkingBudget);
     const explicitModel = normalizeModel(options.model);
-    const routedModel = explicitModel ? null : resolveWorkerModel(this.rootDir, task);
+    const role = resolveRole(this.rootDir, roleForTask(task), task);
+
+    // Read here, where a bad setting rejects the dispatch; a pause later only looks it up.
+    this.pauses.setProbeStart(taskId, readCooldownMs(this.rootDir, role.provider));
+    const routedModel = explicitModel ? null : role.model;
     const requestedModel = explicitModel ?? (routedModel && engine === 'cli' ? routedModel : null);
     const timeoutSeconds = this.normalizeTimeout(options.timeoutSeconds);
     const useWorktree = options.useWorktree !== false;
-    const worktreeDir = useWorktree ? path.join(this.rootDir, '.worktrees', `task-${taskId}`) : this.rootDir;
+    const worktreeDir = useWorktree ? worktreeDirFor(resolveState(this.rootDir), taskId) : this.rootDir;
 
+    const roleName = roleForTask(task);
+    const runId = options.runId ?? randomUUID();
     let command: string;
     let native: NativeRunState | null = null;
     let thinking: RunnerThinking | null = null;
+    let launcher: AgentLauncher | null = null;
+    let provider: string | undefined;
+    let effort: string | null = null;
+    let lockedMessage: string | null = null;
 
     if (engine === 'native') {
       // The model writes POSIX shell; Windows' cmd.exe fallback would fail on nearly every command.
@@ -190,10 +279,15 @@ export class AgentSupervisor extends EventEmitter {
           'The native engine runs the model\'s commands in bash, which was not found. Install Git for Windows (it ships Git Bash) or set NATIV_BASH_PATH to bash.exe.',
         );
       }
-      const model =
-        requestedModel ??
-        (routedModel ? toNativeModelId(routedModel, DEFAULT_NATIVE_MODEL) : this.defaultNativeModel);
-      thinking = resolveNativeThinking(model, thinkingBudget);
+      const model = requestedModel ?? routedModel ?? this.defaultNativeModel;
+      if (!model) {
+        throw new SupervisorError(
+          'VALIDATION_ERROR',
+          'No model for this native run: set one on the worker role or pass "model", a model ID from your provider',
+        );
+      }
+      const efforts = await this.modelEfforts(model);
+      thinking = resolveNativeThinking(thinkingBudget, efforts, role.effort);
       native = {
         client: this.createAnthropicClient(),
         model,
@@ -203,28 +297,47 @@ export class AgentSupervisor extends EventEmitter {
       };
       command = `nativ native-engine --model ${model}`;
     } else {
-      let rawCommand = (options.runnerCommand || '').trim() || this.defaultRunnerCommand;
-      if (rawCommand === 'claude') {
-        if (!isExecutableInPath('claude')) {
-          throw new SupervisorError(
-            'CLAUDE_NOT_FOUND',
-            "The 'claude' CLI executable was not found in PATH. Install Claude Code (npm install -g @anthropic-ai/claude-code), configure runnerCommand / NATIV_RUNNER_COMMAND, or dispatch with runnerEngine 'native'.",
-          );
-        }
-        const extraAllowed = [...parseRunnerAllowList(process.env.NATIV_RUNNER_ALLOW), ...(options.allowedTools ?? [])];
-        const settingsFile = writeRunnerSettings(this.runsDir, taskId, buildRunnerPermissions(task, this.rootDir, extraAllowed));
-        rawCommand = buildDefaultClaudeCommand(task, requestedModel, settingsFile);
+      const rawCommand = (options.runnerCommand || '').trim() || this.defaultRunnerCommand;
+      const custom = Boolean(resume?.command) || rawCommand !== 'claude';
+      const selection = await chooseLauncher(
+        { root: this.rootDir, role: roleName, customCommand: custom, runId, taskId },
+        this.launchDeps,
+      );
+      if (!selection.ok && selection.code === 'NO_PROVIDER') {
+        throw new SupervisorError('NO_PROVIDER', selection.message);
       }
-      command = rawCommand
-        .replace(/\{taskId\}/g, taskId)
-        .replace(/\{taskTitle\}/g, task.title)
-        .replace(/\{worktreeDir\}/g, worktreeDir);
+      provider = selection.ok ? selection.launcher.id : role.provider;
+      effort = role.effort;
+      if (!selection.ok) {
+        lockedMessage = selection.message;
+        command = '(not started: model locked)';
+      } else if (selection.launcher.id !== 'claude-cli') {
+        launcher = selection.launcher;
+        command = `${launcher.id} (launcher)`;
+      } else if (custom) {
+        command = (resume?.command ?? rawCommand)
+          .replace(/\{taskId\}/g, taskId)
+          .replace(/\{taskTitle\}/g, task.title)
+          .replace(/\{worktreeDir\}/g, worktreeDir);
+      } else {
+        launcher = selection.launcher;
+        command = this.prepareClaudeLaunch(task, worktreeDir, requestedModel, role.effort, options);
+      }
       // 0 ("no extra thinking") leaves Claude Code on its own default rather than exporting MAX_THINKING_TOKENS=0.
       if (thinkingBudget !== null) thinking = { budget: thinkingBudget, effort: null, budgetTokens: thinkingBudget > 0 ? thinkingBudget : null };
     }
 
+    // The effort lookup awaited: re-check, then take the pause with no await before active.set.
+    if (this.closed) throw new SupervisorError('SHUTTING_DOWN', 'Supervisor is shutting down', 503);
+    if (this.active.has(taskId)) {
+      throw new SupervisorError('TASK_ALREADY_RUNNING', `Task '${taskId}' already has a runner in flight`);
+    }
+    // A manual dispatch replaces a pause; its timer must not fire later.
+    this.pauses.take(taskId);
+
     const record: RunnerRecord = {
-      runId: randomUUID(),
+      runId,
+      provider,
       taskId,
       status: useWorktree ? 'spawning_worktree' : 'running',
       engine,
@@ -247,6 +360,8 @@ export class AgentSupervisor extends EventEmitter {
       error: null,
       abortReason: null,
       verification: null,
+      sessionId: resume?.prior.sessionId ?? null,
+      resumeCount: resume ? (resume.prior.resumeCount ?? 0) + 1 : 0,
     };
 
     const run: ActiveRun = {
@@ -266,15 +381,19 @@ export class AgentSupervisor extends EventEmitter {
       lineBuffer: '',
       streamModel: null,
       transcript: null,
+      launch: null,
     };
+    this.readers.set(run, new ClaudeStreamReader((event) => this.handleStreamLine(run, event)));
     this.active.set(taskId, run);
-    this.resetLogFile(record);
+    this.runOptions.set(taskId, options);
+    // A resumed run appends to the paused run's log.
+    if (!resume) this.resetLogFile(record);
     run.transcript = this.openTranscript(run);
     this.emitStatus(record);
 
     if (useWorktree) {
       try {
-        this.provisionWorktree(record);
+        this.provisionWorktree(record, options.baseRef);
       } catch (err: any) {
         this.finalize(run, 'failed', { error: `Worktree provisioning failed: ${err.message}` });
         throw new SupervisorError('WORKTREE_FAILED', `Worktree provisioning failed: ${err.message}`);
@@ -285,7 +404,8 @@ export class AgentSupervisor extends EventEmitter {
 
     try {
       if (native) this.startNativeRun(run, options, useWorktree);
-      else this.spawnRunner(run, task, options);
+      else if (lockedMessage) this.pauseLocked(run, lockedMessage);
+      else this.spawnRunner(run, task, options, resume?.prompt ?? options.prompt, launcher, effort);
     } catch (err: any) {
       this.finalize(run, 'failed', { error: `Failed to spawn runner: ${err.message}` });
       throw new SupervisorError('SPAWN_FAILED', `Failed to spawn runner: ${err.message}`);
@@ -293,6 +413,110 @@ export class AgentSupervisor extends EventEmitter {
 
     this.persist(record);
     return { ...record };
+  }
+
+  // ─── Pause and resume ───────────────────────────────────────────────────────
+
+  /** Restarts a paused run: `--resume <session>` when there is one, else a fresh dispatch. */
+  async resume(taskId: string): Promise<RunnerRecord> {
+    const record = await this.resumeRun(taskId);
+    writePauseStatus(this.active.get(taskId)?.transcript ?? null, 'resumed');
+    return record;
+  }
+
+  private async resumeRun(taskId: string): Promise<RunnerRecord> {
+    this.authWatch.release(taskId);
+    const prior = this.pauses.take(taskId);
+    if (!prior) throw new SupervisorError('TASK_NOT_PAUSED', `Task '${taskId}' is not paused`, 409);
+    const options: DispatchOptions = {
+      ...(this.runOptions.get(taskId) ?? {}),
+      taskId,
+      runnerEngine: prior.engine,
+      useWorktree: prior.branch !== null,
+    };
+    if (prior.engine === 'native') return this.dispatch(options, { prior });
+    if (prior.provider && prior.provider !== 'claude-cli') {
+      return this.dispatch(options, { prior, prompt: resumePrompt(taskId) });
+    }
+    if (!prior.sessionId) return this.dispatch(options, { prior, command: withoutResume(prior.command) });
+    const command = resumeCommand(prior.command, prior.sessionId);
+    return this.dispatch(options, { prior, command, prompt: resumePrompt(taskId) });
+  }
+
+  /** Paused runs, oldest first. */
+  listPaused(): RunnerRecord[] {
+    return this.pauses.list().map((r) => ({ ...r }));
+  }
+
+  private resumeLater(taskId: string): void {
+    this.resume(taskId).catch((err: any) => {
+      this.emit('runner_resume_error', { taskId, error: err?.message ?? String(err) });
+    });
+  }
+
+  /** Holds the run at a usage limit: worktree and log stay, the run is not finalized. */
+  private pauseRun(run: ActiveRun, detection: LimitDetection, auth = false): void {
+    const { record } = run;
+    run.settled = true;
+    this.clearTimers(run);
+    this.interruptNative(run);
+    this.lastResults.delete(record.runId);
+    this.active.delete(record.taskId);
+    this.appendLog(run, 'stderr', '\n[supervisor] usage limit reached; run paused\n');
+    writePauseStatus(run.transcript, 'paused', auth ? 'owner_or_sign_in' : 'usage_limit');
+    if (auth) this.pauses.holdForAuth(record);
+    else this.pauses.pause(record, detection, (id) => this.resumeLater(id));
+    this.history = [{ ...record }, ...this.history.filter((r) => r.runId !== record.runId)]
+      .slice(0, this.maxHistory);
+    this.persist(record);
+    this.emitStatus(record);
+  }
+
+  /** A locked model never spawns: the card is raised, the run waits like a sign-in pause. */
+  private pauseLocked(run: ActiveRun, message: string): void {
+    this.appendLog(run, 'stderr', `\n[supervisor] ${message}\n`);
+    this.pauseRun(run, { limited: true, resumeAt: null });
+  }
+
+  /** Writes the permissions file and returns the claude command the record shows. */
+  private prepareClaudeLaunch(
+    task: MasterPlanTask,
+    worktreeDir: string,
+    model: string | null,
+    effort: string | null,
+    options: DispatchOptions,
+  ): string {
+    if (!isExecutableInPath('claude')) {
+      throw new SupervisorError(
+        'CLAUDE_NOT_FOUND',
+        "The 'claude' CLI executable was not found in PATH. Install Claude Code (npm install -g @anthropic-ai/claude-code), configure runnerCommand / NATIV_RUNNER_COMMAND, or dispatch with runnerEngine 'native'.",
+      );
+    }
+    const extraAllowed = [...parseRunnerAllowList(process.env.NATIV_RUNNER_ALLOW), ...(options.allowedTools ?? [])];
+    const permissions = buildRunnerPermissions(task, this.rootDir, extraAllowed, worktreeDir);
+    const settingsFile = writeRunnerSettings(this.runsDir, task.id, permissions);
+    return buildDefaultClaudeCommand(task, model, settingsFile, effort);
+  }
+
+  /** A resumed session that died at once: start over in the same worktree. */
+  private async redispatchFresh(run: ActiveRun, options: DispatchOptions): Promise<void> {
+    const { record } = run;
+    this.appendLog(run, 'stderr', '\n[supervisor] resumed session failed at once; dispatching fresh\n');
+    this.active.delete(record.taskId);
+    try {
+      await this.dispatch(options, { prior: record, command: withoutResume(record.command) });
+      run.settled = true;
+    } catch (err: any) {
+      this.finalize(run, 'failed', { error: `Fresh dispatch after resume failed: ${err.message}` });
+    }
+  }
+
+  /** Stops a live run after its step; the outcome holds it paused with its session. */
+  stopAfterStep(taskId: string): void {
+    const run = this.active.get(taskId);
+    if (!run?.launch) return;
+    this.stepStops.add(taskId);
+    run.launch.stop({ afterStep: true });
   }
 
   // ─── Abort ──────────────────────────────────────────────────────────────────
@@ -381,6 +605,8 @@ export class AgentSupervisor extends EventEmitter {
   /** Kills every in-flight runner and releases timers. Safe to call twice. */
   shutdown(reason = 'Supervisor shutdown'): void {
     this.closed = true;
+    this.pauses.clearAll();
+    this.authWatch.clear();
     for (const [taskId, run] of [...this.active]) {
       this.clearTimers(run);
       this.interruptNative(run);
@@ -431,8 +657,8 @@ export class AgentSupervisor extends EventEmitter {
     }
   }
 
-  /** Creates `.worktrees/task-<id>` on `agent/task-<id>`, reusing an existing one. */
-  private provisionWorktree(record: RunnerRecord): void {
+  /** Creates the resolver's task worktree on `agent/task-<id>`, reusing an existing one. */
+  private provisionWorktree(record: RunnerRecord, baseRef?: string): void {
     const worktreeDir = record.worktreeDir;
     const branch = record.branch!;
 
@@ -456,10 +682,11 @@ export class AgentSupervisor extends EventEmitter {
       } catch {}
     }
 
-    fs.mkdirSync(path.join(this.rootDir, '.worktrees'), { recursive: true });
+    fs.mkdirSync(path.dirname(worktreeDir), { recursive: true });
 
     // `-b` fails when the agent branch survived a previous run; reuse it instead.
-    let res = spawnSync('git', ['worktree', 'add', worktreeDir, '-b', branch], {
+    const addArgs = ['worktree', 'add', worktreeDir, '-b', branch, ...(baseRef ? [baseRef] : [])];
+    let res = spawnSync('git', addArgs, {
       cwd: this.rootDir,
       encoding: 'utf8',
       windowsHide: true,
@@ -479,57 +706,30 @@ export class AgentSupervisor extends EventEmitter {
     linkWorktreeNodeModules(worktreeDir, this.rootDir);
   }
 
-  private spawnRunner(run: ActiveRun, task: MasterPlanTask, options: DispatchOptions): void {
+  private spawnRunner(
+    run: ActiveRun,
+    task: MasterPlanTask,
+    options: DispatchOptions,
+    promptOverride: string | undefined,
+    launcher: AgentLauncher | null,
+    effort: string | null,
+  ): void {
     const { record } = run;
-
-    const child = spawn(record.command, {
-      cwd: record.worktreeDir,
-      shell: true,
-      // POSIX: a new process group so the killswitch can reap the whole agent
-      // tree. Windows: detaching hands the child a fresh console and severs our
-      // stdio pipes, so we stay attached and let `taskkill /T` walk the tree.
-      detached: process.platform !== 'win32',
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: {
-        ...buildRunnerEnv(process.env, options.env),
-        ...(record.thinking?.budgetTokens ? { MAX_THINKING_TOKENS: String(record.thinking.budgetTokens) } : {}),
-        NATIV_RUN_ID: record.runId,
-        NATIV_TASK_ID: record.taskId,
-        NATIV_PROJECT_ROOT: this.rootDir,
-      },
-    });
-
-    run.child = child;
-    record.pid = child.pid ?? null;
-
-    // A runner that exits without reading its input must not crash us or fail the run.
-    child.stdin?.on('error', () => {});
-    const prompt = buildRunnerPrompt(task, this.rootDir);
+    const prompt = promptOverride ?? buildRunnerPrompt(task, this.rootDir);
     run.transcript?.write('prompt', { text: prompt });
-    child.stdin?.end(prompt, 'utf8');
-
-    child.stdout?.on('data', (chunk: Buffer) => {
-      if (run.streamJson) this.consumeStreamJson(run, chunk.toString());
-      else this.appendLog(run, 'stdout', chunk.toString());
-    });
-    child.stderr?.on('data', (chunk: Buffer) => this.appendLog(run, 'stderr', chunk.toString()));
-    child.on('error', (err) => {
-      record.error = err.message;
-      this.appendLog(run, 'stderr', `\n[supervisor] spawn error: ${err.message}\n`);
-    });
-    child.on('close', (code, signal) => {
-      if (run.streamJson && run.lineBuffer) {
-        // The final event may arrive without a trailing newline.
-        const rest = run.lineBuffer;
-        run.lineBuffer = '';
-        this.handleStreamLine(run, rest);
-      }
-      void this.handleExit(run, task, options, code, signal);
-    });
-
-    // The parent (studio server / CLI) must stay free to exit on its own terms.
-    child.unref();
+    const env = {
+      ...(record.thinking?.budgetTokens ? { MAX_THINKING_TOKENS: String(record.thinking.budgetTokens) } : {}),
+      NATIV_ROLE: options.env?.NATIV_ROLE?.trim() || 'worker',
+      NATIV_RUN_ID: record.runId,
+      NATIV_TASK_ID: record.taskId,
+      NATIV_PROJECT_ROOT: this.rootDir,
+      ...(record.worktreeDir !== this.rootDir ? { NATIV_WORKTREE: record.worktreeDir } : {}),
+    };
+    const settingsFile = launcher?.id === 'claude-cli' ? runnerSettingsPath(this.runsDir, record.taskId) : undefined;
+    const settled = launcher
+      ? this.startWithLauncher(run, launcher, { prompt, effort, env: { ...options.env, ...env }, settingsFile })
+      : this.startWithCommand(run, prompt, { ...buildRunnerEnv(process.env, options.env), ...env });
+    void settled.then((outcome) => this.handleOutcome(run, task, options, outcome));
 
     run.timer = setTimeout(() => this.handleTimeout(run), record.timeoutSeconds * 1000);
     run.timer.unref?.();
@@ -571,17 +771,101 @@ export class AgentSupervisor extends EventEmitter {
     run.killTimer.unref?.();
   }
 
-  private async handleExit(
+  private startWithCommand(run: ActiveRun, prompt: string, env: NodeJS.ProcessEnv): Promise<RunOutcome> {
+    const { record } = run;
+    const { done } = startCommand(record.command, {
+      cwd: record.worktreeDir,
+      env,
+      prompt,
+      onSpawn: (spawned) => {
+        run.child = spawned;
+        record.pid = spawned.pid ?? null;
+      },
+      onStdout: (chunk) => {
+        if (run.streamJson) this.consumeStreamJson(run, chunk);
+        else this.appendLog(run, 'stdout', chunk);
+      },
+      onStderr: (chunk) => this.appendLog(run, 'stderr', chunk),
+      onError: (message) => {
+        record.error = message;
+        this.appendLog(run, 'stderr', `\n[supervisor] spawn error: ${message}\n`);
+      },
+      onFlush: () => this.readers.get(run)?.flush(),
+      lastResult: () => this.lastResults.get(record.runId),
+      outputTail: () => tailLines(run.buffer, 5),
+    });
+    return done;
+  }
+
+  private startWithLauncher(
+    run: ActiveRun,
+    launcher: AgentLauncher,
+    input: { prompt: string; effort: string | null; env: Record<string, string>; settingsFile?: string },
+  ): Promise<RunOutcome> {
+    const { record } = run;
+    const handle = launcher.start({
+      cwd: record.worktreeDir,
+      prompt: input.prompt,
+      model: record.model,
+      effort: input.effort,
+      env: input.env,
+      settingsFile: input.settingsFile,
+      onPart: (parts) => this.handleLaunchParts(run, parts),
+      onUsage: (result) => this.recordStreamUsage(run, result),
+      onStep: () => {
+        run.lastActivity = Date.now();
+      },
+    });
+    run.launch = handle;
+    return handle.wait();
+  }
+
+  private handleLaunchParts(run: ActiveRun, parts: TranscriptPart[]): void {
+    run.lastActivity = Date.now();
+    for (const [type, f] of parts) {
+      if (type === 'assistant_text' || type === 'note') this.appendLog(run, 'stdout', `${f.text}\n`);
+    }
+    run.transcript?.writeParts(parts);
+    this.emitStreamTools(run, parts);
+  }
+
+  /** Raises the sign-in card and holds the run: a sign-in problem is not a failed attempt. */
+  private pauseForAuth(run: ActiveRun, outcome: LaunchOutcome): void {
+    const { record } = run;
+    raiseAuthCard(this.rootDir, {
+      provider: record.provider ?? 'unknown',
+      role: roleForTask(run.task),
+      runId: record.runId,
+      taskId: record.taskId,
+      message: outcome.message,
+    });
+    this.appendLog(run, 'stderr', `\n[supervisor] ${outcome.message ?? 'sign-in needed'}\n`);
+    this.pauseRun(run, { limited: true, resumeAt: null }, true);
+    this.authWatch.hold(record.provider ?? 'unknown', record.taskId);
+    const live = [...this.active.values()].map((r) => ({
+      taskId: r.record.taskId, provider: r.record.provider, launch: r.launch,
+    }));
+    this.authWatch.stopSiblings(record.provider ?? 'unknown', live, record.taskId);
+  }
+
+  private relativeResume(retryAfterMs: number | null): number | null {
+    return retryAfterMs === null ? null : this.pauses.now() + retryAfterMs;
+  }
+
+  /** Maps a launcher outcome onto the run outcomes: done, limit, auth, error, stopped. */
+  private async handleOutcome(
     run: ActiveRun,
     task: MasterPlanTask,
     options: DispatchOptions,
-    code: number | null,
-    signal: NodeJS.Signals | null,
+    outcome: RunOutcome,
   ): Promise<void> {
     const { record } = run;
+    const { code } = outcome;
     this.clearTimers(run);
+    if (run.settled) return;
     record.exitCode = code;
-    record.signal = signal ?? null;
+    record.signal = outcome.signal ?? null;
+    if (outcome.sessionId) record.sessionId = outcome.sessionId;
 
     if (run.aborting) {
       this.finalize(run, 'aborted', { error: record.abortReason });
@@ -591,8 +875,35 @@ export class AgentSupervisor extends EventEmitter {
       this.finalize(run, 'failed', {});
       return;
     }
-    if (code !== 0) {
-      let errDetail = record.error;
+    this.lastResults.delete(record.runId);
+    if (outcome.reason === 'limit') {
+      const resumeAt = outcome.resumeAt ?? this.relativeResume(outcome.retryAfterMs);
+      this.pauseRun(run, { limited: true, resumeAt });
+      return;
+    }
+    if (outcome.reason === 'auth') {
+      this.pauseForAuth(run, outcome);
+      return;
+    }
+    if (outcome.reason === 'stopped' && this.authWatch.takeStopping(record.taskId)) {
+      this.pauseForAuth(run, { ...outcome, message: 'Paused: the provider sign-in expired' });
+      return;
+    }
+    if (outcome.reason === 'stopped' && this.stepStops.delete(record.taskId)) {
+      this.pauseRun(run, { limited: true, resumeAt: null }, true);
+      return;
+    }
+    if (outcome.reason === 'stopped') {
+      this.finalize(run, 'aborted', { error: 'Runner stopped' });
+      return;
+    }
+    const signal = outcome.signal ?? null;
+    if (outcome.reason === 'error' && code !== 0 && isQuickResumeFail(record, Date.now())) {
+      await this.redispatchFresh(run, options);
+      return;
+    }
+    if (outcome.reason === 'error') {
+      let errDetail = record.error ?? outcome.message ?? null;
       if (!errDetail) {
         const lastErrLine = run.buffer.trim().split('\n').filter(Boolean).pop()?.trim();
         const baseMsg = `Runner exited with code ${code ?? 'null'}${signal ? ` (${signal})` : ''}`;
@@ -611,8 +922,8 @@ export class AgentSupervisor extends EventEmitter {
   private async completeSuccessfulRun(run: ActiveRun, task: MasterPlanTask, options: DispatchOptions): Promise<void> {
     const { record } = run;
     if (options.verify) {
-      const passed = await this.runVerification(run, task);
-      if (!passed) {
+      const outcome = await this.runVerification(run, task);
+      if (outcome !== 'pass') {
         this.finalize(run, 'failed', { error: record.verification?.error ?? 'Verification command failed' });
         return;
       }
@@ -640,8 +951,7 @@ export class AgentSupervisor extends EventEmitter {
     const { record, task } = run;
     try {
       pruneTranscripts(transcriptDir(this.rootDir), DEFAULT_MAX_TRANSCRIPTS - 1);
-      const secrets = [resolveAnthropicApiKey(this.rootDir), resolveGeminiApiKey(this.rootDir)]
-        .filter((key): key is string => key !== null);
+      const secrets = secretsToRedact(this.rootDir);
       const writer = new TranscriptWriter(transcriptFile(this.rootDir, record.runId), { secrets });
       writer.write('run_start', {
         runId: record.runId,
@@ -671,27 +981,30 @@ export class AgentSupervisor extends EventEmitter {
 
   private consumeStreamJson(run: ActiveRun, chunk: string): void {
     run.lastActivity = Date.now();
-    run.lineBuffer += chunk;
-    let newline: number;
-    while ((newline = run.lineBuffer.indexOf('\n')) !== -1) {
-      const line = run.lineBuffer.slice(0, newline).replace(/\r$/, '');
-      run.lineBuffer = run.lineBuffer.slice(newline + 1);
-      this.handleStreamLine(run, line);
-    }
+    const raw = this.readers.get(run)?.push(chunk, this.maxLogBufferBytes);
     // A runaway line without newlines must not grow without bound; show it raw instead.
-    if (run.lineBuffer.length > this.maxLogBufferBytes) {
-      const raw = run.lineBuffer;
-      run.lineBuffer = '';
-      this.appendLog(run, 'stdout', `${raw}\n`);
-    }
+    if (raw) this.appendLog(run, 'stdout', `${raw}
+`);
   }
 
-  private handleStreamLine(run: ActiveRun, line: string): void {
-    const parsed = formatClaudeStreamLine(line);
+  private handleStreamLine(run: ActiveRun, { line: parsed, parts }: StreamLineEvent): void {
     if (parsed.model) run.streamModel = parsed.model;
+    if (parsed.sessionId) run.record.sessionId = parsed.sessionId;
+    if (parsed.result) this.lastResults.set(run.record.runId, parsed.result);
     if (parsed.text) this.appendLog(run, 'stdout', parsed.text);
     if (parsed.result) this.recordStreamUsage(run, parsed.result);
-    run.transcript?.writeParts(streamLineParts(line));
+    run.transcript?.writeParts(parts);
+    this.emitStreamTools(run, parts);
+  }
+
+  private emitStreamTools(run: ActiveRun, parts: TranscriptPart[]): void {
+    const { runId, taskId, worktreeDir: cwd } = run.record;
+    for (const [type, f] of parts) {
+      if (type === 'tool_call') {
+        this.emit('runner_tool', { runId, taskId, cwd, id: f.id, name: f.name, input: f.input });
+      }
+      if (type === 'tool_result') this.emit('runner_tool', { runId, taskId, id: f.id, ok: !f.isError });
+    }
   }
 
   /** Claude Code reports the run's total cost and tokens once, in its final result event. */
@@ -733,13 +1046,15 @@ export class AgentSupervisor extends EventEmitter {
     } catch (err: any) {
       throw new SupervisorError(
         'ANTHROPIC_CREDENTIALS_MISSING',
-        `Could not initialise the Claude API client (${err?.message ?? err}). Set ANTHROPIC_API_KEY (or run \`ant auth login\`) in the environment that launches nativ.`,
+        `Could not initialise the Claude API client (${err?.message ?? err}). Set NATIV_ANTHROPIC_API_KEY.`,
       );
     }
   }
 
   /** Cancels the in-flight API stream and reaps the running bash tool command, if any. */
   private interruptNative(run: ActiveRun): void {
+    // A launcher-run agent has no pid here; its handle stops it.
+    run.launch?.stop();
     if (!run.native) return;
     run.native.controller.abort();
     if (run.toolPid !== null) {
@@ -777,6 +1092,10 @@ export class AgentSupervisor extends EventEmitter {
           nativeAllowedCommands: this.nativeAllowedCommands,
           toolShell: this.toolShell,
           appendLog: (r, stream, chunk) => this.appendLog(r, stream, chunk),
+          onToolRun: (record, name, input, ok) => {
+            const { runId, taskId, worktreeDir: cwd } = record;
+            this.emit('runner_tool', { runId, taskId, cwd, name, input, ok });
+          },
           onTurnUsage: (record, delta, model) => {
             const event: RunnerTokenUsageEvent = {
               runId: record.runId,
@@ -796,6 +1115,11 @@ export class AgentSupervisor extends EventEmitter {
       );
     } catch (err) {
       if (run.settled) return; // aborted or timed out: the stream rejection is expected
+      const limit = nativeLimit(err, this.pauses.now());
+      if (limit.limited) {
+        this.pauseRun(run, limit);
+        return;
+      }
       const message = describeNativeError(err);
       this.appendLog(run, 'stderr', `\n[native] ${message}\n`);
       this.finalize(run, 'failed', { error: message });
@@ -807,7 +1131,7 @@ export class AgentSupervisor extends EventEmitter {
     await this.completeSuccessfulRun(run, run.task, options);
   }
 
-  private async runVerification(run: ActiveRun, task: MasterPlanTask): Promise<boolean> {
+  private async runVerification(run: ActiveRun, task: MasterPlanTask): Promise<VerifyStepOutcome> {
     return runTaskVerificationStep(
       this.rootDir,
       run,
@@ -943,7 +1267,7 @@ export class AgentSupervisor extends EventEmitter {
         record.usage = record.usage ?? null;
         if (isActiveStatus(record.status) && !(record.pid !== null && isPidAlive(record.pid))) {
           record.status = 'failed';
-          record.error = record.error ?? 'Supervisor restarted while the run was in flight';
+          record.error = 'host_exit: the supervisor restarted while the run was in flight';
           record.endedAt = record.endedAt ?? new Date().toISOString();
           record.pid = null;
         }

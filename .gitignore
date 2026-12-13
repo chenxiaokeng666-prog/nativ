@@ -29,5 +29,15 @@ Thumbs.db
 /.claude/agents/worker.md
 /.claude/agents/verifier.md
 /.claude/agents/explorer.md
+/.claude/agents/documenter.md
+/.claude/agents/researcher.md
 /.mcp.json
+/.codex/hooks.json
+/.agents/hooks.json
 # <<< nativ (managed) <<<
+
+# Plugin CLI bundle built by scripts/bundle-plugin.mjs; published by the release job, never committed.
+/plugin/bin/
+/plugin/templates/
+/plugin/data/
+/plugin/packs/

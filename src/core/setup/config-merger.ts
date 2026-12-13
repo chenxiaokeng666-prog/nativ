@@ -1,11 +1,24 @@
 import {
   MCP_SERVER_NAME,
   PRE_TOOL_USE_MATCHER,
+  POST_TOOL_USE_MATCHER,
+  SUBAGENT_MATCHER,
   SESSION_START_MATCHER,
   HOOK_TIMEOUT_SECONDS,
   CliInvocation,
   cliString,
 } from './types.js';
+import { HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS } from '../../modules/state/index.js';
+
+// Deny rules for what only a person may run, for one way of writing the CLI name.
+function humanOnlyDeny(prefix: string): string[] {
+  const commands = HUMAN_ONLY_COMMANDS.map((c) => `Bash(${prefix} ${c} *)`);
+  const options = HUMAN_ONLY_OPTIONS.flatMap((o) => [
+    `Bash(${prefix} ${o.command} * ${o.flag})`,
+    `Bash(${prefix} ${o.command} * ${o.flag} *)`,
+  ]);
+  return [...commands, ...options];
+}
 
 /** Secret files an agent must not read. Mirrors the env files the air-gap protects. */
 export const SECRET_READ_DENY = [
@@ -28,6 +41,38 @@ export interface DesiredClaudeConfig {
   ask: string[];
   preToolUse: { matcher: string; command: string; timeout: number };
   sessionStart: { matcher: string; command: string; timeout: number };
+  activityHooks: ActivityHook[];
+  inbox: { matcher: string; command: string; timeout: number };
+}
+
+export interface ActivityHook {
+  event: 'PostToolUse' | 'SubagentStart' | 'SubagentStop';
+  matcher: string;
+  command: string;
+  timeout: number;
+  async?: boolean;
+}
+
+export type HookKind = 'check' | 'context' | 'event' | 'inbox';
+export interface WantedHook {
+  kind: HookKind;
+  matcher: string;
+  command: string;
+  timeout: number;
+  async?: boolean;
+}
+
+/** Every nativ hook group keyed by event: the one source for setup, ownership checks and the plugin sync. */
+export function nativHookGroups(desired: DesiredClaudeConfig): Record<string, WantedHook[]> {
+  const groups: Record<string, WantedHook[]> = {
+    PreToolUse: [{ kind: 'check', ...desired.preToolUse }],
+    SessionStart: [{ kind: 'context', ...desired.sessionStart }],
+    UserPromptSubmit: [{ kind: 'inbox', ...desired.inbox }],
+  };
+  for (const { event, ...rest } of desired.activityHooks) groups[event] = [{ kind: 'event', ...rest }];
+  // The tool events reach a headless worker between steps, so the inbox rides on them too.
+  groups.PostToolUse.push({ kind: 'inbox', ...desired.inbox, matcher: POST_TOOL_USE_MATCHER });
+  return groups;
 }
 
 export function buildDesiredConfig(invocation: CliInvocation): DesiredClaudeConfig {
@@ -39,21 +84,24 @@ export function buildDesiredConfig(invocation: CliInvocation): DesiredClaudeConf
     allow: [`Bash(${cli} *)`, `mcp__${MCP_SERVER_NAME}__*`],
     // Deny beats allow, so the broad `nativ *` allow cannot be used to lift a guardrail or write a contract.
     deny: [
-      ...prefixes.flatMap((p) => [
-        `Bash(${p} task unlock *)`,
-        `Bash(${p} learn approve *)`,
-        `Bash(${p} learn reject *)`,
-        `Bash(${p} style decide *)`,
-        `Bash(${p} db sync *)`,
-        `Bash(${p} task complete * --no-verify)`,
-        `Bash(${p} task complete * --no-verify *)`,
-      ]),
+      ...prefixes.flatMap(humanOnlyDeny),
       ...SECRET_READ_DENY,
     ],
     // Contract edits always need a human's yes, whichever agent asks.
     ask: ['Edit(./.ai/**)', 'Write(./.ai/**)', 'Edit(./.nativ/**)', 'Write(./.nativ/**)'],
-    preToolUse: { matcher: PRE_TOOL_USE_MATCHER, command: `${cli} hook check`, timeout: HOOK_TIMEOUT_SECONDS },
-    sessionStart: { matcher: SESSION_START_MATCHER, command: `${cli} hook context`, timeout: HOOK_TIMEOUT_SECONDS },
+    preToolUse: { matcher: PRE_TOOL_USE_MATCHER, command: `${cli} hook check --cli claude`, timeout: HOOK_TIMEOUT_SECONDS },
+    sessionStart: { matcher: SESSION_START_MATCHER, command: `${cli} hook context --cli claude`, timeout: HOOK_TIMEOUT_SECONDS },
+    inbox: { matcher: '*', command: `${cli} hook inbox --cli claude`, timeout: HOOK_TIMEOUT_SECONDS },
+    activityHooks: [
+      { event: 'PostToolUse', matcher: POST_TOOL_USE_MATCHER },
+      { event: 'SubagentStart', matcher: SUBAGENT_MATCHER },
+      { event: 'SubagentStop', matcher: SUBAGENT_MATCHER },
+    ].map((h) => ({
+      ...(h as Pick<ActivityHook, 'event' | 'matcher'>),
+      command: `${cli} hook event --cli claude`,
+      timeout: HOOK_TIMEOUT_SECONDS,
+      async: true,
+    })),
   };
 }
 
@@ -69,7 +117,7 @@ export function unionStrings(existing: unknown, wanted: string[]): { list: strin
   return { list: [...list, ...added], added };
 }
 
-const isNativHookCommand = (command: unknown, kind: 'check' | 'context'): boolean =>
+const isNativHookCommand = (command: unknown, kind: HookKind): boolean =>
   typeof command === 'string' && new RegExp(`\\bhook ${kind}\\b`).test(command) && /nativ|cli\.js/.test(command);
 
 export interface HookGroup {
@@ -79,9 +127,14 @@ export interface HookGroup {
 }
 
 /** Updates our hook in place when there is one, appends a group when there is not, leaves every other group alone. */
-export function mergeHook(groups: unknown, kind: 'check' | 'context', want: { matcher: string; command: string; timeout: number }): { groups: HookGroup[]; changed: boolean } {
+export function mergeHook(
+  groups: unknown,
+  kind: HookKind,
+  want: { matcher: string; command: string; timeout: number; async?: boolean },
+): { groups: HookGroup[]; changed: boolean } {
   const list: HookGroup[] = Array.isArray(groups) ? (groups.filter(isObject) as HookGroup[]) : [];
-  const desiredHook = { type: 'command', command: want.command, timeout: want.timeout };
+  const desiredHook: Json = { type: 'command', command: want.command, timeout: want.timeout };
+  if (want.async !== undefined) desiredHook.async = want.async;
   for (const group of list) {
     const hooks = Array.isArray(group.hooks) ? group.hooks : [];
     const index = hooks.findIndex((h) => isNativHookCommand(h?.command, kind));
@@ -118,12 +171,13 @@ export function mergeClaudeSettings(existing: Json, desired: DesiredClaudeConfig
   merged.permissions = permissions;
 
   const hooks: Json = isObject(merged.hooks) ? { ...merged.hooks } : {};
-  const pre = mergeHook(hooks.PreToolUse, 'check', desired.preToolUse);
-  hooks.PreToolUse = pre.groups;
-  if (pre.changed) changes.push('hooks.PreToolUse (nativ hook check)');
-  const start = mergeHook(hooks.SessionStart, 'context', desired.sessionStart);
-  hooks.SessionStart = start.groups;
-  if (start.changed) changes.push('hooks.SessionStart (nativ hook context)');
+  for (const [event, wants] of Object.entries(nativHookGroups(desired))) {
+    for (const want of wants) {
+      const result = mergeHook(hooks[event], want.kind, want);
+      hooks[event] = result.groups;
+      if (result.changed) changes.push(`hooks.${event} (nativ hook ${want.kind})`);
+    }
+  }
   merged.hooks = hooks;
 
   const enabled = unionStrings(merged.enabledMcpjsonServers, [MCP_SERVER_NAME]);

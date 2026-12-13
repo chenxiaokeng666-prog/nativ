@@ -1,29 +1,29 @@
 /**
  * nativ · Tier 1 AI Strategist Liaison (provider-agnostic, Claude by default)
  *
- * Autonomously mediates between Tier 2 (Claude Code PM) and Tier 1 (Strategy Engine / Human).
- * Inspects .ai/ specification contracts against runtime blockers and escalations,
- * classifies risk (AUTO_RESOLVE vs REQUIRE_HUMAN_DECISION), and generates either
- * verified specification patches or zero-jargon 4-part human decision cards.
- *
- * The model call goes through the provider chain in src/providers/ (Claude login, Claude API key,
- * Gemini). When no provider is reachable, or every one fails, evaluation ends at the deterministic
- * rules engine, so a rate limit or outage never blocks the pipeline.
+ * Classifies escalations (AUTO_RESOLVE vs REQUIRE_HUMAN_DECISION) via the provider chain in
+ * src/providers/, falling back to the deterministic rules engine when no provider answers.
  */
 
+import { resolveState, statePath, type StateName } from '../modules/state/index.js';
+import { settingsWrite } from '../modules/settings/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { escalationPath, loadEscalationFile } from '../governor/store.js';
 import { applySelfHealingProposal } from '../governor/index.js';
 import { notifyHuman } from './notify.js';
+import { humanOnlyRelease } from './attempts.js';
 import { redactSecrets } from './redact.js';
-import { mutateJsonFileSync } from './lock-manager.js';
+import { loadSettings } from './settings/load.js';
+import { childOf } from './review/undo.js';
+import { appendDigest } from './review-digest.js';
+import type { Decider } from './decider.js';
+import { secretsToRedact } from './redact-keys.js';
 import type { CandidatePatch, SelfHealingEscalationRecord, SelfHealingProposal } from '../governor/circuit-breaker.js';
 import {
-  CLAUDE_CLI_DEFAULT_MODEL,
   completeWithChain,
-  resolveAnthropicApiKey,
   resolveGeminiApiKey as resolveGeminiKey,
+  loadProviderConfig,
   resolveProviderChain,
   type ProviderConfig,
   type ProviderDeps,
@@ -58,6 +58,8 @@ export interface TriageResolution {
 
 export interface TriageEvaluation {
   ok: true;
+  /** True when the provider said human but no owner signal held, so review decides. */
+  providerSaidHuman?: boolean;
   escalationId: string;
   taskId: string;
   /** Provider that answered (`claude-cli`, `gemini`), or `deterministic` when none did. */
@@ -89,13 +91,13 @@ export interface TriageConfig {
 }
 
 export interface Tier1LiaisonOptions {
-  /** Pins the model. A `gemini-*` model restricts the chain to Gemini; a Claude model or alias excludes it. */
+  /** Pins the model; unset uses roles.triage.model, and none means the provider's own default. */
   model?: string;
   /** Legacy Gemini key override: implies the Gemini provider unless `provider` says otherwise. */
   apiKey?: string;
   /** Provider id(s) to use instead of the configured chain. */
   provider?: ProviderId | ProviderId[];
-  /** Inline provider config instead of `.nativ/config.json`. */
+  /** Inline provider config instead of the project config file. */
   providerConfig?: ProviderConfig;
   /** Injectable spawn, fetch, SDK client and clock for tests. */
   deps?: ProviderDeps;
@@ -120,11 +122,18 @@ export interface TriageStatusResponse {
   };
 }
 
-/** Triage runs often and in the background, so it defaults to the cheapest Claude tier. */
-export const DEFAULT_MODEL = CLAUDE_CLI_DEFAULT_MODEL;
-
 /** A stalled provider aborts here and the chain moves on, so triage never hangs on one vendor. */
 const TRIAGE_TIMEOUT_MS = 20_000;
+
+/** Owner signals checked in code; a provider verdict of human stands only with one of them. */
+function hasOwnerSignal(root: string, taskId: string, record: SelfHealingEscalationRecord): boolean {
+  if (record.type === 'missing_credential') return true;
+  if (humanOnlyRelease(root, taskId)) return true;
+  const proposal = record.proposedPatch;
+  if (proposal?.kind !== 'contract_patch') return false;
+  const patch = proposal.candidate;
+  return patch.target === 'db_schema' && patch.operation !== 'ADD';
+}
 
 const TRIAGE_SYSTEM =
   'You are Tier 1 Macro-Architect in a 3-Tier Multi-Agent Software Development Pipeline. Respond with strictly valid JSON only.';
@@ -143,6 +152,49 @@ export function hasGeminiApiKey(root: string = process.cwd()): boolean {
 
 export { redactSecrets };
 
+interface ContractRead {
+  value?: unknown;
+  error?: string;
+}
+
+/** Reads the live contract value at a patch path; value is undefined only when the path is absent. */
+function readContractValue(root: string, candidate: CandidatePatch): ContractRead {
+  const name = candidate.target === 'db_schema' ? 'dbSchema' : 'apiContracts';
+  try {
+    let node: unknown = JSON.parse(fs.readFileSync(statePath(resolveState(root), name), 'utf8'));
+    for (const key of candidate.path.split('.')) node = childOf(node, key);
+    return { value: node };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+function digestAutoPatch(
+  root: string,
+  escalationId: string,
+  taskId: string,
+  candidate: CandidatePatch,
+  before: ContractRead,
+  applied: ContractRead,
+  decider: Decider,
+): void {
+  const entry: Record<string, unknown> = { target: candidate.target, path: candidate.path };
+  entry.op = candidate.operation;
+  if (before.value !== undefined) entry.value = before.value;
+  if (applied.value !== undefined) entry.applied = applied.value;
+  const readError = before.error ?? applied.error;
+  const note = readError ? ` (undo unavailable: contract read failed: ${readError})` : '';
+  appendDigest(root, {
+    kind: 'escalation',
+    ref: escalationId,
+    taskId,
+    summary: `Auto-applied ${candidate.operation} ${candidate.path}: ${candidate.reason}${note}`,
+    decision: 'applied',
+    decider,
+    ...(readError ? {} : { undo: { before: entry } }),
+  });
+}
+
 interface ContractSet {
   context?: string;
   masterPlan?: Record<string, unknown>;
@@ -152,8 +204,8 @@ interface ContractSet {
 }
 
 function loadContracts(root: string): ContractSet {
-  const read = (name: string): string | null => {
-    const p = path.join(root, '.ai', name);
+  const read = (name: StateName): string | null => {
+    const p = statePath(resolveState(root), name);
     try {
       return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
     } catch {
@@ -161,7 +213,7 @@ function loadContracts(root: string): ContractSet {
     }
   };
 
-  const readJson = (name: string): Record<string, unknown> | undefined => {
+  const readJson = (name: StateName): Record<string, unknown> | undefined => {
     const raw = read(name);
     if (!raw) return undefined;
     try {
@@ -172,11 +224,11 @@ function loadContracts(root: string): ContractSet {
   };
 
   return {
-    context: read('context.md') ?? undefined,
-    masterPlan: readJson('master_plan.json'),
-    dbSchema: readJson('db_schema.json'),
-    apiContracts: readJson('api_contracts.json'),
-    uiSpecs: read('ui_specs.md') ?? undefined,
+    context: read('context') ?? undefined,
+    masterPlan: readJson('plan'),
+    dbSchema: readJson('dbSchema'),
+    apiContracts: readJson('apiContracts'),
+    uiSpecs: read('uiSpecs') ?? undefined,
   };
 }
 
@@ -190,7 +242,7 @@ interface NativConfigFile {
 }
 
 export function loadTriageConfig(root: string): Partial<TriageConfig> {
-  const configFile = path.join(root, '.nativ', 'config.json');
+  const configFile = statePath(resolveState(root), 'config');
   try {
     if (!fs.existsSync(configFile)) return {};
     const parsed = JSON.parse(fs.readFileSync(configFile, 'utf8')) as NativConfigFile;
@@ -213,9 +265,9 @@ export function loadTriageConfig(root: string): Partial<TriageConfig> {
   return {};
 }
 
-/** Merges triage settings into `.nativ/config.json` under its lock. Throws when the file cannot be written. */
+/** Merges triage settings into the project config under its lock. Throws when the file cannot be written. */
 export function saveTriageConfig(root: string, update: Partial<TriageConfig>): void {
-  mutateJsonFileSync(path.join(root, '.nativ', 'config.json'), (config) => {
+  settingsWrite.mutateProjectConfig(root, (config) => {
     const triage = config.triage && typeof config.triage === 'object' ? (config.triage as Record<string, unknown>) : {};
     if (typeof update.autoTriageEnabled === 'boolean') triage.autoTriageEnabled = update.autoTriageEnabled;
     if (update.riskThreshold) triage.riskThreshold = update.riskThreshold;
@@ -245,24 +297,33 @@ export class Tier1Liaison {
       // Off by default: even a fix classified as safe waits for confirmation unless auto-triage is enabled.
       autoTriageEnabled: options.config?.autoTriageEnabled ?? saved.autoTriageEnabled ?? false,
       riskThreshold: options.config?.riskThreshold ?? saved.riskThreshold ?? 'safe_contracts_only',
-      model: options.model ?? saved.model ?? DEFAULT_MODEL,
+      model: options.model ?? saved.model ?? loadSettings(root).roles.triage.model ?? '',
     };
   }
 
   /** Provider options after the legacy `apiKey` and `model` hints are folded in. */
   private providerOptions() {
-    const { apiKey, model } = this.options;
+    const { apiKey } = this.options;
     let provider = this.options.provider;
-    if (!provider && model) {
-      if (/^gemini/i.test(model)) provider = 'gemini';
-      else if (/^(claude|haiku|sonnet|opus)/i.test(model)) provider = 'claude-cli';
-    }
-    if (!provider && apiKey) provider = 'gemini';
+    if (!provider && apiKey) provider = 'gemini-api';
 
     const deps: ProviderDeps | undefined = apiKey
-      ? { ...this.options.deps, env: { ...(this.options.deps?.env ?? process.env), GEMINI_API_KEY: apiKey } }
+      ? { ...this.options.deps, env: this.legacyKeyEnv(apiKey) }
       : this.options.deps;
-    return { provider, deps, config: this.options.providerConfig };
+    return { provider, deps, config: this.triageConfig() };
+  }
+
+  // The legacy key hint is passed under nativ's own name.
+  private legacyKeyEnv(apiKey: string) {
+    const base = this.options.deps?.env ?? process.env;
+    return { ...base, NATIV_GEMINI_API_KEY: apiKey };
+  }
+
+  /** Provider config whose triage entry comes from roles.triage.provider unless one is set. */
+  private triageConfig(): ProviderConfig {
+    const config = this.options.providerConfig ?? loadProviderConfig(this.root);
+    const triage = config.providers?.triage ?? loadSettings(this.root).roles.triage.provider;
+    return { ...config, providers: { ...config.providers, triage } };
   }
 
   /** Providers that could answer right now, in order. Empty means the deterministic engine handles it. */
@@ -279,7 +340,7 @@ export class Tier1Liaison {
     return {
       ok: true,
       provider: active?.id ?? 'deterministic',
-      model: this.options.model ?? active?.defaultModel ?? this.config.model,
+      model: this.config.model,
       autoTriageEnabled: this.config.autoTriageEnabled,
       hasApiKey: active !== undefined,
       stats: { ...this.stats },
@@ -334,18 +395,22 @@ export class Tier1Liaison {
       ? 'Destructive operation detected. Paused for human authorization under zero-data-loss guardrails.'
       : 'Contract alignment evaluated. Safe additive resolution approved.';
     let humanCard: HumanDecisionCard | undefined;
+    let providerSaidHuman = false;
+    const ownerSignal = isDestructive || hasOwnerSignal(this.root, taskId, record);
     let source: TriageSource = 'deterministic';
     let provider = 'deterministic';
-    let model = this.options.model ?? this.config.model;
+    let model = this.config.model;
 
     // 1. If any provider is reachable, ask it for a contextual evaluation; otherwise keep the deterministic verdict.
     const providerOptions = this.providerOptions();
-    if (resolveProviderChain('triage', this.root, providerOptions).length > 0) {
+    if (resolveProviderChain('triage', this.root, providerOptions).length === 0) {
+      reasoning += ` Triage provider ${providerOptions.provider ?? providerOptions.config.providers?.triage} is unavailable; check roles.triage.provider in settings.`;
+    } else {
       try {
         const contracts = loadContracts(this.root);
         // Everything below leaves the machine: mask credentials (and every provider key) first.
         const env = providerOptions.deps?.env ?? process.env;
-        const secrets = [resolveGeminiKey(this.root, env), resolveAnthropicApiKey(this.root, env)].filter((k): k is string => k !== null);
+        const secrets = secretsToRedact(this.root, { env });
         const masked = (value: unknown) => redactSecrets(JSON.stringify(value, null, 2), secrets);
         const prompt = `An autonomous agent escalated an issue:
 ${masked(record)}
@@ -353,6 +418,10 @@ ${masked(record)}
 SPECIFICATION CONTRACTS:
 - API Contracts: ${masked(contracts.apiContracts || {})}
 - Database Schema: ${masked(contracts.dbSchema || {})}
+
+Owner policy: answer REQUIRE_HUMAN_DECISION only for a destructive data change, a missing credential,
+a task blocked after repeated failed checks, or a non-additive database schema change. A scope gap, such as
+a file missing from the task's target files, is for architect review: answer AUTO_RESOLVE.
 
 Respond with strictly valid JSON:
 {
@@ -374,7 +443,7 @@ Respond with strictly valid JSON:
         const answer = await completeWithChain(
           'triage',
           this.root,
-          { system: TRIAGE_SYSTEM, prompt, json: true, timeoutMs: TRIAGE_TIMEOUT_MS, model: this.options.model },
+          { system: TRIAGE_SYSTEM, prompt, json: true, timeoutMs: TRIAGE_TIMEOUT_MS, model: this.config.model || undefined },
           providerOptions,
         );
         const parsed = JSON.parse(answer.text) as {
@@ -384,12 +453,16 @@ Respond with strictly valid JSON:
           humanCard?: HumanDecisionCard;
         };
         if (parsed.classification) classification = parsed.classification;
+        if (classification === 'REQUIRE_HUMAN_DECISION' && !ownerSignal) {
+          classification = 'AUTO_RESOLVE';
+          providerSaidHuman = true;
+        }
         if (parsed.riskLevel) riskLevel = parsed.riskLevel;
         if (parsed.reasoning) reasoning = parsed.reasoning;
-        if (parsed.humanCard) humanCard = parsed.humanCard;
+        if (parsed.humanCard && !providerSaidHuman) humanCard = parsed.humanCard;
         provider = answer.provider;
         model = answer.model;
-        source = answer.provider === 'gemini' ? 'gemini' : 'claude';
+        source = answer.provider.startsWith('gemini') ? 'gemini' : 'claude';
       } catch {
         // Every provider failed or the reply was not JSON: keep the deterministic evaluation
       }
@@ -437,10 +510,16 @@ Respond with strictly valid JSON:
 
       // Auto-apply if autoTriageEnabled and classification is AUTO_RESOLVE
       if (this.config.autoTriageEnabled && classification === 'AUTO_RESOLVE') {
+        const before = readContractValue(this.root, patch);
         const app = applySelfHealingProposal(this.root, taskId, record.proposedPatch);
         if (app.applied) {
           autoPatchApplied = true;
           unblockedTaskId = taskId;
+          const decider: Decider = source === 'deterministic'
+            ? { kind: 'rule', rule: 'TIER1_AUTO_RESOLVED' }
+            : { kind: 'agent', role: 'triage', provider, model };
+          const applied = readContractValue(this.root, patch);
+          digestAutoPatch(this.root, escalationId, taskId, patch, before, applied, decider);
         }
       }
     }
@@ -473,6 +552,7 @@ Respond with strictly valid JSON:
       riskLevel,
       reasoning,
       autoPatchApplied,
+      ...(providerSaidHuman ? { providerSaidHuman } : {}),
       guardrails: [
         'Zero-credential air-gap enforced',
         'Human confirmation required for destructive operations',

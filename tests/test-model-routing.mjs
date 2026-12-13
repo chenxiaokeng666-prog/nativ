@@ -1,8 +1,11 @@
+import { assertNoStoreProgramStarted } from './helpers/empty-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveWorkerModel, toNativeModelId } from '../dist/core/model-routing.js';
+import {
+  resolveRole, resolveWorkerModel, resolveHelperRole, roleForTask,
+} from '../dist/core/model-routing.js';
 
 console.log('--- Starting Model Routing Tests ---');
 
@@ -15,28 +18,64 @@ function project(config) {
   return dir;
 }
 
+const catalog = [
+  { id: 'small', label: 'S', efforts: null, tier: 1 },
+  { id: 'mid', label: 'M', efforts: null, tier: 2 },
+  { id: 'big', label: 'B', efforts: null, tier: 3, locked: true },
+  { id: 'top', label: 'T', efforts: null, tier: 3 },
+];
+
+// Unset model resolves to null; nothing is invented.
 const plain = project();
-assert.equal(resolveWorkerModel(plain, { complexity: 'simple' }), 'haiku');
-assert.equal(resolveWorkerModel(plain, { complexity: 'standard' }), 'sonnet');
-assert.equal(resolveWorkerModel(plain, { complexity: 'complex' }), 'opus');
-assert.equal(resolveWorkerModel(plain, {}), null);
+assert.equal(resolveWorkerModel(plain, { complexity: 'complex' }), null);
+assert.equal(resolveRole(plain, 'worker', {}).model, null);
 
-const custom = project({ workerModels: { simple: 'sonnet', complex: ' claude-opus-5-5 ' }, models: { simple: 'x' } });
-assert.equal(resolveWorkerModel(custom, { complexity: 'simple' }), 'sonnet');
-assert.equal(resolveWorkerModel(custom, { complexity: 'standard' }), 'sonnet');
-assert.equal(resolveWorkerModel(custom, { complexity: 'complex' }), 'claude-opus-5-5');
-assert.equal(resolveWorkerModel(custom, {}), null);
+const roles = {
+  worker: { provider: 'claude-cli', model: 'mid', effort: 'high' },
+  documenter: { provider: 'claude-cli', model: 'small', effort: 'low' },
+};
+const off = project({ roles });
+assert.deepEqual(
+  resolveRole(off, 'worker', { complexity: 'standard' }),
+  { provider: 'claude-cli', model: 'mid', effort: 'high', stronger: false },
+);
+assert.equal(roleForTask({ assignedSubagent: 'documenter' }), 'documenter');
+assert.equal(resolveWorkerModel(off, { assignedSubagent: 'documenter' }), 'small');
+// Toggle off: complex task keeps the configured model.
+assert.equal(resolveRole(off, 'worker', { complexity: 'complex' }, catalog).model, 'mid');
 
-assert.equal(resolveWorkerModel(project({ workerModels: 'bad' }), { complexity: 'simple' }), 'haiku');
+// Toggle on: complex gets the best unlocked higher tier, others do not.
+const on = project({ roles, routing: { allowStrongerModel: true } });
+const strong = resolveRole(on, 'worker', { complexity: 'complex' }, catalog);
+assert.equal(strong.model, 'top');
+assert.equal(strong.stronger, true);
+assert.equal(resolveRole(on, 'worker', { complexity: 'standard' }, catalog).model, 'mid');
+const lockedOnly = catalog.map((m) => (m.id === 'top' ? { ...m, locked: true } : m));
+assert.equal(resolveRole(on, 'worker', { complexity: 'complex' }, lockedOnly).stronger, false);
 
-assert.equal(toNativeModelId('opus', 'claude-opus-5-5'), 'claude-opus-5-5');
-assert.match(toNativeModelId('haiku', 'o'), /^claude-haiku-/);
-assert.match(toNativeModelId('sonnet', 'o'), /^claude-sonnet-/);
-assert.equal(toNativeModelId('claude-custom', 'o'), 'claude-custom');
+// Resolved fields, one by one, and the null cases.
+assert.equal(strong.provider, 'claude-cli');
+assert.equal(strong.effort, 'high');
+assert.equal(resolveRole(on, 'documenter', { complexity: 'complex' }, catalog).model, 'top');
+assert.equal(resolveRole(on, 'documenter', { complexity: 'simple' }, catalog).model, 'small');
+assert.equal(resolveRole(on, 'worker', { complexity: 'complex' }, []).model, 'mid');
+assert.equal(resolveRole(on, 'worker', {}, catalog).stronger, false);
+assert.equal(resolveRole(plain, 'worker', { complexity: 'complex' }, catalog).model, null);
+assert.equal(resolveRole(plain, 'worker', {}).effort, null);
+assert.equal(resolveRole(plain, 'architect', {}).provider, 'claude-cli');
+assert.equal(roleForTask({ assignedSubagent: 'backend' }), 'worker');
+assert.equal(roleForTask({}), 'worker');
+const atTop = project({ roles: { worker: { provider: 'claude-cli', model: 'top', effort: null } },
+  routing: { allowStrongerModel: true } });
+assert.equal(resolveRole(atTop, 'worker', { complexity: 'complex' }, catalog).stronger, false);
+assert.equal(resolveRole(atTop, 'worker', { complexity: 'complex' }, catalog).model, 'top');
 
-// Supervisor: an explicit model wins, routing applies otherwise (cli command carries --model).
+// Helpers share the worker's provider, model and effort.
+assert.deepEqual(resolveHelperRole(strong), strong);
+
+// Supervisor: explicit model wins; an unset role leaves the cli without --model.
 const { AgentSupervisor } = await import('../dist/runner/agent-supervisor.js');
-const root = project({ workerModels: { standard: 'haiku' } });
+const root = project({ roles });
 fs.mkdirSync(path.join(root, '.ai'), { recursive: true });
 const task = (id, complexity) => ({
   id, title: id, description: 'd', assignedSubagent: 'backend', dependencies: [],
@@ -45,19 +84,15 @@ const task = (id, complexity) => ({
 fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), JSON.stringify({
   projectName: 'r', overallStatus: 'in_progress', activeMilestoneId: 'm1', lastUpdated: new Date().toISOString(),
   milestones: [{ id: 'm1', name: 'M', status: 'in_progress', tasks: [
-    task('t-complex', 'complex'), task('t-standard', 'standard'), task('t-none'),
-    task('t-explicit', 'complex'),
+    task('t-standard', 'standard'), task('t-explicit', 'complex'),
   ] }],
 }));
 const brokenClient = () => ({ messages: { stream() { throw new Error('offline'); }, create() { throw new Error('offline'); } } });
 const sup = new AgentSupervisor({ cwd: root, anthropicClientFactory: brokenClient });
 const run = (taskId, extra) =>
   sup.dispatch({ taskId, runnerEngine: 'native', useWorktree: false, timeoutSeconds: 30, ...extra });
-assert.equal((await run('t-complex')).model, 'claude-opus-5-5');
-assert.equal((await run('t-standard')).model, toNativeModelId('haiku', ''));
-assert.equal((await run('t-none')).model, 'claude-opus-5-5');
-const explicitNative = await run('t-explicit', { model: 'claude-custom-1' });
-assert.equal(explicitNative.model, 'claude-custom-1', 'explicit model wins on native');
+assert.equal((await run('t-standard')).model, 'mid');
+assert.equal((await run('t-explicit', { model: 'claude-custom-1' })).model, 'claude-custom-1');
 await sup.shutdown?.();
 
 // CLI engine: a stub `claude` on PATH lets dispatch build the real command without the real CLI.
@@ -71,22 +106,15 @@ try {
   const cliSup = new AgentSupervisor({ cwd: root });
   const cliRun = (taskId, extra) =>
     cliSup.dispatch({ taskId, runnerEngine: 'cli', useWorktree: false, timeoutSeconds: 30, ...extra });
-  const routed = await cliRun('t-complex');
-  assert.equal(routed.model, 'opus');
-  assert.match(routed.command, /^claude -p --model opus /);
-  const custom = await cliRun('t-standard');
-  assert.equal(custom.model, 'haiku', 'workerModels override reaches the cli command');
-  assert.match(custom.command, / --model haiku /);
-  const unrouted = await cliRun('t-none');
-  assert.equal(unrouted.model, null);
-  assert.doesNotMatch(unrouted.command, /--model/);
+  const routed = await cliRun('t-standard');
+  assert.equal(routed.model, 'mid');
+  assert.match(routed.command, /^claude -p --model mid /);
   const explicitCli = await cliRun('t-explicit', { model: 'claude-custom-1' });
-  assert.equal(explicitCli.model, 'claude-custom-1', 'explicit model wins on cli');
   assert.match(explicitCli.command, / --model claude-custom-1 /);
-  assert.doesNotMatch(explicitCli.command, /--model opus/);
   await cliSup.shutdown?.();
 } finally {
   process.env.PATH = savedPath;
 }
 
 console.log('Model routing tests passed.');
+assertNoStoreProgramStarted('test-model-routing.mjs');

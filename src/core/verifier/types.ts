@@ -8,6 +8,8 @@ export interface VerificationResult {
   stderr: string;
   durationMs: number;
   error?: string;
+  /** Why a failed run stopped without a normal exit: a timeout or a program that would not start. */
+  cause?: 'timeout' | 'spawn';
   skipped?: boolean;
   codeShape?: CodeShapeReport;
   /** Results of the configured `verifyPhases`, when any ran. */

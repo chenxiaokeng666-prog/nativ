@@ -1,9 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { MasterPlan, MasterPlanTask, MasterPlanMilestone } from '../../scanner/types.js';
+import { applyEncodingCheck } from './encoding-check.js';
 import { checkCodeShape, formatCodeShapeReport, modeForIssue } from '../code-shape.js';
 import { resolveActiveProfileSettings } from '../profiles.js';
 import { resolveMainRoot } from '../root-resolver.js';
+import { resolveState, statePath } from '../../modules/state/index.js';
+import { resolveVerifyTimeout } from '../verify-timeout.js';
 import {
   NO_ISOLATION, needsRun, openIsolation, runPhasesIn, runInPlan, diagnose,
 } from './isolation.js';
@@ -15,7 +18,7 @@ import type {
 } from './types.js';
 
 export function loadMasterPlan(targetDir: string): { planPath: string; plan: MasterPlan | null; error?: string } {
-  const planPath = path.join(targetDir, '.ai', 'master_plan.json');
+  const planPath = statePath(resolveState(targetDir), 'plan');
   if (!fs.existsSync(planPath)) {
     return { planPath, plan: null, error: `No .ai/master_plan.json found at: ${planPath}` };
   }
@@ -61,10 +64,42 @@ export function applyCodeShape(
  * first failure, then the task's own command (both in a clean copy when isolation is on),
  * then the code-shape check on the real tree.
  */
-export async function runTaskVerification(
+export function verifyLimitMs(task: MasterPlanTask, options: RunOptions): number {
+  const root = options.configDir ?? options.cwd;
+  return resolveVerifyTimeout(root, task, options.timeout).ms;
+}
+
+/** A settings file that cannot be read fails the check with its reason. */
+function settingsFailure(message: string): VerificationResult {
+  const error = `${message.replace(/\.$/, '')}, so the check could not run. Fix it and verify again.`;
+  const command = '.nativ/config.json'; // nativ-allow-state-literal: display text
+  return { success: false, exitCode: 1, command, stdout: '', stderr: error, durationMs: 0, error };
+}
+
+/** What follows any run: diagnose a clean failure, then the code-shape and encoding checks. */
+export async function finishVerification(
   task: MasterPlanTask,
   options: RunOptions,
+  ran: VerificationResult,
+  failure: 'warn' | 'block',
 ): Promise<VerificationResult> {
+  const result = ran.isolation === 'clean' && !ran.success
+    ? await diagnose(task, options, ran, failure)
+    : ran;
+  return applyEncodingCheck(applyCodeShape(result, options.cwd, task), options.cwd, task);
+}
+
+export async function runTaskVerification(
+  task: MasterPlanTask,
+  baseOptions: RunOptions,
+): Promise<VerificationResult> {
+  let limit: number;
+  try {
+    limit = verifyLimitMs(task, baseOptions);
+  } catch (err: any) {
+    return settingsFailure(err.message);
+  }
+  const options = { ...baseOptions, timeout: limit };
   const configDir = options.configDir ?? options.cwd;
   const settings = resolveActiveProfileSettings(resolveMainRoot(configDir));
   const wanted = options.isolation ?? settings.verifyIsolation;
@@ -74,13 +109,10 @@ export async function runTaskVerification(
       ? await openIsolation(options.cwd, configDir, wanted)
       : NO_ISOLATION);
   try {
-    let result = await runInPlan(task, options, plan);
+    const result = await runInPlan(task, options, plan);
     result.isolation = plan.mode;
     if (plan.warnings.length) result.warnings = [...plan.warnings];
-    if (plan.mode === 'clean' && !result.success) {
-      result = await diagnose(task, options, result, settings.verifyIsolationFailure);
-    }
-    return applyCodeShape(result, options.cwd, task);
+    return await finishVerification(task, options, result, settings.verifyIsolationFailure);
   } finally {
     if (owned) await plan.dispose?.();
   }

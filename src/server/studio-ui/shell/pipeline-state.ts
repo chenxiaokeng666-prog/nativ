@@ -1,3 +1,5 @@
+import { PROVIDER_IDS } from '../../../providers/types.js';
+
 // Pipeline data store, fetching, and the model rebuild that follows every change.
 export const pipelineStateScript = String.raw`  // ─── Pipeline state ────────────────────────────────────────────────────────
   var PIPE_PATHS = {
@@ -8,9 +10,21 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
     runs: '/api/pipeline/tasks/runs',
     telemetry: '/api/pipeline/telemetry/detailed',
     escalations: '/api/pipeline/escalations?status=pending_review',
-    triage: '/api/pipeline/triage/status'
+    triage: '/api/pipeline/triage/status',
+    activity: '/api/pipeline/activity',
+    planChanges: '/api/pipeline/plan-changes?status=proposed',
+    session: '/api/pipeline/session',
+    digest: '/api/pipeline/digest',
+    lessons: '/api/pipeline/learnings?status=proposed',
+    queue: '/api/pipeline/queue',
+    agents: '/api/pipeline/agents',
+    attention: '/api/pipeline/attention'
   };
-  var ALL_PARTS = ['status', 'tasks', 'worktrees', 'benchmarks', 'runs', 'telemetry', 'escalations', 'triage'];
+  var PROVIDER_IDS = ${JSON.stringify(PROVIDER_IDS)};
+  var PROVIDER_WAIT_MS = 20000;
+  var ALL_PARTS = ['status', 'tasks', 'worktrees', 'benchmarks', 'runs',
+    'telemetry', 'escalations', 'triage', 'activity', 'planChanges', 'session', 'digest', 'lessons',
+    'queue', 'agents', 'attention', 'providers'];
   var REDUCED_MOTION = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   var pipe = {
@@ -22,6 +36,17 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
     telemetry: null,
     escalations: [],
     triage: null,
+    activity: { lanes: [], events: [], cursor: null, truncated: false },
+    planChanges: [],
+    planUi: {},
+    session: { human: false },
+    digest: { entries: [], unread: 0 },
+    lessons: [],
+    queue: null,
+    agents: { agents: [], notRecorded: 0 },
+    attention: [],
+    providers: [],
+    providerErrors: {},
     triageRunning: {},
     triageRecent: {},
     triageLast: null,
@@ -52,6 +77,7 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
 
   function fetchPipeline(parts) {
     return Promise.all(parts.map(function (part) {
+      if (part === 'providers') return fetchProviders();
       return api(PIPE_PATHS[part]).then(function (body) {
         applyPipeline(part, body);
         pipe.errors[part] = null;
@@ -62,6 +88,58 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
       pipe.syncedAt = new Date();
       refreshUi(parts);
     });
+  }
+
+  // One request per provider, so each card fills as it answers and a slow one blocks no other.
+  function fetchProviderOne(id) {
+    var late = new Promise(function (resolve, reject) {
+      setTimeout(function () { reject(new Error('No answer in time')); }, PROVIDER_WAIT_MS);
+    });
+    var ask = api('/api/pipeline/providers?provider=' + encodeURIComponent(id));
+    return Promise.race([ask, late]).then(function (body) {
+      var found = (body.providers || [])[0];
+      if (found) setProvider(found);
+      pipe.providerErrors[id] = null;
+    }, function (e) {
+      pipe.providerErrors[id] = e.message;
+    }).then(function () { refreshUi(['providers']); });
+  }
+
+  function setProvider(p) {
+    var rest = pipe.providers.filter(function (x) { return x.id !== p.id; });
+    pipe.providers = PROVIDER_IDS.map(function (id) {
+      return id === p.id ? p : rest.filter(function (x) { return x.id === id; })[0];
+    }).filter(Boolean);
+  }
+
+  function fetchProviders() {
+    return Promise.all(PROVIDER_IDS.map(fetchProviderOne)).then(function () {
+      var failed = PROVIDER_IDS.filter(function (id) { return pipe.providerErrors[id]; });
+      pipe.errors.providers = failed.length ? failed.length + ' providers did not answer' : null;
+      pipe.loaded.providers = true;
+    });
+  }
+
+  // Agents and attention follow busy streams: one fetch per 2 seconds, then one after the last event.
+  var liveGate = { last: 0, timer: null };
+  function fetchLive() {
+    ['agents', 'attention'].forEach(function (part) {
+      api(PIPE_PATHS[part]).then(function (body) {
+        applyPipeline(part, body);
+        pipe.errors[part] = null;
+      }, function (e) { pipe.errors[part] = e.message; }).then(function () { refreshUi([part]); });
+    });
+  }
+  function refetchLiveSlices() {
+    if (liveGate.timer) return;
+    var wait = 2000 - (Date.now() - liveGate.last);
+    var fire = function () {
+      liveGate.timer = null;
+      liveGate.last = Date.now();
+      fetchLive();
+    };
+    if (wait <= 0) fire();
+    else liveGate.timer = setTimeout(fire, wait);
   }
 
   function applyPipeline(part, body) {
@@ -88,6 +166,31 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
       pipe.triage = body;
       renderTriageChip();
       if (typeof checkAutoTriage === 'function') checkAutoTriage();
+    } else if (part === 'activity') {
+      pipe.activity = {
+        lanes: Array.isArray(body.lanes) ? body.lanes : [],
+        events: Array.isArray(body.events) ? body.events : [],
+        cursor: body.cursor || null,
+        truncated: !!body.truncated
+      };
+    } else if (part === 'planChanges') {
+      pipe.planChanges = Array.isArray(body.changes) ? body.changes : [];
+    } else if (part === 'digest') {
+      pipe.digest = {
+        entries: Array.isArray(body.entries) ? body.entries : [],
+        unread: typeof body.unread === 'number' ? body.unread : 0
+      };
+    } else if (part === 'lessons') {
+      pipe.lessons = Array.isArray(body.learnings) ? body.learnings : [];
+    } else if (part === 'agents') {
+      pipe.agents = { agents: Array.isArray(body.agents) ? body.agents : [], notRecorded: body.notRecorded || 0 };
+    } else if (part === 'attention') {
+      pipe.attention = Array.isArray(body.cards) ? body.cards : [];
+    } else if (part === 'queue') {
+      pipe.queue = body.queue || null;
+    } else if (part === 'session') {
+      pipe.session = { human: body.human === true };
+      if (typeof rc !== 'undefined' && rc.tab === 'heal') renderHeal();
     }
   }
 
@@ -99,8 +202,13 @@ export const pipelineStateScript = String.raw`  // ─── Pipeline state ─�
       telemetry: pipe.telemetry,
       runs: pipe.runs,
       escalations: pipe.escalations,
+      planChanges: pipe.planChanges,
+      lessons: pipe.lessons,
+      digest: pipe.digest,
       logTail: pipe.logTail
     }));
+    // The review count has one source: the same rows the Review page lists.
+    if (Studio.reviewQueue) Studio.model.reviewUnread = Studio.reviewQueue.count;
   }
 
   /** Newest pending escalation for a task (the list arrives newest first). */

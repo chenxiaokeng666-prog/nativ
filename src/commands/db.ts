@@ -1,14 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, type SpawnOptions } from 'node:child_process';
 import pc from 'picocolors';
-import type { DatabaseEnv, TableSchema } from '../db/types.js';
-import { diffSchemas, loadContractTables } from '../db/diff.js';
+import {
+  diffReport, diffSchemas, inspectReport, introspectEnv, keyFamily, loadContractTables,
+  resolveConnections,
+} from '../modules/db/index.js';
+import type { DatabaseEnv } from '../modules/db/index.js';
+import { resolveState, statePath } from '../modules/state/index.js';
 import { DEFAULT_STUDIO_PORT, startStudioServer, writeContractSchema } from '../server/studio-server.js';
 import { renderStudioHtml } from '../server/studio-ui.js';
-import { refuseHeadless } from '../core/human-gate.js';
-import { resolveConnections } from '../db/env-parser.js';
-import { introspectEnv, keyFamily } from './db/db-introspect.js';
+import { isInteractive, refuseHeadless } from '../core/human-gate.js';
+import { createStudioSession } from '../server/studio-session.js';
 import { printStatusLine, printDiff, printInspectTables } from './db/db-formatter.js';
 
 function resolveDir(targetDirArg?: string): string {
@@ -56,36 +59,25 @@ export async function runDbInspect(
   const env = parseEnvOption(options.env, 'dev');
   if (!env) return;
   const targetDir = resolveDir(targetDirArg);
-  const result = await introspectEnv(targetDir, env);
+  const report = await inspectReport(targetDir, env, options.table);
 
-  if (!result.status.connected) {
-    if (options.json) console.log(JSON.stringify({ status: result.status, tables: [] }, null, 2));
-    else console.error(pc.red(`\n✖ ${env.toUpperCase()} database unavailable: ${result.status.error}\n`));
+  if (report.kind === 'unavailable') {
+    if (options.json) console.log(JSON.stringify({ status: report.result.status, tables: [] }, null, 2));
+    else console.error(pc.red(`\n✖ ${env.toUpperCase()} database unavailable: ${report.result.status.error}\n`));
     process.exitCode = 1;
     return;
   }
-
-  const isCollection = result.status.entityType === 'collection';
-  const entityWord = isCollection ? 'Collections' : 'Tables';
-  const singleEntityWord = isCollection ? 'Collection' : 'Table';
-
-  let tables = result.tables;
-  if (options.table) {
-    const wanted = options.table.toLowerCase();
-    tables = tables.filter((t) => t.name.toLowerCase() === wanted);
-    if (!tables.length) {
-      console.error(pc.red(`\n✖ ${singleEntityWord} "${options.table}" not found in ${env.toUpperCase()}.\n`));
-      process.exitCode = 1;
-      return;
-    }
+  if (report.kind === 'missing') {
+    console.error(pc.red(`\n✖ ${report.word} "${options.table}" not found in ${env.toUpperCase()}.\n`));
+    process.exitCode = 1;
+    return;
   }
-
+  const { result, tables, collection } = report;
   if (options.json) {
     console.log(JSON.stringify({ status: result.status, tables }, null, 2));
     return;
   }
-
-  printInspectTables(env, result.status.maskedUrl, tables, entityWord, isCollection);
+  printInspectTables(env, result.status.maskedUrl, tables, collection ? 'Collections' : 'Tables', collection);
 }
 
 export async function runDbDiff(
@@ -98,38 +90,32 @@ export async function runDbDiff(
     process.exitCode = 1;
     return;
   }
-  const targetDir = resolveDir(targetDirArg);
-
-  const dev = await introspectEnv(targetDir, 'dev');
-  if (!dev.status.connected) {
-    console.error(pc.red(`\n✖ Dev database unavailable: ${dev.status.error}\n`));
+  const report = await diffReport(resolveDir(targetDirArg), target);
+  if (report.kind === 'unavailable') {
+    printDiffUnavailable(report.env, report.error);
     process.exitCode = 1;
     return;
   }
+  if (options.json) console.log(JSON.stringify(report.diff, null, 2));
+  else printDiff(report.diff, target === 'contract' ? contractLabel(resolveDir(targetDirArg)) : 'Prod');
 
-  let targetTables: TableSchema[];
-  let targetLabel: string;
-  if (target === 'contract') {
-    targetTables = loadContractTables(targetDir);
-    targetLabel = '.ai/db_schema.json';
-  } else {
-    const prod = await introspectEnv(targetDir, 'prod');
-    if (!prod.status.connected) {
-      console.error(pc.red(`\n✖ Prod database unavailable: ${prod.status.error}`));
-      console.log(pc.yellow('  Tip: use --target contract to compare Dev against .ai/db_schema.json instead.\n'));
-      process.exitCode = 1;
-      return;
-    }
-    targetTables = prod.tables;
-    targetLabel = 'Prod';
-  }
-
-  const diff = diffSchemas(dev.tables, targetTables);
-  if (options.json) console.log(JSON.stringify(diff, null, 2));
-  else printDiff(diff, targetLabel);
-
-  const s = diff.summary;
+  const s = report.diff.summary;
   if (options.exitCode && s.addedTablesCount + s.alteredTablesCount + s.droppedTablesCount > 0) process.exitCode = 1;
+}
+
+// Project-relative display name of the contract schema file.
+function contractLabel(targetDir: string): string {
+  const file = statePath(resolveState(targetDir), 'dbSchema');
+  return path.relative(targetDir, file).split(path.sep).join('/');
+}
+
+function printDiffUnavailable(env: 'dev' | 'prod', error?: string | null): void {
+  if (env === 'dev') {
+    console.error(pc.red(`\n✖ Dev database unavailable: ${error}\n`));
+    return;
+  }
+  console.error(pc.red(`\n✖ Prod database unavailable: ${error}`));
+  console.log(pc.yellow('  Tip: use --target contract to compare Dev against .ai/db_schema.json instead.\n'));
 }
 
 /** Exports a live schema into .ai/db_schema.json. Previews unless --yes is passed. */
@@ -154,7 +140,7 @@ export async function runDbSync(targetDirArg?: string, options: { source?: strin
     console.log(pc.green('✔ Contract already matches the live schema. Nothing to write.\n'));
     return;
   }
-  printDiff(diff, '.ai/db_schema.json');
+  printDiff(diff, contractLabel(targetDir));
 
   if (!options.yes) {
     console.log(pc.yellow('Dry run: no files were changed. Re-run with --yes to write .ai/db_schema.json.\n'));
@@ -169,19 +155,46 @@ export async function runDbSync(targetDirArg?: string, options: { source?: strin
   console.log(pc.green(`✔ Wrote ${count} ${entityWord} (structure only, no credentials) to ${path.relative(targetDir, filePath)}\n`));
 }
 
+export interface BrowserCommand {
+  command: string;
+  args: string[];
+  options: SpawnOptions;
+}
+
+// Windows: cmd joins args raw, so the quoted title and URL must not be re-escaped.
+export function browserCommand(url: string, platform: NodeJS.Platform): BrowserCommand {
+  const base: SpawnOptions = { stdio: 'ignore', detached: true, windowsHide: true };
+  if (platform === 'win32') {
+    return {
+      command: 'cmd',
+      args: ['/c', 'start', '""', `"${url}"`],
+      options: { ...base, windowsVerbatimArguments: true },
+    };
+  }
+  const command = platform === 'darwin' ? 'open' : 'xdg-open';
+  return { command, args: [url], options: base };
+}
+
+export function launchLines(url: string, keyed: boolean): string[] {
+  const lines = ['  Open the Studio:', url];
+  if (!keyed) lines.push(pc.dim('  Headless start: decisions stay with the CLI for this run.'));
+  return lines;
+}
+
 function openBrowser(url: string): void {
-  const [cmd, args] =
-    process.platform === 'win32'
-      ? ['cmd', ['/c', 'start', '""', url]]
-      : process.platform === 'darwin'
-        ? ['open', [url]]
-        : ['xdg-open', [url]];
+  let reported = false;
+  const onFailure = (): void => {
+    if (reported) return;
+    reported = true;
+    console.log('  Could not open a browser. Open the link above.');
+  };
   try {
-    const child = spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true });
-    child.on('error', () => undefined);
+    const { command, args, options } = browserCommand(url, process.platform);
+    const child = spawn(command, args, options);
+    child.on('error', onFailure);
     child.unref();
   } catch {
-    // Headless environment — the URL is printed anyway.
+    onFailure();
   }
 }
 
@@ -195,9 +208,11 @@ export async function runDbUi(targetDirArg?: string, options: { port?: string; o
   }
 
   const version = packageVersion();
+  // Headless starts get no key, so decisions need a person at a terminal.
+  const human = createStudioSession({ headless: !isInteractive() });
   let handle;
   try {
-    handle = await startStudioServer({ port, cwd: targetDir, html: () => renderStudioHtml({ version }) });
+    handle = await startStudioServer({ port, cwd: targetDir, html: () => renderStudioHtml({ version }), human });
   } catch (err) {
     console.error(pc.red(`\n✖ Failed to start DB Studio: ${err instanceof Error ? err.message : String(err)}\n`));
     process.exitCode = 1;
@@ -222,7 +237,10 @@ export async function runDbUi(targetDirArg?: string, options: { port?: string; o
   console.log(pc.dim(`  Prod: ${conns.prod ? `${conns.prod.maskedUrl}${prodSource}` : 'not configured'}`));
   console.log(pc.dim('  Credentials stay in this process only. Press Ctrl+C to stop.\n'));
 
-  if (options.open !== false) openBrowser(handle.url);
+  const launchUrl = human.launchUrl(`http://127.0.0.1:${handle.port}/`);
+  for (const line of launchLines(launchUrl, human.keyed)) console.log(line);
+  console.log('');
+  if (options.open !== false) openBrowser(launchUrl);
 
   await new Promise<void>((resolve) => {
     const shutdown = () => {

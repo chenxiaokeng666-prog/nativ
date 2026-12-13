@@ -2,18 +2,24 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ROLE_TABLE } from '../../modules/state/index.js';
 import type { EnforcementMode } from '../enforcement.js';
 import type { GitVisibility } from './gitignore-block.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const MCP_SERVER_NAME = 'nativ';
-export const AGENT_FILES = ['architect.md', 'worker.md', 'verifier.md', 'explorer.md'] as const;
+export const AGENT_FILES: readonly string[] = ROLE_TABLE
+  .filter((entry) => entry.kind === 'harness' && entry.agentFile)
+  .map((entry) => entry.agentFile as string);
 
 export const MANAGED_PREFIX = '<!-- nativ:managed sha256=';
 export const MANAGED_PATTERN = /\n?<!-- nativ:managed sha256=([0-9a-f]{12}) -->\s*$/;
 
-export const PRE_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit';
+// Agent|Task so hook check sees spawns: SubagentStart does not carry the model.
+export const PRE_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|Read|Grep|Glob|mcp__nativ__.*';
+export const POST_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|mcp__nativ__.*';
+export const SUBAGENT_MATCHER = '*';
 export const SESSION_START_MATCHER = 'startup|resume|clear|compact';
 export const HOOK_TIMEOUT_SECONDS = 10;
 
@@ -47,6 +53,8 @@ export interface SetupOptions {
   /** Whether nativ's files stay out of git (hidden, the default) or are shared with the team. */
   gitVisibility?: GitVisibility;
   hasBinary?: (name: string) => boolean;
+  /** Other CLIs (gemini, codex, antigravity) to install hooks for even when their file is missing. */
+  clis?: string[];
   templatesDir?: string;
 }
 
@@ -87,6 +95,20 @@ export function defaultHasBinary(name: string): boolean {
   }
 }
 
+/** CLIs nativ can write hooks for, with the binary each one runs as. */
+export const SETUP_CLI_BINARIES: Record<string, string> = { gemini: 'gemini', codex: 'codex', antigravity: 'agy' };
+
+/** The CLIs named with --cli (validated) plus any whose binary the detector finds. */
+export function resolveSetupClis(named: string[] = [], detect?: (binary: string) => boolean): string[] {
+  const unknown = named.filter((name) => !(name in SETUP_CLI_BINARIES));
+  if (unknown.length) {
+    const known = Object.keys(SETUP_CLI_BINARIES).join(', ');
+    throw new Error(`Unknown --cli ${unknown.join(', ')}. Use one of: ${known}.`);
+  }
+  const found = detect ? Object.keys(SETUP_CLI_BINARIES).filter((n) => detect(SETUP_CLI_BINARIES[n])) : [];
+  return [...new Set([...named, ...found])];
+}
+
 function quoteIfNeeded(part: string): string {
   return /[\s"]/.test(part) ? `"${part.replace(/"/g, '\\"')}"` : part;
 }
@@ -119,10 +141,12 @@ export function stampManaged(content: string): string {
   return `${body}\n\n${MANAGED_PREFIX}${shortHash(body)} -->\n`;
 }
 
-export function managedState(content: string): ManagedState {
+/** A body that equals any template nativ shipped counts as untouched, even when its stamp is stale. */
+export function managedState(content: string, shippedHashes: readonly string[] = []): ManagedState {
   const lf = toLf(content);
   const match = MANAGED_PATTERN.exec(lf);
   if (!match) return 'unmanaged';
   const body = lf.slice(0, match.index).replace(/\s+$/, '');
-  return shortHash(body) === match[1] ? 'pristine' : 'modified';
+  const hash = shortHash(body);
+  return hash === match[1] || shippedHashes.includes(hash) ? 'pristine' : 'modified';
 }

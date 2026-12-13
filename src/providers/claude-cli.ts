@@ -1,19 +1,16 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { LIMIT_PATTERN, parseLimitRetryAfter } from '../runner/limit.js';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { defaultSpawn } from './spawn.js';
 import {
   ProviderError,
   stripJsonFence,
   type CompleteRequest,
   type Provider,
   type ProviderDeps,
-  type SpawnRequest,
-  type SpawnResult,
 } from './types.js';
-
-/** Alias understood by `claude --model`; cheap and fast enough for background triage. */
-export const CLAUDE_CLI_DEFAULT_MODEL = 'haiku';
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 
@@ -41,52 +38,7 @@ function defaultHasBinary(name: string): boolean {
   }
 }
 
-function defaultSpawn(command: string, args: string[], request: SpawnRequest): Promise<SpawnResult> {
-  return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let timedOut = false;
-    let settled = false;
-    const finish = (result: SpawnResult) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(result);
-    };
-
-    // No shell: the prompt travels over stdin and arguments are passed verbatim, so nothing is re-quoted or interpreted.
-    const child = spawn(command, args, { cwd: request.cwd, env: request.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill();
-    }, request.timeoutMs);
-
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
-    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
-    child.on('error', (err: NodeJS.ErrnoException) =>
-      finish({ code: null, stdout, stderr: err.message, timedOut: false, notFound: err.code === 'ENOENT' }),
-    );
-    child.on('close', (code) => finish({ code, stdout, stderr, timedOut }));
-    child.stdin.on('error', () => undefined);
-    child.stdin.end(request.input);
-  });
-}
-
-/** Default wait when the CLI reports a usage limit without saying when it resets. */
-export const DEFAULT_LIMIT_COOLDOWN_MS = 20 * 60_000;
-
-const LIMIT_PATTERN = /usage limit|rate.?limit|limit reached|too many requests|overloaded|quota/i;
-
-/**
- * Pulls a reset time out of a limit message when there is one: an epoch after a pipe
- * ("Claude usage limit reached|1760000000"), the format Claude Code has used for subscription limits.
- */
-export function parseLimitRetryAfter(text: string, now: number): number | undefined {
-  const epoch = /\|(\d{10})\b/.exec(text);
-  if (!epoch) return undefined;
-  const wait = Number(epoch[1]) * 1000 - now;
-  return wait > 0 ? wait : undefined;
-}
+export { LIMIT_PATTERN, parseLimitRetryAfter };
 
 interface CliResult {
   is_error?: boolean;
@@ -94,6 +46,9 @@ interface CliResult {
   api_error_status?: number | null;
   subtype?: string;
 }
+
+/** A request that may carry the role's reasoning effort. */
+type ClaudeCliRequest = CompleteRequest & { effort?: string };
 
 export function createClaudeCliProvider(deps: ProviderDeps = {}): Provider {
   const run = deps.spawn ?? defaultSpawn;
@@ -103,7 +58,8 @@ export function createClaudeCliProvider(deps: ProviderDeps = {}): Provider {
 
   return {
     id: 'claude-cli',
-    defaultModel: CLAUDE_CLI_DEFAULT_MODEL,
+    // Empty on purpose: the model comes from settings or the request, never from this file.
+    defaultModel: '',
 
     // A Claude Code login lives in the CLI's own store; the binary being present is the best offline signal we have.
     hasCredentials(): boolean {
@@ -111,7 +67,7 @@ export function createClaudeCliProvider(deps: ProviderDeps = {}): Provider {
       return hasBinary('claude');
     },
 
-    async complete(request: CompleteRequest): Promise<string> {
+    async complete(request: ClaudeCliRequest): Promise<string> {
       if (baseEnv[PROVIDER_CHILD_ENV] === '1') {
         throw new ProviderError('NO_CREDENTIALS', 'Refusing to start Claude from inside a nativ provider call.');
       }
@@ -119,11 +75,13 @@ export function createClaudeCliProvider(deps: ProviderDeps = {}): Provider {
       const args = [
         '-p',
         '--output-format', 'json',
-        '--model', request.model ?? CLAUDE_CLI_DEFAULT_MODEL,
         '--tools', '',
         '--strict-mcp-config',
         '--no-session-persistence',
       ];
+      // No model set: the CLI uses its own default.
+      if (request.model) args.push('--model', request.model);
+      if (request.effort) args.push('--effort', request.effort);
       if (request.system) args.push('--system-prompt', request.system);
 
       const result = await run('claude', args, {
@@ -152,7 +110,7 @@ export function createClaudeCliProvider(deps: ProviderDeps = {}): Provider {
           throw new ProviderError(
             'RATE_LIMITED',
             detail.slice(0, 300) || 'Claude usage limit reached.',
-            parseLimitRetryAfter(detail, now()) ?? DEFAULT_LIMIT_COOLDOWN_MS,
+            parseLimitRetryAfter(detail, now()),
           );
         }
         if (/not logged in|please run .*login|invalid api key|authentication/i.test(detail)) {

@@ -2,9 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROLE_ENV, loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
 import { resolveProjectRoot } from '../root-resolver.js';
+import { ROLE_TABLE, resolveState, statePath } from '../../modules/state/index.js';
 import { loadEscalationFile } from '../../governor/store.js';
 import { DEFAULT_STALE_HOURS, claimAgeHours, isStaleClaim } from '../task-claims.js';
-import { PM_PLAYBOOK } from './pm-playbook.js';
+import { resolveRole } from '../model-routing.js';
+import type { SettingsRole } from '../settings/schema.js';
+import { detectDialect, formatHookAnswer } from '../hooks/dialect.js';
+import { normalizeHookInput } from '../hooks/dialect.js';
+import { recordConversation } from '../hooks/conversation-map.js';
+import { buildPlaybook } from './pm-playbook.js';
+import { directiveText } from './directive.js';
+import { isPartEnabled, loadSettings } from '../../modules/settings/index.js';
 
 interface PlanTask {
   id: string;
@@ -18,7 +26,7 @@ interface PlanTask {
 function readPlanTasks(root: string): PlanTask[] {
   try {
     const plan = parseJsonLoose<{ milestones?: Array<{ tasks?: Array<Partial<PlanTask>> }> }>(
-      fs.readFileSync(path.join(root, '.ai', 'master_plan.json'), 'utf8'),
+      fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8'),
     );
     const tasks: PlanTask[] = [];
     for (const milestone of plan.milestones ?? []) {
@@ -62,10 +70,38 @@ function openItems(root: string, tasks: PlanTask[]): string | null {
   return `Open: ${parts.join('; ')}.`;
 }
 
+// Roles with an agent file, in table order.
+const TABLE_ROLES = ROLE_TABLE
+  .filter((entry) => entry.kind === 'harness' && entry.agentFile)
+  .map((entry) => entry.id as SettingsRole);
+
+/** One line per role from settings; one error line when the settings are invalid. */
+function roleTable(root: string): string {
+  try {
+    const rows = TABLE_ROLES.map((name) => {
+      const { provider, model, effort } = resolveRole(root, name);
+      return `${name}: ${provider}, ${model ?? 'provider default'}, ${effort ?? 'provider default'}`;
+    });
+    return ['Role models (provider, model, effort):', ...rows].join('\n');
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return `Role models unavailable: ${reason.split('\n')[0]}`;
+  }
+}
+
+/** The parts setting; invalid settings keep every part on, and the role line reports the error. */
+function enabledPartsSetting(root: string): string[] | undefined {
+  try {
+    return loadSettings(root).parts;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A few lines of orientation for a new Claude Code session, or null when this is not a nativ project. */
 export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = process.env): string | null {
   const root = resolveProjectRoot(cwd);
-  if (!fs.existsSync(path.join(root, '.ai', 'master_plan.json'))) return null;
+  if (!fs.existsSync(statePath(resolveState(root), 'plan'))) return null;
 
   const tasks = readPlanTasks(root);
   const active = tasks.filter((t) => t.status === 'in_progress');
@@ -87,7 +123,12 @@ export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = proces
   const open = openItems(root, tasks);
   if (open) lines.push(open);
   lines.push('Prefer the nativ_* MCP tools (or the `nativ` CLI). Do not edit .ai/ directly: escalate contract gaps with `nativ task escalate`.');
-  if (role === 'project manager') lines.push('', PM_PLAYBOOK);
+  if (role === 'project manager') {
+    const parts = enabledPartsSetting(root);
+    if (isPartEnabled(parts, 'roles')) lines.push('', roleTable(root));
+    lines.push('', buildPlaybook(parts));
+    lines.push('', directiveText().trimEnd());
+  }
   return lines.join('\n');
 }
 
@@ -97,6 +138,10 @@ export const FROM_PLUGIN_FLAG = '--from-plugin';
 export interface SessionContextOptions {
   /** Set by the plugin's hook: stay silent when the project already runs the hook. */
   fromPlugin?: boolean;
+  /** The CLI's hook dialect; when unset it is detected from `payload`, else claude. */
+  dialect?: string;
+  /** The parsed hook payload from stdin, when the caller read one. */
+  payload?: unknown;
 }
 
 /** True when .claude/settings.json already runs `nativ hook context` without the plugin flag. */
@@ -114,6 +159,18 @@ export function projectHasNativSessionHook(root: string): boolean {
   });
 }
 
+/** Records the Antigravity conversation against its task; a failure never blocks the briefing. */
+function mapConversation(cwd: string, payload: unknown): void {
+  try {
+    const input = normalizeHookInput('antigravity', payload);
+    if (!input?.session) return;
+    const agentId = process.env.NATIV_AGENT_ID;
+    recordConversation(resolveProjectRoot(cwd), input.session, input.cwd || cwd, agentId);
+  } catch {
+    // Mapping is best effort.
+  }
+}
+
 /** `nativ hook context`: prints the SessionStart hook output. Never throws and always prints valid JSON or nothing. */
 export function runSessionContext(
   targetDirArg?: string,
@@ -125,7 +182,11 @@ export function runSessionContext(
     // With both installs, the project hook prints the orientation and the plugin's copy stays quiet.
     if (options.fromPlugin && projectHasNativSessionHook(resolveProjectRoot(cwd))) return;
     const context = buildSessionContext(cwd);
-    if (context) write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } }));
+    if (!context) return;
+    const dialect = options.dialect ?? detectDialect(options.payload);
+    if (dialect === 'antigravity') mapConversation(cwd, options.payload);
+    const line = formatHookAnswer(dialect, { kind: 'context', text: context, event: 'session-start' });
+    if (line) write(line);
   } catch {
     // Orientation is a convenience; a failure must never disturb session start.
   }

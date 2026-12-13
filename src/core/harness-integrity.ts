@@ -1,9 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseJsonLoose } from './enforcement.js';
-import { getTemplatesDir, planTemplateFile } from './setup-assets.js';
-import { loadCodeStyle, styleStaleness } from './style/style-store.js';
+import { resolveState, statePath } from '../modules/state/index.js';
+import {
+  buildDesiredConfig,
+  getTemplatesDir,
+  planTemplateFile,
+  resolveCliInvocation,
+  SETUP_CLI_BINARIES,
+} from './setup-assets.js';
+import { nativHookGroups } from './setup/config-merger.js';
+import { geminiHookGroups } from './setup/gemini-hooks.js';
+import { codexHookGroups } from './setup/codex-hooks.js';
 import { canonicalRole, listLearnings, loadLearnings } from './learnings.js';
+import { loadPlanChanges } from './plan-changes.js';
 
 /**
  * nativ · Checks that the harness itself is intact: nothing switches the guardrails off, no secret
@@ -17,7 +27,7 @@ export interface IntegrityFinding {
   status: CheckStatus;
   message: string;
   /** `guardrail` and `secret` findings decide whether doctor may report the harness as clean. */
-  category: 'guardrail' | 'secret' | 'roles' | 'learnings' | 'specs' | 'style';
+  category: 'guardrail' | 'secret' | 'roles' | 'learnings' | 'specs' | 'style' | 'plans' | 'hooks';
 }
 
 /** Well-known credential shapes only; loose `password=` matches would flag every doc that mentions one. */
@@ -37,8 +47,8 @@ const SECRET_SHAPES: Array<{ kind: string; pattern: RegExp; severity: 'fail' | '
 ];
 
 const SETTINGS_FILES = ['.claude/settings.json', '.claude/settings.local.json'];
-const AGENT_READ_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.mcp.json', '.nativ/config.json', ...SETTINGS_FILES];
-const AGENT_READ_DIRS = ['.claude/agents', '.ai'];
+const AGENT_READ_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.mcp.json', ...SETTINGS_FILES];
+const AGENT_READ_DIRS = ['.claude/agents'];
 const SCANNED_EXT = new Set(['.md', '.json', '.html', '.txt', '.yaml', '.yml']);
 const MAX_SCAN_BYTES = 1_000_000;
 
@@ -116,9 +126,12 @@ function scanFile(root: string, file: string): IntegrityFinding[] {
 }
 
 function checkSecrets(root: string): IntegrityFinding[] {
+  const loc = resolveState(root);
   const files = [
     ...AGENT_READ_FILES.map((rel) => path.join(root, rel)),
+    statePath(loc, 'config'),
     ...AGENT_READ_DIRS.flatMap((rel) => listFiles(path.join(root, rel))),
+    ...listFiles(loc.stateDir),
   ];
   return files.flatMap((file) => scanFile(root, file));
 }
@@ -126,7 +139,7 @@ function checkSecrets(root: string): IntegrityFinding[] {
 function plannedRoles(root: string): string[] {
   try {
     const plan = parseJsonLoose<{ milestones?: Array<{ tasks?: Array<{ assignedSubagent?: unknown }> }> }>(
-      readText(path.join(root, '.ai', 'master_plan.json')) ?? '{}',
+      readText(statePath(resolveState(root), 'plan')) ?? '{}',
     );
     const roles = (plan.milestones ?? []).flatMap((m) => (Array.isArray(m?.tasks) ? m.tasks : []))
       .map((t) => t?.assignedSubagent)
@@ -138,7 +151,7 @@ function plannedRoles(root: string): string[] {
 }
 
 function checkMissingRoleGuides(root: string): IntegrityFinding[] {
-  const guidesDir = path.join(root, '.ai', 'subagents');
+  const guidesDir = statePath(resolveState(root), 'subagentsDir');
   const missing = plannedRoles(root).filter((role) => {
     const guide = canonicalRole(role) ?? role;
     return !/^[\w-]+$/.test(guide) || !fs.existsSync(path.join(guidesDir, `${guide}.md`));
@@ -157,7 +170,7 @@ function checkEditedRoleGuides(root: string, templatesDir: string): IntegrityFin
   const edited: string[] = [];
   for (const file of listFiles(path.join(templatesDir, 'dot-ai', 'subagents'))) {
     const name = path.basename(file);
-    const existing = readText(path.join(root, '.ai', 'subagents', name));
+    const existing = readText(path.join(statePath(resolveState(root), 'subagentsDir'), name));
     if (existing === null) continue;
     if (planTemplateFile(existing, readText(file) ?? '', `subagents/${name}`).action === 'skipped') edited.push(name);
   }
@@ -186,6 +199,26 @@ function checkLearnings(root: string): IntegrityFinding[] {
   return findings;
 }
 
+function checkPlanChanges(root: string): IntegrityFinding[] {
+  const findings: IntegrityFinding[] = [];
+  const { changes, unreadable } = loadPlanChanges(root);
+  const waiting = changes.filter((c) => c.status === 'proposed').length;
+  if (waiting) {
+    const message = `${waiting} plan changes wait for review: nativ review`;
+    findings.push({ id: 'plan-changes', status: 'info', category: 'plans', message });
+  }
+  if (unreadable) {
+    findings.push({
+      id: 'plan-changes:unreadable',
+      status: 'warn',
+      category: 'plans',
+      message: '.ai/plan_changes.json cannot be read, so proposed plan changes cannot be reviewed. '
+        + 'Fix the JSON or move the file.',
+    });
+  }
+  return findings;
+}
+
 function checkDesignProfile(specs: string | null): IntegrityFinding[] {
   if (specs === null || /^##\s+Design Profile\b/m.test(specs)) return [];
   return [{
@@ -200,7 +233,7 @@ function checkDesignProfile(specs: string | null): IntegrityFinding[] {
 function checkTasteBundle(root: string, templatesDir: string): IntegrityFinding[] {
   const mk = (message: string): IntegrityFinding[] =>
     [{ id: 'design:taste-bundle', status: 'info', category: 'specs', message }];
-  const dir = path.join(root, '.ai', 'design', 'taste');
+  const dir = path.join(statePath(resolveState(root), 'designDir'), 'taste');
   if (!fs.existsSync(dir)) {
     return mk('The design bundle .ai/design/taste/ is missing. Run `nativ update` to install it.');
   }
@@ -215,32 +248,8 @@ function checkTasteBundle(root: string, templatesDir: string): IntegrityFinding[
 }
 
 function checkUiSpecs(root: string, templatesDir: string): IntegrityFinding[] {
-  const specs = readText(path.join(root, '.ai', 'ui_specs.md'));
+  const specs = readText(statePath(resolveState(root), 'uiSpecs'));
   return [...checkDesignProfile(specs), ...checkTasteBundle(root, templatesDir)];
-}
-
-function checkCodeStyle(root: string): IntegrityFinding[] {
-  const mk = (id: string, status: CheckStatus, message: string): IntegrityFinding[] =>
-    [{ id: `style:${id}`, status, category: 'style', message }];
-  const { file, unreadable, problems } = loadCodeStyle(root);
-  if (unreadable) {
-    return mk('invalid', 'warn', `.ai/code_style.json cannot be used (${problems[0]}). `
-      + 'Fix it or run `nativ style scan` again.');
-  }
-  if (!file) return [];
-  const findings: IntegrityFinding[] = [];
-  const age = styleStaleness(root, file);
-  if (age?.stale) {
-    const why = age.gone ? 'its scanned commit is no longer in history' : `it is ${age.behind} commits behind HEAD`;
-    findings.push(...mk('stale', 'info', `The code style scan is stale: ${why}. Run \`nativ style scan\`.`));
-  }
-  const pending = file.decisions.filter((d) => d.status === 'pending');
-  if (pending.length) {
-    const rules = pending.map((d) => d.rule).join(', ');
-    findings.push(...mk('pending', 'info', `${pending.length} code style decisions are pending (${rules}): `
-      + 'nativ style decide <rule> --follow nativ|codebase'));
-  }
-  return findings;
 }
 
 export function checkHarnessIntegrity(root: string, options: { templatesDir?: string } = {}): IntegrityFinding[] {
@@ -250,12 +259,91 @@ export function checkHarnessIntegrity(root: string, options: { templatesDir?: st
     ...checkMissingRoleGuides(root),
     ...checkEditedRoleGuides(root, options.templatesDir ?? getTemplatesDir()),
     ...checkLearnings(root),
+    ...checkPlanChanges(root),
     ...checkUiSpecs(root, options.templatesDir ?? getTemplatesDir()),
-    ...checkCodeStyle(root),
   ];
   if (!findings.some((f) => f.category === 'guardrail' || f.category === 'secret')) {
     const message = 'No guardrail overrides and no secrets in files agents read';
     findings.unshift({ id: 'integrity', status: 'ok', category: 'guardrail', message });
+  }
+  return findings;
+}
+
+type HookGroups = Record<string, { kind: string }[]>;
+
+interface CliHookSpec {
+  name: string;
+  label: string;
+  file: string;
+  wanted: HookGroups;
+  /** Plain sentence shown after the hook kinds, when the CLI needs one more step. */
+  note?: string;
+}
+
+function commandsOf(groups: unknown): string[] {
+  if (!Array.isArray(groups)) return [];
+  const list = groups.flatMap((g) => (g && Array.isArray(g.hooks) ? g.hooks : []));
+  return list.map((h) => (h && typeof h.command === 'string' ? h.command : ''));
+}
+
+function missingHookKinds(file: string, wanted: HookGroups): string[] | null {
+  let json: { hooks?: Record<string, unknown> };
+  try {
+    json = parseJsonLoose(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+  const missing = new Set<string>();
+  for (const [event, wants] of Object.entries(wanted)) {
+    const commands = commandsOf(json.hooks?.[event]);
+    for (const { kind } of wants) {
+      if (!commands.some((c) => new RegExp(`hook ${kind}\\b`).test(c))) missing.add(kind);
+    }
+  }
+  return [...missing];
+}
+
+function cliHookFinding(root: string, spec: CliHookSpec): IntegrityFinding {
+  const id = `hooks:${spec.name}`;
+  const base = { id, category: 'hooks' as const };
+  const missing = missingHookKinds(path.join(root, spec.file), spec.wanted);
+  if (missing === null) {
+    const fix = `Run \`nativ update --cli ${spec.name}\`.`;
+    return { ...base, status: 'warn', message: `${spec.label}: ${spec.file} is missing or unreadable. ${fix}` };
+  }
+  if (missing.length) {
+    const fix = `Run \`nativ update --cli ${spec.name}\` to add them.`;
+    return { ...base, status: 'warn', message: `${spec.label}: nativ hooks missing (${missing.join(', ')}). ${fix}` };
+  }
+  const kinds = [...new Set(Object.values(spec.wanted).flatMap((w) => w.map((x) => x.kind)))];
+  return { ...base, status: 'ok', message: `${spec.label}: nativ hooks present (${kinds.join(', ')})` };
+}
+
+/** Per installed CLI: each nativ hook kind in its config file, plus the extra step some CLIs need. */
+export function checkCliHooks(root: string, hasBinary: (name: string) => boolean): IntegrityFinding[] {
+  const desired = buildDesiredConfig(resolveCliInvocation({ hasBinary }));
+  const specs: CliHookSpec[] = [
+    { name: 'claude', label: 'Claude Code', file: '.claude/settings.json', wanted: nativHookGroups(desired) },
+    { name: 'gemini', label: 'Gemini CLI', file: '.gemini/settings.json', wanted: geminiHookGroups(desired) },
+    { name: 'codex', label: 'Codex CLI', file: '.codex/hooks.json', wanted: codexHookGroups(desired) },
+  ];
+  const findings: IntegrityFinding[] = [];
+  for (const spec of specs) {
+    const binary = spec.name === 'claude' ? 'claude' : SETUP_CLI_BINARIES[spec.name];
+    if (!hasBinary(binary)) {
+      const message = `${spec.label} is not installed, so its hooks were skipped`;
+      findings.push({ id: `hooks:${spec.name}`, category: 'hooks', status: 'info', message });
+      continue;
+    }
+    findings.push(cliHookFinding(root, spec));
+  }
+  if (hasBinary(SETUP_CLI_BINARIES.codex)) {
+    const message = "Codex ignores this project's hooks until you trust it: run codex, type /hooks and choose Trust.";
+    findings.push({ id: 'hooks:codex-trust', category: 'hooks', status: 'info', message });
+  }
+  if (hasBinary(SETUP_CLI_BINARIES.gemini)) {
+    const message = 'Gemini documents no hooks-on switch, so nativ cannot check that Gemini runs its hooks.';
+    findings.push({ id: 'hooks:gemini-enabled', category: 'hooks', status: 'info', message });
   }
   return findings;
 }

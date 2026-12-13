@@ -1,22 +1,15 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
 import pc from 'picocolors';
-import { verifyBatch, BatchVerificationResult } from '../core/verifier.js';
+import type { BatchVerificationResult } from '../core/verifier.js';
+import { verifyTasks, compactBatch } from '../modules/app/index.js';
 import { loadPlan } from '../core/lock-manager.js';
 import { evaluateSkip } from '../core/verifier/skip-policy.js';
 import { resolveActiveProfileSettings } from '../core/profiles.js';
 import { digestFailure } from '../core/verifier/output-digest.js';
+import { parseIsolation } from '../modules/gate/index.js';
 
-/** Passing runs need no output; failing ones get a digest and the path to the full log. */
-function compactBatch(batch: BatchVerificationResult, root: string) {
-  return {
-    ...batch,
-    tasks: batch.tasks.map((t) => {
-      if (t.result.success) return { ...t, result: { ...t.result, stdout: '', stderr: '' } };
-      const { stdout, stderr, logFile } = digestFailure(root, t.taskId, t.result);
-      return { ...t, result: { ...t.result, stdout, stderr, logFile } };
-    }),
-  };
-}
+export { parseIsolation };
 
 export interface VerifyOptions {
   all?: boolean;
@@ -27,27 +20,13 @@ export interface VerifyOptions {
   clean?: boolean;
 }
 
-/** Reads --isolation / --clean; undefined means use the profile. */
-export function parseIsolation(o: { isolation?: string; clean?: boolean }): 'none' | 'clean' | undefined {
-  const v = o.clean ? 'clean' : o.isolation;
-  if (v === undefined) return undefined;
-  if (v !== 'none' && v !== 'clean') throw new Error(`--isolation must be none or clean, got "${v}"`);
-  return v;
-}
-
 export async function runVerify(
   taskId?: string,
   targetDirArg?: string,
   options: VerifyOptions = {}
 ): Promise<BatchVerificationResult> {
   const targetDir = path.resolve(targetDirArg || process.cwd());
-  const batch = await verifyBatch(targetDir, {
-    taskId,
-    milestoneId: options.milestone,
-    all: options.all,
-    timeout: options.timeout,
-    isolation: parseIsolation(options),
-  });
+  const batch = await verifyTasks({ root: targetDir, taskId, ...options });
 
   if (options.json) {
     console.log(JSON.stringify(compactBatch(batch, targetDir)));
@@ -66,7 +45,7 @@ export async function runVerify(
   }
 
   const skipMode = resolveActiveProfileSettings(targetDir).skippedCheck;
-  const plan = loadPlan(path.join(targetDir, '.ai', 'master_plan.json'), { silent: true });
+  const plan = loadPlan(statePath(resolveState(targetDir), 'plan'), { silent: true });
   const planTasks = plan?.milestones.flatMap((m) => m.tasks) ?? [];
   for (const t of batch.tasks) {
     const elapsed = (t.result.durationMs / 1000).toFixed(2);

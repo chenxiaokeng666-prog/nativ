@@ -1,0 +1,106 @@
+// One resolver for state locations. Legacy mode only: .ai/, .nativ/ and .worktrees.
+import path from 'node:path';
+import fs from 'node:fs';
+import { resolveGitMainRoot, resolveMainRoot } from '../../core/root-resolver.js';
+import { readProjectId } from './project-id.js';
+import { checkProject } from './project-registry.js';
+import { canonicalPath } from './canonical-path.js';
+import { resolveStateHome } from './state-home.js';
+import { LEGACY_DIRS, STATE_NAMES, type StateKind, type StateName } from './state-names.js';
+
+export interface StateLocation {
+  mode: 'legacy' | 'external';
+  projectRoot: string;
+  projectId: string | null;
+  stateDir: string;
+  settingsDir: string;
+  worktreesDir: string;
+}
+
+export interface ResolveOptions {
+  home?: string; // the nativ home; defaults to resolveStateHome()
+}
+
+function hasInTreeState(root: string): boolean {
+  return [LEGACY_DIRS.state, LEGACY_DIRS.settings].some((dir) => fs.existsSync(path.join(root, dir)));
+}
+
+// External mode needs a registered id for this exact checkout; otherwise null.
+function resolveExternal(startDir: string | undefined, home?: string): StateLocation | null {
+  const root = resolveGitMainRoot(startDir);
+  if (!root) return null;
+  const id = readProjectId(root);
+  if (!id) return null;
+  const nativHome = home ?? resolveStateHome();
+  if (checkProject(nativHome, id, root).status !== 'same') return null;
+  const stateDir = path.join(nativHome, 'projects', id);
+  return {
+    mode: 'external',
+    projectRoot: root,
+    projectId: id,
+    stateDir,
+    settingsDir: path.join(stateDir, 'local'),
+    worktreesDir: path.join(nativHome, 'worktrees', id),
+  };
+}
+
+export function resolveState(startDir?: string, options: ResolveOptions = {}): StateLocation {
+  const projectRoot = resolveMainRoot(startDir);
+  if (!hasInTreeState(projectRoot)) {
+    const external = resolveExternal(startDir, options.home);
+    if (external) return external;
+  }
+  return {
+    mode: 'legacy',
+    projectRoot,
+    projectId: null,
+    stateDir: path.join(projectRoot, LEGACY_DIRS.state),
+    settingsDir: path.join(projectRoot, LEGACY_DIRS.settings),
+    worktreesDir: path.join(projectRoot, LEGACY_DIRS.worktrees),
+  };
+}
+
+export function statePath(loc: StateLocation, name: StateName): string {
+  const entry = STATE_NAMES[name];
+  const base = entry.root === 'state' ? loc.stateDir : loc.settingsDir;
+  return path.join(base, entry.rel);
+}
+
+function isUnder(parent: string, child: string): boolean {
+  const rel = path.relative(parent, child);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+// Kind of the state file at absPath, or null when it is not state.
+export function isStatePath(loc: StateLocation, absPath: string): StateKind | null {
+  const target = canonicalPath(absPath);
+  if (path.basename(target).endsWith('.local.json') && isUnder(canonicalPath(loc.settingsDir), target)) {
+    return 'secret';
+  }
+  let best: { kind: StateKind; len: number } | null = null;
+  for (const name of Object.keys(STATE_NAMES) as StateName[]) {
+    if (name === 'localSettings') continue;
+    const entry = STATE_NAMES[name];
+    const full = canonicalPath(statePath(loc, name));
+    const hit = entry.isDir ? isUnder(full, target) || target === full : target === full;
+    if (hit && (!best || full.length > best.len)) best = { kind: entry.kind, len: full.length };
+  }
+  return best ? best.kind : null;
+}
+
+// Worktree folder of a task; the same shape in both layouts.
+export function worktreeDirFor(loc: StateLocation, taskId: string): string {
+  return path.join(loc.worktreesDir, `task-${taskId}`);
+}
+
+// Task id of a path inside a task worktree, or null when it is not in one.
+export function taskOfWorktree(loc: StateLocation, absPath: string): string | null {
+  const resolved = path.resolve(absPath);
+  const rel = path.relative(canonicalPath(loc.worktreesDir), canonicalPath(resolved));
+  if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  // Count from the end so the id keeps the case of the input path.
+  const depth = rel.split(path.sep).length;
+  const parts = resolved.split(path.sep);
+  const first = parts[parts.length - depth];
+  return first.startsWith('task-') && first.length > 5 ? first.slice(5) : null;
+}

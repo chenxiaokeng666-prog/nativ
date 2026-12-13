@@ -1,0 +1,195 @@
+// v1 activity event schema; see .ai/design/studio-activity.md#event-schema.
+export const EVENT_LOG_VERSION = 1;
+
+export type EventSource = 'hook' | 'runner' | 'cli' | 'queue';
+
+export interface EventLane {
+  id: string;
+  session?: string;
+  agent?: string;
+  agentType?: string;
+  role?: string;
+  helperOf?: string;
+  model?: string;
+  provider?: string;
+  effort?: string;
+  runId?: string;
+}
+
+export interface EventTaskRef {
+  id: string;
+  via: 'worktree' | 'env' | 'command';
+}
+
+export interface TokenCounts {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheCreation: number;
+}
+
+export interface ToolData {
+  name: string;
+  path?: string;
+  outside?: true;
+  program?: string;
+  nativ?: string;
+  taskId?: string;
+  useId?: string;
+  added?: number;
+  removed?: number;
+  ok: boolean;
+  spawn?: { agentType: string; model?: string };
+}
+
+export interface AgentData {
+  phase: 'start' | 'stop';
+  tokens?: TokenCounts;
+  models?: string[];
+}
+
+export type RunReason =
+  | 'timeout'
+  | 'idle'
+  | 'exit_nonzero'
+  | 'verify_failed'
+  | 'merge_failed'
+  | 'aborted'
+  | 'spawn_failed'
+  | 'worktree_failed'
+  | 'usage_limit'
+  | 'host_exit';
+
+export interface RunData {
+  runId: string;
+  status: string;
+  engine: string;
+  model?: string;
+  exitCode?: number;
+  reason?: RunReason;
+}
+
+export interface TaskData {
+  action: 'start' | 'complete' | 'block' | 'reclaim' | 'escalate' | 'next';
+  by?: string;
+  escalationType?: string;
+  learningsDelivered?: string[];
+}
+
+export interface VerifyData {
+  pass: boolean;
+  durationMs: number;
+  failedPhase?: string;
+  exitCode?: number;
+  skipped?: boolean;
+  cause?: 'timeout';
+  filesHash?: string;
+  lines?: number;
+  codes?: string[];
+  shape?: { issues: number; byKind: Record<string, number> };
+}
+
+export interface ViolationData {
+  rule: string;
+  mode: string;
+  tool: string;
+  path: string;
+  useId?: string;
+}
+
+export type FindingKind =
+  | 'defect'
+  | 'missed-criteria'
+  | 'contract'
+  | 'test-gap'
+  | 'security'
+  | 'style';
+
+export interface FindingData {
+  id: string;
+  kind: FindingKind;
+  severity: 'high' | 'medium' | 'low';
+  path?: string;
+}
+
+export interface DecisionData {
+  action: 'decide' | 'hold' | 'undo';
+  kind: string;
+  ref: string;
+  verdict?: string;
+  deciderKind: string;
+  deciderRole?: string;
+  model?: string;
+}
+
+export interface QueueData {
+  action: string;
+  milestoneId?: string;
+  taskId?: string;
+  runId?: string;
+  state?: string;
+  resumeAt?: string;
+  verdict?: string;
+  findings?: { high: number; medium: number; low: number };
+  count?: number;
+}
+
+export interface LimitData {
+  runId?: string;
+  from: 'run' | 'probe' | 'review' | 'check';
+  resumeAt?: string;
+  parsed: boolean;
+}
+
+export interface UsageData {
+  runId?: string;
+  model: string;
+  turns: number;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheCreation: number;
+  costUsd?: number;
+}
+
+export interface OwnerData {
+  messageId: string;
+  via: string;
+  step: number;
+}
+
+export interface AttemptData {
+  phase: 'start' | 'finish';
+}
+
+export interface WaitData {
+  what: 'question' | 'decision';
+  phase: 'open' | 'close';
+  ref: string;
+}
+
+interface EventBase {
+  v: typeof EVENT_LOG_VERSION;
+  at: string;
+  src: EventSource;
+  lane: EventLane;
+  task?: EventTaskRef;
+}
+
+export type ActivityEvent =
+  | (EventBase & { kind: 'tool'; data: ToolData })
+  | (EventBase & { kind: 'agent'; data: AgentData })
+  | (EventBase & { kind: 'run'; data: RunData })
+  | (EventBase & { kind: 'task'; data: TaskData })
+  | (EventBase & { kind: 'verify'; data: VerifyData })
+  | (EventBase & { kind: 'violation'; data: ViolationData })
+  | (EventBase & { kind: 'usage'; data: UsageData })
+  | (EventBase & { kind: 'decision'; data: DecisionData })
+  | (EventBase & { kind: 'queue'; data: QueueData })
+  | (EventBase & { kind: 'limit'; data: LimitData })
+  | (EventBase & { kind: 'finding'; data: FindingData })
+  | (EventBase & { kind: 'owner'; data: OwnerData })
+  | (EventBase & { kind: 'attempt'; data: AttemptData })
+  | (EventBase & { kind: 'wait'; data: WaitData });
+
+export type EventKind = ActivityEvent['kind'];

@@ -38,13 +38,13 @@ export const paletteScript = String.raw`  // ─── Command palette ───
     if (!it) return;
     pal.opener = null;
     closePalette();
+    if (it.command) { it.command.run(); return; }
     if (it.page) { Studio.go(it.page.id); return; }
     Studio.state.milestoneId = it.task.milestoneId;
     openDetail(it.task.id);
     repaintFor(null);
   }
 
-  $('btn-find').addEventListener('click', openPalette);
   $('pal').addEventListener('click', function (e) {
     var li = e.target.closest('li[data-i]');
     if (li) { pickPalette(Number(li.getAttribute('data-i'))); return; }

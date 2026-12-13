@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { buildDesiredConfig, isObject } from './config-merger.js';
+import { buildDesiredConfig, isObject, nativHookGroups, WantedHook } from './config-merger.js';
 import type { DesiredClaudeConfig, Json } from './config-merger.js';
+import { codexHookGroups } from './codex-hooks.js';
+import { ANTIGRAVITY_HOOK_KEY, onlyNativAntigravity } from './antigravity-hooks.js';
+import { LEGACY_DIRS, legacyRelPath } from '../../modules/state/index.js';
 import { AGENT_FILES, MCP_SERVER_NAME, managedState } from './types.js';
 
 export const BLOCK_START = '# >>> nativ (managed) >>>';
@@ -12,12 +15,14 @@ export type GitVisibility = 'hidden' | 'shared';
 
 /** Secret and machine-local paths: ignored even when the team shares nativ's files. */
 export const SHARED_PATHS = [
-  '/.nativ/*.local.json',
-  '/.nativ/logs/',
-  '/.nativ/*.log',
-  '/.nativ/notify-state.json',
-  '/.nativ/runs/',
-  '/.worktrees/',
+  `/${legacyRelPath('localSettings')}`,
+  `/${legacyRelPath('logsDir')}/`,
+  `/${LEGACY_DIRS.settings}/*.log`,
+  `/${legacyRelPath('notifyState')}`,
+  `/${legacyRelPath('runsDir')}/`,
+  `/${legacyRelPath('eventsDir')}/`,
+  `/${legacyRelPath('scorecard')}`,
+  `/${LEGACY_DIRS.worktrees}/`,
 ] as const;
 
 const read = (root: string, rel: string): string | null => {
@@ -80,7 +85,7 @@ function clisFromHooks(hooks: unknown): string[] {
   for (const groups of Object.values(hooks)) {
     for (const g of Array.isArray(groups) ? groups : []) {
       for (const h of isObject(g) && Array.isArray(g.hooks) ? g.hooks : []) {
-        const m = isObject(h) ? /^(.+) hook (check|context)$/.exec(String(h.command)) : null;
+        const m = isObject(h) ? /^(.+) hook (check|context|event)( --cli claude)?$/.exec(String(h.command)) : null;
         if (m) found.add(m[1]);
       }
     }
@@ -95,15 +100,28 @@ function desiredFor(cli: string): DesiredClaudeConfig {
   return JSON.parse(text.split(mark).join(JSON.stringify(cli).slice(1, -1))) as DesiredClaudeConfig;
 }
 
+// Every matcher an earlier nativ release wrote, per event.
+const W = 'Write|Edit|MultiEdit|NotebookEdit';
+const OLD_MATCHERS: Record<string, string[]> = {
+  PreToolUse: [W, `${W}|Agent|Task`, `${W}|Bash|Agent|Task`],
+  PostToolUse: [`${W}|Bash|Agent|Task|mcp__nativ__.*`],
+};
+
 function ownedHooks(hooks: unknown, wants: DesiredClaudeConfig[]): boolean {
   if (!isObject(hooks)) return false;
   const groupOk = (event: string, g: unknown): boolean => wants.some((want) => {
-    const w = event === 'PreToolUse' ? want.preToolUse : event === 'SessionStart' ? want.sessionStart : null;
-    const hook = w && { type: 'command', command: w.command, timeout: w.timeout };
-    return w !== null && sameJson(g, { matcher: w.matcher, hooks: [hook] });
+    return (nativHookGroups(want)[event] ?? []).some((w) => wantedOwns(event, w, g));
   });
   return Object.entries(hooks).every(([event, groups]) =>
     Array.isArray(groups) && groups.every((g) => groupOk(event, g)));
+}
+
+function wantedOwns(event: string, w: WantedHook, g: unknown): boolean {
+  const hook = { type: 'command', command: w.command, timeout: w.timeout };
+  // Activity hooks count as nativ's with or without the async flag.
+  const hooks = w.kind === 'event' ? [hook, { ...hook, async: true }] : [hook];
+  const matchers = [w.matcher, ...(OLD_MATCHERS[event] ?? [])];
+  return matchers.some((matcher) => hooks.some((h) => sameJson(g, { matcher, hooks: [h] })));
 }
 
 // Setup unions entries, so a file may hold those of an older invocation too.
@@ -129,10 +147,46 @@ function onlyNativSettings(root: string): boolean {
   return enabled === undefined || (Array.isArray(enabled) && enabled.every((s) => s === MCP_SERVER_NAME));
 }
 
+/** CLI strings found in nativ's Codex hook commands; `nativ` is always a candidate. */
+function codexClis(hooks: unknown): string[] {
+  const found = new Set<string>(['nativ']);
+  const re = /^(.+) hook (check|context|event|inbox) --cli codex$/;
+  for (const groups of Object.values(isObject(hooks) ? hooks : {})) {
+    for (const g of Array.isArray(groups) ? groups : []) {
+      for (const h of isObject(g) && Array.isArray(g.hooks) ? g.hooks : []) {
+        const m = isObject(h) ? re.exec(String(h.command)) : null;
+        if (m) found.add(m[1]);
+      }
+    }
+  }
+  return [...found];
+}
+
+/** True when .codex/hooks.json holds only nativ's own hook entries. */
+function onlyNativCodexHooks(root: string): boolean {
+  const json = parseObject(read(root, '.codex/hooks.json'));
+  if (!json || Object.keys(json).some((k) => k !== 'hooks') || !isObject(json.hooks)) return false;
+  const wants = codexClis(json.hooks).map(desiredFor);
+  const owned = (event: string, g: unknown): boolean => wants.some((want) =>
+    (codexHookGroups(want)[event] ?? []).some((w) => wantedOwns(event, w, g)));
+  return Object.entries(json.hooks).every(([event, groups]) =>
+    Array.isArray(groups) && groups.every((g) => owned(event, g)));
+}
+
+/** True when .agents/hooks.json holds only nativ's own hook entry. */
+function onlyNativAgentsHooks(root: string): boolean {
+  const json = parseObject(read(root, '.agents/hooks.json'));
+  const entry = json?.[ANTIGRAVITY_HOOK_KEY];
+  const re = /^(.+) hook context --cli antigravity$/;
+  const start = isObject(entry) && Array.isArray(entry.SessionStart) ? entry.SessionStart[0] : null;
+  const m = isObject(start) ? re.exec(String(start.command)) : null;
+  return m !== null && onlyNativAntigravity(json, desiredFor(m[1]));
+}
+
 /** Root-anchored paths nativ generated in this project, per the git-visibility choice. */
 export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hidden'): string[] {
   if (visibility === 'shared') return [...SHARED_PATHS];
-  const paths = ['/.ai/', '/.nativ/', '/.worktrees/'];
+  const paths = [LEGACY_DIRS.state, LEGACY_DIRS.settings, LEGACY_DIRS.worktrees].map((d) => `/${d}/`);
   for (const file of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']) {
     if (isNativOwnedFile(read(root, file), true)) paths.push(`/${file}`);
   }
@@ -142,6 +196,8 @@ export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hi
   }
   if (onlyNativMcp(root)) paths.push('/.mcp.json');
   if (onlyNativSettings(root)) paths.push('/.claude/settings.json');
+  if (onlyNativCodexHooks(root)) paths.push('/.codex/hooks.json');
+  if (onlyNativAgentsHooks(root)) paths.push('/.agents/hooks.json');
   return paths;
 }
 
@@ -181,4 +237,18 @@ export function trackedNativPaths(root: string, paths: string[]): TrackedResult 
   const tracked = specs.filter((s) => files.some((f) => f === s || f.startsWith(s.endsWith('/') ? s : `${s}/`)));
   if (!tracked.length) return none;
   return { tracked, command: `git rm --cached -r -- ${tracked.join(' ')}` };
+}
+
+/** Removes only the managed block, found by its markers; every other line stays as it was. */
+export function removeBlock(existing: string): string {
+  const start = existing.indexOf(BLOCK_START);
+  const endAt = start === -1 ? -1 : existing.indexOf(BLOCK_END, start);
+  if (endAt === -1) return existing;
+  const eol = existing.includes('\r\n') ? '\r\n' : '\n';
+  let before = existing.slice(0, start);
+  let after = existing.slice(endAt + BLOCK_END.length);
+  if (after.startsWith(eol)) after = after.slice(eol.length);
+  // Setup left one blank line before the block; take it away with the block.
+  if (before.endsWith(eol + eol)) before = before.slice(0, -eol.length);
+  return before + after;
 }

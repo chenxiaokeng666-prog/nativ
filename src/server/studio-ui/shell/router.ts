@@ -1,5 +1,20 @@
+import { jsStr, movedHashes } from '../pages/index.js';
+
+const movedEntries = Object.entries(movedHashes).map(([from, to]) => `${from}: ${jsStr(to)}`);
+const movedJs = `{\n    ${movedEntries.join(', ')}\n  }`;
+
 // Routing, shell-wide click handling, theme toggle and live timers.
 export const routerScript = String.raw`  // ─── Router and shell-wide events ──────────────────────────────────────────
+  // Old hashes land on their new screen once it exists, else on Home.
+  var MOVED_HASHES = ${movedJs};
+  var baseResolve = Studio.resolveHash;
+  Studio.resolveHash = function (hash, ids) {
+    var h = String(hash || '').replace(/^#/, '');
+    var target = MOVED_HASHES[h];
+    if (!target || ids.indexOf(h) !== -1) return baseResolve(hash, ids);
+    return ids.indexOf(target) !== -1 ? target : 'home';
+  };
+
   function pageIds() { return Studio.order.map(function (p) { return p.id; }); }
 
   function setView(view) {
@@ -7,9 +22,9 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
     Studio.order.forEach(function (p) {
       var el = $('panel-' + p.id);
       if (el) el.hidden = p.id !== view;
-      if (p.id === view) $('crumb-view').textContent = p.label;
     });
-    if (location.hash !== '#' + view && window.history && history.replaceState) history.replaceState(null, '', '#' + view);
+    var stale = location.hash !== '#' + view;
+    if (stale && window.history && history.replaceState) history.replaceState(null, '', '#' + view);
     paintChrome();
     var def = Studio.pages[view];
     if (def && def.onShow) def.onShow();
@@ -21,7 +36,7 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
     if (!Studio.pages[view]) return;
     var S = Studio.state;
     if (!opts.keepDetail) closeDetail(true);
-    if (opts.milestoneId) S.milestoneId = opts.milestoneId;
+    if (opts.milestoneId) { S.milestoneId = opts.milestoneId; Studio.tasksAll = false; }
     S.focusTaskId = opts.focusTaskId || null;
     setView(view);
     if (opts.scroll !== false) window.scrollTo(0, 0);
@@ -55,11 +70,14 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
   $('side-nav').addEventListener('click', function (e) {
     var go = e.target.closest('[data-go]');
     if (go) Studio.go(go.getAttribute('data-go'));
+    if (e.target.closest('[data-customize]')) Studio.go('customize');
   });
 
   $('main').addEventListener('change', function (e) {
     if (!e.target.hasAttribute || !e.target.hasAttribute('data-ms-select')) return;
-    Studio.state.milestoneId = e.target.value;
+    // "All active" is a Tasks Board view only; it never reaches the shared milestone.
+    Studio.tasksAll = e.target.value === 'all-active';
+    if (!Studio.tasksAll) Studio.state.milestoneId = e.target.value;
     Studio.state.focusTaskId = null;
     repaintFor(null);
   });
@@ -73,12 +91,17 @@ export const routerScript = String.raw`  // ─── Router and shell-wide even
     document.documentElement.setAttribute('data-theme', theme);
     try { localStorage.setItem('nativ-studio:theme', theme); } catch (e) { /* private mode */ }
   }
-  $('btn-theme').addEventListener('click', function () {
-    var root = document.documentElement;
-    var dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
-    var cur = root.getAttribute('data-theme') || (dark ? 'dark' : 'light');
-    applyTheme(cur === 'dark' ? 'light' : 'dark');
-  });
+  // The saved value is light or dark; no saved value means the system setting.
+  Studio.theme = function () {
+    var saved = null;
+    try { saved = localStorage.getItem('nativ-studio:theme'); } catch (e) { /* private mode */ }
+    return saved === 'light' || saved === 'dark' ? saved : 'system';
+  };
+  Studio.setTheme = function (mode) {
+    if (mode !== 'system') { applyTheme(mode); return; }
+    document.documentElement.removeAttribute('data-theme');
+    try { localStorage.removeItem('nativ-studio:theme'); } catch (e) { /* private mode */ }
+  };
 
   // Live timers: any element with data-since counts up from that moment.
   setInterval(function () {

@@ -1,0 +1,253 @@
+import { withPlanLockSync } from './lock-manager.js';
+import { humanOnlyRelease } from './attempts.js';
+import { ownerHoldsTask } from './review/hard-rules.js';
+import type { Decider, Proposer } from './decider.js';
+import { indexPlan } from './plan-change-checks.js';
+import { appendDigest } from './review-digest.js';
+import { recordLedgerSuccess } from './task-ledger.js';
+import { closeEscalationsForTask } from '../governor/store.js';
+import { isSettled, settleMilestone } from './plan-status.js';
+import { CHANGE_KINDS, type ChangeKind, type MasterPlan, type MasterPlanTask } from '../scanner/types.js';
+import {
+  checkPlanChange, clean, isRefusal, MAX_COMMAND, MAX_ID, MAX_NOTES, MAX_PATH, MAX_REASON, mutateChanges, nextId,
+  planPath, readPlan, refuse,
+  unreadablePlan,
+  type PlanChange, type PlanChangeBody, type PlanChangeRefusal, type ProposePlanChangeInput,
+  type Rewire,
+} from './plan-changes.js';
+
+/** nativ · Plan edits: building and applying a change body, and the architect direct path. */
+
+export function cleanIds(ids: string[] | undefined): string[] | undefined {
+  const out = [...new Set((ids ?? []).map((i) => clean(i, MAX_ID)).filter((i): i is string => !!i))];
+  return out.length ? out : undefined;
+}
+
+function cleanPaths(paths: string[] | undefined): string[] | undefined {
+  const out = cleanPathList(paths);
+  return out.length ? out : undefined;
+}
+
+function cleanPathList(paths: string[] | undefined): string[] {
+  const fixed = (paths ?? []).map((p) => clean(p, MAX_PATH)?.replaceAll('\\', '/'));
+  return [...new Set(fixed.filter((p): p is string => !!p))];
+}
+
+const isVerifyTimeout = (ms: number) => Number.isInteger(ms) && ms >= 1_000 && ms <= 3_600_000;
+
+export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRefusal {
+  const no = (m: string) => refuse('CHANGE_REFUSED', m);
+  const add = cleanIds(input.addDependencies);
+  const remove = cleanIds(input.removeDependencies);
+  const files = cleanPaths(input.addTargetFiles);
+  const retires = input.retiresTests ? cleanPathList(input.retiresTests) : undefined;
+  const skills = input.skills ? cleanIds(input.skills) ?? [] : undefined;
+  const notes = clean(input.notes, MAX_NOTES, true);
+  const limit = input.verifyTimeoutMs;
+  if (limit !== undefined && !isVerifyTimeout(limit)) {
+    return no('The verify timeout must be a whole number of ms from 1000 to 3600000.');
+  }
+  const kind = input.changeKind;
+  if (kind !== undefined && !(CHANGE_KINDS as readonly string[]).includes(kind)) {
+    return no(`--change must be one of ${CHANGE_KINDS.join(', ')}.`);
+  }
+  const command = clean(input.verificationCommand, MAX_COMMAND + 1);
+  if (input.verificationCommand !== undefined && !command) return no('The verify command cannot be empty.');
+  if (command && command.length > MAX_COMMAND) return no(`The verify command is over ${MAX_COMMAND} characters.`);
+  if (input.drop) {
+    const others = add || remove || files || retires || skills || notes !== undefined || limit !== undefined
+      || command || kind || input.release;
+    if (others) return no('--drop excludes every other change option.');
+    const reason = clean(input.drop.reason, MAX_REASON);
+    if (!reason) return no('A drop needs a reason.');
+    const replacedBy = clean(input.drop.replacedBy, MAX_ID);
+    return { drop: { reason, ...(replacedBy ? { replacedBy } : {}) } };
+  }
+  const body: PlanChangeBody = {
+    ...(add ? { addDependencies: add } : {}),
+    ...(remove ? { removeDependencies: remove } : {}),
+    ...(files ? { addTargetFiles: files } : {}),
+    ...(retires ? { retiresTests: retires } : {}),
+    ...(skills ? { skills } : {}),
+    ...(notes !== undefined ? { notes } : {}),
+    ...(limit !== undefined ? { verifyTimeoutMs: limit } : {}),
+    ...(command ? { verificationCommand: command } : {}),
+    ...(kind ? { changeKind: kind as ChangeKind } : {}),
+    ...(input.release ? { release: true as const } : {}),
+  };
+  return Object.keys(body).length ? body : no('A plan change needs at least one change.');
+}
+
+/** True when a crash left the plan changed but the record proposed. */
+export function inEffect(task: MasterPlanTask | undefined, r: PlanChange): boolean {
+  const c = r.change;
+  if (!task) return false;
+  if (c.drop) return task.status === 'dropped' && task.drop?.changeId === r.id;
+  if (c.release && task.status !== 'pending') return false;
+  if (c.notes !== undefined && task.notes !== c.notes) return false;
+  if (c.retiresTests && JSON.stringify(task.retiresTests ?? []) !== JSON.stringify(c.retiresTests)) return false;
+  if (c.skills && JSON.stringify(task.skills ?? []) !== JSON.stringify(c.skills)) return false;
+  if (c.verifyTimeoutMs !== undefined && task.verifyTimeoutMs !== c.verifyTimeoutMs) return false;
+  if (c.verificationCommand !== undefined && task.verificationCommand !== c.verificationCommand) return false;
+  if (c.changeKind !== undefined && task.changeKind !== c.changeKind) return false;
+  if (!(c.addTargetFiles ?? []).every((f) => task.targetFiles.includes(f))) return false;
+  if (!(c.addDependencies ?? []).every((d) => task.dependencies.includes(d))) return false;
+  return !(c.removeDependencies ?? []).some((d) => task.dependencies.includes(d));
+}
+
+// An empty list clears the field, so the plan never keeps a stale empty one.
+function setRetires(task: MasterPlanTask, list: string[]): void {
+  if (list.length) task.retiresTests = list;
+  else delete task.retiresTests;
+}
+
+function setSkills(task: MasterPlanTask, list: string[]): void {
+  if (list.length) task.skills = list;
+  else delete task.skills;
+}
+
+function unclaim(task: MasterPlanTask): void {
+  delete task.claimedBy;
+  delete task.claimedAt;
+}
+
+export function applyChange(plan: MasterPlan, r: PlanChange, rewired: Rewire[]): void {
+  const c = r.change;
+  const milestone = plan.milestones.find((m) => m.tasks.some((t) => t.id === r.taskId))!;
+  const task = milestone.tasks.find((t) => t.id === r.taskId)!;
+  const remove = new Set(c.removeDependencies ?? []);
+  task.dependencies = [...new Set([...task.dependencies.filter((d) => !remove.has(d)), ...(c.addDependencies ?? [])])];
+  task.targetFiles = [...new Set([...task.targetFiles, ...(c.addTargetFiles ?? [])])];
+  if (c.notes !== undefined) task.notes = c.notes;
+  if (c.retiresTests) setRetires(task, c.retiresTests);
+  if (c.skills) setSkills(task, c.skills);
+  if (c.verifyTimeoutMs !== undefined) task.verifyTimeoutMs = c.verifyTimeoutMs;
+  if (c.verificationCommand !== undefined) task.verificationCommand = c.verificationCommand;
+  if (c.changeKind !== undefined) task.changeKind = c.changeKind;
+  if (c.release) {
+    task.status = 'pending';
+    if (c.notes === undefined) task.notes = `Released by plan change ${r.id}`;
+    unclaim(task);
+  }
+  if (!c.drop) return;
+  const at = new Date().toISOString();
+  task.status = 'dropped';
+  const replacedBy = c.drop.replacedBy;
+  task.drop = { reason: c.drop.reason, ...(replacedBy ? { replacedBy } : {}), changeId: r.id, at };
+  unclaim(task);
+  const byId = new Map(plan.milestones.flatMap((m) => m.tasks.map((t) => [t.id, t] as const)));
+  for (const w of rewired) {
+    const t = byId.get(w.taskId)!;
+    t.dependencies = [...new Set(t.dependencies.map((d) => (d === w.from ? w.to : d)))];
+  }
+  if (milestone.status !== 'completed' && milestone.tasks.every(isSettled)) settleMilestone(plan, milestone);
+}
+
+
+export interface EditPlanInput {
+  taskId: string;
+  addDependencies?: string[];
+  removeDependencies?: string[];
+  setDependencies?: string[];
+  addTargetFiles?: string[];
+  retiresTests?: string[];
+  skills?: string[];
+  notes?: string;
+  verifyTimeoutMs?: number;
+  verificationCommand?: string;
+  changeKind?: string;
+  release?: boolean;
+  reason?: string;
+}
+
+// Claimed: the architect role is self-declared, so the digest says so.
+const ARCHITECT_DECIDER: Decider = {
+  kind: 'agent', role: 'architect', provider: 'cli', model: 'unknown', claimed: true,
+};
+const ARCHITECT_PARTY: Proposer = { role: 'architect', direct: true };
+
+export const ownerHeld = (id: string): string =>
+  `${id} has an escalation only the owner can decide, so ask the owner.`;
+
+function editGuard(root: string, input: EditPlanInput, task?: MasterPlanTask): string | null {
+  if (process.env.NATIV_RUN_ID) return 'A queue runner child is never the architect, so it cannot edit the plan.';
+  if (!clean(input.reason, MAX_REASON)) return 'A plan edit needs a reason.';
+  if (!task) return `No task ${input.taskId} in the plan.`;
+  const me = process.env.NATIV_AGENT_ID;
+  if (me && task.claimedBy === me) return `${task.id} is claimed by you, so you cannot edit it.`;
+  const widens = input.release || (input.addTargetFiles?.length ?? 0) > 0;
+  if (widens && ownerHoldsTask(root, task.id)) return ownerHeld(task.id);
+  if (!input.release) return null;
+  if (task.status !== 'blocked') return `${task.id} is ${task.status}, not blocked, so it cannot be released.`;
+  if (humanOnlyRelease(root, task.id)) return `${task.id} used its attempts; only a person may release it.`;
+  return null;
+}
+
+function setDepsBody(input: EditPlanInput, task: MasterPlanTask): EditPlanInput {
+  if (!input.setDependencies) return input;
+  const want = cleanIds(input.setDependencies) ?? [];
+  return {
+    ...input,
+    addDependencies: want.filter((d) => !task.dependencies.includes(d)),
+    removeDependencies: task.dependencies.filter((d) => !want.includes(d)),
+  };
+}
+
+/** Architect edit: same checks and apply as an approved change, recorded as applied in the digest. */
+export function editPlanDirect(root: string, raw: EditPlanInput): PlanChange | PlanChangeRefusal {
+  const plan = readPlan(root);
+  if (isRefusal(plan)) return plan;
+  const taskId = clean(raw.taskId, MAX_ID) ?? '';
+  const first = indexPlan(plan).live.get(taskId);
+  const guard = editGuard(root, raw, first);
+  if (guard) return refuse('CHANGE_REFUSED', guard);
+  const change = buildBody({ ...setDepsBody(raw, first!), taskId, reason: raw.reason ?? '' });
+  if (isRefusal(change)) return change;
+  const reason = clean(raw.reason, MAX_REASON)!;
+  let before: Record<string, unknown> = {};
+  const result = mutateChanges<PlanChange | PlanChangeRefusal>(root, (records) => {
+    const at = new Date().toISOString();
+    const item: PlanChange = {
+      id: nextId(records), status: 'applied', taskId, change, reason, proposer: ARCHITECT_PARTY,
+      decider: ARCHITECT_DECIDER, decidedVia: 'cli', decidedBy: 'architect', createdAt: at, decidedAt: at,
+    };
+    const out = applyEdit(root, item);
+    if (isRefusal(out)) return [out, false];
+    before = out;
+    records.push(item);
+    return [item, true];
+  });
+  if (isRefusal(result)) return result;
+  if (change.release) recordLedgerSuccess(root, taskId);
+  if (change.release) closeEscalationsForTask(root, taskId, `Closed: task released by ${result.id}`);
+  appendDigest(root, {
+    kind: 'plan_change', ref: result.id, taskId, decision: 'applied', decider: ARCHITECT_DECIDER,
+    summary: `Architect edited ${taskId}: ${reason}`, undo: { before },
+  });
+  return result;
+}
+
+/** Checks and applies under the plan lock; returns what undo restores. */
+function applyEdit(root: string, item: PlanChange): Record<string, unknown> | PlanChangeRefusal {
+  const out = withPlanLockSync(planPath(root), (plan, ctx) => {
+    const task = indexPlan(plan).live.get(item.taskId);
+    const verdict = checkPlanChange(plan, item.taskId, item.change);
+    if (typeof verdict === 'string' || !task) {
+      ctx.abort();
+      return refuse('CHANGE_REFUSED', typeof verdict === 'string' ? verdict : `No task ${item.taskId}.`);
+    }
+    const before = {
+      ...(task.notes !== undefined ? { notes: task.notes } : {}),
+      ...(task.verifyTimeoutMs !== undefined ? { verifyTimeoutMs: task.verifyTimeoutMs } : {}),
+      ...(task.retiresTests ? { retiresTests: [...task.retiresTests] } : {}),
+      ...(task.skills ? { skills: [...task.skills] } : {}),
+      ...(task.changeKind ? { changeKind: task.changeKind } : {}),
+      verificationCommand: task.verificationCommand,
+      targetFiles: [...task.targetFiles],
+      dependencies: [...task.dependencies],
+    };
+    applyChange(plan, item, verdict.rewired);
+    return before;
+  });
+  return out ?? unreadablePlan();
+}

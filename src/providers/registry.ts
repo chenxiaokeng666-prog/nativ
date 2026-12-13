@@ -1,33 +1,46 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import { writeJsonAtomicSync } from '../core/lock-manager.js';
-import { createClaudeCliProvider, DEFAULT_LIMIT_COOLDOWN_MS } from './claude-cli.js';
-import { createGeminiProvider } from './gemini.js';
+import { settingsWrite } from '../modules/settings/index.js';
+import { readProviderState, updateProviderState } from './access.js';
+import { cooldownMsFor } from '../runner/limit.js';
+import { resolveMainRoot } from '../core/root-resolver.js';
+import { loadSettings } from '../core/settings/load.js';
+import { parseSettings, type RoleSetting } from '../core/settings/schema.js';
+import { createClaudeCliProvider } from './claude-cli.js';
+import { createClaudeApiProvider } from './claude-api.js';
+import { createAntigravityCliProvider } from './antigravity-cli.js';
+import { createCodexCliProvider } from './codex-cli.js';
+import { createGeminiApiProvider } from './gemini.js';
+import { createGeminiCliProvider } from './gemini-cli.js';
+import { createOpenAiApiProvider } from './openai-api.js';
 import {
   ProviderError,
   type CompleteRequest,
   type Provider,
   type ProviderDeps,
+  type CurrentProviderId,
   type ProviderId,
   type ProviderRole,
+  normalizeProviderId,
 } from './types.js';
 
-/** Subscription login first (no key needed), then a Gemini key. Claude is the default for every role. */
-export const DEFAULT_CHAIN: readonly ProviderId[] = ['claude-cli', 'gemini'];
+/** The settings default for every role's provider (core/settings/schema). */
+const DEFAULT_ROLE_PROVIDER: CurrentProviderId = 'claude-cli';
 
-const CONFIG_FILE = path.join('.nativ', 'config.json');
-const STATE_FILE = path.join('.nativ', 'provider-state.json');
 
 export interface ProviderConfig {
-  /** Per-role provider id, or an ordered list. Unknown ids are ignored. */
-  providers?: Partial<Record<ProviderRole, ProviderId | ProviderId[]>>;
-  /** Per-provider model override, e.g. { "claude-cli": "sonnet" }. */
-  models?: Partial<Record<ProviderId, string>>;
+  /** Legacy per-role provider ids (read by settings); here only providers.fallback is read. */
+  providers?: Partial<Record<ProviderRole, string | string[]>> & { fallback?: string | string[] };
+  /** Legacy per-provider model override; settings turns it into roles.<role>.model. */
+  models?: Record<string, string>;
+  roles?: Partial<Record<ProviderRole, Partial<RoleSetting>>>;
 }
+
+/** A request that may carry the role's reasoning effort (codex-cli and antigravity-cli type it the same way). */
+export type ChainRequest = CompleteRequest & { effort?: string };
 
 export interface RegistryOptions {
   /** Explicit provider id(s); wins over config and the default chain. */
-  provider?: ProviderId | ProviderId[];
+  provider?: string | string[];
   deps?: ProviderDeps;
   /** Inline config, used instead of reading .nativ/config.json (tests, programmatic callers). */
   config?: ProviderConfig;
@@ -42,26 +55,28 @@ export interface ChainResult {
 export function createProviders(deps: ProviderDeps = {}): Record<ProviderId, Provider> {
   return {
     'claude-cli': createClaudeCliProvider(deps),
-    gemini: createGeminiProvider(deps),
-  };
+    'claude-api': createClaudeApiProvider(deps),
+    'codex-cli': createCodexCliProvider(deps),
+    'openai-api': createOpenAiApiProvider(deps),
+    'gemini-cli': createGeminiCliProvider(deps),
+    'gemini-api': createGeminiApiProvider(deps),
+    'antigravity-cli': createAntigravityCliProvider(deps),
+  } as Record<ProviderId, Provider>;
 }
 
-function isProviderId(value: unknown): value is ProviderId {
-  return typeof value === 'string' && (DEFAULT_CHAIN as readonly string[]).includes(value);
-}
-
-function toIds(value: unknown): ProviderId[] {
+function toIds(value: unknown): CurrentProviderId[] {
   const list = Array.isArray(value) ? value : value === undefined ? [] : [value];
-  return list.filter(isProviderId);
+  const ids = list.map(normalizeProviderId).filter((id): id is CurrentProviderId => id !== null);
+  return [...new Set(ids)];
+}
+
+/** An adapter is stored under its own id; the Gemini API one still uses the legacy key. */
+function findProvider(all: Partial<Record<ProviderId, Provider>>, id: CurrentProviderId): Provider | undefined {
+  return all[id] ?? (id === 'gemini-api' ? all.gemini : undefined);
 }
 
 export function loadProviderConfig(root: string): ProviderConfig {
-  try {
-    const raw = JSON.parse(fs.readFileSync(path.join(root, CONFIG_FILE), 'utf8')) as ProviderConfig;
-    return raw && typeof raw === 'object' ? raw : {};
-  } catch {
-    return {};
-  }
+  return (settingsWrite.readProjectConfig(root) ?? {}) as ProviderConfig;
 }
 
 // ─── Cooldown: a provider that reported a limit is skipped until its reset ─────────────────────────
@@ -69,17 +84,15 @@ export function loadProviderConfig(root: string): ProviderConfig {
 type CooldownState = Partial<Record<ProviderId, number>>;
 
 function readCooldowns(root: string): CooldownState {
-  try {
-    const raw = JSON.parse(fs.readFileSync(path.join(root, STATE_FILE), 'utf8')) as { cooldownUntil?: CooldownState };
-    return raw.cooldownUntil && typeof raw.cooldownUntil === 'object' ? raw.cooldownUntil : {};
-  } catch {
-    return {};
-  }
+  const until = readProviderState(root).cooldownUntil;
+  return until && typeof until === 'object' ? { ...(until as CooldownState) } : {};
 }
 
 function writeCooldowns(root: string, cooldownUntil: CooldownState): void {
   try {
-    writeJsonAtomicSync(path.join(root, STATE_FILE), { cooldownUntil });
+    updateProviderState(root, (state) => {
+      state.cooldownUntil = cooldownUntil;
+    });
   } catch {
     // Cooldown is an optimisation; failing to persist it must never fail the call.
   }
@@ -106,11 +119,28 @@ export function providerCooldownRemaining(root: string, id: ProviderId, now: num
 
 // ─── Resolution ────────────────────────────────────────────────────────────────────────────────────
 
-function orderedIds(role: ProviderRole, root: string, options: RegistryOptions): ProviderId[] {
+function roleSetting(role: ProviderRole, root: string, options: RegistryOptions): RoleSetting {
+  const settings = options.config ? parseSettings(options.config) : loadSettings(root);
+  return settings.roles[role];
+}
+
+/** An old providers.<role> list still orders the chain unless roles.<role>.provider is set. */
+function legacyProviderList(role: ProviderRole, config: ProviderConfig): string[] | undefined {
+  const list = config.providers?.[role];
+  if (!Array.isArray(list) || config.roles?.[role]?.provider !== undefined) return undefined;
+  return list;
+}
+
+/** Explicit ids win; else the role's provider, then providers.fallback. No fixed list. */
+export function orderedIds(role: ProviderRole, root: string, options: RegistryOptions): CurrentProviderId[] {
   const explicit = toIds(options.provider);
   if (explicit.length) return explicit;
-  const configured = toIds((options.config ?? loadProviderConfig(root)).providers?.[role]);
-  return configured.length ? configured : [...DEFAULT_CHAIN];
+  const config = options.config ?? loadProviderConfig(root);
+  const primary = toIds(legacyProviderList(role, config) ?? roleSetting(role, root, options).provider);
+  const fallback = toIds(config.providers?.fallback);
+  if (primary.length) return toIds([...primary, ...fallback]);
+  // Providers never switch on their own: only an explicit fallback extends the chain.
+  return toIds([DEFAULT_ROLE_PROVIDER, ...fallback]);
 }
 
 /**
@@ -121,7 +151,8 @@ export function resolveProviderChain(role: ProviderRole, root: string, options: 
   const providers = createProviders(options.deps);
   const now = options.deps?.now?.() ?? Date.now();
   return orderedIds(role, root, options)
-    .map((id) => providers[id])
+    .map((id) => findProvider(providers, id))
+    .filter((provider): provider is Provider => provider !== undefined)
     .filter((provider) => provider.hasCredentials(root) && providerCooldownRemaining(root, provider.id, now) === 0);
 }
 
@@ -143,26 +174,53 @@ export function transientBackoffMs(attempt: number, random: () => number = Math.
   return Math.round(base + base * 0.5 * random());
 }
 
+/**
+ * Model and effort per provider. The request's and the role's belong to the first provider named;
+ * any other provider gets its own legacy model or default, and no effort.
+ */
+function modelPicker(role: ProviderRole, root: string, request: ChainRequest, options: RegistryOptions) {
+  const roleSet = roleSetting(role, root, options);
+  const ownModels = (options.config ?? loadProviderConfig(root)).models ?? {};
+  const primaryId = orderedIds(role, root, options)[0];
+  const roleOwnsPrimary = primaryId === normalizeProviderId(roleSet.provider);
+  return (provider: Provider): { model: string; effort?: string } => {
+    const own = ownModels[provider.id] ?? provider.defaultModel;
+    if (normalizeProviderId(provider.id) !== primaryId) return { model: own };
+    const owned = roleOwnsPrimary ? roleSet : { model: null, effort: null };
+    return {
+      model: request.model ?? owned.model ?? own,
+      effort: request.effort ?? owned.effort ?? undefined,
+    };
+  };
+}
+
+function cooldownSettings(root: string, options: RegistryOptions): Record<string, number> {
+  const settings = options.config ? parseSettings(options.config) : loadSettings(resolveMainRoot(root));
+  return settings.limits.cooldownMinutes;
+}
+
 export async function completeWithChain(
   role: ProviderRole,
   root: string,
-  request: CompleteRequest,
+  request: ChainRequest,
   options: RegistryOptions = {},
 ): Promise<ChainResult> {
   const chain = resolveProviderChain(role, root, options);
   if (!chain.length) throw new ProviderError('NO_CREDENTIALS', 'No provider is available (no login, key or all cooling down).');
 
-  const models = (options.config ?? loadProviderConfig(root)).models ?? {};
+  const pick = modelPicker(role, root, request, options);
+  // Read before any call: an invalid setting fails here, not inside the failure handler below.
+  const cooldowns = cooldownSettings(root, options);
   const now = options.deps?.now ?? Date.now;
   let lastError: ProviderError | null = null;
 
   const sleep = options.deps?.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   for (const provider of chain) {
-    const model = request.model ?? models[provider.id] ?? provider.defaultModel;
+    const { model, effort } = pick(provider);
     for (let attempt = 0; ; attempt++) {
       try {
-        const text = await provider.complete({ ...request, model }, root);
+        const text = await provider.complete({ ...request, model, effort } as CompleteRequest, root);
         return { provider: provider.id, model, text };
       } catch (err) {
         const failure = err instanceof ProviderError ? err : new ProviderError('BAD_RESPONSE', err instanceof Error ? err.message : String(err));
@@ -171,7 +229,7 @@ export async function completeWithChain(
           await sleep(transientBackoffMs(attempt));
           continue;
         }
-        if (failure.code === 'RATE_LIMITED') setProviderCooldown(root, provider.id, failure.retryAfterMs ?? DEFAULT_LIMIT_COOLDOWN_MS, now());
+        if (failure.code === 'RATE_LIMITED') setProviderCooldown(root, provider.id, failure.retryAfterMs ?? cooldownMsFor(cooldowns, provider.id), now());
         break;
       }
     }

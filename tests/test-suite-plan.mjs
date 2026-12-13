@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {
+  SOLO_SUITES, SOLO_WHEN_REGISTERED, parseRunnerArgs, poolSize, suiteCommand,
+} from './helpers/suite-plan.mjs';
+import { SUITE_NAMES } from './run-all.mjs';
+
+const GB = 1024 ** 3;
+
+const tsx = suiteCommand({ name: 'x', runner: 'tsx', args: ['--strict'] });
+assert.equal(tsx.cmd, process.execPath);
+assert.deepEqual(tsx.args, ['--import', 'tsx', 'tests/test-x.mjs', '--strict']);
+const node = suiteCommand({ name: 'y', runner: 'node' });
+assert.deepEqual(node.args, ['tests/test-y.mjs']);
+
+for (const name of SOLO_SUITES) assert.ok(SUITE_NAMES.includes(name), name);
+assert.ok(Array.isArray(SOLO_WHEN_REGISTERED));
+
+assert.equal(poolSize({ totalMemBytes: 100 * GB, cpus: 64 }), 8);
+assert.equal(poolSize({ totalMemBytes: 0, cpus: 1 }), 1);
+assert.equal(poolSize({ totalMemBytes: 8 * GB, cpus: 16 }), 4);
+assert.equal(poolSize({ totalMemBytes: 100 * GB, cpus: 4 }), 3);
+assert.equal(poolSize({ totalMemBytes: 1 * GB, cpus: 2, requested: 5 }), 5);
+assert.equal(poolSize({ totalMemBytes: GB, cpus: 2, requested: 50 }), 8);
+
+assert.deepEqual(parseRunnerArgs([], {}), { filter: undefined, serial: false, jobs: undefined });
+assert.equal(parseRunnerArgs(['studio'], {}).filter, 'studio');
+assert.equal(parseRunnerArgs(['--serial'], {}).serial, true);
+assert.equal(parseRunnerArgs(['--jobs', '3'], {}).jobs, 3);
+assert.equal(parseRunnerArgs([], { NATIV_TEST_JOBS: '2' }).jobs, 2);
+assert.throws(() => parseRunnerArgs(['--jobs', 'x'], {}), /--jobs/);
+assert.throws(() => parseRunnerArgs(['--jobs'], {}), /--jobs/);
+assert.throws(() => parseRunnerArgs(['--jobs', '0'], {}), /--jobs/);
+console.log('suite-plan tests passed');

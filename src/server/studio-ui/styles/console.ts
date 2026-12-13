@@ -99,6 +99,8 @@ body.has-console-min main { margin-right: 56px; }
 .heal-result { margin: 0 0 10px; padding: 8px 10px; color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: var(--r-control); }
 .heal-result.is-error { color: color-mix(in srgb, var(--danger) 55%, #fff); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
 .heal-skel { height: 12px; margin: 8px 0; border-radius: 4px; background: var(--term-line); animation: blink 1.4s ease-in-out infinite; }
+.wt-block { display: flex; flex-direction: column; gap: 8px; }
+.wt-block .chips { gap: 8px; }
 @media (max-width: 768px) { .heal-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) {
   #runner-console-drawer, #runner-console-drawer * { transition: none !important; animation: none !important; }

@@ -1,38 +1,47 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { settingsWrite } from '../modules/settings/index.js';
+import { resolveState, statePath } from '../modules/state/index.js';
 import { MASK } from '../db/env-parser.js';
 import { redactSecrets } from '../core/redact.js';
 
-export const TRANSCRIPT_VERSION = 1;
+export const TRANSCRIPT_VERSION = 2;
+export const MAX_DIFF_LINES = 400;
+export const MAX_CHECK_RAW_BYTES = 64 * 1024;
 export const DEFAULT_MAX_TRANSCRIPTS = 200;
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 const DEFAULT_MAX_FIELD_CHARS = 20_000;
 const MAX_DEPTH = 8;
 const MAX_ITEMS = 200;
 const SECRET_KEY = /pass(word|wd)|pwd|secret|token|api[_-]?key|access[_-]?key|authorization/i;
-const RESERVED = ['v', 'seq', 'at', 'type'];
+const RESERVED = ['v', 'seq', 'at', 'step', 'type', 'kind'];
 
 export type TranscriptType =
   | 'run_start' | 'prompt' | 'session' | 'assistant_text' | 'thinking' | 'tool_call'
-  | 'tool_result' | 'usage' | 'note' | 'truncated' | 'run_end';
+  | 'tool_result' | 'usage' | 'note' | 'truncated' | 'run_end' | 'edit';
+
+/** The seven version 2 kinds. */
+export type TranscriptKind = 'brief' | 'say' | 'tool' | 'edit' | 'owner' | 'check' | 'status';
+export type TranscriptWriteType = TranscriptType | TranscriptKind;
+const KINDS: string[] = ['brief', 'say', 'tool', 'edit', 'owner', 'check', 'status'];
 
 export type TranscriptFields = Record<string, unknown>;
 /** An event before the writer stamps it with a version, an order number and a time. */
 export type TranscriptPart = [TranscriptType, TranscriptFields];
-export type TranscriptEvent = TranscriptFields & { v: number; seq: number; at: string; type: string };
+export type V2Part = [TranscriptKind, TranscriptFields];
+export type TranscriptEvent = TranscriptFields & { v: number; seq: number; at: string; step: number; kind: string };
 
-export const transcriptDir = (root: string): string => path.join(root, '.nativ', 'runs', 'transcripts');
+/** A root that does not exist has no transcripts; it must not resolve to a parent's folder. */
+export const transcriptDir = (root: string): string =>
+  fs.existsSync(root)
+    ? statePath(resolveState(root), 'transcriptsDir')
+    : path.join(root, 'nativ-missing-root', 'transcripts');
 export const transcriptFile = (root: string, runId: string): string =>
   path.join(transcriptDir(root), `${runId}.jsonl`);
 
 /** On unless .nativ/config.json says `"transcripts": false`; an unreadable file keeps it on. */
 export function transcriptsEnabled(root: string): boolean {
-  try {
-    const raw = JSON.parse(fs.readFileSync(path.join(root, '.nativ', 'config.json'), 'utf8'));
-    return raw?.transcripts !== false;
-  } catch {
-    return true;
-  }
+  return settingsWrite.readProjectConfig(root)?.transcripts !== false;
 }
 
 /** Keeps the start and the end of long text: errors and results usually sit at the end. */
@@ -40,6 +49,48 @@ export function clip(text: string, max: number): string {
   if (text.length <= max) return text;
   const head = Math.floor(max * 0.4);
   return `${text.slice(0, head)}\n[... ${text.length - max} characters omitted ...]\n${text.slice(-(max - head))}`;
+}
+
+const describeTarget = (input: unknown): string => {
+  if (!input || typeof input !== 'object') return '';
+  const i = input as Record<string, unknown>;
+  const pick = i.command ?? i.file_path ?? i.path ?? i.pattern ?? i.url ?? i.description;
+  return typeof pick === 'string' ? pick.split('\n')[0].slice(0, 160) : '';
+};
+
+/** Maps a version 1 event type (or a version 2 kind) onto a version 2 kind. */
+export function toV2(type: string, f: TranscriptFields): V2Part {
+  if (KINDS.includes(type)) return [type as TranscriptKind, f];
+  switch (type) {
+    case 'run_start': return ['status', { ...f, state: 'running' }];
+    case 'run_end': return ['status', { ...f, state: f.status === 'completed' ? 'done' : 'failed' }];
+    case 'prompt': return ['brief', f];
+    case 'assistant_text': return ['say', f];
+    case 'thinking': return ['say', { ...f, thinking: true }];
+    case 'session': return ['say', { ...f, text: `Session started${f.model ? ` with ${String(f.model)}` : ''}` }];
+    case 'tool_call': return ['tool', { ...f, tool: f.name, target: describeTarget(f.input) }];
+    case 'tool_result': return ['tool', { ...f, result: f.output, ok: !f.isError }];
+    case 'usage': return ['status', { ...f, state: 'running' }];
+    case 'truncated': return ['say', { text: String(f.reason ?? 'Recording stopped.'), truncated: true }];
+    default: return ['say', { ...f, text: typeof f.text === 'string' ? f.text : '' }];
+  }
+}
+
+const isEnd = (kind: string, f: TranscriptFields): boolean =>
+  kind === 'status' && (f.state === 'done' || f.state === 'failed');
+
+/** Unified diff capped at 400 lines. */
+export function capDiff(diff: string): string {
+  const lines = diff.split('\n');
+  if (lines.length <= MAX_DIFF_LINES) return diff;
+  const hidden = lines.length - MAX_DIFF_LINES;
+  return `${lines.slice(0, MAX_DIFF_LINES).join('\n')}\n[... ${hidden} more lines ...]`;
+}
+
+/** Raw check output capped at 64 KB, keeping the end where failures show. */
+export function capRaw(raw: string): string {
+  if (Buffer.byteLength(raw, 'utf8') <= MAX_CHECK_RAW_BYTES) return raw;
+  return clip(raw, MAX_CHECK_RAW_BYTES - 200);
 }
 
 interface ScrubContext {
@@ -76,6 +127,7 @@ export interface TranscriptOptions {
  */
 export class TranscriptWriter {
   private seq = 0;
+  private step = 0;
   private bytes = 0;
   private full = false;
   private closed = false;
@@ -90,33 +142,41 @@ export class TranscriptWriter {
     }
   }
 
-  write(type: TranscriptType, fields: TranscriptFields = {}): void {
+  write(type: TranscriptWriteType, fields: TranscriptFields = {}): void {
     if (this.broken || this.closed) return;
     // The closing event always lands, so a capped transcript still says how the run ended.
-    if (this.full && type !== 'run_end') return;
-    const line = this.render(type, fields);
+    const [kind, body] = toV2(type, fields);
+    const ending = isEnd(kind, body);
+    if (this.full && !ending) return;
+    const line = this.render(kind, body);
     if (line === null) return;
     const max = this.options.maxBytes ?? DEFAULT_MAX_BYTES;
-    if (type !== 'run_end' && this.bytes + Buffer.byteLength(line, 'utf8') > max) {
+    if (!ending && this.bytes + Buffer.byteLength(line, 'utf8') > max) {
       this.full = true;
-      const marker = this.render('truncated', { reason: `The transcript reached ${max} bytes.` });
+      const marker = this.render('say', { text: `The transcript reached ${max} bytes.`, truncated: true });
       if (marker) this.append(marker);
       return;
     }
     this.append(line);
-    if (type === 'run_end') this.closed = true;
+    if (ending) this.closed = true;
   }
 
   writeParts(parts: TranscriptPart[]): void {
     for (const [type, fields] of parts) this.write(type, fields);
   }
 
-  private render(type: TranscriptType, fields: TranscriptFields): string | null {
+  private render(kind: TranscriptKind, fields: TranscriptFields): string | null {
     try {
-      const ctx = { secrets: this.options.secrets ?? [], maxChars: this.options.maxFieldChars ?? DEFAULT_MAX_FIELD_CHARS };
+      const secrets = this.options.secrets ?? [];
+      const ctx = { secrets, maxChars: this.options.maxFieldChars ?? DEFAULT_MAX_FIELD_CHARS };
       const body = scrub(fields, 0, ctx) as TranscriptFields;
       for (const key of RESERVED) delete body[key];
-      return `${JSON.stringify({ v: TRANSCRIPT_VERSION, seq: ++this.seq, at: new Date().toISOString(), type, ...body })}\n`;
+      // Redaction runs before the size caps, so a cut never splits a secret into a leak.
+      if (typeof fields.diff === 'string') body.diff = capDiff(redactSecrets(fields.diff, secrets));
+      if (typeof fields.raw === 'string') body.raw = capRaw(redactSecrets(fields.raw, secrets));
+      if (kind === 'say' || (kind === 'tool' && body.result === undefined)) this.step++;
+      const head = { v: TRANSCRIPT_VERSION, seq: ++this.seq, at: new Date().toISOString(), step: this.step, kind };
+      return `${JSON.stringify({ ...head, ...body })}\n`;
     } catch {
       return null;
     }

@@ -1,0 +1,71 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { resolveState, statePath, withFileLockSync, writeJsonAtomicSync } from '../modules/state/index.js';
+
+/**
+ * The task ledger `.ai/.governor_ledger.json`: per-task failure counts and start commits.
+ * Every read-modify-write holds a file lock and replaces the file atomically.
+ */
+
+export interface LedgerEntry {
+  consecutiveFailures: number;
+  lastFailureTime: string;
+  lastRuleId?: string;
+  lastViolation?: string;
+  patchCount: number;
+  /** Consecutive failed gate runs; the gate blocks the task on the third. */
+  verifyFailures?: number;
+  /** Consecutive gate runs killed by the time limit; not counted as failures. */
+  verifyTimeouts?: number;
+  attemptsBlockedAt?: string;
+  /** Commit recorded at `nativ task start`; the test-integrity guard diffs against it. */
+  baselineRef?: string;
+  baselineRecordedAt?: string;
+}
+
+export type TaskFailureLedger = Record<string, LedgerEntry>;
+
+export function ledgerPath(targetDir: string): string {
+  return statePath(resolveState(targetDir), 'ledger');
+}
+
+function readLedgerFile(file: string): TaskFailureLedger {
+  try {
+    const raw = fs.readFileSync(file, 'utf8');
+    // The lock helpers create an empty placeholder before the first write.
+    return raw.trim() ? (JSON.parse(raw) as TaskFailureLedger) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function loadLedger(targetDir: string): TaskFailureLedger {
+  return readLedgerFile(ledgerPath(targetDir));
+}
+
+/** Locked read-modify-write of the ledger; the mutator's return value is passed through. */
+export function mutateLedger<T>(targetDir: string, mutator: (ledger: TaskFailureLedger) => T): T {
+  const file = ledgerPath(targetDir);
+  return withFileLockSync(file, () => {
+    const ledger = readLedgerFile(file);
+    const result = mutator(ledger);
+    writeJsonAtomicSync(file, ledger);
+    return result;
+  });
+}
+
+/** Resets the failure count after a pass; a ledger write error must not fail the task. */
+export function recordLedgerSuccess(targetDir: string, taskId: string): void {
+  try {
+    mutateLedger(targetDir, (ledger) => {
+      if (ledger[taskId]) ledger[taskId].consecutiveFailures = 0;
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
+/** The commit recorded when the task started, or null. */
+export function ledgerBaseline(targetDir: string, taskId: string): string | null {
+  return loadLedger(targetDir)[taskId]?.baselineRef ?? null;
+}

@@ -10,6 +10,9 @@ import type {
   FragmentedConfig,
   TemplateDetectionResult,
 } from './types.js';
+import { MASK, parseEnvContent, loadEnvFiles } from '../modules/state/index.js';
+
+export { MASK, parseEnvContent, loadEnvFiles };
 
 /**
  * Safe environment parser.
@@ -17,11 +20,6 @@ import type {
  * process. Nothing returned here for display purposes contains credentials —
  * always pass URLs through maskConnectionString() before rendering them.
  */
-
-export const MASK = '••••••••';
-
-/** Env files scanned in order; later files override earlier ones. */
-const ENV_FILES = ['.env', '.env.local', '.env.development', '.env.development.local', '.env.production', '.env.production.local'];
 
 /** Template files scanned to detect project-specific connection variables. */
 export const EXAMPLE_ENV_FILES = ['.env.example', '.env.sample', '.env.template', '.env.dist', '.env.defaults'];
@@ -62,45 +60,6 @@ export interface ResolvedConnection {
   suggestion?: string | null;
   /** True when assembled from fragmented DB_HOST/DB_DATABASE-style keys. */
   synthesized?: boolean;
-}
-
-/** Parses dotenv-formatted text into key/value pairs without touching process.env. */
-export function parseEnvContent(content: string): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const match = line.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/);
-    if (!match) continue;
-    const [, key, rest] = match;
-    let value = rest.trim();
-    const quote = value[0];
-    if ((quote === '"' || quote === "'" || quote === '`') && value.length > 1) {
-      const end = value.indexOf(quote, 1);
-      value = end === -1 ? value.slice(1) : value.slice(1, end);
-      if (quote === '"') value = value.replace(/\\n/g, '\n');
-    } else {
-      const hash = value.search(/\s#/);
-      if (hash !== -1) value = value.slice(0, hash).trim();
-    }
-    result[key] = value;
-  }
-  return result;
-}
-
-/** Loads and merges all known .env files in `cwd`. Missing/unreadable files are skipped. */
-export function loadEnvFiles(cwd: string = process.cwd()): Record<string, string> {
-  const merged: Record<string, string> = {};
-  for (const file of ENV_FILES) {
-    const full = path.join(cwd, file);
-    try {
-      if (!fs.existsSync(full)) continue;
-      Object.assign(merged, parseEnvContent(fs.readFileSync(full, 'utf8')));
-    } catch {
-      // Unreadable env file — ignore rather than surface its contents in an error.
-    }
-  }
-  return merged;
 }
 
 /** Infers the database engine from a connection URL or file path. */

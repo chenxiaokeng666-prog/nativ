@@ -1,8 +1,10 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { RuleEvaluationResult } from './types.js';
+import { resolveGitHead } from '../core/git-head.js';
+import { RuleEvaluationResult } from '../modules/governance/index.js';
 import {
   CircuitBreaker,
   type ProofCheck,
@@ -70,6 +72,8 @@ export function measureTestSuite(source: string): TestSuiteMetrics {
   };
 }
 
+export { resolveGitHead };
+
 function git(targetDir: string, args: string[]): { ok: boolean; stdout: string } {
   const res = spawnSync('git', args, {
     cwd: targetDir,
@@ -80,10 +84,28 @@ function git(targetDir: string, args: string[]): { ok: boolean; stdout: string }
   return { ok: res.status === 0, stdout: res.stdout ?? '' };
 }
 
-/** Current commit of the checkout at `targetDir`, or null outside git / before the first commit. */
-export function resolveGitHead(targetDir: string): string | null {
-  const res = git(targetDir, ['rev-parse', '--verify', 'HEAD']);
-  return res.ok ? res.stdout.trim() || null : null;
+/** Current branch of the main checkout when `targetDir` is a linked worktree, else null. */
+function mainCheckoutBranch(targetDir: string): string | null {
+  const dirs = git(targetDir, ['rev-parse', '--git-dir', '--git-common-dir']).stdout.trim().split('\n');
+  if (dirs.length < 2) return null;
+  const [gitDir, commonDir] = dirs.map((d) => path.resolve(targetDir, d.trim()));
+  if (gitDir === commonDir) return null;
+  const branch = git(path.dirname(commonDir), ['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
+  return branch && branch !== 'HEAD' ? branch : null;
+}
+
+/**
+ * Base-branch test changes brought in by a merge or fast-forward are not the task's.
+ * When the baseline leads up to the merge-base with the main checkout's branch, compare
+ * against that merge-base; the task's own commits stay visible in that diff.
+ */
+function skipMergedInChanges(targetDir: string, baseline: string): string {
+  const branch = mainCheckoutBranch(targetDir);
+  if (!branch) return baseline;
+  const base = git(targetDir, ['merge-base', 'HEAD', branch]).stdout.trim();
+  if (!base) return baseline;
+  const descends = git(targetDir, ['merge-base', '--is-ancestor', baseline, base]);
+  return descends.ok ? base : baseline;
 }
 
 /** Test files and test-named scripts referenced by `package.json` test scripts. */
@@ -103,6 +125,26 @@ function testScriptReferences(packageJson: string): { scripts: Set<string>; file
     // Unparseable package.json: nothing to compare.
   }
   return { scripts, files };
+}
+
+function normalizePath(file: string): string {
+  return file.replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+/** Test files the task names in retiresTests; empty when the plan or task cannot be read. */
+function readRetiredTests(targetDir: string, taskId: string): Set<string> {
+  try {
+    const raw = fs.readFileSync(statePath(resolveState(targetDir), 'plan'), 'utf8');
+    const plan = JSON.parse(raw);
+    const tasks: Array<{ id?: string; retiresTests?: unknown }> = (plan.milestones ?? []).flatMap(
+      (m: { tasks?: unknown[] }) => m.tasks ?? [],
+    );
+    const list = tasks.find((t) => t.id === taskId)?.retiresTests;
+    if (!Array.isArray(list)) return new Set();
+    return new Set(list.filter((p): p is string => typeof p === 'string').map(normalizePath));
+  } catch {
+    return new Set(); // strict: an unreadable plan retires nothing
+  }
 }
 
 function quoteArg(value: string): string {
@@ -129,7 +171,7 @@ export class TestIntegrityGuard {
     });
 
     try {
-      const cfgPath = path.join(targetDir, '.nativ', 'config.json');
+      const cfgPath = statePath(resolveState(targetDir), 'config');
       if (fs.existsSync(cfgPath)) {
         const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
         if (raw.testIntegrity === 'off' || raw.profile === 'prototype') {
@@ -144,13 +186,15 @@ export class TestIntegrityGuard {
 
     const recorded = CircuitBreaker.getBaseline(targetDir, taskId);
     const recordedValid = recorded ? git(targetDir, ['cat-file', '-e', `${recorded}^{commit}`]).ok : false;
-    const baseline = recordedValid ? recorded! : resolveGitHead(targetDir);
+    const startRef = recordedValid ? recorded! : resolveGitHead(targetDir);
+    const baseline = startRef ? skipMergedInChanges(targetDir, startRef) : null;
     if (!baseline) return pass('Repository has no commits yet; nothing to protect.');
 
     const diff = git(targetDir, ['diff', '--name-status', '-M', '--relative', baseline, '--']);
     if (!diff.ok) return pass(`Could not diff against ${baseline}.`, baseline, recordedValid);
 
     const findings: TestIntegrityFinding[] = [];
+    const retired = readRetiredTests(targetDir, taskId);
     const baselineSource = (file: string) => {
       const res = git(targetDir, ['show', `${baseline}:./${file}`]);
       return res.ok ? res.stdout : null;
@@ -164,6 +208,7 @@ export class TestIntegrityGuard {
       const to = paths[paths.length - 1];
 
       if (kind === 'D' && isTestFile(from)) {
+        if (retired.has(normalizePath(from))) continue;
         findings.push({ rule: 'TEST_SUITE_DELETED', path: from, detail: `Test file '${from}' was deleted.` });
         continue;
       }

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkHarnessIntegrity } from '../dist/core/harness-integrity.js';
+import { checkCodeStyle } from '../dist/core/style/style-health.js';
 import { runValidate } from '../dist/commands/validate.js';
 
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
@@ -20,7 +20,7 @@ const file = path.join(root, '.ai', 'code_style.json');
 const style = (extra = {}) => JSON.stringify({
   version: 1, project: {}, folders: {}, patterns: [], scannedAt: { commit }, decisions: [], ...extra,
 });
-const styleFindings = () => checkHarnessIntegrity(root).filter((f) => f.category === 'style');
+const styleFindings = () => checkCodeStyle(root);
 const validate = async () => {
   const log = console.log;
   let out = '';

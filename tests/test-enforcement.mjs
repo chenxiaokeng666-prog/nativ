@@ -102,9 +102,9 @@ const payload = (root, tool, filePath, extra = {}) => ({
 
 // Test 2: out-of-scope writes warn by default and say what to do instead
 {
-  const root = project();
+  const root = project({ mode: 'warn' });
   const r = checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root });
-  assert.equal(r.decision, 'warn', 'warn is the default mode');
+  assert.equal(r.decision, 'warn', 'an explicit warn key warns');
   assert.equal(r.mode, 'warn');
   assert.equal(r.rule, 'out_of_scope');
   assert.equal(r.relPath, 'src/other.ts');
@@ -131,11 +131,11 @@ const payload = (root, tool, filePath, extra = {}) => ({
 
   assert.equal(checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root, mode: 'off' }).decision, 'allow', 'an explicit mode overrides config');
   fs.writeFileSync(at(root, '.nativ', 'config.json'), JSON.stringify({ enforcement: 'off' }), 'utf8');
-  assert.equal(checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root }).decision, 'allow', 'off disables the check');
+  assert.equal(checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root }).decision, 'warn', 'a stored off reads as warn');
   fs.writeFileSync(at(root, '.nativ', 'config.json'), '{nope', 'utf8');
-  assert.equal(checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root }).mode, 'warn', 'a corrupt config falls back to warn');
+  assert.equal(checkWrite({ filePath: at(root, 'src', 'other.ts'), toolName: 'Write', cwd: root }).mode, 'block', 'a corrupt config falls back to block');
   cleanup(root);
-  console.log('✔ Test 3: block denies, off disables, a bad config falls back to warn');
+  console.log('✔ Test 3: block denies, stored off reads as warn, a bad config falls back to block');
 }
 
 // Test 4: contracts are protected from workers, open to the architect, and traversal cannot dodge it
@@ -219,6 +219,28 @@ const payload = (root, tool, filePath, extra = {}) => ({
   assert.equal(checkWrite({ filePath: at(root, 'src', 'b.ts'), toolName: 'Write', cwd: root }).decision, 'allow');
   cleanup(root);
   console.log('✔ Test 7: worktree agents are scoped to their own task');
+}
+
+// Test 7b: a worktree edit is judged by its own task whatever the status
+{
+  const root = project({
+    mode: 'block',
+    tasks: [
+      { id: 'task-a', status: 'in_progress', targetFiles: ['src/a.ts'] },
+      { id: 'task-b', status: 'completed', targetFiles: ['src/b.ts'] },
+    ],
+  });
+  const wt = at(root, '.worktrees', 'task-task-b');
+  fs.mkdirSync(path.join(wt, 'src'), { recursive: true });
+  assert.equal(checkWrite({ filePath: at(wt, 'src', 'b.ts'), toolName: 'Write', cwd: wt }).decision, 'allow');
+  const out = checkWrite({ filePath: at(wt, 'src', 'a.ts'), toolName: 'Write', cwd: wt });
+  assert.deepEqual(out.taskIds, ['task-b'], 'only its own task is named');
+  assert.ok(!out.reason.includes('task-a'), 'no other task is named');
+  const ghost = at(root, '.worktrees', 'task-task-zz');
+  const unknown = checkWrite({ filePath: at(ghost, 'src', 'b.ts'), toolName: 'Write', cwd: ghost });
+  assert.deepEqual(unknown.taskIds, ['task-zz'], 'an unknown worktree id is named');
+  cleanup(root);
+  console.log('✔ Test 7b: worktree scope uses its own task, any status');
 }
 
 // Test 8: outside the project is none of our business

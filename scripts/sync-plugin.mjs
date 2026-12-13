@@ -3,7 +3,8 @@
  * Renders the Claude Code plugin (plugin/) and its marketplace entry (.claude-plugin/marketplace.json)
  * from the same sources `nativ setup` uses, so the two can never drift apart:
  *
- *   hooks and MCP server   <- buildDesiredConfig() in dist/core/setup-assets.js
+ *   hooks                  <- nativHookGroups() in dist/core/setup/config-merger.js
+ *   MCP server             <- buildDesiredConfig() in dist/core/setup/config-merger.js
  *   agents                 <- templates/claude-agents/*.md
  *   skill                  <- templates/AGENTS.md
  *   name, version, links   <- package.json
@@ -17,20 +18,50 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const PLUGIN_NAME = 'nativ';
 export const PLUGIN_DIR = 'plugin';
+// The CLI is bundled in the plugin, so nothing needs a global `nativ`. Quoted for paths with spaces.
+export const PLUGIN_BIN = '${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs';
+export const PLUGIN_CLI_COMMAND = `node "${PLUGIN_BIN}"`;
 
-const AGENT_FILES = ['architect.md', 'worker.md', 'verifier.md', 'explorer.md'];
+const AGENT_FILES = ['architect.md', 'worker.md', 'verifier.md', 'explorer.md', 'researcher.md', 'documenter.md'];
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n';
 
 /** Generated files are always LF. A Windows checkout with core.autocrlf hands us CRLF, which is not a change. */
 const toLf = (text) => text.replace(/^﻿/, '').replace(/\r\n/g, '\n');
 const readLf = (file) => toLf(fs.readFileSync(file, 'utf8'));
+
+const HISTORY_FILE = path.join('templates', 'managed-history.json');
+const bodyHash = (text) => crypto.createHash('sha256').update(toLf(text).replace(/\s+$/, '')).digest('hex').slice(0, 12);
+
+/** Templates that get a managed stamp, keyed by path under templates/. */
+function managedTemplates(root) {
+  const keys = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', ...AGENT_FILES.map((f) => 'claude-agents/' + f)];
+  return keys.map((key) => [key, bodyHash(readLf(path.join(root, 'templates', key)))]);
+}
+
+/** Returns the history with the current hashes added, and the keys whose current hash was missing. */
+export function mergeHistory(root = repoRoot) {
+  const file = path.join(root, HISTORY_FILE);
+  const history = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  const missing = [];
+  for (const [key, hash] of managedTemplates(root)) {
+    const list = history[key] ?? [];
+    if (!list.includes(hash)) {
+      missing.push(key);
+      list.push(hash);
+    }
+    history[key] = list;
+  }
+  return { history, missing, file };
+}
 
 /** `git+https://github.com/owner/repo.git` -> { url: 'https://github.com/owner/repo', owner: 'owner' } */
 function parseRepository(pkg) {
@@ -39,13 +70,28 @@ function parseRepository(pkg) {
   return match ? { url: `https://github.com/${match[1]}/${match[2]}`, owner: match[1] } : null;
 }
 
+/** One Claude Code hook group. The SessionStart flag keeps the plugin's copy silent when the project has its own. */
+function hookGroup(event, want) {
+  const base = `${PLUGIN_CLI_COMMAND} ${want.command.replace(/^nativ /, '')}`;
+  const command = event === 'SessionStart' ? `${base} --from-plugin` : base;
+  const hook = { type: 'command', command, timeout: want.timeout };
+  if (want.async !== undefined) hook.async = want.async;
+  // Plugin PreToolUse hooks fail open on a crash unless told to block (Claude Code 2.1.295 or newer).
+  if (event === 'PreToolUse') hook.onFailure = 'block';
+  return { matcher: want.matcher, hooks: [hook] };
+}
+
 /** Returns Map<repo-relative path, content> for every generated file. */
 export async function renderPlugin(root = repoRoot) {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  const { buildDesiredConfig, resolveCliInvocation } = await import(pathToFileURL(path.join(root, 'dist', 'core', 'setup-assets.js')).href);
+  const dist = (file) => pathToFileURL(path.join(root, 'dist', 'core', file)).href;
+  const { resolveCliInvocation } = await import(dist('setup-assets.js'));
+  const { buildDesiredConfig, nativHookGroups } = await import(dist('setup/config-merger.js'));
+  const { renderDirective, renderRoleSlice } = await import(dist('setup/directive.js'));
 
-  // A plugin cannot know where nativ lives, so it always calls the bare `nativ` command (npm i -g @njeybe/nativ).
+  // Hook commands start from the bare `nativ` form; hookGroup swaps it for the bundled CLI.
   const desired = buildDesiredConfig(resolveCliInvocation({ command: 'nativ' }));
+  const hookGroups = nativHookGroups(desired);
   const repo = parseRepository(pkg);
   const authorName = (typeof pkg.author === 'string' ? pkg.author : pkg.author?.name) || repo?.owner || null;
   const files = new Map();
@@ -56,7 +102,7 @@ export async function renderPlugin(root = repoRoot) {
       name: PLUGIN_NAME,
       displayName: 'nativ',
       version: pkg.version,
-      description: 'Role-based multi-agent workflow for Claude Code: architect, worker, verifier and explorer agents, task-scope enforcement, and the nativ MCP server.',
+      description: 'Role-based multi-agent workflow for Claude Code: architect, worker, verifier, explorer, researcher and documenter agents, task-scope enforcement, and the nativ MCP server.',
       ...(authorName ? { author: { name: authorName } } : {}),
       // The repository may be private, in which case package.json carries no link and neither does the plugin.
       ...(repo ? { homepage: repo.url, repository: repo.url } : {}),
@@ -65,28 +111,27 @@ export async function renderPlugin(root = repoRoot) {
     }),
   );
 
-  files.set(
-    `${PLUGIN_DIR}/hooks/hooks.json`,
-    json({
-      hooks: {
-        PreToolUse: [{ matcher: desired.preToolUse.matcher, hooks: [{ type: 'command', command: desired.preToolUse.command, timeout: desired.preToolUse.timeout }] }],
-        // The flag lets the plugin's copy stay silent when the project already has its own nativ hook.
-        SessionStart: [{ matcher: desired.sessionStart.matcher, hooks: [{ type: 'command', command: `${desired.sessionStart.command} --from-plugin`, timeout: desired.sessionStart.timeout }] }],
-      },
-    }),
+  const hooksByEvent = Object.fromEntries(
+    Object.entries(hookGroups).map(([event, wants]) => [event, wants.map((w) => hookGroup(event, w))]),
   );
+  files.set(`${PLUGIN_DIR}/hooks/hooks.json`, json({ hooks: hooksByEvent }));
 
-  files.set(`${PLUGIN_DIR}/.mcp.json`, json({ mcpServers: { [PLUGIN_NAME]: { command: desired.mcpServer.command, args: desired.mcpServer.args } } }));
+  files.set(`${PLUGIN_DIR}/.mcp.json`, json({ mcpServers: { [PLUGIN_NAME]: { command: 'node', args: [PLUGIN_BIN, 'mcp'] } } }));
 
   // Inside a plugin, Claude Code names the MCP server's tools mcp__plugin_<plugin>_<server>__*, not mcp__<server>__*
   // (verified against Claude Code 2.1.284), so the agents' tool lists must use the plugin form.
   for (const file of AGENT_FILES) {
     const template = readLf(path.join(root, 'templates', 'claude-agents', file));
-    files.set(`${PLUGIN_DIR}/agents/${file}`, template.replace(/\bmcp__nativ(?=__|\b)/g, `mcp__plugin_${PLUGIN_NAME}_${PLUGIN_NAME}`));
+    const body = template.replace(/\bmcp__nativ(?=__|\b)/g, `mcp__plugin_${PLUGIN_NAME}_${PLUGIN_NAME}`);
+    // Subagents get no SessionStart context, so each body carries its role's slice of the directive.
+    const slice = renderRoleSlice(path.basename(file, '.md'));
+    files.set(`${PLUGIN_DIR}/agents/${file}`, `${body.trimEnd()}\n\n## Directive\n\n${slice}\n`);
   }
 
+  files.set(`${PLUGIN_DIR}/commands/init.md`, renderInitCommand());
+
   // The skill is the canonical directive, so an installed plugin and `nativ setup` teach the same rules.
-  const directive = readLf(path.join(root, 'templates', 'AGENTS.md')).replace(/^# .*\n+/, '');
+  const directive = renderDirective();
   files.set(
     `${PLUGIN_DIR}/skills/nativ/SKILL.md`,
     [
@@ -115,7 +160,7 @@ export async function renderPlugin(root = repoRoot) {
         {
           name: PLUGIN_NAME,
           source: `./${PLUGIN_DIR}`,
-          description: 'Architect, worker, verifier and explorer agents, task-scope enforcement hooks, the nativ MCP server and the task-loop skill.',
+          description: 'Architect, worker, verifier, explorer, researcher and documenter agents, task-scope enforcement hooks, the nativ MCP server and the task-loop skill.',
           version: pkg.version,
         },
       ],
@@ -123,6 +168,26 @@ export async function renderPlugin(root = repoRoot) {
   );
 
   return files;
+}
+
+/** The /nativ:init slash command: one question, then the nativ_init MCP tool with a mode. */
+export function renderInitCommand() {
+  const tool = `mcp__plugin_${PLUGIN_NAME}_${PLUGIN_NAME}__nativ_init`;
+  return [
+    '---',
+    'description: Set up nativ in this project, lite or full',
+    `allowed-tools: ${tool}`,
+    '---',
+    '',
+    'Ask the user one question: lite or full?',
+    '',
+    '- lite: state only, an empty plan, no contract files. Best for quick fixes.',
+    '- full: the contract files, role guides and design bundle.',
+    '',
+    `Then call the \`${tool}\` tool with \`mode\` set to \`"lite"\` or \`"full"\`.`,
+    'Report what it printed. Do not run any shell command.',
+    '',
+  ].join('\n');
 }
 
 /** Repo-relative paths of files under plugin/ that are not in `expected`, so stale files can be reported. */
@@ -140,7 +205,16 @@ export function findStaleFiles(root, expected) {
     }
   };
   walk(path.join(root, PLUGIN_DIR));
-  return stale;
+  return withoutIgnored(root, stale);
+}
+
+// Locally built bundles under plugin/ are git-ignored, so they are not stale. Outside a repo nothing is ignored.
+function withoutIgnored(root, rels) {
+  if (!rels.length) return rels;
+  const res = spawnSync('git', ['check-ignore', '--stdin'], { cwd: root, input: rels.join('\n'), encoding: 'utf8' });
+  if (res.status !== 0 && res.status !== 1) return rels;
+  const ignored = new Set(res.stdout.split('\n').map((l) => l.trim()).filter(Boolean));
+  return rels.filter((rel) => !ignored.has(rel));
 }
 
 async function main() {
@@ -162,14 +236,20 @@ async function main() {
       fs.writeFileSync(target, content, 'utf8');
     }
   }
+  const merged = mergeHistory(repoRoot);
+  if (!check && merged.missing.length) fs.writeFileSync(merged.file, json(merged.history), 'utf8');
   const stale = findStaleFiles(outRoot, new Set(files.keys()));
   if (!check) for (const rel of stale) fs.rmSync(path.join(outRoot, ...rel.split('/')), { force: true });
 
   if (check) {
+    if (merged.missing.length) {
+      console.error('templates/managed-history.json lacks the current hash of: ' + merged.missing.join(', ') + '. Run npm run sync-plugin.');
+      process.exitCode = 1;
+    }
     if (drift.length || stale.length) {
       console.error(`Plugin files are out of sync. Run \`npm run sync-plugin\`.\n  changed: ${drift.join(', ') || 'none'}\n  stale: ${stale.join(', ') || 'none'}`);
       process.exitCode = 1;
-    } else console.log(`Plugin is in sync (${files.size} files).`);
+    } else if (!merged.missing.length) console.log(`Plugin is in sync (${files.size} files).`);
     return;
   }
   console.log(drift.length || stale.length ? `Plugin synced: ${drift.length} written, ${stale.length} stale removed (${files.size} files).` : `Plugin already in sync (${files.size} files).`);

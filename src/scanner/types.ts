@@ -1,3 +1,5 @@
+import { assignableRoles } from '../core/roles.js';
+
 export interface ProjectInfo {
   projectName: string;
   projectType: string;
@@ -29,34 +31,32 @@ export type SubagentType =
   | 'devops-agent'
   | 'security-auditor'
   | 'db-migration'
+  | 'documenter'
   // Compatibility aliases
   | 'database-agent'
   | 'backend-agent'
   | 'frontend-agent'
   | 'qa-agent';
 
-export const SUBAGENT_TYPES: readonly SubagentType[] = [
-  'backend',
-  'frontend',
-  'database',
-  'qa-tester',
-  'flutter-developer',
-  'devops-agent',
-  'security-auditor',
-  'db-migration',
-  'database-agent',
-  'backend-agent',
-  'frontend-agent',
-  'qa-agent',
-];
+export const SUBAGENT_TYPES: readonly SubagentType[] = assignableRoles() as SubagentType[];
 
 export function isSubagentType(value: string): value is SubagentType {
   return (SUBAGENT_TYPES as readonly string[]).includes(value);
 }
 
-export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'blocked';
+export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'blocked' | 'dropped';
 
-export const TASK_STATUSES: readonly TaskStatus[] = ['pending', 'in_progress', 'completed', 'blocked'];
+export const TASK_STATUSES: readonly TaskStatus[] = [
+  'pending', 'in_progress', 'completed', 'blocked', 'dropped',
+];
+
+/** Why and by which plan change a task was dropped. */
+export interface TaskDrop {
+  reason: string;
+  replacedBy?: string;
+  changeId: string;
+  at: string;
+}
 
 export interface MasterPlanTask {
   id: string;
@@ -67,24 +67,42 @@ export interface MasterPlanTask {
   targetFiles: string[];
   status: TaskStatus;
   verificationCommand: string;
+  /** Gate time limit in ms (1 000 to 3 600 000); absent uses config or the default. */
+  verifyTimeoutMs?: number;
   notes?: string;
   /**
    * Fast-path task: a small, self-contained change added outside the Tier-1 planned milestones
    * (e.g. via `nativ task add --fast-path`). Absent or false means a planned task.
    */
   fastPath?: boolean;
+  /** Set by `nativ task quick`; absent for every other task. */
+  origin?: 'quick';
   /** Spec anchors, e.g. "ui_specs.md#appointment-list" or "api_contracts.json#/paths/~1appointments". */
   specRefs?: string[];
+  /** Names of skills the worker should load for this task. */
+  skills?: string[];
   complexity?: TaskComplexity;
   /** What kind of check proves the task; absent means unspecified. */
   verificationKind?: VerificationKind;
+  /** What the change means for a release; absent means unknown. */
+  changeKind?: ChangeKind;
+  /** ISO time the gate passed; absent for tasks completed earlier. */
+  completedAt?: string;
   /** Plain-language "done when" lines. */
   acceptanceCriteria?: string[];
+  /** Earlier tasks this one fixes, each with why. */
+  fixes?: TaskFix[];
+  /** Repo-relative test files this task deletes on purpose; the test-integrity check allows only these. */
+  retiresTests?: string[];
   /** Set by `task start` while in_progress: who claimed it (NATIV_AGENT_ID or --agent) and when. */
   claimedBy?: string;
   claimedAt?: string;
+  /** Set by `task ask` while the worker waits for an answer; cleared by `task answer`. */
+  pendingQuestion?: { id: string; question: string; askedAt: string; askedBy: string };
   /** Human overrides that changed this task: what was bypassed, when, and by whom. */
   overrides?: TaskOverride[];
+  /** Set only on dropped tasks. */
+  drop?: TaskDrop;
 }
 
 export type TaskOverrideAction = 'start --force' | 'complete --no-verify' | 'reclaim --force';
@@ -116,10 +134,29 @@ export const TASK_VERIFICATION_KINDS: readonly VerificationKind[] = [
   'unit', 'integration', 'static-config', 'docs', 'probe', 'manual',
 ];
 
+export type ChangeKind = 'breaking' | 'feature' | 'fix' | 'internal';
+
+export const CHANGE_KINDS: readonly ChangeKind[] = ['breaking', 'feature', 'fix', 'internal'];
+
+export const CHANGE_KIND_HELP = `One of ${CHANGE_KINDS.join(', ')}`;
+
 /** Names that lift the human gate; a check command must never set them. */
-export const CHECK_OVERRIDE_NAMES = /NATIV_(CI|HEADLESS)_OVERRIDE/;
+export const CHECK_OVERRIDE_NAMES = /NATIV_(CI_OVERRIDE|HEADLESS_OVERRIDE|HOME\b)/;
 
 /** Lists every structural problem with a task; empty when the task is valid. */
+export const FIX_REASONS = ['regression', 'finding', 'gap'] as const;
+export type FixReason = (typeof FIX_REASONS)[number];
+export interface TaskFix {
+  taskId: string;
+  reason: FixReason;
+}
+
+function isTaskFix(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const fix = value as Record<string, unknown>;
+  return typeof fix.taskId === 'string' && (FIX_REASONS as readonly unknown[]).includes(fix.reason);
+}
+
 export function validateMasterPlanTask(task: unknown): string[] {
   if (!task || typeof task !== 'object' || Array.isArray(task)) return ['task must be an object'];
   const t = task as Record<string, unknown>;
@@ -133,7 +170,7 @@ export function validateMasterPlanTask(task: unknown): string[] {
   if (typeof t.description !== 'string') errors.push(`${label}: "description" must be a string`);
   if (typeof t.verificationCommand !== 'string') errors.push(`${label}: "verificationCommand" must be a string`);
   if (typeof t.verificationCommand === 'string' && CHECK_OVERRIDE_NAMES.test(t.verificationCommand)) {
-    errors.push(`${label}: "verificationCommand" must not set NATIV_CI_OVERRIDE or NATIV_HEADLESS_OVERRIDE`);
+    errors.push(`${label}: "verificationCommand" must not set NATIV_CI_OVERRIDE, NATIV_HEADLESS_OVERRIDE or NATIV_HOME`);
   }
   if (typeof t.assignedSubagent !== 'string' || !isSubagentType(t.assignedSubagent)) {
     errors.push(`${label}: "assignedSubagent" must be one of ${SUBAGENT_TYPES.join(', ')}`);
@@ -145,8 +182,12 @@ export function validateMasterPlanTask(task: unknown): string[] {
   if (!isStringArray(t.targetFiles)) errors.push(`${label}: "targetFiles" must be an array of paths`);
   if (t.notes !== undefined && typeof t.notes !== 'string') errors.push(`${label}: "notes" must be a string`);
   if (t.fastPath !== undefined && typeof t.fastPath !== 'boolean') errors.push(`${label}: "fastPath" must be a boolean`);
-  for (const field of ['specRefs', 'acceptanceCriteria'] as const) {
+  if (t.origin !== undefined && t.origin !== 'quick') errors.push(`${label}: "origin" must be "quick"`);
+  for (const field of ['specRefs', 'skills', 'acceptanceCriteria'] as const) {
     if (t[field] !== undefined && !isStringArray(t[field])) errors.push(`${label}: "${field}" must be an array of strings`);
+  }
+  if (t.fixes !== undefined && !(Array.isArray(t.fixes) && t.fixes.every(isTaskFix))) {
+    errors.push(`${label}: "fixes" must be an array of { taskId, reason } entries`);
   }
   if (t.complexity !== undefined && !(TASK_COMPLEXITIES as readonly unknown[]).includes(t.complexity)) {
     errors.push(`${label}: "complexity" must be one of ${TASK_COMPLEXITIES.join(', ')}`);
@@ -154,10 +195,28 @@ export function validateMasterPlanTask(task: unknown): string[] {
   if (t.verificationKind !== undefined && !(TASK_VERIFICATION_KINDS as readonly unknown[]).includes(t.verificationKind)) {
     errors.push(`${label}: "verificationKind" must be one of ${TASK_VERIFICATION_KINDS.join(', ')}`);
   }
+  if (t.changeKind !== undefined && !(CHANGE_KINDS as readonly unknown[]).includes(t.changeKind)) {
+    errors.push(`${label}: "changeKind" must be one of ${CHANGE_KINDS.join(', ')}`);
+  }
+  if (t.completedAt !== undefined && typeof t.completedAt !== 'string') {
+    errors.push(`${label}: "completedAt" must be an ISO string`);
+  }
   if (t.overrides !== undefined && !(Array.isArray(t.overrides) && t.overrides.every(isTaskOverride))) {
     errors.push(`${label}: "overrides" must be an array of { action, at, by? } entries`);
   }
+  errors.push(...validateDrop(t, label));
   return errors;
+}
+
+function validateDrop(t: Record<string, unknown>, label: string): string[] {
+  if (t.status !== 'dropped') {
+    return t.drop === undefined ? [] : [`${label}: "drop" is only allowed on dropped tasks`];
+  }
+  const d = t.drop as Record<string, unknown> | undefined;
+  if (!d || typeof d !== 'object' || typeof d.reason !== 'string' || !d.reason.trim()) {
+    return [`${label}: a dropped task needs "drop.reason"`];
+  }
+  return [];
 }
 
 /** What the plan keeps about a milestone whose tasks moved to an archive file. */
@@ -168,6 +227,8 @@ export interface MilestoneArchiveInfo {
   archivedAt: string;
   taskCount: number;
   taskIds: string[];
+  /** Ids in taskIds that were dropped; they do not count as done. */
+  droppedTaskIds?: string[];
   file: string;
 }
 
@@ -212,6 +273,8 @@ export interface EscalationRecord {
   details?: string;
   affectedContracts: string[];
   recommendedAction?: string;
+  /** Who handles it next; a record with no stage counts as architect. */
+  stage?: 'pm' | 'architect';
   status: 'pending_review' | 'resolved' | 'dismissed';
   resolutionNotes?: string;
   resolvedAt?: string;

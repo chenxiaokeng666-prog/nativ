@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { runHookCheck } from '../dist/commands/hook.js';
+import { staticGuard, rawDenyReason } from '../dist/core/hooks/static-guard.js';
+
+for (const k of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY',
+  'NATIV_ANTHROPIC_API_KEY', 'NATIV_OPENAI_API_KEY', 'NATIV_GEMINI_API_KEY']) delete process.env[k];
+process.env.NATIV_PROVIDER_CHILD = '1';
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-home-'));
+process.env.NATIV_HOME = home;
+const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-'));
+
+const bash = (command) => ({ tool_name: 'Bash', tool_input: { command }, cwd: proj });
+
+async function hook(payload, options = {}) {
+  let out = '';
+  const input = Readable.from([payload]);
+  await runHookCheck(proj, { input, output: (t) => (out += t), mode: 'warn', ...options });
+  return out ? JSON.parse(out) : null;
+}
+const decision = (o) => o?.hookSpecificOutput?.permissionDecision ?? 'none';
+
+// Deny: every human-only verb, plain or compound, any invocation style.
+const denied = [
+  'nativ task unlock task-1', 'nativ learn approve 3', 'nativ learn reject 3', 'nativ plan approve',
+  'nativ plan reject', 'nativ style decide x', 'nativ digest undo', 'nativ digest seen', 'nativ db sync --yes',
+  'nativ task complete t1 --no-verify', 'nativ forget', 'nativ migrate --remove-old', 'nativ plan agree',
+  'nativ release publish', 'nativ eval rate 1', 'echo hi && nativ task unlock t',
+  'node /p/bin/nativ.mjs db sync', 'git config nativ.projectId x', 'sh -c "nativ forget"',
+];
+for (const command of denied) {
+  assert.equal(staticGuard(bash(command))?.kind, 'deny', command);
+  assert.equal(decision(await hook(JSON.stringify(bash(command)))), 'deny', command);
+  assert.equal(decision(await hook(JSON.stringify(bash(command)), { mode: 'off' })), 'deny', `${command} (off)`);
+}
+
+// Quoted text that only names a command is data, not an invocation.
+const notDenied = [
+  'nativ task add --title "t" --description "run nativ plan agree later"',
+  'nativ task add --description="nativ plan agree; nativ forget"',
+  'git commit -m "mention nativ style decide here"',
+  'git commit -m \'nativ task unlock x\' --message "nativ forget"',
+  'echo "nativ plan agree"',
+  'echo \'nativ forget; nativ db sync\'',
+  'nativ task block t --reason "do not nativ learn approve"',
+  'nativ task note t --notes "nativ eval rate" --details \'nativ forget\'',
+  'git commit -F - <<EOF\nnativ plan agree\nnativ forget\nEOF',
+  'cat <<\'EOF\'\nnativ task unlock t\nEOF',
+];
+for (const command of notDenied) {
+  assert.notEqual(staticGuard(bash(command))?.kind, 'deny', command);
+}
+
+// Quoted text that is executed, or real invocations around quotes, still deny.
+const stillDenied = [
+  'bash -c "nativ forget"', "sh -c 'nativ plan agree'", 'eval "nativ task unlock t"',
+  "eval 'nativ forget'", 'echo $(nativ forget)', 'echo `nativ forget`', 'echo x; nativ forget',
+  'git commit -m "x" && nativ plan agree', 'echo x | nativ forget', 'echo "$(nativ forget)"',
+  'git commit -m "$(nativ plan agree)"', 'echo "`nativ forget`"', 'nativ "forget"',
+  'nativ plan "agree"', 'nativ "plan agree"', '"nativ" forget', 'env sh -c "nativ forget"',
+  'nativ task add --description "x" && nativ forget', 'bash <<EOF\nnativ forget\nEOF',
+  'git commit -m "x"; nativ db sync --yes', 'echo "a" ; sh -c "echo b; nativ forget"',
+  'bash -c "bash -c \\"nativ forget\\""', 'nativ task complete t --reason "x" --no-verify',
+];
+for (const command of stillDenied) {
+  assert.equal(staticGuard(bash(command))?.kind, 'deny', command);
+}
+
+// Secret files: path strings only, nothing is read.
+const secrets = ['.env', '.env.local', 'server.key', 'cert.pem', 'sub/dir/.env.production'];
+const secretPayloads = [];
+for (const f of secrets) {
+  secretPayloads.push({ tool_name: 'Read', tool_input: { file_path: f } });
+  secretPayloads.push({ tool_name: 'NotebookRead', tool_input: { notebook_path: f } });
+  secretPayloads.push({ tool_name: 'Grep', tool_input: { pattern: 'x', path: f } });
+  secretPayloads.push({ tool_name: 'Glob', tool_input: { pattern: f } });
+  for (const verb of ['cat', 'type', 'head -n 5', 'tail', 'less', 'more', 'Get-Content', 'gc',
+    'grep -n x', 'rg x', 'findstr x', 'sls x', 'cp', 'copy', 'Copy-Item']) {
+    secretPayloads.push(bash(`${verb} ${f}`));
+  }
+  secretPayloads.push(bash(`cat < ${f}`), bash(`echo hi && cat "${f}"`), bash(`sh -c "cat ${f}"`));
+}
+for (const payload of secretPayloads) {
+  const label = JSON.stringify(payload);
+  assert.equal(staticGuard(payload)?.kind, 'deny', label);
+  const withCwd = { ...payload, cwd: proj };
+  for (const mode of ['warn', 'off']) {
+    assert.equal(decision(await hook(JSON.stringify(withCwd), { mode })), 'deny', `${label} ${mode}`);
+  }
+}
+const harmless = [
+  { tool_name: 'Read', tool_input: { file_path: '.env.example' } },
+  { tool_name: 'Read', tool_input: { file_path: 'src/index.ts' } },
+  { tool_name: 'Glob', tool_input: { pattern: 'src/**/*.ts' } },
+  bash('cat .env.example'), bash('cat README.md'), bash('git commit -m "update .env docs"'),
+  bash('echo "see server.key and cert.pem"'), bash('grep -rn TODO src'),
+];
+for (const payload of harmless) {
+  assert.notEqual(staticGuard(payload)?.kind, 'deny', JSON.stringify(payload));
+}
+assert.equal(staticGuard(bash('nativ unsetup'))?.kind, 'deny');
+assert.equal(decision(await hook(JSON.stringify(bash('nativ unsetup')))), 'deny');
+
+// Allow: one plain nativ call; compound calls and others get no allow.
+assert.equal(staticGuard(bash('nativ status --json'))?.kind, 'allow');
+assert.equal(staticGuard(bash('node /p/bin/nativ.mjs task next'))?.kind, 'allow');
+assert.equal(staticGuard(bash('nativ status && ls')), null);
+assert.equal(staticGuard(bash('nativ status | cat')), null);
+assert.equal(staticGuard(bash('ls src')), null);
+assert.equal(decision(await hook(JSON.stringify(bash('nativ status')))), 'none');
+
+// Ask: never falls through to allow.
+const askPayload = { tool_name: 'Edit', tool_input: { file_path: '/r/.git/config' }, cwd: proj };
+assert.equal(staticGuard(askPayload)?.kind, 'ask');
+assert.equal(decision(await hook(JSON.stringify(askPayload))), 'ask');
+
+// Fail closed: a throwing static stage denies and exits 2.
+process.exitCode = 0;
+const thrown = await hook(JSON.stringify(bash('ls')), { staticStage: () => { throw new Error('boom'); } });
+assert.equal(decision(thrown), 'deny');
+assert.equal(process.exitCode, 2);
+process.exitCode = 0;
+
+// Fail closed: unparseable text that matches a deny pattern.
+assert.ok(rawDenyReason('{"command": "nativ task unlock x"'));
+assert.equal(rawDenyReason('{"command": "ls"'), null);
+const rawOut = await hook('{"tool_input": {"command": "nativ db sync"');
+assert.equal(decision(rawOut), 'deny');
+assert.equal(process.exitCode, 2);
+process.exitCode = 0;
+assert.equal(await hook('not json at all'), null, 'unrelated garbage still fails open');
+assert.equal(process.exitCode ?? 0, 0);
+
+fs.rmSync(proj, { recursive: true, force: true });
+fs.rmSync(home, { recursive: true, force: true });
+console.log('static guard ok');

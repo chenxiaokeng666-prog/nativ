@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { renderStudioHtml } from '../src/server/studio-ui.ts';
+import { commandsScript } from '../src/server/studio-ui/shell/commands.ts';
 import { createStudio, loadModel, run, NOW } from './helpers/studio-harness.mjs';
 
 // Run with `npx tsx tests/test-studio-shell.mjs`.
@@ -123,21 +124,21 @@ const api = {
   const ctx = createStudio();
   loadModel(ctx, api);
   const html = run(ctx,
-    'Studio.sidebarHtml({ model: Studio.model, view: "tasks", worktreeCount: 2, benchmarkText: "364" })');
-  const labels = [...html.matchAll(/nav-glabel">([^<]+)</g)].map((m) => m[1]);
-  assert.deepEqual(labels, ['Now', 'Project', 'System']);
+    'Studio.sidebarHtml({ model: Studio.model, view: "tasks", liveCount: 2 })');
+  assert.doesNotMatch(html, /nav-glabel/, 'one flat list, no group headings');
   const items = [...html.matchAll(/data-go="(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(items, ['home', 'tasks', 'flow', 'team', 'worktrees', 'benchmarks', 'database']);
+  assert.deepEqual(items, ['home', 'agents', 'tasks', 'review', 'benchmarks', 'transcripts', 'models']);
   assert.match(html, /data-go="tasks" aria-current="page"/);
-  assert.match(html, /nav-badge warn">1</, 'needs-you badge on Home');
-  assert.match(html, /data-go="tasks"[^>]*>.*?nav-badge run">\d+</, 'tasks count badge');
-  const navItems = html.match(/<button[^>]*class="nav-item"[^>]*>/g);
-  assert.equal(navItems.length, 7);
+  assert.match(html, /data-fact="live-agents">2 live</, 'live count on Agents');
+  assert.match(html, /data-customize="home"/, 'Customize home at the bottom');
+  assert.doesNotMatch(html, /data-go="database"/, 'Database is not an item');
+  const navItems = html.match(/<button[^>]*class="nav-item[^"]*"[^>]*>/g);
+  assert.equal(navItems.length, 8);
   for (const b of navItems) assert.match(b, /aria-label="[^"]+"/, 'nav item aria-label');
   assert.match(renderStudioHtml({ version: '1.2.3' }),
-    /@media \(max-width: 1023px\)[^{]*\{\s*:root \{ --sidebar-w: 56px/);
+    /@media \(max-width: 1399px\)[^{]*\{\s*:root \{ --bento-side-w: 72px/);
   assert.doesNotMatch(html, /Cockpit|Canvas/);
-  console.log('✔ Sidebar groups Now, Project, System in order, with badges and no removed entries');
+  console.log('✔ Sidebar is one flat list in the canvas order, with counts, and no removed entries');
 }
 
 // 3. palette
@@ -265,14 +266,17 @@ const api = {
   const head = html.slice(0, html.indexOf('<style>'));
   assert.match(head, /localStorage\.getItem\('nativ-studio:theme'\)/, 'pre-paint script reads the saved theme');
   assert.match(html, /nativ-studio:theme/);
-  assert.match(html, /title="Switch light or dark"/);
+  assert.doesNotMatch(html, /title="Switch light or dark"/, 'the top bar theme button is gone');
   const fontOf = (name) => new RegExp(`${name}:\\s*([^;]+);`).exec(light)[1];
-  assert.match(fontOf('--font'), /^system-ui, -apple-system, "Segoe UI", Roboto/, 'UI font is the system stack');
-  assert.match(fontOf('--mono'), /^ui-monospace, "Cascadia Mono"[^;]*monospace$/, 'mono font is a system stack');
-  assert.doesNotMatch(css, /@font-face|@import/, 'no web font loading');
-  const webFonts = /Geist|\bInter\b|fonts\.googleapis|fonts\.gstatic|<link[^>]+stylesheet/;
+  assert.match(fontOf('--font'), /^"Inter", system-ui, -apple-system, "Segoe UI", Roboto/, 'UI font is Inter, then the system stack');
+  assert.match(fontOf('--mono'), /^"JetBrains Mono", ui-monospace, "Cascadia Mono"[^;]*monospace$/, 'mono font is JetBrains Mono, then a system stack');
+  assert.doesNotMatch(css, /@import/, 'no imported styles');
+  const faceSrc = [...css.matchAll(/@font-face[^}]*src:\s*url\("([^"]*)"\)/g)].map((m) => m[1]);
+  assert.equal(faceSrc.length, 2, 'two font faces');
+  for (const src of faceSrc) assert.match(src, /^\/fonts\/[a-z0-9-]+\.woff2$/, 'font loads from the same origin');
+  const webFonts = /Geist|fonts\.googleapis|fonts\.gstatic|<link[^>]+stylesheet/;
   assert.doesNotMatch(html, webFonts, 'no named web fonts or external stylesheets');
-  const families = [...css.matchAll(/font-family:\s*([^;}]+)/g)].map((m) => m[1]);
+  const families = [...css.replace(/@font-face[^}]*}/g, '').matchAll(/font-family:\s*([^;}]+)/g)].map((m) => m[1]);
   assert.ok(families.length > 0, 'font-family declarations exist');
   for (const f of families) {
     assert.match(
@@ -292,14 +296,31 @@ const api = {
 // 6. routing
 {
   const ctx = createStudio();
-  const ids = ['home', 'tasks', 'flow', 'team', 'worktrees', 'benchmarks', 'database'];
+  const ids = ['home', 'transcripts', 'tasks', 'flow', 'agents', 'worktrees', 'benchmarks', 'database'];
   const hash = (h) => run(ctx, `Studio.resolveHash(${JSON.stringify(h)}, ${JSON.stringify(ids)})`);
   assert.equal(hash('#overview'), 'home');
   assert.equal(hash('#canvas'), 'flow');
-  assert.equal(hash('#pods'), 'team');
+  assert.equal(hash('#pods'), 'agents');
   assert.equal(hash('#tasks'), 'tasks');
   assert.equal(hash(''), 'home');
   assert.equal(hash('#nonsense'), 'home');
+  const palette = createStudio();
+  run(palette, `var pipe = { session: { human: false } }; var toast = function (m) { Studio.toasted = m; };
+    var navigator = { clipboard: { writeText: function (t) { Studio.copied = t; return Promise.resolve(); } } };
+    Studio.commands = { add: function (c) { Studio.added = (Studio.added || []).concat([c]); } };
+    Studio.setTheme = function () {};`);
+  run(palette, `(function () { ${commandsScript} })()`);
+  const cmds = run(palette, '(Studio.added || [])');
+  assert.ok(!cmds.some((c) => c.label === 'All runs'), 'Ctrl K has no All runs');
+  for (const name of ['nativ watch', 'nativ runs list']) {
+    const c = cmds.find((x) => x.label === name);
+    assert.ok(c && c.enabled(), name + ' is a Ctrl K command');
+    c.run();
+    assert.equal(run(palette, 'Studio.copied'), name, name + ' is copied');
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(run(palette, 'Studio.toasted'), 'Copied. Run it in your terminal.');
+  }
+  assert.equal(hash('#activity'), 'home', 'without the router the old activity address lands on Home');
   console.log('✔ Old hashes redirect (overview, canvas, pods) and unknown hashes land on Home');
 }
 
@@ -323,4 +344,20 @@ const api = {
   console.log('✔ fmt and ui helpers');
 }
 
+// 8. bento tokens and layout reach the page
+{
+  const html = renderStudioHtml({ version: '1.2.3' });
+  assert.match(html, /--surface-0: #141414/);
+  assert.match(html, /#bento-right-panel/);
+  assert.match(html, /max-width: 720px/);
+  console.log('✔ Bento tokens and layout are in the page');
+}
+
 console.log('\nALL STUDIO SHELL TESTS PASSED');
+
+{
+  const html = renderStudioHtml({});
+  assert.match(html, /Studio\.commands = \{/, 'palette has a command registry');
+  assert.match(html, /if \(it\.command\) \{ it\.command\.run\(\); return; \}/, 'Enter runs a command');
+  console.log('✔ Palette runs commands');
+}

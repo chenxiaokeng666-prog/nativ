@@ -1,18 +1,8 @@
-import path from 'node:path';
 import pc from 'picocolors';
-import {
-  EscalationRecord,
-  EscalationType,
-  ESCALATION_TYPES,
-  MasterPlanTask,
-} from '../../scanner/types.js';
-import {
-  ContractGovernor,
-  ContractPatch,
-  appendEscalation,
-} from '../../governor/index.js';
-import { withPlanLock } from '../../core/lock-manager.js';
+import { proposePatch } from '../../modules/contracts/index.js';
+import { escalateTask, renderEscalate } from '../../modules/app/index.js';
 import { getPlanPath, ProposePatchOptions } from './task-common.js';
+import { printRendered } from './task-lifecycle.js';
 
 export async function runTaskEscalate(
   taskId: string,
@@ -23,94 +13,13 @@ export async function runTaskEscalate(
     affected?: string;
   } = {}
 ) {
-  const requestedType = options.type?.trim();
-  if (requestedType && !(ESCALATION_TYPES as readonly string[]).includes(requestedType)) {
-    console.error(pc.red(`\n✖ Unknown escalation type "${requestedType}". Use one of: ${ESCALATION_TYPES.join(', ')}\n`));
-    process.exitCode = 1;
-    return;
-  }
-  const escType = (requestedType || 'architectural_ambiguity') as EscalationType;
-
-  const { targetDir, planPath } = getPlanPath(targetDirArg);
-  return withPlanLock(planPath, (plan, ctx) => {
-    let foundTask: MasterPlanTask | null = null;
-    for (const m of plan.milestones) {
-      const t = m.tasks.find((task) => task.id === taskId);
-      if (t) {
-        foundTask = t;
-        break;
-      }
-    }
-
-    if (!foundTask) {
-      ctx.abort();
-      console.error(pc.red(`\n✖ Task [${taskId}] not found in .ai/master_plan.json\n`));
-      process.exitCode = 1;
-      return;
-    }
-
-    const affectedContracts = options.affected
-      ? options.affected.split(',').map((s) => s.trim())
-      : ['.ai/db_schema.json', '.ai/api_contracts.json'];
-
-    const summary = options.details || `Task ${taskId} blocked by ${escType}`;
-
-    const reportedBy = foundTask.assignedSubagent;
-    // Locked append: the id is numbered under the escalation file lock, so concurrent
-    // escalations (and circuit-breaker trips) never collide or overwrite each other.
-    const escId = appendEscalation(
-      targetDir,
-      (id): EscalationRecord => ({
-        id,
-        taskId,
-        type: escType,
-        reportedBy,
-        timestamp: new Date().toISOString(),
-        summary,
-        details: options.details || '',
-        affectedContracts,
-        status: 'pending_review',
-      }),
-      { style: 'sequential', position: 'last', projectName: plan.projectName },
-    );
-
-    foundTask.status = 'blocked';
-    foundTask.notes = `Escalated [${escId}]: ${summary}`;
-
-    console.log(pc.bold(pc.yellow(`\n🚨 Task [${pc.bold(taskId)}] Escalated to the Architect!`)));
-    console.log(pc.dim('  Escalation ID:      ') + pc.cyan(escId));
-    console.log(pc.dim('  Type:               ') + pc.white(escType));
-    console.log(pc.dim('  Reported By:        ') + pc.magenta(`[${foundTask.assignedSubagent}]`));
-    console.log(pc.dim('  Affected Contracts: ') + pc.white(affectedContracts.join(', ')));
-    console.log(pc.dim('  Details:            ') + pc.yellow(summary));
-    console.log(pc.dim('\nNext Step for the Architect:'));
-    console.log(pc.white(`  Ask the architect agent (Claude Code, or Antigravity if that is your host) to review .ai/escalation.json, update the affected contracts, and unblock the task. \`nativ triage\` can assess it first.\n`));
-  });
+  const { targetDir } = getPlanPath(targetDirArg);
+  const input = { taskId, root: targetDir, ...options };
+  printRendered(renderEscalate(await escalateTask(input, { contractsBase: process.cwd() })));
 }
 
 export async function runTaskProposePatch(targetDirArg: string | undefined, options: ProposePatchOptions) {
-  const targetDir = path.resolve(targetDirArg || process.cwd());
-
-  let parsedValue = options.value;
-  if (typeof options.value === 'string') {
-    try {
-      parsedValue = JSON.parse(options.value);
-    } catch {
-      parsedValue = options.value;
-    }
-  }
-
-  const patch: ContractPatch = {
-    taskId: options.taskId,
-    target: options.target,
-    operation: options.operation,
-    path: options.path,
-    value: parsedValue,
-    reason: options.reason || 'No reason provided',
-    baseHash: options.baseHash,
-  };
-
-  const verdict = ContractGovernor.evaluate(targetDir, patch);
+  const verdict = proposePatch(targetDirArg, options);
 
   if (options.json) {
     console.log(JSON.stringify(verdict, null, 2));

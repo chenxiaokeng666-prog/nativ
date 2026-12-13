@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { MasterPlanTask } from '../scanner/types.js';
+import { agentEnv } from './agent-env.js';
 import { buildStyleSlice } from '../core/style/style-slice.js';
 import {
   buildDesiredConfig,
@@ -11,7 +12,7 @@ import {
 
 /** Credentials never reach the model's shell: it could print them. */
 export const SECRET_ENV_PATTERN = /^ANTHROPIC_|^CLAUDE_CODE_OAUTH|SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|DATABASE_URL|_DSN$|CREDENTIAL/i;
-export const CLAUDE_CODE_AUTH_ENV = /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|MODEL|SMALL_FAST_MODEL|CUSTOM_HEADERS|BETAS|VERTEX_PROJECT_ID)|CLAUDE_CODE_[A-Z0-9_]+|CLAUDE_CONFIG_DIR|CLOUD_ML_REGION|VERTEX_REGION_[A-Z0-9_]+)$/;
+export const CLAUDE_CODE_AUTH_ENV = /^(ANTHROPIC_(AUTH_TOKEN|BASE_URL|MODEL|SMALL_FAST_MODEL|CUSTOM_HEADERS|BETAS|VERTEX_PROJECT_ID)|CLAUDE_CODE_[A-Z0-9_]+|CLAUDE_CONFIG_DIR|CLOUD_ML_REGION|VERTEX_REGION_[A-Z0-9_]+)$/;
 export const AWS_ENV = /^AWS_[A-Z0-9_]+$/;
 
 /**
@@ -58,13 +59,14 @@ export function projectHasEnforcementHook(rootDir: string): boolean {
 }
 
 /**
- * Settings handed to a dispatched agent with `--settings`. The deny and ask rules and the enforcement hook come
- * from the same source as `nativ setup`, so a dispatched agent is guarded even in a project where setup never ran.
+ * Settings for a dispatched agent (`--settings`): deny and ask rules and the enforcement hook match `nativ setup`.
+ * The hook is judged by `startDir`, where the agent starts.
  */
 export function buildRunnerPermissions(
   task: Pick<MasterPlanTask, 'verificationCommand'>,
   rootDir: string,
   extraAllowed: readonly string[] = [],
+  startDir: string = rootDir,
 ): RunnerPermissions {
   const invocation = configuredInvocation(rootDir) ?? resolveCliInvocation({});
   const desired = buildDesiredConfig(invocation);
@@ -78,7 +80,7 @@ export function buildRunnerPermissions(
   ];
   return {
     permissions: { allow: [...new Set(allow)], deny: desired.deny, ask: desired.ask },
-    ...(projectHasEnforcementHook(rootDir)
+    ...(projectHasEnforcementHook(startDir)
       ? {}
       : { hooks: { PreToolUse: [{ matcher: desired.preToolUse.matcher, hooks: [{ type: 'command' as const, command: desired.preToolUse.command, timeout: desired.preToolUse.timeout }] }] } }),
   };
@@ -112,6 +114,7 @@ function buildRunnerStyleSentence(task: MasterPlanTask, rootDir: string | undefi
 export function buildRunnerPrompt(task: MasterPlanTask, rootDir?: string): string {
   return [
     `Execute task ${task.id} (${task.title}).`,
+    `Read the full task first with nativ task show ${task.id} --json (acceptance criteria, notes, spec references).`,
     task.description ? `Description: ${task.description}.` : '',
     task.verificationCommand ? `Verify your work using: ${task.verificationCommand}.` : '',
     buildRunnerStyleSentence(task, rootDir),
@@ -129,11 +132,18 @@ export function buildRunnerPrompt(task: MasterPlanTask, rootDir?: string): strin
  * It runs in `acceptEdits` mode with the rules in `settingsFile` (see buildRunnerPermissions); it does not bypass
  * permissions. Without a settings file only the file-edit tools and read-only commands are pre-approved.
  */
-export function buildDefaultClaudeCommand(_task: MasterPlanTask, model?: string | null, settingsFile?: string): string {
+export function buildDefaultClaudeCommand(
+  _task: MasterPlanTask | null,
+  model?: string | null,
+  settingsFile?: string,
+  effort?: string | null,
+): string {
   const modelFlag = model ? ` --model ${model}` : '';
-  // Plain `claude -p` prints nothing until it finishes; stream-json emits every message and tool call as it happens.
+  const effortFlag = effort ? ` --effort ${effort}` : '';
+  // Plain `claude -p` prints nothing until it finishes; stream-json emits every step as it happens.
   const settingsFlag = settingsFile ? ` --settings "${settingsFile}"` : '';
-  return `claude -p${modelFlag} --output-format stream-json --verbose --permission-mode acceptEdits${settingsFlag}`;
+  const mode = '--output-format stream-json --verbose --permission-mode acceptEdits';
+  return `claude -p${modelFlag}${effortFlag} ${mode}${settingsFlag}`;
 }
 
 /** True when a runner command asks Claude Code for its line-delimited JSON event stream. */
@@ -144,6 +154,9 @@ export function usesClaudeStreamJson(command: string): boolean {
 /** Final `result` event of a Claude Code stream: grounded usage for cli runs. */
 export interface ClaudeStreamResult {
   isError: boolean;
+  apiErrorStatus: number | null;
+  /** The result line's text, where a limit message appears. */
+  resultText: string;
   turns: number;
   costUsd: number | null;
   inputTokens: number;
@@ -156,6 +169,7 @@ export interface ClaudeStreamLine {
   /** Human-readable log text (newline-terminated), or null when the event is not worth showing. */
   text: string | null;
   model?: string;
+  sessionId?: string;
   result?: ClaudeStreamResult;
 }
 
@@ -194,7 +208,8 @@ export function formatClaudeStreamLine(line: string): ClaudeStreamLine {
       if (event.subtype !== 'init') return { text: null };
       const model = typeof event.model === 'string' ? event.model : undefined;
       const tools = Array.isArray(event.tools) ? ` · ${event.tools.length} tools` : '';
-      return { text: `[claude] session started · model ${model ?? 'default'}${tools}\n`, model };
+      const sessionId = typeof event.session_id === 'string' ? event.session_id : undefined;
+      return { text: `[claude] session started · model ${model ?? 'default'}${tools}\n`, model, sessionId };
     }
     case 'assistant': {
       const lines: string[] = [];
@@ -231,6 +246,8 @@ export function formatClaudeStreamLine(line: string): ClaudeStreamLine {
         text,
         result: {
           isError: Boolean(event.is_error),
+          apiErrorStatus: typeof event.api_error_status === 'number' ? event.api_error_status : null,
+          resultText: typeof event.result === 'string' ? event.result : '',
           turns,
           costUsd: cost,
           inputTokens: finiteCount(usage.input_tokens),
@@ -248,9 +265,8 @@ export function formatClaudeStreamLine(line: string): ClaudeStreamLine {
 /**
  * Environment for cli runners. The agent inside can run the commands its allowlist permits (and any custom
  * runner command runs unrestricted), so it can print anything it inherits: credential-looking variables are
- * withheld, except the ones Claude Code itself authenticates with (and AWS credentials when it is configured for Bedrock).
- * NATIV_RUNNER_PASS_ENV="NAME1,NAME2" passes extra variables through deliberately; variables an
- * operator hands to dispatch() explicitly are also passed as-is.
+ * withheld, and agentEnv drops provider keys (also from NATIV_RUNNER_PASS_ENV and explicit variables).
+ * AWS credentials stay for Bedrock; NATIV_RUNNER_PASS_ENV="NAME1,NAME2" passes other named variables.
  */
 export function buildRunnerEnv(base: NodeJS.ProcessEnv, explicit?: Record<string, string>): NodeJS.ProcessEnv {
   const passThrough = new Set(
@@ -267,5 +283,5 @@ export function buildRunnerEnv(base: NodeJS.ProcessEnv, explicit?: Record<string
       !SECRET_ENV_PATTERN.test(key) || CLAUDE_CODE_AUTH_ENV.test(key) || passThrough.has(key) || (bedrock && AWS_ENV.test(key));
     if (allowed) env[key] = value;
   }
-  return { ...env, ...explicit };
+  return agentEnv(env, explicit);
 }

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import {
   ContractPatch,
   RuleEvaluationResult,
-} from './types.js';
+} from '../modules/governance/index.js';
 import { evaluateDbPatch } from './rules/db-rules.js';
 import { evaluateApiPatch } from './rules/api-rules.js';
 import {
@@ -17,13 +17,14 @@ import {
   type SelfHealingProposal,
   type SelfHealingStrategy,
   type VerificationProof,
-} from './circuit-breaker.js';
+} from '../modules/gate/index.js';
 import {
   getContractHash,
   appendAuditLog,
   atomicWriteJson,
   contractFileFor,
   applyPatch,
+  contractPath,
 } from './patch-applier.js';
 
 function runRules(patch: ContractPatch, contract: any): RuleEvaluationResult {
@@ -235,7 +236,7 @@ function buildCandidates(
 export function verifyCandidateInSandbox(targetDir: string, taskId: string, candidate: CandidatePatch): VerificationProof {
   const started = Date.now();
   const fileName = contractFileFor(candidate.target);
-  const livePath = path.join(targetDir, '.ai', fileName);
+  const livePath = contractPath(targetDir, candidate.target);
   const liveHashBefore = getContractHash(livePath);
   const checks: ProofCheck[] = [];
   let candidateHash: string | null = null;
@@ -313,7 +314,7 @@ export function generateSelfHealingProposal(
   patch: ContractPatch,
   rule: RuleEvaluationResult,
 ): ContractPatchProposal | null {
-  const livePath = path.join(targetDir, '.ai', contractFileFor(patch.target));
+  const livePath = contractPath(targetDir, patch.target);
   let contract: any;
   try {
     contract = JSON.parse(fs.readFileSync(livePath, 'utf8'));
@@ -374,7 +375,7 @@ export function applySelfHealingProposal(
 
   const candidate = proposal.candidate;
   const fileName = contractFileFor(candidate.target);
-  const livePath = path.join(targetDir, '.ai', fileName);
+  const livePath = contractPath(targetDir, candidate.target);
   const liveHash = getContractHash(livePath);
   const provenAgainst = proposal.verificationProof.baseContractHash;
   if (provenAgainst && liveHash !== provenAgainst) {

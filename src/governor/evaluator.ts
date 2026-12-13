@@ -1,3 +1,4 @@
+import { resolveState, statePath } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -5,30 +6,30 @@ import {
   ContractPatch,
   GovernorVerdict,
   RuleEvaluationResult,
-} from './types.js';
+} from '../modules/governance/index.js';
 import { evaluateDbPatch } from './rules/db-rules.js';
 import { evaluateApiPatch } from './rules/api-rules.js';
-import { CircuitBreaker } from './circuit-breaker.js';
+import { CircuitBreaker } from '../modules/gate/index.js';
 import {
   getContractHash,
   appendAuditLog,
   applyDbPatch,
   applyApiPatch,
+  contractContentChanged,
   atomicWriteJson,
 } from './patch-applier.js';
 import { generateSelfHealingProposal } from './self-healing.js';
 
 export * from './patch-applier.js';
 export * from './self-healing.js';
-export * from './test-integrity.js';
 
 const MAX_TASK_PATCH_BUDGET = 3;
 
 export class ContractGovernor {
   static evaluate(targetDir: string, patch: ContractPatch): GovernorVerdict {
     const heal = (result: RuleEvaluationResult) => () => generateSelfHealingProposal(targetDir, patch, result);
-    const contractFileName = patch.target === 'db_schema' ? 'db_schema.json' : 'api_contracts.json';
-    const contractPath = path.join(targetDir, '.ai', contractFileName);
+    const contractPath = statePath(resolveState(targetDir), patch.target === 'db_schema' ? 'dbSchema' : 'apiContracts');
+    const contractRel = path.relative(targetDir, contractPath).split(path.sep).join('/');
 
     // 1. Edge Case 2: Check concurrent hash if baseHash is provided
     if (patch.baseHash && fs.existsSync(contractPath)) {
@@ -38,7 +39,7 @@ export class ContractGovernor {
           approved: false,
           blastRadius: 'HIGH_DESTRUCTIVE',
           ruleId: 'CONCURRENT_MODIFICATION_DETECTED',
-          message: `Contract .ai/${contractFileName} was modified by another task or agent. Rebase worktree and retry.`,
+          message: `Contract ${contractRel} was modified by another task or agent. Rebase worktree and retry.`,
           violations: ['CONCURRENT_MODIFICATION_DETECTED'],
         };
         const { state, diagnosticBundle } = CircuitBreaker.recordFailure(targetDir, patch.taskId, patch, failureResult, heal(failureResult));
@@ -108,7 +109,7 @@ export class ContractGovernor {
         approved: false,
         blastRadius: 'HIGH_DESTRUCTIVE',
         ruleId: 'CONTRACT_JSON_CORRUPT',
-        message: `Failed to parse .ai/${contractFileName}: ${err.message}`,
+        message: `Failed to parse ${contractRel}: ${err.message}`,
         violations: ['CONTRACT_JSON_CORRUPT'],
       };
       const { state, diagnosticBundle } = CircuitBreaker.recordFailure(targetDir, patch.taskId, patch, parseResult, heal(parseResult));
@@ -133,7 +134,7 @@ export class ContractGovernor {
     // Check governor mode: auto_adopt allows non-destructive or prototype changes without blocking
     let isAutoAdopt = false;
     try {
-      const cfgPath = path.join(targetDir, '.nativ', 'config.json');
+      const cfgPath = statePath(resolveState(targetDir), 'config');
       if (fs.existsSync(cfgPath)) {
         const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
         if (raw.governorMode === 'auto_adopt' || raw.profile === 'prototype') {
@@ -147,12 +148,16 @@ export class ContractGovernor {
     // 5. Handle approval vs rejection
     if ((evalResult.approved && evalResult.blastRadius === 'LOW_ADDITIVE') || (isAutoAdopt && evalResult.blastRadius !== 'HIGH_DESTRUCTIVE')) {
       // Apply patch
+      const before = JSON.parse(JSON.stringify(contractData));
       const patchedData =
         patch.target === 'db_schema'
           ? applyDbPatch(contractData, patch)
           : applyApiPatch(contractData, patch);
 
-      const writeSuccess = atomicWriteJson(contractPath, patchedData);
+      // An API patch that changed nothing is reported, not written.
+      const apiNoOp = patch.target === 'api_contracts' && !contractContentChanged(before, patchedData);
+      const writeSuccess = !apiNoOp && atomicWriteJson(contractPath, patchedData);
+      const noOpError = `PATCH_NOT_APPLIED: '${patch.path}' matched nothing, the contract is unchanged.`;
       CircuitBreaker.incrementPatchCount(targetDir, patch.taskId);
       CircuitBreaker.recordSuccess(targetDir, patch.taskId);
 
@@ -173,8 +178,8 @@ export class ContractGovernor {
         approved: true,
         blastRadius: 'LOW_ADDITIVE',
         ruleId: evalResult.ruleId,
-        message: evalResult.message,
-        violations: [],
+        message: apiNoOp ? noOpError : evalResult.message,
+        violations: apiNoOp ? [noOpError] : [],
         patchApplied: writeSuccess,
         circuitBreaker: CircuitBreaker.getStatus(targetDir, patch.taskId),
         auditEntry,

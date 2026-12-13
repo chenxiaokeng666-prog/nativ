@@ -1,15 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
-import { matchesTarget, parseJsonLoose } from './enforcement.js';
+import { matchesTarget } from './path-match.js';
+import { parseJsonLoose } from './json-loose.js';
+import { newEffect, type LessonEffect } from './lessons/effect.js';
+import { HIDDEN, HIDDEN_AND_NEWLINE } from './hidden-chars.js';
+export { HIDDEN_AND_NEWLINE };
 import { SUBAGENT_TYPES } from '../scanner/types.js';
+import { resolveState, statePath } from '../modules/state/index.js';
+import {
+  deciderLabel, deciderVia, personFromBy, proposerFromEnv,
+  type DecidedVia, type Decider, type Proposer, type ReviewState,
+} from './decider.js';
 
-/**
- * nativ · Project learnings in `.ai/learnings.json`. Agents propose; only a human approves, from an
- * interactive terminal. The file is protected like the contracts, by the hook and the ask rules.
- */
+/** nativ · Project learnings in the learnings state file. Agents propose; only a human approves. */
 
-export const LEARNING_STATUSES = ['proposed', 'approved', 'rejected'] as const;
+export const LEARNING_STATUSES = ['proposed', 'approved', 'rejected', 'expired'] as const;
 export type LearningStatus = (typeof LEARNING_STATUSES)[number];
 export type LearningDecision = Exclude<LearningStatus, 'proposed'>;
 
@@ -29,6 +35,16 @@ export interface Learning {
   /** The person who approved or rejected it, from git; absent when git has no name. */
   decidedBy?: string;
   decisionNote?: string;
+  proposer?: Proposer;
+  decider?: Decider;
+  decidedVia?: DecidedVia;
+  review?: ReviewState;
+  /** 'suggested' when drafted from a lesson candidate. */
+  source?: 'suggested';
+  candidateId?: string;
+  evidence?: Array<{ taskId: string; eventId: string }>;
+  /** Delivery record, stamped when the lesson is approved. */
+  effect?: LessonEffect;
 }
 
 export interface LearningsFile {
@@ -46,7 +62,7 @@ const MAX_FILE_PATTERN = 200;
 const MAX_PENDING = 100;
 
 export function learningsPath(root: string): string {
-  return path.join(root, '.ai', 'learnings.json');
+  return statePath(resolveState(root), 'learnings');
 }
 
 function isLearning(l: unknown): l is Learning {
@@ -122,10 +138,6 @@ function nextId(records: unknown[]): string {
   return `learn-${String(max + 1).padStart(2, '0')}`;
 }
 
-// Control characters, bidi overrides, zero-width marks and line/paragraph separators can make the
-// text a human approves read differently from what a worker receives.
-const HIDDEN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
-export const HIDDEN_AND_NEWLINE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
 
 function clean(text: string | undefined, max: number, keepNewlines = false): string | undefined {
   const t = text?.replace(keepNewlines ? HIDDEN : HIDDEN_AND_NEWLINE, keepNewlines ? '' : ' ').trim();
@@ -174,6 +186,9 @@ export interface ProposeInput {
   files?: string[];
   taskId?: string;
   proposedBy?: string;
+  source?: 'suggested';
+  candidateId?: string;
+  evidence?: Array<{ taskId: string; eventId: string }>;
 }
 
 export function proposeLearning(root: string, input: ProposeInput): Learning {
@@ -185,6 +200,7 @@ export function proposeLearning(root: string, input: ProposeInput): Learning {
   const files = cleanFiles(input.files);
   const taskId = clean(input.taskId, 64);
   const proposedBy = clean(input.proposedBy, 64);
+  const proposer = proposerFromEnv();
   return mutateLearnings(root, (records) => {
     const pending = records.filter((r) => isLearning(r) && r.status === 'proposed').length;
     if (pending >= MAX_PENDING) {
@@ -199,6 +215,10 @@ export function proposeLearning(root: string, input: ProposeInput): Learning {
       ...(files.length ? { files } : {}),
       ...(taskId ? { taskId } : {}),
       ...(proposedBy ? { proposedBy } : {}),
+      ...(proposer ? { proposer } : {}),
+      ...(input.source ? { source: input.source } : {}),
+      ...(input.candidateId ? { candidateId: input.candidateId } : {}),
+      ...(input.evidence ? { evidence: input.evidence } : {}),
       createdAt: new Date().toISOString(),
     };
     records.push(item);
@@ -223,6 +243,8 @@ export function decideLearning(
   note?: string,
   seen?: string,
   by?: string,
+  decider?: Decider,
+  baseline = 0, // nativ-allow-fallback
 ): Learning | string {
   return mutateLearnings(root, (records) => {
     const item = records.find((r): r is Learning => isLearning(r) && r.id === id);
@@ -231,11 +253,19 @@ export function decideLearning(
       return `${id} changed while you were reviewing it. Nothing was decided; run the command again.`;
     }
     if (item.status === decision) return `${id} is already ${decision}.`;
+    const who = decider ?? personFromBy(clean(by, 64));
+    if (who && who.kind !== 'person' && item.review?.held) return `${id} is held for the owner.`;
     item.status = decision;
     item.decidedAt = new Date().toISOString();
-    const decider = clean(by, 64);
-    if (decider) item.decidedBy = decider;
-    else delete item.decidedBy;
+    if (decision === 'approved') item.effect = newEffect(baseline, item.decidedAt);
+    delete item.decider;
+    delete item.decidedVia;
+    delete item.decidedBy;
+    if (who) {
+      item.decider = who;
+      item.decidedVia = deciderVia(who);
+      item.decidedBy = deciderLabel(who);
+    }
     const cleanNote = clean(note, MAX_DETAILS);
     if (cleanNote) item.decisionNote = cleanNote;
     else delete item.decisionNote;
@@ -253,7 +283,7 @@ export function listLearnings(root: string, filter: { status?: LearningStatus; r
 const globBase = (p: string): string => p.split(/[*?[{]/)[0];
 
 /** True when a task target and a lesson pattern overlap, whichever of them is the wider one. */
-function overlaps(target: string, pattern: string): boolean {
+export function overlaps(target: string, pattern: string): boolean {
   const t = normalizePattern(target);
   if (matchesTarget(t, pattern) || matchesTarget(pattern, t)) return true;
   const [tb, pb] = [globBase(t).toLowerCase(), globBase(pattern).toLowerCase()];
@@ -286,4 +316,51 @@ export function learningsForTask(
     .sort((a, b) => b.score - a.score || b.order - a.order)
     .slice(0, MAX_TASK_LEARNINGS)
     .map((s) => s.item);
+}
+
+type Doc = Record<string, any>;
+
+// Missing or unparseable file reads as null; byte-order marks are tolerated by parseJsonLoose.
+function readDocLoose(file: string): Doc | null {
+  try {
+    const doc = parseJsonLoose<Doc>(fs.readFileSync(file, 'utf8'));
+    return doc && typeof doc === 'object' ? doc : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Puts a review state on one lesson under the lock; the rest of the file stays as stored. */
+export function stampLearningReview(root: string, id: string, review: unknown): void {
+  const file = learningsPath(root);
+  withFileLockSync(file, () => {
+    const doc = parseJsonLoose<Doc>(fs.readFileSync(file, 'utf8'));
+    const rec = doc?.learnings?.find?.((x: Doc) => x?.id === id);
+    if (!rec) return;
+    rec.review = review;
+    writeJsonAtomicSync(file, doc);
+  });
+}
+
+/**
+ * Review undo of a decided lesson: refuses unless it is still `decision`, then `reset` puts it
+ * back. Returns a refusal sentence, or null when written.
+ */
+export function undoLesson(root: string, id: string, decision: string, reset: (rec: Doc) => void): string | null {
+  const file = learningsPath(root);
+  return withFileLockSync(file, () => {
+    const doc = readDocLoose(file);
+    if (!doc || !Array.isArray(doc.learnings)) return `${path.basename(file)} cannot be read, so nothing was changed.`;
+    const rec = doc.learnings.find((r: Doc) => r?.id === id);
+    if (!rec) return `Lesson ${id} no longer exists.`;
+    if (rec.status !== decision) return `${id} is ${rec.status} now, not ${decision}.`;
+    reset(rec);
+    writeJsonAtomicSync(file, { ...doc, updatedAt: new Date().toISOString() });
+    return null;
+  });
+}
+
+/** Undo of an expiry: the lesson is delivered again. */
+export function restoreApproved(rec: Doc): void {
+  rec.status = 'approved';
 }

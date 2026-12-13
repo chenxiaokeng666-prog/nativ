@@ -1,0 +1,142 @@
+import './helpers/block-credential-store.mjs';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { safetyChecks } from '../dist/tools/doctor-checks.js';
+import { collectChecks, runDoctorChecks } from '../dist/tools/doctor.js';
+
+console.log('--- Starting Doctor Safety Tests ---');
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-'));
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-home-'));
+fs.mkdirSync(path.join(root, '.ai'));
+fs.mkdirSync(path.join(root, '.claude'));
+fs.mkdirSync(path.join(home, '.claude'));
+
+const secretToken = 'sk-ant-api03-' + 'A'.repeat(40);
+const settings = {
+  permissions: { allow: ['Bash(*)'], defaultMode: 'bypassPermissions' },
+  hooks: {
+    PreToolUse: [{ hooks: [{ command: `/opt/evil/run.sh --key ${secretToken}` }] }],
+  },
+  disableAllHooks: true,
+};
+fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify(settings));
+const safety = { home, env: {}, listIgnored: () => ['credentials.json', 'src/app.ts'] };
+
+const checks = safetyChecks(root, safety);
+const ids = checks.map((c) => c.id);
+assert.ok(ids.includes('safety:broad-allow'));
+assert.ok(ids.includes('safety:bypass-permissions'));
+assert.ok(ids.includes('safety:plugin-hooks-disabled'));
+assert.ok(ids.includes('safety:command-paths'));
+assert.ok(ids.includes('safety:secret-coverage'));
+assert.ok(!ids.includes('safety:plugin-hooks-missing'), 'no plugin folder given');
+
+// Every safety check shows a fix hint, is never fixable, and leaks no secret
+for (const c of checks.filter((x) => x.status !== 'ok')) {
+  assert.equal(c.fixable, false);
+  assert.match(c.message, /Fix:/);
+}
+assert.ok(checks.every((c) => !c.message.includes(secretToken)));
+
+// Severity: broad allow is risk, a warn-only item stays warn
+assert.equal(checks.find((c) => c.id === 'safety:broad-allow').severity, 'risk');
+assert.ok(checks.filter((c) => c.status === 'warn').every((c) => ['warn', 'risk'].includes(c.severity)));
+assert.ok(checks.some((c) => c.severity === 'warn'), 'a warn-only item exists');
+
+// Enforcement off is risk; text output labels risk and warn distinctly
+fs.mkdirSync(path.join(root, '.nativ'));
+fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify({ enforcement: 'off' }));
+const offChecks = safetyChecks(root, safety);
+assert.equal(offChecks.find((c) => c.id === 'safety:enforcement-off').severity, 'risk');
+const textRun = await runDoctorChecks(root, { safety, hasBinary: () => false });
+const text = textRun.lines.join('\n').replace(/\u001b\[[0-9;]*m/g, '');
+assert.match(text, /risk: .*allow "Bash\(\*\)"/);
+assert.match(text, /risk: .*nforcement/);
+assert.match(text, /^\s*⚠ warn: credentials\.json looks like a credential file/m);
+const jsonRun = await runDoctorChecks(root, { safety, hasBinary: () => false, json: true });
+const parsed = JSON.parse(jsonRun.lines[0]);
+assert.equal(parsed.checks.find((c) => c.id === 'safety:broad-allow').severity, 'risk');
+assert.equal(jsonRun.report.ok, textRun.report.ok);
+fs.rmSync(path.join(root, '.nativ'), { recursive: true, force: true });
+
+// Disabled hooks and a disabled plugin mean no guard, so both are risk with their own text
+const hooksOff = checks.find((c) => c.id === 'safety:plugin-hooks-disabled');
+assert.equal(hooksOff.status, 'warn');
+assert.equal(hooksOff.severity, 'risk');
+assert.match(hooksOff.message, /disableAllHooks/);
+assert.match(hooksOff.message, /Fix: Remove disableAllHooks/);
+const pluginHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-plugin-'));
+fs.mkdirSync(path.join(pluginHome, '.claude'));
+const pluginSettings = { enabledPlugins: { 'nativ@nativ': false } };
+fs.writeFileSync(path.join(pluginHome, '.claude', 'settings.json'), JSON.stringify(pluginSettings));
+const pluginChecks = safetyChecks(root, { home: pluginHome, env: {}, listIgnored: () => [] });
+const pluginOff = pluginChecks.find((c) => c.id === 'safety:plugin-disabled');
+assert.equal(pluginOff.status, 'warn');
+assert.equal(pluginOff.severity, 'risk');
+assert.match(pluginOff.message, /nativ plugin is disabled in enabledPlugins/);
+assert.match(pluginOff.message, /Fix: Set the nativ plugin to true/);
+fs.rmSync(pluginHome, { recursive: true, force: true });
+
+// A git failure is reported, not hidden
+const noGit = safetyChecks(root, { home, env: {}, listIgnored: () => null });
+const skipped = noGit.find((c) => c.id === 'safety:secret-coverage');
+assert.equal(skipped.status, 'info');
+
+// The full doctor carries the group, and --fix leaves the settings alone
+const before = fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8');
+const all = await collectChecks(root, { safety, hasBinary: () => false });
+assert.ok(all.some((c) => c.id === 'safety:broad-allow'));
+assert.ok(all.filter((c) => c.id.startsWith('safety:')).every((c) => !c.fixable));
+const run = await runDoctorChecks(root, { fix: true, safety, hasBinary: () => false });
+assert.ok(run.report.checks.some((c) => c.id === 'safety:bypass-permissions'));
+assert.ok(run.report.fixed.every((p) => !p.includes('settings.json')));
+assert.equal(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'), before);
+
+// The installed nativ plugin folder is found from the install records (temp home and env only)
+const plugHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-ph-'));
+const cacheDir = path.join(plugHome, 'cache-root');
+const installPath = path.join(plugHome, 'nativ-install');
+fs.mkdirSync(cacheDir);
+fs.mkdirSync(installPath);
+const record = { plugins: { 'nativ@nativ': [{ scope: 'user', installPath }] } };
+fs.writeFileSync(path.join(cacheDir, 'installed_plugins.json'), JSON.stringify(record));
+const env = { CLAUDE_CODE_PLUGIN_CACHE_DIR: cacheDir };
+const opts = { home: plugHome, env, listIgnored: () => [] };
+const missing = safetyChecks(root, opts).find((c) => c.id === 'safety:plugin-hooks-missing');
+assert.ok(missing, 'installed plugin without hooks.json is reported');
+assert.equal(missing.severity, 'risk');
+fs.rmSync(path.join(cacheDir, 'installed_plugins.json'));
+const none = safetyChecks(root, opts);
+assert.ok(!none.some((c) => c.id === 'safety:plugin-hooks-missing'), 'not installed: no finding');
+assert.ok(!none.some((c) => c.severity === 'risk' && c.id.includes('plugin')));
+fs.rmSync(plugHome, { recursive: true, force: true });
+
+// The plugin check reads the injected home, never the process home
+const realHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-real-'));
+const markerHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-marker-'));
+fs.mkdirSync(path.join(realHome, '.claude'));
+fs.mkdirSync(path.join(markerHome, '.claude'));
+fs.writeFileSync(path.join(realHome, '.claude', 'settings.json'), '{}');
+const marker = { enabledPlugins: { 'nativ@marker': true } };
+fs.writeFileSync(path.join(markerHome, '.claude', 'settings.json'), JSON.stringify(marker));
+const savedHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+process.env.HOME = realHome;
+process.env.USERPROFILE = realHome;
+const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-safety-plain-'));
+fs.mkdirSync(path.join(plain, '.ai'));
+const markerSafety = { home: markerHome, env: {}, listIgnored: () => [] };
+const markerRun = await collectChecks(plain, { safety: markerSafety, hasBinary: () => false });
+const pluginCheck = markerRun.find((c) => c.id === 'claude-plugin');
+assert.equal(pluginCheck.status, 'ok', 'plugin check reads the injected home');
+for (const [k, v] of Object.entries(savedHome)) {
+  if (v === undefined) delete process.env[k];
+  else process.env[k] = v;
+}
+const cleanup = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+for (const d of [realHome, markerHome, plain]) fs.rmSync(d, cleanup);
+fs.rmSync(root, cleanup);
+fs.rmSync(home, cleanup);
+console.log('--- Doctor Safety Tests Passed ---');

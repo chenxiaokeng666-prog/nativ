@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import type { VerificationResult } from './types.js';
 
 /** Lines of each output stream an agent sees for a failed check; the rest goes to the log file. */
@@ -22,10 +23,19 @@ export function digestOutput(text: string, maxLines = DIGEST_MAX_LINES): string 
   return `${kept.join('\n')}\n[... ${lines.length - kept.length} of ${lines.length} lines left out ...]`;
 }
 
+export const MAX_CODES = 5;
+const CODE_PATTERN = /\b(?:TS\d{4}|E[A-Z]{3,}|ERR_[A-Z_]+|[A-Z]{2,}\d{3,})\b/g;
+
+/** Error code tokens only (TS2322, ENOENT, ERR_X), never free text; at most five. */
+export function extractCodes(text: string): string[] {
+  const found = text.match(CODE_PATTERN) ?? [];
+  return [...new Set(found)].slice(0, MAX_CODES);
+}
+
 /** Writes the whole run to .nativ/logs/ and returns its project-relative path, or null if it cannot. */
 export function saveFullLog(root: string, taskId: string, result: VerificationResult): string | null {
   try {
-    const dir = path.join(root, '.nativ', 'logs');
+    const dir = statePath(resolveState(root), 'logsDir');
     fs.mkdirSync(dir, { recursive: true });
     // Logs can quote test data; keep them out of commits whatever the project's own ignore rules say.
     const ignore = path.join(dir, '.gitignore');

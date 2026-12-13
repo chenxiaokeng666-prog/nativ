@@ -2,8 +2,15 @@ import fs from 'node:fs';
 import { loadMasterPlan, runTaskVerification, type VerificationResult } from '../core/verifier.js';
 import { formatCodeShapeReport } from '../core/code-shape.js';
 import { mergeAgentWorktree } from '../core/worktree-merge.js';
+import { formatDuration, isTimeout, resolveVerifyTimeout } from '../core/verify-timeout.js';
+import { appendEvent } from '../core/activity/event-log.js';
+import { attemptFacts } from '../core/activity/attempt-facts.js';
+import type { EventLane, VerifyData } from '../core/activity/event-types.js';
 import type { MasterPlanTask } from '../scanner/types.js';
 import type { ActiveRun, RunnerRecord } from './types.js';
+
+/** pass, fail or timeout; a timed-out check is never a pass. */
+export type VerifyStepOutcome = 'pass' | 'fail' | 'timeout';
 
 export async function runTaskVerificationStep(
   rootDir: string,
@@ -11,15 +18,24 @@ export async function runTaskVerificationStep(
   task: MasterPlanTask,
   emitStatus: (record: RunnerRecord) => void,
   appendLog: (run: ActiveRun, stream: 'stdout' | 'stderr', chunk: string) => void
-): Promise<boolean> {
+): Promise<VerifyStepOutcome> {
   const { record } = run;
   record.status = 'verifying';
   emitStatus(record);
 
+  // Same limit and same timeout signal as the chat gate.
+  const limit = resolveVerifyTimeout(rootDir, task);
+  emitAttemptEvent(rootDir, run, 'start');
   const result: VerificationResult = await runTaskVerification(task, {
     cwd: record.worktreeDir,
     configDir: rootDir,
+    timeout: limit.ms,
   });
+  emitAttemptEvent(rootDir, run, 'finish');
+  const timedOut = !result.success && isTimeout(result.error);
+  const error = timedOut
+    ? `Verification timed out after ${formatDuration(result.durationMs)} (limit from ${limit.source})`
+    : result.error;
   const phases = result.phases?.map(({ name, success, durationMs }) => ({ name, success, durationMs }));
   record.verification = {
     command: result.command,
@@ -27,14 +43,95 @@ export async function runTaskVerificationStep(
     exitCode: result.exitCode,
     durationMs: result.durationMs,
     skipped: Boolean(result.skipped),
-    ...(result.error ? { error: result.error } : {}),
+    ...(error ? { error } : {}),
     ...(phases ? { phases } : {}),
   };
+
+  await emitRunnerVerifyEvent(rootDir, run, result);
+  writeCheckLine(run, result, error);
 
   const shape = result.codeShape ? formatCodeShapeReport(result.codeShape) : '';
   const output = [result.stdout, result.stderr, shape, result.error].filter(Boolean).join('\n');
   if (output) appendLog(run, 'stdout', `\n[supervisor] verification output:\n${output}\n`);
-  return result.success;
+  if (result.success) return 'pass';
+  return timedOut ? 'timeout' : 'fail';
+}
+
+/** Run lane with the model and effort the run was sent with. */
+export function runLane(
+  record: Pick<RunnerRecord, 'runId' | 'model' | 'thinking'>,
+): EventLane {
+  const { runId, model, thinking } = record;
+  const effort = thinking?.effort;
+  return {
+    id: `run:${runId}`, runId,
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+  };
+}
+
+/** Attempt start or finish on the run lane. Best effort; never changes the check. */
+function emitAttemptEvent(rootDir: string, run: ActiveRun, phase: 'start' | 'finish'): void {
+  try {
+    const { taskId } = run.record;
+    appendEvent(rootDir, {
+      v: 1,
+      at: new Date().toISOString(),
+      src: 'runner',
+      lane: runLane(run.record),
+      task: { id: taskId, via: 'env' },
+      kind: 'attempt',
+      data: { phase },
+    });
+  } catch {
+    // Activity logging is best effort.
+  }
+}
+
+const attempts = new WeakMap<ActiveRun, number>();
+
+/** One check line per gate run in the run's transcript; the writer redacts and caps raw. */
+function writeCheckLine(run: ActiveRun, result: VerificationResult, error?: string): void {
+  const attempt = (attempts.get(run) ?? 0) + 1;
+  attempts.set(run, attempt);
+  const shape = result.codeShape ? formatCodeShapeReport(result.codeShape) : '';
+  const raw = [result.stdout, result.stderr, shape, result.error].filter(Boolean).join('\n');
+  const summary = result.success ? 'Passed' : error || 'Failed';
+  run.transcript?.write('check', {
+    command: result.command, attempt, pass: result.success, summary, raw,
+  });
+}
+
+/** One verify event per gate run, on the run lane. Counts and a hash only. Best effort. */
+async function emitRunnerVerifyEvent(
+  rootDir: string,
+  run: ActiveRun,
+  result: VerificationResult
+): Promise<void> {
+  try {
+    const { taskId } = run.record;
+    const data: Omit<VerifyData, 'cause'> & { cause?: 'timeout' | 'spawn' } = {
+      pass: result.success, durationMs: result.durationMs,
+    };
+    if (result.exitCode !== undefined) data.exitCode = result.exitCode;
+    if (!result.success && result.cause) data.cause = result.cause;
+    if (result.skipped) data.skipped = true;
+    const facts = result.skipped ? null : await attemptFacts(rootDir, taskId);
+    if (facts) Object.assign(data, facts);
+    const failed = result.phases?.find((p) => !p.success);
+    if (failed) data.failedPhase = failed.name;
+    appendEvent(rootDir, {
+      v: 1,
+      at: new Date().toISOString(),
+      src: 'runner',
+      lane: runLane(run.record),
+      task: { id: taskId, via: 'env' },
+      kind: 'verify',
+      data: data as VerifyData,
+    });
+  } catch {
+    // Activity logging is best effort.
+  }
 }
 
 /** Quiet counterpart to `nativ worktree merge`: same safe merge, no stdout noise inside a server. */

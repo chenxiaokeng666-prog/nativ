@@ -1,0 +1,227 @@
+import { verifyBatch } from '../core/verifier/task-verifier.js';
+import type { BatchVerificationResult } from '../core/verifier/types.js';
+import { appendDigest, type NewDigestEntry } from '../core/review-digest.js';
+import { isSecretPath } from '../core/enforcement.js';
+import { CHECK_OVERRIDE_NAMES, isSubagentType } from '../scanner/types.js';
+import { completeWithChain } from '../providers/registry.js';
+import { runTaskAdd } from '../commands/task/task-add.js';
+import crypto from 'node:crypto';
+import { appendEvent } from '../core/activity/event-log.js';
+import { EVENT_LOG_VERSION, type FindingData } from '../core/activity/event-types.js';
+import { runRole, unsupportedProvider, type RoleRunInput, type RoleRunResult } from './role-run.js';
+
+export const NO_VERDICT_SUMMARY = 'The milestone check gave no readable verdict';
+const KINDS = ['defect', 'missed-criteria', 'contract', 'test-gap', 'security', 'style'];
+const SEVERITIES = ['high', 'medium', 'low'];
+const MAX_FIX_TASKS = 5;
+const MAX_TARGETS = 5;
+
+export interface Finding { taskId: string; kind: string; severity: string; file?: string }
+export interface Verdict { verdict: 'pass' | 'fail'; summary: string; findings: Finding[] }
+
+export interface ProposedTask {
+  title: string;
+  description: string;
+  assignedSubagent: string;
+  targetFiles: string[];
+  verificationCommand: string;
+  acceptanceCriteria: string[];
+  complexity: string;
+  dependencies?: string[];
+}
+
+function unreadable(): Verdict {
+  return { verdict: 'fail', summary: NO_VERDICT_SUMMARY, findings: [] };
+}
+
+function validFinding(f: unknown): f is Finding {
+  const o = f as Record<string, unknown> | null;
+  if (!o || typeof o !== 'object') return false;
+  const fileOk = o.file === undefined || typeof o.file === 'string';
+  return typeof o.taskId === 'string' && KINDS.includes(o.kind as string)
+    && SEVERITIES.includes(o.severity as string) && fileOk;
+}
+
+/** Strict: the last VERDICT line must be valid JSON of the exact shape, else the check fails. */
+export function parseVerdict(text: string): Verdict {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith('VERDICT '));
+  const line = lines[lines.length - 1];
+  if (!line) return unreadable();
+  let doc: Record<string, unknown>;
+  try {
+    doc = JSON.parse(line.slice('VERDICT '.length));
+  } catch {
+    return unreadable();
+  }
+  if (!doc || typeof doc !== 'object') return unreadable();
+  const { verdict, summary, findings } = doc;
+  if (verdict !== 'pass' && verdict !== 'fail') return unreadable();
+  if (typeof summary !== 'string' || summary.length > 120) return unreadable();
+  if (!Array.isArray(findings) || !findings.every(validFinding)) return unreadable();
+  return { verdict, summary, findings };
+}
+
+export function validateProposed(t: ProposedTask): string | null {
+  if (!t || typeof t.title !== 'string' || !t.title.trim()) return 'no title';
+  if (!isSubagentType(t.assignedSubagent)) return 'unknown role';
+  const files = Array.isArray(t.targetFiles) ? t.targetFiles : null;
+  if (!files || files.length > MAX_TARGETS) return 'target files missing or over 5';
+  const bad = files.find((f) => typeof f !== 'string' || /^\.ai[\\/]/.test(f) || isSecretPath(f));
+  if (bad !== undefined) return `forbidden target ${bad}`;
+  if (CHECK_OVERRIDE_NAMES.test(t.verificationCommand ?? '')) return 'gate override in check';
+  return null;
+}
+
+export interface CheckDeps {
+  verify: (root: string, milestoneId: string) => Promise<BatchVerificationResult>;
+  role: (input: RoleRunInput) => Promise<RoleRunResult>;
+  architect: (prompt: string) => Promise<string>;
+  addTask: (
+    root: string, milestoneId: string, task: ProposedTask, fixes?: string[],
+  ) => Promise<string | null>;
+  file?: (root: string, finding: Finding) => void;
+  digest: (root: string, entry: NewDigestEntry) => void;
+}
+
+export interface CheckOptions {
+  root: string;
+  cwd: string;
+  milestoneId: string;
+  tasksSummary: string;
+  baseRef: string;
+  branch: string;
+  fixRounds: number;
+  maxFixRounds?: number;
+  checkModel?: string;
+  checkProvider?: string;
+  fixModel?: string;
+}
+
+export type CheckOutcome =
+  | { status: 'pass'; summary: string; fixRounds: number }
+  | { status: 'fixing'; added: string[]; skipped: number; fixRounds: number }
+  | { status: 'hold'; reason: string; fixRounds: number }
+  | { status: 'paused'; resumeAt: number | null; fixRounds: number };
+
+function verifierPrompt(o: CheckOptions): string {
+  return `Check milestone ${o.milestoneId}.\n${o.tasksSummary}\n`
+    + `Use git diff ${o.baseRef}..${o.branch}.\n`
+    + 'Report as your guide says. Then print one last line: VERDICT {json}';
+}
+
+/** Findings first (reason finding), then failed checks not already named (regression). */
+export function fixLinks(failedIds: string[], v: Verdict): string[] {
+  const links = new Map<string, string>();
+  for (const f of v.findings) links.set(f.taskId, 'finding');
+  for (const id of failedIds) if (!links.has(id)) links.set(id, 'regression');
+  return [...links].map(([id, reason]) => `${id}:${reason}`);
+}
+
+function fileFinding(root: string, f: Finding): void {
+  const data = {
+    id: `f-${crypto.randomBytes(3).toString('hex')}`, kind: f.kind, severity: f.severity,
+    ...(f.file ? { path: f.file } : {}),
+  } as FindingData;
+  appendEvent(root, {
+    v: EVENT_LOG_VERSION, at: new Date().toISOString(), src: 'queue', lane: { id: 'queue' },
+    task: { id: f.taskId, via: 'command' }, kind: 'finding', data,
+  });
+}
+
+function batchFailures(batch: BatchVerificationResult): string[] {
+  return batch.tasks.filter((t) => !t.result.success && !t.result.skipped)
+    .map((t) => `${t.taskId}: ${t.result.command} exit ${t.result.exitCode}`);
+}
+
+function architectPrompt(o: CheckOptions, failures: string[], v: Verdict): string {
+  return `Milestone ${o.milestoneId} failed its check.\n${o.tasksSummary}\n`
+    + `Batch failures:\n${failures.join('\n') || 'none'}\nFindings:\n${JSON.stringify(v.findings)}\n`
+    + 'Answer JSON only: {"tasks":[{title,description,assignedSubagent,targetFiles,'
+    + `verificationCommand,acceptanceCriteria,complexity,dependencies?}]}, at most ${MAX_FIX_TASKS}.`;
+}
+
+function parseProposed(text: string): ProposedTask[] {
+  try {
+    const doc = JSON.parse(text);
+    return Array.isArray(doc?.tasks) ? doc.tasks.slice(0, MAX_FIX_TASKS) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function fixRound(
+  o: CheckOptions, deps: CheckDeps, failures: string[], v: Verdict, failedIds: string[],
+): Promise<{ added: string[]; skipped: number }> {
+  const proposed = parseProposed(await deps.architect(architectPrompt(o, failures, v)));
+  const added: string[] = [];
+  const links = fixLinks(failedIds, v);
+  let skipped = 0;
+  for (const task of proposed) {
+    const valid = validateProposed(task) === null;
+    const id = valid ? await deps.addTask(o.root, o.milestoneId, task, links) : null;
+    if (!id) {
+      skipped++;
+      continue;
+    }
+    added.push(id);
+    deps.digest(o.root, {
+      kind: 'task_add', ref: id, taskId: id, decision: 'applied',
+      summary: `Fix task for ${o.milestoneId}: ${task.title}`,
+      decider: { kind: 'agent', role: 'architect', provider: 'chain', model: o.fixModel ?? 'default' },
+      undo: { before: { id } },
+    });
+  }
+  return { added, skipped };
+}
+
+/** Batch plus verifier verdict; one fix round on failure, then the queue holds. */
+export async function checkMilestone(o: CheckOptions, deps: CheckDeps): Promise<CheckOutcome> {
+  const unsupported = unsupportedProvider('verifier', o.checkProvider);
+  if (unsupported) return { status: 'hold', reason: unsupported, fixRounds: o.fixRounds };
+  const batch = await deps.verify(o.root, o.milestoneId);
+  const run = await deps.role({
+    role: 'verifier', cwd: o.cwd, prompt: verifierPrompt(o), model: o.checkModel,
+    provider: o.checkProvider,
+  });
+  if (run.status === 'failed' && run.config) {
+    return { status: 'hold', reason: run.error, fixRounds: o.fixRounds };
+  }
+  if (run.status === 'limited') return { status: 'paused', resumeAt: run.resumeAt, fixRounds: o.fixRounds };
+  const verdict = run.status === 'done' ? parseVerdict(run.text) : unreadable();
+  if (batch.failed === 0 && verdict.verdict === 'pass') {
+    return { status: 'pass', summary: verdict.summary, fixRounds: o.fixRounds };
+  }
+  if (o.fixRounds >= (o.maxFixRounds ?? 1)) {
+    return { status: 'hold', reason: 'check_failed', fixRounds: o.fixRounds };
+  }
+  const rounds = o.fixRounds + 1;
+  const failedIds = batch.tasks.filter((t) => !t.result.success && !t.result.skipped)
+    .map((t) => t.taskId);
+  for (const f of verdict.findings) deps.file?.(o.root, f);
+  const { added, skipped } = await fixRound(
+    o, deps, batchFailures(batch), verdict, failedIds,
+  );
+  if (!added.length) return { status: 'hold', reason: 'check_failed', fixRounds: rounds };
+  return { status: 'fixing', added, skipped, fixRounds: rounds };
+}
+
+export function defaultCheckDeps(root: string, fixModel?: string): CheckDeps {
+  return {
+    verify: (dir, milestoneId) => verifyBatch(dir, { milestoneId }),
+    role: (input) => runRole(input),
+    architect: async (prompt) => {
+      const reply = await completeWithChain('architect', root, { prompt, json: true, model: fixModel });
+      return reply.text;
+    },
+    file: fileFinding,
+    addTask: async (dir, milestone, t, fixes) => {
+      const added = await runTaskAdd(t.title, dir, {
+        milestone, agent: t.assignedSubagent, verify: t.verificationCommand, files: t.targetFiles,
+        description: t.description, deps: t.dependencies, complexity: t.complexity,
+        accept: t.acceptanceCriteria, fixes, json: true,
+      });
+      return added ? added.task.id : null;
+    },
+    digest: (dir, entry) => { appendDigest(dir, entry); },
+  };
+}

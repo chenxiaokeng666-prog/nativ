@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import path from 'node:path';
+import { legacyRelPath, resolveState, statePath } from '../modules/state/index.js';
 import type {
   ColumnChange,
   ColumnSchema,
@@ -440,12 +440,14 @@ export function generateMigrationScript(
 
 // ─── Contract source ──────────────────────────────────────────────────────────
 
-export const CONTRACT_SCHEMA_PATH = path.join('.ai', 'db_schema.json');
+export const CONTRACT_SCHEMA_PATH = legacyRelPath('dbSchema');
 
-/** Engine declared in .ai/db_schema.json, if valid. */
+const contractFile = (cwd: string): string => statePath(resolveState(cwd), 'dbSchema');
+
+/** Engine declared in the contract schema file, if valid. */
 export function loadContractEngine(cwd: string = process.cwd()): DatabaseEngine | null {
   try {
-    const parsed = JSON.parse(fs.readFileSync(path.join(cwd, CONTRACT_SCHEMA_PATH), 'utf8')) as { engine?: string };
+    const parsed = JSON.parse(fs.readFileSync(contractFile(cwd), 'utf8')) as { engine?: string };
     const engines: DatabaseEngine[] = ['postgresql', 'mysql', 'sqlite', 'mongodb', 'firestore'];
     return engines.includes(parsed.engine as DatabaseEngine) ? (parsed.engine as DatabaseEngine) : null;
   } catch {
@@ -455,7 +457,7 @@ export function loadContractEngine(cwd: string = process.cwd()): DatabaseEngine 
 
 /** Reads table/collection definitions from .ai/db_schema.json for Live-vs-Contract drift checks. */
 export function loadContractTables(cwd: string = process.cwd()): TableSchema[] {
-  const filePath = path.join(cwd, CONTRACT_SCHEMA_PATH);
+  const filePath = contractFile(cwd);
   if (!fs.existsSync(filePath)) return [];
   const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { tables?: Partial<TableSchema>[] };
   return (parsed.tables ?? [])

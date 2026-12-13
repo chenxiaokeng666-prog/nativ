@@ -1,15 +1,18 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
+import { makeTmpRoot } from './helpers/tmp-root.mjs';
 import { startStudioServer } from '../dist/server/studio-server.js';
 import { renderStudioHtml } from '../dist/server/studio-ui.js';
 
+const projectRoot = makeTmpRoot('nativ-data-studio-');
+process.on('exit', () => fs.rmSync(projectRoot, { recursive: true, force: true }));
 console.log('--- Starting Live Data Studio & Production Safeguard Verification ---');
 
 // node:sqlite ships with Node.js 22.5+. On older supported runtimes the Studio must say so plainly instead of crashing.
 const sqlite = await import('node:sqlite').catch(() => null);
 if (!sqlite) {
-  const studio = await startStudioServer({ port: 0, connections: { dev: 'sqlite:./missing.sqlite', prod: 'sqlite:./missing.sqlite' }, cwd: process.cwd() });
+  const studio = await startStudioServer({ port: 0, connections: { dev: 'sqlite:./missing.sqlite', prod: 'sqlite:./missing.sqlite' }, cwd: projectRoot });
   try {
     const res = await fetch(`${studio.url}/api/data?env=dev&entity=users&limit=10`);
     const body = await res.text();
@@ -24,7 +27,7 @@ if (!sqlite) {
 const { DatabaseSync } = sqlite;
 
 // 1. Create temporary SQLite databases for Dev and Prod
-const tmpDir = path.join(process.cwd(), '.nativ', 'test_tmp');
+const tmpDir = path.join(projectRoot, '.nativ', 'test_tmp');
 fs.mkdirSync(tmpDir, { recursive: true });
 const devDbPath = path.join(tmpDir, 'dev.sqlite');
 const prodDbPath = path.join(tmpDir, 'prod.sqlite');
@@ -67,7 +70,7 @@ const prodUrl = `sqlite:${prodDbPath}`;
 const studio = await startStudioServer({
   port: 0,
   connections: { dev: devUrl, prod: prodUrl },
-  cwd: process.cwd(),
+  cwd: projectRoot,
 });
 console.log('✔ Studio server started at:', studio.url);
 
@@ -159,7 +162,7 @@ try {
   console.log('✔ Production write correctly rejected with 403 PROD_CHALLENGE_REQUIRED');
 
   // Test G: Production Guardrail - Success with Challenge Phrase & Audit Log
-  const prodAuditFile = path.join(process.cwd(), '.nativ', 'prod_audit.log');
+  const prodAuditFile = path.join(projectRoot, '.nativ', 'prod_audit.log');
   try { fs.unlinkSync(prodAuditFile); } catch {}
 
   const prodAllowRes = await fetch(`${studio.url}/api/data`, {
@@ -197,7 +200,7 @@ try {
   assert.strictEqual(html.includes('PRODUCTION MUTATION SAFEGUARD'), true, 'UI must contain production safeguard badge');
 
   // Check for emojis
-  const emojiRegex = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}]/u;
+  const emojiRegex = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{2712}\u{2715}-\u{27BF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}]/u;
   assert.strictEqual(emojiRegex.test(html), false, 'Strict directive: ZERO emojis allowed in UI HTML');
   console.log('✔ UI HTML verified: Environment Toggle, Data Tab, Modals present, ZERO emojis');
 

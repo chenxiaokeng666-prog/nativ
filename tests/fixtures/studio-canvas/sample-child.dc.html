@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sample child</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.kid{padding:4px}
+</style>
+</helmet>
+<nav class="kid" style="color: {{item.color}}">Active: {{label}}</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["one","two"],"default":"one"}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const active = this.props.active;
+    return { label: active, item: { color: active === 'one' ? '#111111' : '#222222' } };
+  }
+}
+</script>
+</body>
+</html>

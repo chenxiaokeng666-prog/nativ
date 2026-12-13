@@ -1,3 +1,4 @@
+import './helpers/block-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,13 +16,18 @@ import {
   runSessionContext,
   AGENT_FILES,
 } from '../dist/core/setup-assets.js';
+import { PRE_TOOL_USE_MATCHER } from '../dist/core/setup/types.js';
 import { runSetup } from '../dist/commands/setup.js';
 import { runDoctor, analyzeMcpList } from '../dist/commands/doctor.js';
 import { runInit } from '../dist/commands/init.js';
 
 console.log('--- Starting Setup & Doctor Tests ---');
 
-const NATIV = { command: 'nativ', hasBinary: () => true };
+const NATIV = { command: 'nativ', hasBinary: () => true, projectFiles: true };
+// A temp HOME so the plugin check never reads the real user settings
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-home-'));
+process.env.HOME = fakeHome;
+process.env.USERPROFILE = fakeHome;
 const offlineProviders = { hasBinary: () => false, env: {} };
 
 function tempProject({ ai = true } = {}) {
@@ -86,6 +92,8 @@ const doctorJson = async (root, options = {}) => {
     '.claude/agents/worker.md': 'created',
     '.claude/agents/verifier.md': 'created',
     '.claude/agents/explorer.md': 'created',
+    '.claude/agents/researcher.md': 'created',
+    '.claude/agents/documenter.md': 'created',
     'AGENTS.md': 'created',
     'CLAUDE.md': 'created',
     'GEMINI.md': 'created',
@@ -101,19 +109,22 @@ const doctorJson = async (root, options = {}) => {
     assert.ok(s.permissions.deny.includes(rule), `deny must include ${rule}`);
   }
   assert.deepEqual(s.permissions.ask, ['Edit(./.ai/**)', 'Write(./.ai/**)', 'Edit(./.nativ/**)', 'Write(./.nativ/**)'], 'contract and settings writes always ask the human');
-  assert.deepEqual(s.hooks.PreToolUse, [{ matcher: 'Write|Edit|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: 'nativ hook check', timeout: 10 }] }]);
-  assert.deepEqual(s.hooks.SessionStart, [{ matcher: 'startup|resume|clear|compact', hooks: [{ type: 'command', command: 'nativ hook context', timeout: 10 }] }]);
+  assert.deepEqual(s.hooks.PreToolUse, [{
+    matcher: PRE_TOOL_USE_MATCHER,
+    hooks: [{ type: 'command', command: 'nativ hook check --cli claude', timeout: 10 }],
+  }]);
+  assert.deepEqual(s.hooks.SessionStart, [{ matcher: 'startup|resume|clear|compact', hooks: [{ type: 'command', command: 'nativ hook context --cli claude', timeout: 10 }] }]);
   assert.deepEqual(s.enabledMcpjsonServers, ['nativ']);
   assert.ok(!JSON.stringify(s).includes('shell:') && !JSON.stringify(s).includes('mcp:'), 'no invented permission format');
 
-  assert.deepEqual(readJson(root, '.nativ/config.json'), { enforcement: 'warn' });
+  assert.deepEqual(readJson(root, '.nativ/config.json'), { enforcement: 'block' });
   assert.match(read(root, 'CLAUDE.md'), /^# Claude Code directive\n\n@AGENTS\.md\n/);
   assert.equal(managedState(read(root, 'CLAUDE.md')), 'pristine', 'the pointer is nativ-stamped');
   assert.match(read(root, 'GEMINI.md'), /@AGENTS\.md/);
 
   for (const file of AGENT_FILES) {
     const text = read(root, `.claude/agents/${file}`);
-    assert.match(text, /^---\nname: (architect|worker|verifier|explorer)\n/, `${file} starts with frontmatter`);
+    assert.match(text, /^---\nname: (architect|worker|verifier|explorer|researcher|documenter)\n/, `${file} starts with frontmatter`);
     assert.equal(managedState(text), 'pristine', `${file} carries an intact managed marker`);
   }
   assert.match(read(root, '.claude/agents/verifier.md'), /tools: Read, Grep, Glob, Bash, mcp__nativ/, 'the verifier cannot edit');
@@ -168,7 +179,7 @@ const doctorJson = async (root, options = {}) => {
   assert.equal(read(root, 'AGENTS.md'), '# My AGENTS.md\n', 'an AGENTS.md nativ did not write is never overwritten');
   assert.equal(actions(result)['AGENTS.md'], 'skipped');
   assert.ok(result.warnings.some((w) => w.startsWith('AGENTS.md')), 'and the skip is reported');
-  assert.deepEqual(readJson(root, '.nativ/config.json'), { providers: { triage: 'gemini' }, enforcement: 'warn' }, 'config keys are kept, the missing one added');
+  assert.deepEqual(readJson(root, '.nativ/config.json'), { providers: { triage: 'gemini' }, enforcement: 'block' }, 'config keys are kept, the missing one added');
   cleanup(root);
   console.log('✔ Test 2: user settings, hooks, MCP servers, directives and config keys are preserved');
 }
@@ -193,7 +204,7 @@ const doctorJson = async (root, options = {}) => {
   const root = tempProject();
   const result = applySetup(root, { ...NATIV, dryRun: true });
   assert.equal(result.dryRun, true);
-  assert.equal(result.changes.filter((c) => c.action === 'created').length, 11);
+  assert.equal(result.changes.filter((c) => c.action === 'created').length, 13);
   for (const rel of ['.mcp.json', '.claude', 'AGENTS.md', 'CLAUDE.md', '.nativ']) assert.ok(!exists(root, rel), `${rel} must not exist after a dry run`);
 
   const shown = await quiet(() => runSetup(root, { command: 'nativ', dryRun: true }));
@@ -272,8 +283,8 @@ const doctorJson = async (root, options = {}) => {
   assert.deepEqual(readJson(root, '.mcp.json').mcpServers.nativ, { command: 'nativ', args: ['mcp'], env: { KEEP: '1' } }, 'command fixed, extra keys kept');
   const fixed = readJson(root, '.claude/settings.json');
   assert.equal(fixed.hooks.PreToolUse.length, 1, 'the existing group is updated, not duplicated');
-  assert.equal(fixed.hooks.PreToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit');
-  assert.equal(fixed.hooks.PreToolUse[0].hooks[0].command, 'nativ hook check');
+  assert.equal(fixed.hooks.PreToolUse[0].matcher, PRE_TOOL_USE_MATCHER);
+  assert.equal(fixed.hooks.PreToolUse[0].hooks[0].command, 'nativ hook check --cli claude');
 
   // A project that disabled the server keeps that choice
   settings.disabledMcpjsonServers = ['nativ'];
@@ -296,12 +307,12 @@ const doctorJson = async (root, options = {}) => {
 
   const npx = buildDesiredConfig(resolveCliInvocation({ command: 'npx -y @njeybe/nativ' }));
   assert.deepEqual(npx.mcpServer, { command: 'npx', args: ['-y', '@njeybe/nativ', 'mcp'] });
-  assert.equal(npx.preToolUse.command, 'npx -y @njeybe/nativ hook check');
+  assert.equal(npx.preToolUse.command, 'npx -y @njeybe/nativ hook check --cli claude');
   assert.ok(npx.allow.includes('Bash(npx -y @njeybe/nativ *)'));
   assert.ok(npx.deny.includes('Bash(npx -y @njeybe/nativ task unlock *)') && npx.deny.includes('Bash(nativ task unlock *)'), 'both spellings of unlock are denied');
 
   const root = tempProject();
-  const plan = planSetup(root, { hasBinary: () => false });
+  const plan = planSetup(root, { hasBinary: () => false, projectFiles: true });
   assert.ok(plan.warnings.some((w) => /not on PATH/.test(w)), 'a non-portable config is called out');
   assert.match(plan.writes.get('.mcp.json'), /cli\.js/);
   cleanup(root);
@@ -351,13 +362,65 @@ const doctorJson = async (root, options = {}) => {
   const fixedRun = await doctorJson(root, { fix: true });
   assert.deepEqual(fixedRun.fixed.sort(), ['.claude/agents/worker.md', '.claude/settings.json']);
   assert.equal(fixedRun.ok, true);
-  assert.equal(readJson(root, '.claude/settings.json').hooks.PreToolUse[0].hooks[0].command, 'nativ hook check', 'the hook is back');
+  assert.equal(readJson(root, '.claude/settings.json').hooks.PreToolUse[0].hooks[0].command, 'nativ hook check --cli claude', 'the hook is back');
   assert.ok(exists(root, '.claude/agents/worker.md'));
 
   const second = await doctorJson(root, { fix: true });
   assert.deepEqual(second.fixed, [], 'a second --fix is a no-op');
   cleanup(root);
   console.log('✔ Test 10: doctor detects a deleted hook and agent, --fix restores them, and a second --fix is a no-op');
+}
+
+// Test 10b: an old matcher without PowerShell is drift; --fix updates it and keeps user hooks
+{
+  const root = tempProject();
+  applySetup(root, NATIV);
+  const file = path.join(root, '.claude', 'settings.json');
+  const settings = readJson(root, '.claude/settings.json');
+  const userGroup = { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo user-hook' }] };
+  settings.hooks.PreToolUse[0].matcher = settings.hooks.PreToolUse[0].matcher.replace('|PowerShell', '');
+  settings.hooks.PreToolUse.push(userGroup);
+  fs.writeFileSync(file, JSON.stringify(settings), 'utf8');
+
+  const old = await doctorJson(root);
+  const check = old.checks.find((c) => c.id === 'asset:.claude/settings.json');
+  assert.equal(check.status, 'warn', 'the old matcher is reported as drift');
+  assert.equal(check.fixable, true);
+
+  await doctorJson(root, { fix: true });
+  const fixed = readJson(root, '.claude/settings.json').hooks.PreToolUse;
+  assert.match(fixed[0].matcher, /\|Bash\|PowerShell\|/);
+  assert.deepEqual(fixed[1], userGroup, 'the user hook is untouched');
+  cleanup(root);
+  console.log('✔ Test 10b: the old matcher is drift and --fix adds PowerShell without touching user hooks');
+}
+
+// Test 10c: the matcher without Read|Grep|Glob is drift; --fix and the update path both deliver the new one
+{
+  const NEW = PRE_TOOL_USE_MATCHER;
+  const OLD = NEW.replace('|Read|Grep|Glob', '');
+  const setOld = (root) => {
+    const settings = readJson(root, '.claude/settings.json');
+    settings.hooks.PreToolUse[0].matcher = OLD;
+    fs.writeFileSync(path.join(root, '.claude', 'settings.json'), JSON.stringify(settings), 'utf8');
+  };
+  const fixRoot = tempProject();
+  applySetup(fixRoot, NATIV);
+  setOld(fixRoot);
+  const drift = (await doctorJson(fixRoot)).checks.find((c) => c.id === 'asset:.claude/settings.json');
+  assert.equal(drift.status, 'warn', 'the matcher without read tools is reported as drift');
+  assert.equal(drift.fixable, true);
+  await doctorJson(fixRoot, { fix: true });
+  assert.equal(readJson(fixRoot, '.claude/settings.json').hooks.PreToolUse[0].matcher, NEW);
+
+  const updRoot = tempProject();
+  applySetup(updRoot, NATIV);
+  setOld(updRoot);
+  applySetup(updRoot, NATIV);
+  assert.equal(readJson(updRoot, '.claude/settings.json').hooks.PreToolUse[0].matcher, NEW, 'update delivers it');
+  cleanup(fixRoot);
+  cleanup(updRoot);
+  console.log('✔ Test 10c: the matcher without read tools is drift; --fix and update deliver the new one');
 }
 
 // Test 11: doctor reports environment problems with the right severity
@@ -375,7 +438,7 @@ const doctorJson = async (root, options = {}) => {
 
   const providers = (report) => report.checks.find((c) => c.id === 'providers');
   assert.equal(providers(await doctorJson(root)).status, 'warn', 'no provider available is a warning, not a failure');
-  const withClaude = await doctorJson(root, { providerDeps: { hasBinary: () => true, env: {} } });
+  const withClaude = await doctorJson(root, { providerDeps: { hasBinary: () => true, env: {}, spawn: async () => ({ notFound: true, code: null, stdout: "", stderr: "", timedOut: false }) } });
   assert.match(providers(withClaude).message, /claude-cli/);
 
   fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify({ enforcement: 'off' }), 'utf8');
@@ -444,7 +507,7 @@ const doctorJson = async (root, options = {}) => {
   const root = tempProject();
   const context = buildSessionContext(root, {});
   assert.match(context, /nativ project/);
-  assert.match(context, /Session role: project manager\. Enforcement: warn/);
+  assert.match(context, /Session role: project manager\. Enforcement: block/);
   assert.match(context, /In progress: task-a "Do A" \(targetFiles: src\/a\.ts\)/);
   assert.ok(buildSessionContext(root, { NATIV_ROLE: 'Architect' }).includes('Session role: architect'));
 
@@ -480,7 +543,7 @@ const doctorJson = async (root, options = {}) => {
 {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-init-test-'));
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0' }), 'utf8');
-  const first = await quiet(() => runInit(root, {}));
+  const first = await quiet(() => runInit(root, { projectFiles: true }));
   assert.match(first.text, /Configuring Claude Code/);
   assert.match(first.text, /architect/, 'next steps name the architect role, not a specific vendor');
   assert.ok(!/Antigravity\)? \(Tier 1/.test(first.text), 'no vendor-specific next step');
@@ -489,7 +552,7 @@ const doctorJson = async (root, options = {}) => {
   }
   const settingsBefore = read(root, '.claude/settings.json');
   fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# Edited after init\n', 'utf8');
-  await quiet(() => runInit(root, {}));
+  await quiet(() => runInit(root, { projectFiles: true }));
   assert.equal(read(root, '.claude/settings.json'), settingsBefore, 'a second init leaves the configuration alone');
   assert.equal(read(root, 'CLAUDE.md'), '# Edited after init\n', 'and never overwrites an edited directive');
   cleanup(root);
@@ -506,7 +569,10 @@ const doctorJson = async (root, options = {}) => {
   assert.ok(changes.length >= 5);
   assert.deepEqual(mergeClaudeSettings(merged, desired).changes, [], 'merging the result again reports no changes');
 
-  const server = fs.readFileSync(path.resolve('dist', 'mcp', 'server.js'), 'utf8');
+  const mcpDir = path.resolve('dist', 'mcp');
+  const server = ['server.js', ...fs.readdirSync(mcpDir).filter((f) => /^tools-.*\.js$/.test(f))]
+    .map((f) => fs.readFileSync(path.join(mcpDir, f), 'utf8'))
+    .join('\n');
   assert.match(server, /'doctor'/, 'nativ_doctor is registered');
   assert.ok(!/runSetup|applySetup|fix:\s*true/.test(server), 'the MCP server exposes no repair or setup');
   console.log('✔ Test 15: merging is pure and repeatable; MCP exposes doctor read-only');
@@ -546,7 +612,7 @@ const doctorJson = async (root, options = {}) => {
 {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-wording-test-'));
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0' }), 'utf8');
-  const init = await quiet(() => runInit(root, {}));
+  const init = await quiet(() => runInit(root, { projectFiles: true }));
   assert.ok(!/Antigravity Mission Control/.test(init.text), 'init no longer calls GEMINI.md the Antigravity directive');
   assert.match(init.text, /optional Gemini\/Antigravity architect adapter/);
   assert.match(read(root, '.ai/context.md'), /Awaiting specification from the architect intake interview/);
@@ -573,8 +639,8 @@ const doctorJson = async (root, options = {}) => {
 // Test 18: the configured command is kept unless --command says otherwise
 {
   const root = tempProject();
-  const NPX = { command: 'npx -y @njeybe/nativ', hasBinary: () => true };
-  const noHint = { hasBinary: () => true };
+  const NPX = { command: 'npx -y @njeybe/nativ', hasBinary: () => true, projectFiles: true };
+  const noHint = { hasBinary: () => true, projectFiles: true };
 
   applySetup(root, NPX);
   assert.deepEqual(readJson(root, '.mcp.json').mcpServers.nativ, { command: 'npx', args: ['-y', '@njeybe/nativ', 'mcp'] });
@@ -583,7 +649,7 @@ const doctorJson = async (root, options = {}) => {
   const plain = applySetup(root, noHint);
   assert.ok(plain.changes.every((c) => c.action === 'unchanged'), `a plain setup must be a no-op: ${JSON.stringify(actions(plain))}`);
   assert.equal(plain.invocation.command, 'npx');
-  assert.equal(readJson(root, '.claude/settings.json').hooks.PreToolUse[0].hooks[0].command, 'npx -y @njeybe/nativ hook check');
+  assert.equal(readJson(root, '.claude/settings.json').hooks.PreToolUse[0].hooks[0].command, 'npx -y @njeybe/nativ hook check --cli claude');
 
   // A plain doctor sees no drift, and --fix does not swap the command back to `nativ`
   const report = await doctorJson(root, { command: undefined, hasBinary: () => true });
@@ -593,10 +659,10 @@ const doctorJson = async (root, options = {}) => {
   assert.equal(readJson(root, '.mcp.json').mcpServers.nativ.command, 'npx', 'still npx after doctor --fix');
 
   // An explicit --command wins, and MCP, hooks and permission rules move together
-  applySetup(root, { command: 'nativ', hasBinary: () => true });
+  applySetup(root, { command: 'nativ', hasBinary: () => true, projectFiles: true });
   const s = readJson(root, '.claude/settings.json');
   assert.deepEqual(readJson(root, '.mcp.json').mcpServers.nativ, { command: 'nativ', args: ['mcp'] });
-  assert.equal(s.hooks.PreToolUse[0].hooks[0].command, 'nativ hook check', 'one hook, rewritten in place');
+  assert.equal(s.hooks.PreToolUse[0].hooks[0].command, 'nativ hook check --cli claude', 'one hook, rewritten in place');
   assert.equal(s.hooks.PreToolUse.length, 1);
   assert.ok(s.permissions.allow.includes('Bash(nativ *)'));
   assert.equal(applySetup(root, noHint).invocation.command, 'nativ', 'and the new choice is what a plain run keeps');
@@ -604,24 +670,24 @@ const doctorJson = async (root, options = {}) => {
   // Unusable entries fall back to auto-detection
   for (const bad of [{ command: 'nativ' }, { command: 'nativ', args: ['serve'] }, { command: '', args: ['mcp'] }, { command: 'nativ', args: [1, 'mcp'] }, 'nativ mcp']) {
     fs.writeFileSync(path.join(root, '.mcp.json'), JSON.stringify({ mcpServers: { nativ: bad } }), 'utf8');
-    assert.equal(planSetup(root, { hasBinary: () => true }).invocation.command, 'nativ', `${JSON.stringify(bad)} falls back to detection`);
+    assert.equal(planSetup(root, { hasBinary: () => true, projectFiles: true }).invocation.command, 'nativ', `${JSON.stringify(bad)} falls back to detection`);
   }
   fs.writeFileSync(path.join(root, '.mcp.json'), '{ nope', 'utf8');
-  assert.equal(planSetup(root, { hasBinary: () => false }).invocation.command, 'node', 'unparseable .mcp.json falls back too');
+  assert.equal(planSetup(root, { hasBinary: () => false, projectFiles: true }).invocation.command, 'node', 'unparseable .mcp.json falls back too');
 
   // The adopted command is marked non-portable when it is an absolute path
   fs.writeFileSync(path.join(root, '.mcp.json'), JSON.stringify({ mcpServers: { nativ: { command: 'node', args: ['C:/tools/nativ/bin/cli.js', 'mcp'] } } }), 'utf8');
-  assert.equal(planSetup(root, { hasBinary: () => true }).invocation.portable, false);
+  assert.equal(planSetup(root, { hasBinary: () => true, projectFiles: true }).invocation.portable, false);
   cleanup(root);
   console.log('✔ Test 18: setup and doctor keep the configured command; --command changes it everywhere at once');
 }
 
-// Test 19: agent frontmatter uses only known keys and the approved models, so a typo cannot be silently ignored
+// Test 19: agent templates use only known frontmatter keys and carry no model or effort (setup writes those from settings)
 {
   const dir = path.resolve('templates', 'claude-agents');
   const KNOWN = new Set(['name', 'description', 'tools', 'disallowedTools', 'model', 'permissionMode', 'maxTurns', 'skills', 'mcpServers', 'hooks', 'memory', 'background', 'effort', 'isolation', 'color']);
-  const EXPECTED = { architect: 'opus', worker: 'sonnet', verifier: 'haiku', explorer: 'sonnet' };
-  for (const [agent, model] of Object.entries(EXPECTED)) {
+  const AGENTS = ['architect', 'worker', 'verifier', 'explorer', 'researcher', 'documenter'];
+  for (const agent of AGENTS) {
     const text = fs.readFileSync(path.join(dir, `${agent}.md`), 'utf8').replace(/\r\n/g, '\n');
     const front = /^---\n([\s\S]*?)\n---/.exec(text);
     assert.ok(front, `${agent}.md has frontmatter`);
@@ -633,12 +699,12 @@ const doctorJson = async (root, options = {}) => {
       }),
     );
     for (const key of Object.keys(fields)) assert.ok(KNOWN.has(key), `${agent}.md has unknown frontmatter key "${key}"`);
-    assert.equal(fields.model, model, `${agent} model`);
-    assert.ok(['opus', 'sonnet', 'haiku'].includes(fields.model), 'only opus, sonnet and haiku are used');
+    assert.equal(fields.model, undefined, `${agent} template has no model`);
+    assert.equal(fields.effort, undefined, `${agent} template has no effort`);
+    assert.equal(fields.name, agent, `${agent} names itself`);
     assert.ok(Number.isInteger(Number(fields.maxTurns)) && Number(fields.maxTurns) > 0, `${agent} has a positive maxTurns`);
-    if (fields.effort !== undefined) assert.ok(['low', 'medium', 'high', 'xhigh', 'max'].includes(fields.effort), `${agent} effort`);
   }
-  console.log('✔ Test 19: agent frontmatter has only known keys, approved models and a turn cap');
+  console.log('✔ Test 19: agent templates have only known frontmatter keys, no model or effort, and a turn cap');
 }
 
 // Test 20: CRLF checkouts (Windows core.autocrlf) change nothing: output is identical LF and CRLF files are not "edits"
@@ -787,5 +853,40 @@ const doctorJson = async (root, options = {}) => {
   console.log('✔ Test 23: tracked nativ files give a hint only');
 }
 
+
+// Test 24: no Claude project files: doctor is clean, --fix creates nothing, the plugin step is shown
+{
+  const root = tempProject();
+  const opts = { command: 'nativ', hasBinary: () => true };
+  const report = await doctorJson(root, opts);
+  assert.ok(!report.checks.some((c) => /hooks:claude|asset:\.claude|asset:\.mcp/.test(c.id)), 'no hook drift');
+  assert.ok(!report.checks.some((c) => c.id === 'asset:.mcp.json' || c.id.startsWith('asset:.claude/')));
+  assert.equal(report.checks.find((c) => c.id === 'claude-plugin').status, 'info');
+  assert.match(report.checks.find((c) => c.id === 'claude-plugin').message, /\/plugin install/);
+  await quiet(() => runDoctor(root, { ...opts, providerDeps: offlineProviders, json: true, fix: true }));
+  for (const rel of ['.mcp.json', '.claude', 'CLAUDE.md']) assert.ok(!exists(root, rel), `--fix must not create ${rel}`);
+  fs.mkdirSync(path.join(fakeHome, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(fakeHome, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'nativ@nativ': true } }));
+  const withPlugin = await doctorJson(root, opts);
+  assert.equal(withPlugin.checks.find((c) => c.id === 'claude-plugin').status, 'ok');
+  fs.rmSync(path.join(fakeHome, '.claude'), { recursive: true, force: true });
+  cleanup(root);
+  console.log('✔ Test 24: no Claude files means no drift, --fix creates nothing, and the plugin step shows');
+}
+
+// Test 25: with Claude project files, doctor keeps checking and repairing, and notes the plugin path
+{
+  const root = tempProject();
+  applySetup(root, NATIV);
+  const report = await doctorJson(root, NATIV);
+  assert.match(report.checks.find((c) => c.id === 'claude-plugin').message, /unsetup/);
+  fs.rmSync(path.join(root, '.claude', 'agents', 'worker.md'));
+  assert.equal((await doctorJson(root, NATIV)).ok, false, 'a missing agent is still drift');
+  const fixed = await doctorJson(root, { ...NATIV, fix: true });
+  assert.ok(fixed.fixed.includes('.claude/agents/worker.md'));
+  assert.ok(exists(root, '.claude/agents/worker.md'));
+  cleanup(root);
+  console.log('✔ Test 25: an opt-in layout is still checked and repaired by --fix');
+}
 
 console.log('\n🎉 ALL SETUP & DOCTOR TESTS PASSED!');

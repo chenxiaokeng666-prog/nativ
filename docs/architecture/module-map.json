@@ -1,0 +1,357 @@
+{
+  "version": 1,
+  "about": "Logical module map. Files stay where they are; src/modules/<name>/index.ts re-exports them. Layers: L0 state, L1 model, L2 guards, L3 execution, L4 use cases. Interfaces sit above L4.",
+  "layers": {
+    "L0": "state and leaves",
+    "L1": "workflow model",
+    "L2": "guards",
+    "L3": "execution",
+    "L4": "use cases"
+  },
+  "modules": {
+    "state": {
+      "layer": "L0",
+      "part": "core",
+      "owns": [
+        "src/core/lock-manager.ts",
+        "src/core/asset-dir.ts",
+        "src/core/hidden-chars.ts",
+        "src/core/root-resolver.ts",
+        "src/core/json-loose.ts",
+        "src/core/git-head.ts",
+        "src/core/path-match.ts",
+        "src/core/claude-plugins.ts",
+        "src/core/caller.ts",
+        "src/core/critical-list.ts",
+        "src/core/doc-paths.ts",
+        "src/core/redact.ts",
+        "src/core/env-files.ts",
+        "src/core/roles.ts",
+        "src/core/agent-env.ts",
+        "src/core/decider.ts",
+        "src/core/identity.ts",
+        "src/core/hooks/dialect.ts",
+        "src/core/hooks/static-guard.ts",
+        "src/core/hooks/tool-names.ts",
+        "src/scanner/**",
+        "src/modules/state/**"
+      ]
+    },
+    "settings": {
+      "layer": "L0",
+      "part": "core",
+      "owns": [
+        "src/core/settings/load.ts",
+        "src/core/settings/provider-ids.ts",
+        "src/core/settings/schema.ts",
+        "src/core/profiles.ts",
+        "src/core/model-routing.ts",
+        "src/core/prices.ts",
+        "src/modules/settings/**"
+      ]
+    },
+    "db": {
+      "layer": "L0",
+      "part": "db",
+      "owns": ["src/db/**", "src/modules/db/**"]
+    },
+    "release": {
+      "layer": "L1",
+      "part": "core",
+      "owns": ["src/core/version.ts", "src/core/release/**", "src/modules/release/**"]
+    },
+    "plan": {
+      "layer": "L1",
+      "part": "core",
+      "owns": [
+        "src/core/plan-status.ts",
+        "src/core/task-claims.ts",
+        "src/core/task-ledger.ts",
+        "src/core/questions.ts",
+        "src/core/skills/**",
+        "src/modules/plan/**"
+      ]
+    },
+    "learning": {
+      "layer": "L1",
+      "part": "core",
+      "owns": ["src/core/learnings.ts", "src/core/lessons/**", "src/modules/learning/**"]
+    },
+    "insights": {
+      "layer": "L1",
+      "part": "core",
+      "optionalParts": { "evals": ["src/golden/**"] },
+      "owns": [
+        "src/core/activity/attempt-facts.ts",
+        "src/core/activity/event-log.ts",
+        "src/core/activity/event-types.ts",
+        "src/core/activity/git-changes.ts",
+        "src/core/activity/lane-text.ts",
+        "src/core/activity/lanes.ts",
+        "src/core/activity/nativ-roles.ts",
+        "src/core/activity/normalize.ts",
+        "src/core/scorecard/**",
+        "src/core/telemetry.ts",
+        "src/core/models-suggest.ts",
+        "src/golden/**",
+        "src/modules/insights/**"
+      ]
+    },
+    "governance": {
+      "layer": "L1",
+      "part": "core",
+      "owns": [
+        "src/core/review-digest.ts",
+        "src/core/release-classify.ts",
+        "src/core/evals/**",
+        "src/core/review/bulk.ts",
+        "src/core/review/hard-rules.ts",
+        "src/core/review/rubric.ts",
+        "src/core/review/undo-plan.ts",
+        "src/core/review/undo.ts",
+        "src/core/architect-edits.ts",
+        "src/core/plan-edit.ts",
+        "src/core/plan-changes.ts",
+        "src/core/plan-change-checks.ts",
+        "src/core/attempts.ts",
+        "src/core/inbox.ts",
+        "src/core/attention.ts",
+        "src/core/plan-agreement.ts",
+        "src/core/source-ref.ts",
+        "src/core/approval-types.ts",
+        "src/core/approval-matrix.ts",
+        "src/core/decide-checks.ts",
+        "src/core/drift-budget.ts",
+        "src/core/canaries.ts",
+        "src/core/pm-review.ts",
+        "src/governor/store.ts",
+        "src/governor/types.ts",
+        "src/modules/governance/**"
+      ]
+    },
+    "setup": {
+      "layer": "L1",
+      "part": "core",
+      "owns": [
+        "src/core/setup/**",
+        "src/core/setup-assets.ts",
+        "src/core/legacy-templates.ts",
+        "src/core/harness-integrity.ts",
+        "src/modules/setup/**"
+      ]
+    },
+    "guards": {
+      "layer": "L2",
+      "part": "core",
+      "owns": [
+        "src/core/notify.ts",
+        "src/core/grants.ts",
+        "src/core/cards.ts",
+        "src/core/hooks/delegation-guard.ts",
+        "src/core/enforcement.ts",
+        "src/core/enforcement-roles.ts",
+        "src/core/credential-read-guard.ts",
+        "src/core/config-safety.ts",
+        "src/core/config-safety-hooks.ts",
+        "src/core/secret-coverage.ts",
+        "src/core/command-paths.ts",
+        "src/core/credential-store.ts",
+        "src/core/api-key.ts",
+        "src/core/redact-keys.ts",
+        "src/core/env-reads.ts",
+        "src/core/generic-key-check.ts",
+        "src/core/web-guard.ts",
+        "src/core/shell-edit-guard.ts",
+        "src/core/code-shape.ts",
+        "src/core/hooks/conversation-map.ts",
+        "src/core/hooks/helper-model.ts",
+        "src/core/style/style-drift.ts",
+        "src/core/style/aggregate.ts",
+        "src/core/style/measure-js.ts",
+        "src/core/style/measure-python.ts",
+        "src/core/style/style-git.ts",
+        "src/core/style/style-types.ts",
+        "src/core/style/style-read.ts",
+        "src/modules/guards/**"
+      ]
+    },
+    "gate": {
+      "layer": "L2",
+      "part": "core",
+      "owns": [
+        "src/core/verifier.ts",
+        "src/core/verifier/**",
+        "src/core/jobs/**",
+        "src/core/checks/**",
+        "src/core/packs/**",
+        "src/core/human-gate.ts",
+        "src/core/verify-timeout.ts",
+        "src/core/test-timings.ts",
+        "src/core/milestone-archive.ts",
+        "src/core/archive-job.ts",
+        "src/governor/circuit-breaker.ts",
+        "src/governor/test-integrity.ts",
+        "src/modules/gate/**"
+      ]
+    },
+    "app": {
+      "layer": "L4",
+      "part": "core",
+      "owns": ["src/app/**", "src/modules/app/**"]
+    },
+    "contracts": {
+      "layer": "L2",
+      "part": "contracts",
+      "optionalParts": {
+        "design": ["src/core/design-rules.ts"],
+        "style": [
+          "src/core/style/conflicts.ts",
+          "src/core/style/formatters.ts",
+          "src/core/style/style-health.ts",
+          "src/core/style/style-scan.ts",
+          "src/core/style/style-slice.ts",
+          "src/core/style/style-sources.ts",
+          "src/core/style/style-store.ts"
+        ]
+      },
+      "owns": [
+        "src/governor/index.ts",
+        "src/governor/evaluator.ts",
+        "src/governor/patch-applier.ts",
+        "src/governor/undo-handlers.ts",
+        "src/governor/rules/**",
+        "src/core/spec-slices.ts",
+        "src/core/plan-check.ts",
+        "src/governor/self-healing.ts",
+        "src/core/design-rules.ts",
+        "src/core/style/conflicts.ts",
+        "src/core/style/formatters.ts",
+        "src/core/style/style-health.ts",
+        "src/core/style/style-scan.ts",
+        "src/core/style/style-slice.ts",
+        "src/core/style/style-sources.ts",
+        "src/core/style/style-store.ts",
+        "src/core/test-generator.ts",
+        "src/core/test-generator-types.ts",
+        "src/core/test-gen-run.ts",
+        "src/governor/propose-patch.ts",
+        "src/modules/contracts/**"
+      ]
+    },
+    "execution": {
+      "layer": "L3",
+      "part": "queue",
+      "owns": [
+        "src/runner/**",
+        "src/providers/**",
+        "src/core/worktree-merge.ts",
+        "src/core/stop-flag.ts",
+        "src/core/tier1-liaison.ts",
+        "src/core/settings/role-check.ts",
+        "src/core/review/packet.ts",
+        "src/core/review/review-apply.ts",
+        "src/core/review/review-run.ts",
+        "src/core/activity/transcript-capture.ts",
+        "src/modules/execution/**"
+      ]
+    },
+    "studio": {
+      "layer": "L4",
+      "part": "studio",
+      "owns": [
+        "src/server/activity-feed.ts",
+        "src/server/cli-runner.ts",
+        "src/server/event-hub.ts",
+        "src/server/http-utils.ts",
+        "src/server/plan-utils.ts",
+        "src/server/studio-session.ts",
+        "src/modules/studio/**"
+      ]
+    }
+  },
+  "groups": {
+    "cli": {
+      "kind": "interface",
+      "owns": ["src/index.ts", "src/commands/**"],
+      "except": ["src/commands/hook.ts", "src/commands/hook-event.ts", "src/commands/hook-inbox.ts"]
+    },
+    "hooks": {
+      "kind": "interface",
+      "owns": ["src/commands/hook.ts", "src/commands/hook-event.ts", "src/commands/hook-inbox.ts"]
+    },
+    "mcp": {
+      "kind": "interface",
+      "owns": ["src/mcp/**"]
+    },
+    "studio-routes": {
+      "kind": "interface",
+      "owns": [
+        "src/server/routes/**",
+        "src/server/studio-server.ts",
+        "src/server/studio-ui.ts",
+        "src/server/studio-ui/**"
+      ]
+    },
+    "bench": {
+      "kind": "tool",
+      "owns": ["src/core/benchmark.ts"]
+    },
+    "tools": {
+      "kind": "tool",
+      "owns": ["src/tools/**"]
+    }
+  },
+  "allowedEdges": {
+    "state": [],
+    "settings": ["state"],
+    "db": ["state"],
+    "release": ["state", "plan", "settings"],
+    "plan": ["state", "settings", "learning"],
+    "learning": ["state", "settings"],
+    "insights": ["state", "settings", "plan"],
+    "governance": ["state", "settings", "plan", "learning", "insights"],
+    "setup": ["state", "settings", "release"],
+    "guards": ["state", "settings", "plan", "governance", "insights"],
+    "gate": ["state", "settings", "plan", "governance", "insights", "guards"],
+    "contracts": ["state", "settings", "plan", "governance", "insights", "guards", "gate"],
+    "app": [
+      "state", "settings", "release", "plan", "learning", "insights", "governance", "setup", "guards", "gate"
+    ],
+    "execution": [
+      "state", "settings", "plan", "learning", "insights", "governance", "setup",
+      "guards", "gate", "contracts"
+    ],
+    "studio": [
+      "state", "settings", "db", "release", "plan", "learning", "insights", "governance",
+      "setup", "guards", "gate", "contracts", "execution", "app"
+    ]
+  },
+  "groupEdges": {
+    "interface": "any module or tool",
+    "tool": "any module"
+  },
+  "interfaceEdgesReported": {
+    "note": "Interface-to-interface edges are reported separately, not as module cycles, until milestone 5.",
+    "edges": [["cli", "mcp"], ["cli", "studio-routes"]]
+  },
+  "stateOwners": {
+    ".ai/master_plan.json": "plan",
+    ".ai/escalation.json": "governance",
+    ".ai/db_schema.json": "contracts",
+    ".ai/api_contracts.json": "contracts",
+    ".ai/plan_changes.json": "governance",
+    ".ai/learnings.json": "learning",
+    ".ai/code_style.json": "contracts",
+    ".ai/review_digest.json": "governance",
+    ".nativ/config.json": "settings",
+    ".nativ/telemetry.json": "insights",
+    ".claude/settings.json": "setup"
+  },
+  "undoOwners": {
+    "lesson": "learning",
+    "plan_change": "governance",
+    "style": "contracts",
+    "escalation": "governance",
+    "task_add": "plan"
+  }
+}

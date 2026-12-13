@@ -3,6 +3,8 @@ export interface PageModule {
   id: string;
   group: 'now' | 'project' | 'system';
   label: string;
+  /** False keeps the page routable but out of the sidebar and the palette. */
+  nav?: false;
   /** Inner SVG markup for a 24-unit viewBox (stroke icon). */
   icon: string;
   /** Styles scoped under #panel-<id>. */

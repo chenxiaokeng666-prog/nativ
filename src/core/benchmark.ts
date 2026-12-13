@@ -1,16 +1,23 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { resolveAssetDir } from '../modules/state/index.js';
+import { planStore } from '../modules/plan/index.js';
+import { escalationStore, loadJudgements, Judgement } from '../modules/governance/index.js';
+import { seedContract } from '../modules/contracts/index.js';
+import { seedContext } from '../modules/setup/index.js';
 import pc from 'picocolors';
 import { withPlanLock, loadPlan } from './lock-manager.js';
 import { ContractGovernor, ContractPatch } from '../governor/index.js';
 import { executeVerification } from './verifier.js';
 import {
-  loadTelemetry,
+  loadProjectTelemetry,
   recordTaskStart,
   recordTaskComplete,
   recordCircuitBreakerTrip,
   estimateTokens,
+  saveProjectTelemetry,
+  MODEL_PRICING,
 } from './telemetry.js';
 import { runTaskStart, runTaskComplete, runTaskAdd } from '../commands/task.js';
 import { MasterPlan, MasterPlanTask } from '../scanner/types.js';
@@ -39,6 +46,12 @@ export interface BenchmarkSummary {
   averageThroughputOpsPerSec: number;
 }
 
+export interface BenchmarkMeasures {
+  outputTimeMs: number;
+  effort: string;
+  judgeScore: number | 'not measured';
+}
+
 export interface BenchmarkReport {
   version: string;
   timestamp: string;
@@ -49,6 +62,7 @@ export interface BenchmarkReport {
     arch: string;
   };
   summary: BenchmarkSummary;
+  measures: BenchmarkMeasures;
   scenarios: BenchmarkScenarioResult[];
 }
 
@@ -58,6 +72,38 @@ export interface BenchmarkOptions {
   output?: string;
   json?: boolean;
   verbose?: boolean;
+  effort?: string;
+  /** Project root whose judgements feed the judge score. */
+  root?: string;
+}
+
+/** Mean judge score of judged tasks, or 'not measured' when none were judged. */
+export function measuresFor(
+  outputTimeMs: number,
+  effort: string | undefined,
+  judgements: Judgement[],
+): BenchmarkMeasures {
+  const scores = judgements
+    .filter((j) => j.status === 'judged' && typeof j.score === 'number')
+    .map((j) => j.score as number);
+  const mean = scores.reduce((a, b) => a + b, 0) / (scores.length || 1);
+  return {
+    outputTimeMs,
+    effort: effort ?? 'not measured',
+    judgeScore: scores.length > 0 ? Math.round(mean * 100) / 100 : 'not measured',
+  };
+}
+
+export function formatBenchmarkMeasures(m: BenchmarkMeasures): string {
+  return [
+    `Output time: ${(m.outputTimeMs / 1000).toFixed(2)}s`,
+    `Effort: ${m.effort}`,
+    `Judge score: ${m.judgeScore}`,
+  ].join(' | ');
+}
+
+function getTemplatesDir(): string {
+  return resolveAssetDir(import.meta.url, 'templates');
 }
 
 /**
@@ -65,15 +111,6 @@ export interface BenchmarkOptions {
  */
 export function createBenchmarkSandbox(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-bench-'));
-  const aiDir = path.join(dir, '.ai');
-  fs.mkdirSync(aiDir, { recursive: true });
-
-  fs.writeFileSync(
-    path.join(aiDir, 'context.md'),
-    '# Benchmark Project\nArchitecture: Node.js / TypeScript microservices with SQLite / PostgreSQL.\n',
-    'utf8'
-  );
-
   const initialPlan: MasterPlan = {
     version: '1.0.0',
     projectName: 'benchmark-sandbox',
@@ -138,7 +175,15 @@ export function createBenchmarkSandbox(): string {
     ],
   };
 
-  fs.writeFileSync(path.join(aiDir, 'master_plan.json'), JSON.stringify(initialPlan, null, 2), 'utf8');
+  // The plan seed creates the state folder the context needs.
+  planStore.seedPlan(dir, JSON.stringify(initialPlan, null, 2), { overwrite: true });
+
+  const context = [
+    '# Benchmark Project',
+    'Architecture: Node.js / TypeScript microservices with SQLite / PostgreSQL.',
+    '',
+  ].join('\n');
+  seedContext(getTemplatesDir(), dir, () => context, true);
 
   const dbSchema = {
     version: '1.0.0',
@@ -154,7 +199,7 @@ export function createBenchmarkSandbox(): string {
       },
     ],
   };
-  fs.writeFileSync(path.join(aiDir, 'db_schema.json'), JSON.stringify(dbSchema, null, 2), 'utf8');
+  seedContract(dir, 'db_schema', JSON.stringify(dbSchema, null, 2), { overwrite: true });
 
   const apiContracts = {
     version: '1.0.0',
@@ -175,7 +220,7 @@ export function createBenchmarkSandbox(): string {
       },
     ],
   };
-  fs.writeFileSync(path.join(aiDir, 'api_contracts.json'), JSON.stringify(apiContracts, null, 2), 'utf8');
+  seedContract(dir, 'api_contracts', JSON.stringify(apiContracts, null, 2), { overwrite: true });
 
   return dir;
 }
@@ -223,7 +268,7 @@ async function silent<T>(fn: () => Promise<T>): Promise<T> {
  */
 async function runConcurrencyScenario(concurrency: number = 6): Promise<BenchmarkScenarioResult> {
   const sandbox = createBenchmarkSandbox();
-  const planPath = path.join(sandbox, '.ai', 'master_plan.json');
+  const planPath = planStore.planStorePath(sandbox);
   const errors: string[] = [];
   let assertionsPassed = 0;
   let assertionsFailed = 0;
@@ -447,9 +492,9 @@ async function runGovernorScenario(): Promise<BenchmarkScenarioResult> {
       errors.push('Governor circuit breaker did not trip after 3 consecutive destructive violations.');
     }
 
-    const escalationPath = path.join(sandbox, '.ai', 'escalation.json');
-    if (fs.existsSync(escalationPath)) {
-      const esc = JSON.parse(fs.readFileSync(escalationPath, 'utf8'));
+    const escalationText = escalationStore.readEscalationText(sandbox);
+    if (escalationText !== null) {
+      const esc = JSON.parse(escalationText);
       if (esc.escalations.length > 0) {
         assertionsPassed++;
       } else {
@@ -575,8 +620,6 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
   let operations = 0;
 
   try {
-    const telemetryPath = path.join(sandbox, '.ai', 'telemetry.json');
-
     // Create synthetic target files for token weight calculation
     fs.writeFileSync(path.join(sandbox, 'service.ts'), 'export function execute() { return true; }\n'.repeat(40), 'utf8');
 
@@ -593,8 +636,10 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
 
     // 1. Estimate tokens
     operations++;
-    const tokens = estimateTokens(sandbox, syntheticTask);
-    if (tokens.inputEstimated > 3500 && tokens.costUsdEstimated > 0) {
+    // Any priced model works: the first one in the price data keeps the cost above zero.
+    const pricedModel = Object.keys(MODEL_PRICING)[0] ?? null;
+    const tokens = estimateTokens(sandbox, syntheticTask, pricedModel);
+    if (tokens.inputEstimated > 3500 && tokens.costUsdEstimated !== null && tokens.costUsdEstimated > 0) {
       assertionsPassed++;
     } else {
       assertionsFailed++;
@@ -604,7 +649,7 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
     // 2. Record task start
     operations++;
     await recordTaskStart(sandbox, syntheticTask);
-    let tel = loadTelemetry(telemetryPath, 'bench-proj');
+    let tel = loadProjectTelemetry(sandbox, 'bench-proj');
     if (tel.tasks.length === 1 && tel.tasks[0].status === 'in_progress') {
       assertionsPassed++;
     } else {
@@ -612,7 +657,9 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
       errors.push('Telemetry recordTaskStart did not register in_progress record.');
     }
 
-    // 3. Record task complete with verification
+    // 3. Record task complete with verification; the summary prices by the default model
+    tel.modelTierDefault = pricedModel;
+    saveProjectTelemetry(sandbox, tel);
     operations++;
     await recordTaskComplete(sandbox, syntheticTask, {
       command: 'npm test',
@@ -624,7 +671,7 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
       success: true,
     });
 
-    tel = loadTelemetry(telemetryPath, 'bench-proj');
+    tel = loadProjectTelemetry(sandbox, 'bench-proj');
     if (
       tel.summary.totalTasksCompleted === 1 &&
       tel.summary.totalVerificationsRun === 1 &&
@@ -640,7 +687,7 @@ async function runTelemetryScenario(): Promise<BenchmarkScenarioResult> {
     // 4. Circuit breaker trip recording
     operations++;
     await recordCircuitBreakerTrip(sandbox, 'telemetry-task-01');
-    tel = loadTelemetry(telemetryPath, 'bench-proj');
+    tel = loadProjectTelemetry(sandbox, 'bench-proj');
     if (tel.summary.circuitBreakerTrips === 1) {
       assertionsPassed++;
     } else {
@@ -685,7 +732,7 @@ async function runE2EPipelineScenario(): Promise<BenchmarkScenarioResult> {
   let operations = 0;
 
   try {
-    const planPath = path.join(sandbox, '.ai', 'master_plan.json');
+    const planPath = planStore.planStorePath(sandbox);
 
     // 1. Task 1 lifecycle
     operations++;
@@ -817,6 +864,7 @@ export async function runBenchmarks(options: BenchmarkOptions = {}): Promise<Ben
       totalOperations: totalOps,
       averageThroughputOpsPerSec: avgThroughput,
     },
+    measures: measuresFor(totalDurationMs, options.effort, loadJudgements(options.root ?? process.cwd())),
     scenarios: results,
   };
 
@@ -894,6 +942,7 @@ export function formatBenchmarkReport(report: BenchmarkReport): string {
     pc.bold('Total Elapsed Time: ') +
       pc.white(`${(report.summary.totalDurationMs / 1000).toFixed(2)}s (${report.summary.totalDurationMs}ms)`)
   );
+  lines.push(pc.bold('Measures:           ') + pc.white(formatBenchmarkMeasures(report.measures)));
   lines.push(pc.bold(pc.cyan('============================================================\n')));
 
   return lines.join('\n');

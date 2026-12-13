@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { resolveState, statePath } from '../../modules/state/index.js';
 import path from 'node:path';
 import type http from 'node:http';
 import type {
@@ -35,6 +36,7 @@ import { fetchData, insertRecord, updateRecord, deleteRecord } from '../../db/da
 import { generateContractTests, TestGenError } from '../../core/test-generator.js';
 import { isTestFramework, TEST_FRAMEWORKS, type TestGenResult } from '../../core/test-generator-types.js';
 import { HttpError, parseEnv } from '../http-utils.js';
+import { readContract, replaceContract } from '../../modules/contracts/index.js';
 
 export const CACHE_TTL_MS = 5000;
 export const ENVS: DatabaseEnv[] = ['dev', 'prod'];
@@ -160,7 +162,7 @@ export async function handleDiff(session: StudioSession, cwd: string, targetPara
 
   if (target === 'contract') {
     const engine = loadContractEngine(cwd) ?? dev.status.engine;
-    return toContractDiff(diffSchemas(dev.tables, loadContractTables(cwd)), engine, '.ai/db_schema.json');
+    return toContractDiff(diffSchemas(dev.tables, loadContractTables(cwd)), engine, CONTRACT_SCHEMA_PATH.split(path.sep).join('/'));
   }
 
   const prod = await session.introspect('prod', fresh);
@@ -295,12 +297,11 @@ export async function handleConnect(session: StudioSession, body: Record<string,
   };
 }
 
-/** Writes structure-only table metadata into .ai/db_schema.json, preserving other contract fields. */
+/** Writes structure-only table metadata into the db schema contract, preserving other contract fields. */
 export function writeContractSchema(cwd: string, status: DatabaseStatus, tables: TableSchema[]): string {
-  const filePath = path.join(cwd, CONTRACT_SCHEMA_PATH);
   let existing: Record<string, unknown> = {};
   try {
-    existing = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Record<string, unknown>;
+    existing = readContract<Record<string, unknown>>(cwd, 'db_schema') ?? {};
   } catch {
     // Missing or unreadable contract — start fresh.
   }
@@ -348,9 +349,7 @@ export function writeContractSchema(cwd: string, status: DatabaseStatus, tables:
     migrations: existing.migrations ?? [],
   };
 
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(contract, null, 2)}\n`, 'utf8');
-  return filePath;
+  return replaceContract(cwd, 'db_schema', contract);
 }
 
 export async function handleExportContract(session: StudioSession, cwd: string, body: Record<string, unknown>): Promise<ExportContractResponse> {
@@ -425,9 +424,8 @@ export function logProdAudit(
       clientIp: req.socket.remoteAddress ?? '127.0.0.1',
       details,
     };
-    const dir = path.join(cwd, '.nativ');
-    fs.mkdirSync(dir, { recursive: true });
-    const logFile = path.join(dir, 'prod_audit.log');
+    const logFile = statePath(resolveState(cwd), 'prodAudit');
+    fs.mkdirSync(path.dirname(logFile), { recursive: true });
     fs.appendFileSync(logFile, `${JSON.stringify(entry)}\n`, 'utf8');
 
     const legacyDir = path.join(cwd, '.agentj');

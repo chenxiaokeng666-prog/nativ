@@ -3,6 +3,8 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { ActualTokenUsage } from '../core/telemetry.js';
 import type { MasterPlanTask } from '../scanner/types.js';
 import type { TranscriptWriter } from './transcript.js';
+import type { LaunchHandle } from './launchers/types.js';
+import type { LaunchDeps } from './supervisor-launch.js';
 
 /**
  * Lifecycle phases broadcast on the `runner_status` channel. These mirror the
@@ -13,6 +15,7 @@ export type RunnerStatus =
   | 'running'
   | 'verifying'
   | 'merging'
+  | 'paused'
   | 'completed'
   | 'failed'
   | 'aborted';
@@ -86,6 +89,15 @@ export interface RunnerRecord {
   logFile: string;
   error: string | null;
   abortReason: string | null;
+  /** Set while a usage limit holds the run; resumeAt is an epoch in ms, null when unknown. */
+  pausedAt?: string | null;
+  resumeAt?: number | null;
+  pauseReason?: 'usage_limit' | null;
+  /** Claude Code session id from the stream's init line, used to resume. */
+  sessionId?: string | null;
+  resumeCount?: number;
+  /** Provider of the launcher that ran this record; absent on older records. */
+  provider?: string;
   verification: {
     command: string;
     success: boolean;
@@ -148,7 +160,7 @@ export interface ListRunsQuery {
 }
 
 export interface AgentSupervisorOptions {
-  /** Directory used to resolve the project root holding `.ai/`. Defaults to `process.cwd()`. */
+  /** Directory used to resolve the project root holding the project state. Defaults to `process.cwd()`. */
   cwd?: string;
   defaultRunnerCommand?: string;
   defaultTimeoutSeconds?: number;
@@ -165,8 +177,10 @@ export interface AgentSupervisorOptions {
   maxHistory?: number;
   /** Engine used when a dispatch omits `runnerEngine`. Defaults to `NATIV_RUNNER_ENGINE`, then `cli`. */
   defaultEngine?: RunnerEngine;
-  /** Model used by native runs that omit `model`. Defaults to `NATIV_NATIVE_MODEL`, then `DEFAULT_NATIVE_MODEL`. */
+  /** Last-resort model for native runs, after the explicit and the role's model. Default: `NATIV_NATIVE_MODEL`. */
   defaultNativeModel?: string;
+  /** Effort levels a native model supports (null: none); defaults to provider discovery. */
+  modelEfforts?: (model: string) => Promise<string[] | null>;
   /** Hard cap on API round-trips per native run. */
   nativeMaxTurns?: number;
   /** Per-command budget for the native bash tool. */
@@ -180,8 +194,10 @@ export interface AgentSupervisorOptions {
    * Defaults to NATIV_BASH_PATH, then Git Bash on Windows, then /bin/bash.
    */
   nativeShell?: string | boolean;
-  /** Record each run under `.nativ/runs/transcripts/`. Defaults to the `transcripts` setting, which is on. */
+  /** Record each run in the transcripts folder. Defaults to the `transcripts` setting, which is on. */
   transcripts?: boolean;
+  /** Test seams for choosing the launcher: access lookup, selection and trust. */
+  launch?: LaunchDeps;
 }
 
 /** Structured failure carrying the `{ code, message }` shape used by the pipeline API. */
@@ -205,8 +221,6 @@ export const DEFAULT_MAX_LOG_BUFFER_BYTES = 512 * 1024;
 export const DEFAULT_KILL_GRACE_MS = 5_000;
 export const DEFAULT_MAX_HISTORY = 50;
 export const DEFAULT_RUNNER_ENGINE: RunnerEngine = 'cli';
-export const DEFAULT_NATIVE_MODEL = 'claude-opus-5-5';
-export const DEFAULT_NATIVE_EFFORT: ThinkingEffort = 'high';
 export const DEFAULT_NATIVE_MAX_TURNS = 150;
 export const DEFAULT_NATIVE_TOOL_TIMEOUT_MS = 10 * 60 * 1000;
 export const NATIVE_MAX_OUTPUT_TOKENS = 64_000;
@@ -252,4 +266,6 @@ export interface ActiveRun {
   streamModel: string | null;
   /** Turn-by-turn recording of this run, or null when recording is off or could not start. */
   transcript: TranscriptWriter | null;
+  /** Handle of a launcher-run agent; null for native runs and command runs. */
+  launch: LaunchHandle | null;
 }

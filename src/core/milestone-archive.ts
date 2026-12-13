@@ -2,12 +2,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseJsonLoose } from './enforcement.js';
-import { loadPlan, savePlan, withFileLock, writeJsonAtomicSync } from './lock-manager.js';
+import { loadPlan, withFileLock, withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
+import { planStore } from '../modules/plan/index.js';
+import { isSettled } from './plan-status.js';
 import { resolveMainRoot } from './root-resolver.js';
-import { executeVerification } from './verifier/executor.js';
-import { digestOutput } from './verifier/output-digest.js';
+import { resolveState, statePath } from '../modules/state/index.js';
+import { settingsWrite } from '../modules/settings/index.js';
+import { loadSettings } from './settings/load.js';
+import { SETTINGS_DEFAULTS } from './settings/schema.js';
+import { resolveVerifyTimeout, type VerifyTimeout } from './verify-timeout.js';
+import { runSuite } from './archive-job.js';
+import type { JobRecord } from './jobs/job-store.js';
+import { pruneEvents } from './activity/event-log.js';
+import { readCoveredThrough, refreshRollup } from './scorecard/rollup.js';
+import type { ScoreTask } from './scorecard/types.js';
 import { loadEscalationFile } from '../governor/store.js';
-import { resolveGitHead } from '../governor/test-integrity.js';
+import { resolveGitHead } from './git-head.js';
 import {
   CHECK_OVERRIDE_NAMES,
   type MasterPlan,
@@ -16,7 +26,8 @@ import {
   type MilestoneArchiveInfo,
 } from '../scanner/types.js';
 
-export const DEFAULT_SUITE_TIMEOUT_MS = 600_000;
+/** Archives run beside other agents, so a full suite gets twice the gate's default. */
+export const DEFAULT_SUITE_TIMEOUT_MS = SETTINGS_DEFAULTS.checks.archiveSuiteMinutes * 60_000;
 
 /** An expected "no": the message is written for the person running the command. */
 export class ArchiveRefusal extends Error {}
@@ -26,6 +37,12 @@ export interface ArchiveDeps {
   readBack?: (file: string) => string;
   save?: (planPath: string, plan: MasterPlan) => boolean;
   remove?: (file: string) => void;
+  /** Suite job seams: start the worker, probe a pid, poll gap, wait cap, job id report. */
+  start?: (job: JobRecord, jobsDir: string) => void | Promise<void>;
+  isAlive?: (pid: number) => boolean;
+  pollMs?: number;
+  waitMs?: number;
+  onJob?: (id: string) => void;
 }
 
 export interface ArchiveRequest {
@@ -33,6 +50,8 @@ export interface ArchiveRequest {
   summaries: Record<string, string>;
   check?: string;
   timeout?: number;
+  /** Directory the regression suite runs in; defaults to the project root. */
+  cwd?: string;
 }
 
 export interface ArchiveResult {
@@ -40,12 +59,43 @@ export interface ArchiveResult {
   activeMilestoneId: string;
   commit: string | null;
   warnings: string[];
+  /** Set when the suite timed out: nothing was archived and this is not a failure. */
+  timedOut?: VerifyTimeout;
 }
 
 export interface RestoreResult {
   id: string;
   taskCount: number;
   warnings: string[];
+}
+
+/** Plan tasks in the shape the scorecard fold reads. */
+export function scoreTasksOf(plan: MasterPlan): ScoreTask[] {
+  const dropped = new Set(plan.milestones.flatMap((m) => m.archived?.droppedTaskIds ?? []));
+  return plan.milestones.flatMap((m) => {
+    const live = m.tasks.map((t) => ({
+      id: t.id,
+      milestoneId: m.id,
+      targetFiles: t.targetFiles ?? [],
+      completed: t.status === 'completed',
+      ...(t.fixes?.[0] ? { fixes: t.fixes[0] } : {}),
+    }));
+    const moved = (m.archived?.taskIds ?? [])
+      .filter((id) => !dropped.has(id))
+      .map((id) => ({ id, milestoneId: m.id, targetFiles: [], completed: true }));
+    return [...live, ...moved];
+  });
+}
+
+/** Prunes the event log; a segment is deleted only after the rollup has folded it in. */
+export function pruneWithRollup(root: string, plan: MasterPlan): string[] {
+  const tasks = scoreTasksOf(plan);
+  let refreshed = false;
+  const beforeDelete = (): void => {
+    if (!refreshed) refreshed = refreshRollup(root, tasks);
+    if (!refreshed) throw new Error('scorecard rollup is busy; the segment stays');
+  };
+  return pruneEvents(root, { beforeDelete, coveredThrough: readCoveredThrough(root) });
 }
 
 /** Ids of tasks moved out to archive files; they count as existing, completed tasks. */
@@ -55,16 +105,42 @@ export function archivedTaskIds(plan: MasterPlan): string[] {
 
 /** The plan as dependency checks should see it: archived tasks appear as completed. */
 export function withArchivedAsDone(plan: MasterPlan): MasterPlan {
-  const tasks = archivedTaskIds(plan).map((id) => ({ id, status: 'completed' }) as MasterPlanTask);
+  const dropped = new Set(plan.milestones.flatMap((m) => m.archived?.droppedTaskIds ?? []));
+  const tasks = archivedTaskIds(plan)
+    .filter((id) => !dropped.has(id))
+    .map((id) => ({ id, status: 'completed' }) as MasterPlanTask);
   const done: MasterPlanMilestone = { id: '', name: '', status: 'completed', tasks };
   return { ...plan, milestones: [...plan.milestones, done] };
 }
 
-const planPathOf = (targetDir: string) => path.join(targetDir, '.ai', 'master_plan.json');
+const planPathOf = (targetDir: string) => planStore.planStorePath(targetDir);
 const archiveFile = (targetDir: string, id: string) =>
-  path.join(targetDir, '.ai', 'archive', `${id}.json`);
-const configFile = (targetDir: string) =>
-  path.join(resolveMainRoot(targetDir), '.nativ', 'config.json');
+  path.join(statePath(resolveState(targetDir), 'archiveDir'), `${id}.json`);
+/**
+ * Runs mutate on an archive's tasks under the file lock; returning false skips the write.
+ * Throws when the archive cannot be read.
+ */
+export function updateArchivedTasks(
+  root: string, milestoneId: string, mutate: (tasks: MasterPlanTask[]) => boolean | void,
+): void {
+  assertSafeId(milestoneId);
+  const file = archiveFile(root, milestoneId);
+  withFileLockSync(file, () => {
+    let doc: { tasks?: MasterPlanTask[] };
+    try {
+      doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (err: any) {
+      throw new Error(`The archive of ${milestoneId} cannot be read: ${err?.message}`);
+    }
+    if (mutate(doc.tasks ?? []) === false) return;
+    writeJsonAtomicSync(file, doc);
+  });
+}
+
+const configFile = (targetDir: string) => settingsWrite.projectConfigPath(targetDir);
+// The default plan save goes through the plan owner; tests swap it through deps.save.
+const ownerSave = (targetDir: string) =>
+  (_planPath: string, plan: MasterPlan) => planStore.saveHeld(targetDir, plan);
 
 function assertSafeId(id: string): void {
   if (!/^[\w-][\w.-]*$/.test(id)) {
@@ -73,20 +149,17 @@ function assertSafeId(id: string): void {
 }
 
 function readConfig(targetDir: string): Record<string, any> {
-  let raw: string;
+  const file = configFile(targetDir);
+  let size: number;
   try {
-    raw = fs.readFileSync(configFile(targetDir), 'utf8');
+    size = fs.statSync(file).size;
   } catch (err: any) {
     if (err?.code === 'ENOENT') return {};
     throw new ArchiveRefusal(`.nativ/config.json cannot be read (${err?.message}).`);
   }
-  if (!raw.trim()) return {};
-  try {
-    const parsed = parseJsonLoose<Record<string, any>>(raw);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
-  } catch {
-    // Reported below, same as valid JSON of the wrong shape.
-  }
+  if (size === 0) return {};
+  const parsed = settingsWrite.readProjectConfig(targetDir);
+  if (parsed && !Array.isArray(parsed)) return parsed as Record<string, any>;
   throw new ArchiveRefusal('.nativ/config.json is not a valid JSON object. Fix it first.');
 }
 
@@ -105,7 +178,7 @@ function resolveSuite(targetDir: string, check?: string): string {
   }
   if (CHECK_OVERRIDE_NAMES.test(command)) {
     throw new ArchiveRefusal(
-      'The check command must not set NATIV_CI_OVERRIDE or NATIV_HEADLESS_OVERRIDE.',
+      'The check command must not set NATIV_CI_OVERRIDE, NATIV_HEADLESS_OVERRIDE or NATIV_HOME.',
     );
   }
   return command;
@@ -141,7 +214,7 @@ function assertArchivable(
   if (!milestone) throw new ArchiveRefusal(`Milestone "${id}" not found.`);
   if (milestone.archived) throw new ArchiveRefusal(`Milestone ${id} is already archived.`);
   if (!milestone.tasks.length) throw new ArchiveRefusal(`Milestone ${id} has no tasks to archive.`);
-  const open = milestone.tasks.filter((t) => t.status !== 'completed').map((t) => t.id);
+  const open = milestone.tasks.filter((t) => !isSettled(t)).map((t) => t.id);
   if (open.length) {
     throw new ArchiveRefusal(`Milestone ${id} has unfinished tasks: ${open.join(', ')}.`);
   }
@@ -165,11 +238,13 @@ function assertRequest(ids: string[], summaries: Record<string, string>): void {
   }
 }
 
-async function runSuite(command: string, targetDir: string, timeout: number): Promise<void> {
-  const result = await executeVerification(command, targetDir, timeout);
-  if (result.success) return;
-  const detail = digestOutput(`${result.stdout}\n${result.stderr}`.trim(), 15);
-  throw new ArchiveRefusal(`The test suite failed: ${result.error ?? command}\n${detail}`);
+/** The archive suite limit: --timeout, then verify.timeoutMs, else checks.archiveSuiteMinutes. */
+export function suiteLimit(targetDir: string, suite: string, override?: number): VerifyTimeout {
+  const limit = resolveVerifyTimeout(targetDir, { verificationCommand: suite }, override);
+  const isFallback = limit.source === 'default' || limit.source === 'full-suite default';
+  if (!isFallback) return limit;
+  const minutes = loadSettings(resolveMainRoot(targetDir)).checks.archiveSuiteMinutes;
+  return { ms: minutes * 60_000, source: 'full-suite default' };
 }
 
 /** Writes the archive and proves it can be read back whole; the plan depends on this. */
@@ -217,6 +292,7 @@ function toStub(
   check: string,
   commit: string | null,
 ): MasterPlanMilestone {
+  const dropped = milestone.tasks.filter((t) => t.status === 'dropped').map((t) => t.id);
   const archived: MilestoneArchiveInfo = {
     summary: summary.trim(),
     commit,
@@ -224,7 +300,8 @@ function toStub(
     archivedAt: new Date().toISOString(),
     taskCount: milestone.tasks.length,
     taskIds: milestone.tasks.map((t) => t.id),
-    file: `.ai/archive/${milestone.id}.json`,
+    ...(dropped.length ? { droppedTaskIds: dropped } : {}),
+    file: `.ai/archive/${milestone.id}.json`, // nativ-allow-state-literal: display text
   };
   return { ...milestone, status: 'completed', tasks: [], archived };
 }
@@ -246,6 +323,7 @@ function commitArchive(
   deps: ArchiveDeps,
 ): ArchiveResult {
   const readBack = deps.readBack ?? ((f: string) => fs.readFileSync(f, 'utf8'));
+  const scoreTasks = scoreTasksOf(plan);
   const written: string[] = [];
   const archived: ArchiveResult['archived'] = [];
   try {
@@ -259,7 +337,7 @@ function commitArchive(
       archived.push({ id, file: stub.archived!.file, taskCount: stub.archived!.taskCount });
     }
     moveActiveOffArchived(plan);
-    if (!(deps.save ?? savePlan)(planPathOf(targetDir), plan)) {
+    if (!(deps.save ?? ownerSave(targetDir))(planPathOf(targetDir), plan)) {
       throw new Error('the plan could not be saved');
     }
   } catch (err: any) {
@@ -273,13 +351,19 @@ function commitArchive(
     }
     throw new ArchiveRefusal(message);
   }
-  return { archived, activeMilestoneId: plan.activeMilestoneId, commit, warnings: [] };
+  const warnings: string[] = [];
+  try {
+    if (!refreshRollup(targetDir, scoreTasks)) warnings.push('The scorecard rollup was busy; it refreshes later.');
+  } catch (err: any) {
+    warnings.push(`The scorecard rollup was not refreshed: ${err?.message}`);
+  }
+  return { archived, activeMilestoneId: plan.activeMilestoneId, commit, warnings };
 }
 
 function saveSuite(targetDir: string, command: string): string[] {
   try {
     const config = { ...readConfig(targetDir), regressionCommand: command };
-    writeJsonAtomicSync(configFile(targetDir), config);
+    settingsWrite.mutateProjectConfig(resolveMainRoot(targetDir), (c) => Object.assign(c, config));
     return [];
   } catch (err: any) {
     return [`The archive is done, but --check was not saved: ${err?.message}`];
@@ -298,8 +382,7 @@ export async function archiveMilestones(
   request: ArchiveRequest,
   deps: ArchiveDeps = {},
 ): Promise<ArchiveResult> {
-  const timeout = request.timeout ?? DEFAULT_SUITE_TIMEOUT_MS;
-  if (!Number.isFinite(timeout) || timeout <= 0) {
+  if (request.timeout !== undefined && !(Number.isFinite(request.timeout) && request.timeout > 0)) {
     throw new ArchiveRefusal('--timeout must be a positive number.');
   }
   const ids = [...new Set(request.ids)];
@@ -312,7 +395,10 @@ export async function archiveMilestones(
   const suite = resolveSuite(targetDir, request.check);
 
   // The lock stays free during the long suite, so everything is checked again once it is held.
-  await runSuite(suite, targetDir, timeout);
+  const limit = suiteLimit(targetDir, suite, request.timeout);
+  if (await runSuite(suite, request.cwd ?? targetDir, targetDir, limit, deps)) {
+    return { archived: [], activeMilestoneId: before.activeMilestoneId, commit, warnings: [], timedOut: limit };
+  }
   const result = await withFileLock(planPath, () => {
     assertTreeClean(targetDir, commit !== null);
     if (resolveGitHead(targetDir) !== commit) {
@@ -360,7 +446,7 @@ export async function restoreMilestone(
     if (!info) throw new ArchiveRefusal(`Milestone ${id} is not archived.`);
     const saved = readArchive(targetDir, id, info);
     plan.milestones[index] = saved;
-    if (!(deps.save ?? savePlan)(planPath, plan)) {
+    if (!(deps.save ?? ownerSave(targetDir))(planPath, plan)) {
       throw new ArchiveRefusal(`The plan could not be saved. The archive file of ${id} is kept.`);
     }
     const warnings: string[] = [];

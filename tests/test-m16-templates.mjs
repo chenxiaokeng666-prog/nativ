@@ -21,6 +21,7 @@ const qa = read('templates/dot-ai/subagents/qa-tester.md');
   assert.ok(agents.includes('`nativ-allow-fallback`'), 'fallback marker named');
   assert.ok(agents.includes('git-tracked files'), 'tests read tracked files only');
   assert.ok(agents.includes('never spawn `nativ`'), 'tests do not spawn nativ');
+  assert.ok(agents.includes('`nativ_inbox`'), 'agents check the inbox between steps');
   console.log('✔ Test 1: AGENTS.md has the fallback and tracked-file guardrails');
 }
 

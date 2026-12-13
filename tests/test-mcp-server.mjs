@@ -300,7 +300,7 @@ try {
   assert.equal(toolText(incomplete).match(/failed/gi).length, 1, 'the verdict is stated once');
   fs.writeFileSync(path.join(projectDir, '.ai', 'ui_specs.md'), '# UI\n');
   fs.mkdirSync(path.join(projectDir, '.ai', 'subagents'), { recursive: true });
-  for (const guide of ['database', 'backend', 'frontend', 'qa-tester']) fs.writeFileSync(path.join(projectDir, '.ai', 'subagents', `${guide}.md`), `# ${guide}\n`);
+  for (const guide of ['database', 'backend', 'frontend', 'qa-tester', 'architect', 'documenter']) fs.writeFileSync(path.join(projectDir, '.ai', 'subagents', `${guide}.md`), `# ${guide}\n`);
   const valid = await server.callTool('nativ_validate', {});
   assert.notEqual(valid.result.isError, true, toolText(valid));
   assert.match(toolText(valid), /All contracts are valid\.$/);
@@ -313,6 +313,27 @@ try {
   assert.equal(invalid.result.isError, true);
   assert.match(toolText(invalid), /✖ Malformed JSON in \.ai\/api_contracts\.json[\s\S]*Validation failed\./);
   check('nativ_validate returns only problems and a verdict');
+
+  // 7d. nativ_decide without the decide fields is refused and the grant stays unused
+  const { createMcpServer } = await import('../dist/mcp/server.js');
+  const { mintGrant, consumeGrant } = await import('../dist/core/grants.js');
+  const { proposeLearning, loadLearnings } = await import('../dist/core/learnings.js');
+  const { resolveState, statePath } = await import('../dist/modules/state/index.js');
+  const grantKey = () => 'test-key';
+  const grantDir = statePath(resolveState(projectDir), 'grants');
+  const lesson = proposeLearning(projectDir, { insight: 'decide over mcp' });
+  const grantArgs = `lesson ${lesson.id} approve`;
+  mintGrant({ dir: grantDir, verb: 'decide', args: grantArgs, caller: 'pm', sessionId: 's', keyProvider: grantKey });
+  const inProcess = createMcpServer(projectDir, grantKey);
+  const refused = await inProcess._registeredTools.nativ_decide.handler(
+    { kind: 'lesson', id: lesson.id, decision: 'approve' }, {},
+  );
+  assert.equal(refused.isError, true, 'missing fields are refused over MCP');
+  assert.match(refused.content[0].text, /--goal/);
+  assert.equal(loadLearnings(projectDir).learnings.find((l) => l.id === lesson.id).status, 'proposed');
+  const left = consumeGrant({ dir: grantDir, verb: 'decide', args: grantArgs, keyProvider: grantKey });
+  assert.equal(left.ok, true, 'the refused call left the grant unused');
+  check('nativ_decide refuses missing fields over MCP and leaves the grant unused');
 
   // 8. stdout carries JSON-RPC frames only
   for (const line of server.rawStdoutLines) {

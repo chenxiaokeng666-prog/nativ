@@ -480,6 +480,30 @@ try {
   assert.equal(esc12[0].reportedBy, 'frontend', 'the escalation names the task role');
   console.log('✔ A frontend task escalates as reportedBy frontend.');
 
+  // Test 13: API patches change the field they name, or report no change
+  console.log('13. Testing API patch application...');
+  const apiDir = createProjectFixture();
+  const apiPatch = (op, p, value) =>
+    cli(['task', 'propose-patch', 'task-01', apiDir, '--target', 'api_contracts', '--op', op,
+      '--path', p, '--value', JSON.stringify(value), '--reason', 'api patch test', '--json']);
+  const readBody = () =>
+    JSON.parse(fs.readFileSync(path.join(apiDir, '.ai', 'api_contracts.json'), 'utf8'))
+      .endpoints[0].responses['200'].body;
+
+  const base = 'endpoints.user-profile.responses.200.body';
+  const alter = JSON.parse((await apiPatch('ALTER', `${base}.email`, 'string | null')).stdout);
+  assert.equal(alter.patchApplied, true);
+  assert.equal(readBody().email, 'string | null', 'ALTER changes the named response field');
+
+  const add = JSON.parse((await apiPatch('ADD', `${base}.batchId`, 'string | null')).stdout);
+  assert.equal(add.patchApplied, true);
+  assert.equal(readBody().batchId, 'string | null', 'ADD keeps a plain value under its field name');
+
+  const noop = JSON.parse((await apiPatch('ALTER', `${base}.missing`, 'x')).stdout);
+  assert.equal(noop.patchApplied, false, 'a no-op patch is not reported as applied');
+  assert.match(noop.message, /PATCH_NOT_APPLIED/);
+  console.log('✔ API patches change the named field, and a no-op is reported as not applied.');
+
   console.log('\n🎉 ALL CONTRACT GOVERNOR INVARIANT TESTS PASSED!');
 } finally {
   for (const d of tempDirs) {

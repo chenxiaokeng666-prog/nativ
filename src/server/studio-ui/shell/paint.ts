@@ -63,18 +63,28 @@ export const paintScript = String.raw`  // ─── Painting ──────
     if (!parts || (def.deps || []).some(function (d) { return parts.indexOf(d) !== -1; })) paintPage(id);
   }
 
+  // The brand row tooltip holds project, branch and version.
+  function paintBrandTitle() {
+    var brand = $('brand');
+    var main = mainWorktree();
+    var project = (pipe.status && pipe.status.projectName) || brand.getAttribute('data-project') || '';
+    var branch = main ? (main.branch || 'detached') : '';
+    var parts = [project, branch, 'v' + brand.getAttribute('data-version')].filter(Boolean);
+    brand.title = parts.join(' · ');
+  }
+
+  // The brand row and the Ctrl K hint open the palette, also in the rail.
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-palette]')) openPalette();
+  });
+
   function paintChrome() {
     var side = $('side-nav');
-    var main = mainWorktree();
-    var agents = pipe.worktrees.filter(function (w) { return w.isAgentWorktree; }).length;
     var navHtml = Studio.sidebarHtml({
-      model: Studio.model, view: Studio.state.view,
-      worktreeCount: pipe.loaded.worktrees && !pipe.errors.worktrees ? agents : null
+      model: Studio.model, view: Studio.state.view, liveCount: Studio.liveCount(pipe.agents.agents)
     });
     if (side.__html !== navHtml) { side.innerHTML = navHtml; side.__html = navHtml; }
-    var foot = $('side-foot');
-    var footHtml = Studio.sideFootHtml({ root: main ? String(main.path || '') : '', branch: main ? (main.branch || 'detached') : '' });
-    if (foot.__html !== footHtml) { foot.innerHTML = footHtml; foot.__html = footHtml; }
+    paintBrandTitle();
     var lost = !!(pipe.errors.tasks || pipe.errors.status) || live.mode === 'offline';
     $('banner').hidden = !lost;
     Studio.afterPaint.forEach(function (fn) { try { fn(); } catch (e) { /* one hook must not break painting */ } });

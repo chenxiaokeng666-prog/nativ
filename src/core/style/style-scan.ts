@@ -1,16 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { detectConflicts, type SourceFile } from './conflicts.js';
-import { aggregateStyle, type FileMeasure } from './aggregate.js';
 import { detectFormatters } from './formatters.js';
-import { gitOutput } from './style-git.js';
-import { measureJs } from './measure-js.js';
-import { measurePython } from './measure-python.js';
 import { listStyleSources } from './style-sources.js';
 import { loadCodeStyle, mergeScan, saveCodeStyle } from './style-store.js';
-import type {
-  CodeStyleFile, StyleDecision, StyleFormatter, StyleLanguage, TraitMap,
-} from './style-types.js';
+import {
+  aggregateStyle,
+  gitOutput,
+  langOf,
+  measureJs,
+  measurePython,
+  type CodeStyleFile,
+  type FileMeasure,
+  type StyleDecision,
+  type StyleFormatter,
+  type StyleLanguage,
+  type TraitMap,
+} from '../../modules/guards/index.js';
 
 export interface StyleScanResult {
   available: boolean;
@@ -21,11 +27,6 @@ export interface StyleScanResult {
 }
 
 const LANGUAGES: StyleLanguage[] = ['js', 'python'];
-
-export function langOf(file: string): StyleLanguage | null {
-  if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(file)) return 'js';
-  return file.endsWith('.py') ? 'python' : null;
-}
 
 function readSources(root: string, files: string[]): { texts: SourceFile[]; unreadable: number } {
   const texts: SourceFile[] = [];

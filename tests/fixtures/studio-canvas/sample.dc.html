@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sample page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.example.com/css?family=Demo" rel="stylesheet">
+<style>
+body{margin:0}
+.row{display:flex}
+</style>
+</helmet>
+<div class="row" style="background: {{bg}}">
+  <dc-import name="sample-child" active="two" hint-size="10px,10px"></dc-import>
+  <h1>{{title}}</h1>
+  <p title="{{note}}">{{ user.name }} says {{note}}</p>
+  <sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
+    <button type="button" aria-selected="{{t.on}}" disabled="{{t.off}}" onClick="{{t.pick}}">{{t.label}}</button>
+  </sc-for>
+  <sc-for list="{{groups}}" as="g">
+    <ul><sc-for list="{{g.items}}" as="i"><li>{{g.name}}:{{i}}</li></sc-for></ul>
+  </sc-for>
+  <sc-if value="{{isOther}}" hint-placeholder-val="{{ false }}"><section>Other view</section></sc-if>
+  <sc-if value="{{isMain}}"><section>Main view</section></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":100,"height":100}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { view: 'main' };
+  }
+  renderVals() {
+    const view = this.state.view;
+    return {
+      title: 'Sample <b>', note: 'a "quote" & more', user: { name: 'Ada' },
+      bg: view === 'main' ? '#000000' : '#ffffff',
+      isMain: view === 'main', isOther: view === 'other',
+      tabs: ['main', 'other'].map((id) => ({
+        label: id, on: id === view ? 'true' : 'false', off: id === 'other',
+        pick: () => this.setState({ view: id })
+      })),
+      groups: [{ name: 'g1', items: ['a', 'b'] }, { name: 'g2', items: ['c'] }]
+    };
+  }
+}
+</script>
+</body>
+</html>

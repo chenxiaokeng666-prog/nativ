@@ -5,25 +5,45 @@
  * never a protected contract, never a secret. Claude Code calls this through the `nativ hook check`
  * PreToolUse hook, so the boundary is enforced on the tool call itself, not by prompt text.
  *
- * Modes (`enforcement` in .nativ/config.json): `warn` (default) allows the call and tells the agent,
- * `block` denies it, `off` disables the check. The check is advisory infrastructure: anything it
- * cannot understand is allowed.
+ * Modes (`enforcement` in .nativ/config.json): `block` (default) denies the call, `warn` allows it
+ * and tells the agent. A stored `off` reads as `warn`. Anything the check cannot understand is allowed.
  */
 
+import {
+  canonicalPath, resolveState, resolveStateHome, statePath, isStatePath, taskOfWorktree, LEGACY_DIRS, ROLE_TABLE,
+} from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { EXAMPLE_ENV_FILES } from '../db/env-parser.js';
+import { isSecretPath } from './redact.js';
+import { parseJsonLoose } from './json-loose.js';
+import type { EnforcementMode } from './profiles.js';
+import { matchesTarget, normalizeSlashes, toProjectRelative } from './path-match.js';
 import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
-import { mutateJsonFileSync } from './lock-manager.js';
+import { checkWorktreeEscape, homeStateHit, isTaskUnlocked } from './enforcement-roles.js';
 
-export type EnforcementMode = 'off' | 'warn' | 'block';
-export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope';
-export type EnforcementDecision = 'allow' | 'warn' | 'deny';
+export {
+  addTaskUnlock, evaluateHookPayload, homeShellWriteReason, homeStateHit, stateShellWriteReason, extractWritePath, isTaskUnlocked, removeTaskUnlock,
+  type HookCheck,
+} from './enforcement-roles.js';
 
-export const DEFAULT_ENFORCEMENT_MODE: EnforcementMode = 'warn';
+export { parseJsonLoose, matchesTarget, normalizeSlashes, isSecretPath, toProjectRelative };
+
+export type { EnforcementMode };
+export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
+  | 'worktree_escape'
+  | 'helper_model';
+export type EnforcementDecision = 'allow' | 'warn' | 'deny' | 'ask';
+
+export const DEFAULT_ENFORCEMENT_MODE: EnforcementMode = 'block';
 
 /** Roles other than these are treated as ordinary workers. The architect is the only role that may edit contracts. */
-export const ARCHITECT_ROLE = 'architect';
+function architectRow() {
+  const row = ROLE_TABLE.find((r) => r.id === 'architect');
+  if (!row) throw new Error('role table has no architect row');
+  return row;
+}
+
+export const ARCHITECT_ROLE = architectRow().id;
 export const ROLE_ENV = 'NATIV_ROLE';
 
 /**
@@ -31,15 +51,8 @@ export const ROLE_ENV = 'NATIV_ROLE';
  * as `nativ:architect`. Exactly these two names count. Stripping arbitrary prefixes would hand contract access
  * to any other plugin's `x:architect`.
  */
-const ARCHITECT_ROLES: ReadonlySet<string> = new Set([ARCHITECT_ROLE, `nativ:${ARCHITECT_ROLE}`]);
+export const ARCHITECT_ROLES: ReadonlySet<string> = new Set([ARCHITECT_ROLE, `nativ:${ARCHITECT_ROLE}`]);
 
-/** Parses JSON that may start with a byte-order mark, which Windows PowerShell and many editors write. */
-export function parseJsonLoose<T = unknown>(text: string): T {
-  return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text) as T;
-}
-
-const CONFIG_FILE = path.join('.nativ', 'config.json');
-const UNLOCK_FILE = path.join('.nativ', 'unlocks.json');
 
 export interface WriteCheckInput {
   /** Path the tool wants to write, absolute or relative to `cwd`. */
@@ -47,7 +60,7 @@ export interface WriteCheckInput {
   toolName: string;
   /** Working directory of the agent; decides the project root and, in a worktree, which task it belongs to. */
   cwd: string;
-  /** `architect` may edit `.ai/` contracts; everything else may not. Defaults to NATIV_ROLE. */
+  /** `architect` may edit contract files; everything else may not. Defaults to NATIV_ROLE. */
   role?: string;
   /** Overrides the configured mode (tests and `nativ hook check --mode`). */
   mode?: EnforcementMode;
@@ -66,7 +79,7 @@ export interface WriteCheckResult {
   taskIds: string[];
 }
 
-interface PlanTaskLite {
+export interface PlanTaskLite {
   id: string;
   status: string;
   targetFiles: string[];
@@ -74,21 +87,35 @@ interface PlanTaskLite {
 
 // ─── Config and unlocks ────────────────────────────────────────────────────────────────────────────
 
-export function loadEnforcementMode(root: string): EnforcementMode {
+function readConfigKeys(root: string): { enforcement?: unknown; profile?: unknown } {
   try {
-    const raw = parseJsonLoose<{ enforcement?: unknown; profile?: unknown }>(fs.readFileSync(path.join(root, CONFIG_FILE), 'utf8'));
-    if (raw.enforcement === 'off' || raw.enforcement === 'warn' || raw.enforcement === 'block') return raw.enforcement;
-    if (raw.profile === 'prototype') return 'off';
-    if (raw.profile === 'solo') return 'warn';
+    const text = fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8');
+    return parseJsonLoose<{ enforcement?: unknown; profile?: unknown }>(text);
   } catch {
     // Missing or corrupt config means the default.
+    return {};
   }
+}
+
+/** The raw stored enforcement value, including a legacy `off`, or undefined when unset. */
+export function readStoredEnforcement(root: string): EnforcementMode | undefined {
+  const mode = readConfigKeys(root).enforcement;
+  if (mode === 'off' || mode === 'warn' || mode === 'block') return mode;
+  return undefined;
+}
+
+export function loadEnforcementMode(root: string): EnforcementMode {
+  const stored = readStoredEnforcement(root);
+  // A stored `off` reads as warn: the check can no longer be switched off.
+  if (stored === 'off') return 'warn';
+  if (stored) return stored;
+  if (readConfigKeys(root).profile === 'prototype') return 'warn';
   return DEFAULT_ENFORCEMENT_MODE;
 }
 
 export function loadSafePeripherals(root: string): string[] {
   try {
-    const raw = parseJsonLoose<{ safePeripherals?: unknown }>(fs.readFileSync(path.join(root, CONFIG_FILE), 'utf8'));
+    const raw = parseJsonLoose<{ safePeripherals?: unknown }>(fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8'));
     if (Array.isArray(raw.safePeripherals)) {
       return raw.safePeripherals.filter((p): p is string => typeof p === 'string' && Boolean(p.trim()));
     }
@@ -98,155 +125,73 @@ export function loadSafePeripherals(root: string): string[] {
   return [];
 }
 
-interface UnlockEntry {
-  taskId: string;
-  at: string;
-  reason?: string;
-  by?: string;
-}
-
-interface UnlockFile {
-  unlocks: UnlockEntry[];
-}
-
-function readUnlocks(root: string): UnlockFile {
-  try {
-    const raw = parseJsonLoose<UnlockFile>(fs.readFileSync(path.join(root, UNLOCK_FILE), 'utf8'));
-    if (raw && Array.isArray(raw.unlocks)) return raw;
-  } catch {
-    // Fall through to empty.
-  }
-  return { unlocks: [] };
-}
-
-/** Applies `change` to the unlock list under its lock; returns whether anything changed. */
-function mutateUnlocks(root: string, change: (unlocks: UnlockEntry[]) => UnlockEntry[] | null): boolean {
-  let changed = false;
-  mutateJsonFileSync<Record<string, unknown>>(path.join(root, UNLOCK_FILE), (file) => {
-    const current = Array.isArray(file.unlocks) ? (file.unlocks as UnlockEntry[]) : [];
-    const next = change(current);
-    if (next) {
-      file.unlocks = next;
-      changed = true;
-    } else {
-      file.unlocks = current;
-    }
-  });
-  return changed;
-}
-
-export function isTaskUnlocked(root: string, taskId: string): boolean {
-  return readUnlocks(root).unlocks.some((u) => u.taskId === taskId);
-}
-
-/** Lifts scope enforcement for one task until it is revoked or the task stops being in progress. */
-export function addTaskUnlock(root: string, taskId: string, reason?: string, by?: string): void {
-  const entry: UnlockEntry = {
-    taskId, at: new Date().toISOString(), ...(reason ? { reason } : {}), ...(by ? { by } : {}),
-  };
-  mutateUnlocks(root, (unlocks) => (unlocks.some((u) => u.taskId === taskId) ? null : [...unlocks, entry]));
-}
-
-export function removeTaskUnlock(root: string, taskId: string): boolean {
-  return mutateUnlocks(root, (unlocks) => (unlocks.some((u) => u.taskId === taskId) ? unlocks.filter((u) => u.taskId !== taskId) : null));
-}
-
 // ─── Path handling ─────────────────────────────────────────────────────────────────────────────────
 
-const CASE_INSENSITIVE = process.platform === 'win32' || process.platform === 'darwin';
-
-function normalizeSlashes(p: string): string {
-  return p.replace(/\\/g, '/');
+/** The task a working directory belongs to when it is inside a task worktree, else null. */
+export function worktreeTaskId(root: string, cwd: string): string | null {
+  return worktreeTaskFromPath(cwd, root);
 }
 
-function comparable(p: string): string {
-  const n = normalizeSlashes(p);
-  return CASE_INSENSITIVE ? n.toLowerCase() : n;
-}
+const LEGACY_WORKTREES_RE = new RegExp(`/${LEGACY_DIRS.worktrees.replace('.', '\\.')}/task-([^/]+)`);
 
 /**
- * Path relative to the project root with forward slashes. A path inside `.worktrees/task-<id>/` maps
- * to the same relative path in the main tree, so a worktree agent is judged by the same target files.
- * Returns null for paths outside the project.
+ * The task of a task worktree folder holding `p`, in either layout, else null. Without a root, only
+ * the in-tree layout can be told from the path alone.
  */
-export function toProjectRelative(root: string, filePath: string, cwd: string): string | null {
-  const absolute = path.resolve(cwd, filePath);
-  let rel = path.relative(path.resolve(root), absolute);
-  if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
-  rel = normalizeSlashes(rel);
-  const worktree = /^\.worktrees\/[^/]+\/(.+)$/.exec(rel);
-  return worktree ? worktree[1] : rel;
-}
-
-/** The task a working directory belongs to when it is inside `.worktrees/task-<id>`, else null. */
-function worktreeTaskId(root: string, cwd: string): string | null {
-  const rel = normalizeSlashes(path.relative(path.resolve(root), path.resolve(cwd)));
-  const match = /^\.worktrees\/task-([^/]+)/.exec(rel);
-  return match ? match[1] : null;
-}
-
-function globToRegExp(glob: string): RegExp {
-  let out = '';
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
-    if (c === '*') {
-      if (glob[i + 1] === '*') {
-        out += '.*';
-        i++;
-        if (glob[i + 1] === '/') i++;
-      } else {
-        out += '[^/]*';
-      }
-    } else if (c === '?') out += '[^/]';
-    else out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+export function worktreeTaskFromPath(p: string, root?: string): string | null {
+  if (root) {
+    const found = taskOfWorktree(resolveState(root), p);
+    if (found) return found;
   }
-  return new RegExp(`^${out}$`, CASE_INSENSITIVE ? 'i' : '');
-}
-
-/** A target entry matches an exact file, a directory prefix (`src/x` or `src/x/`), or a glob. */
-export function matchesTarget(relPath: string, target: string): boolean {
-  const entry = normalizeSlashes(target.trim()).replace(/^\.\//, '');
-  if (!entry) return false;
-  const file = comparable(relPath);
-  if (/[*?]/.test(entry)) return globToRegExp(entry).test(relPath);
-  const dir = comparable(entry.replace(/\/$/, ''));
-  return file === dir || (entry.endsWith('/') && file.startsWith(`${dir}/`));
+  const match = LEGACY_WORKTREES_RE.exec(normalizeSlashes(path.resolve(p)));
+  return match ? match[1] : null;
 }
 
 // ─── Rules ─────────────────────────────────────────────────────────────────────────────────────────
 
-const EXAMPLE_ENV = new Set(EXAMPLE_ENV_FILES.map((f) => f.toLowerCase()));
-
-export function isSecretPath(relPath: string): boolean {
+function underDir(relPath: string, dirRel: string): boolean {
   const lower = relPath.toLowerCase();
-  const base = lower.split('/').pop() ?? lower;
-  if (base === '.env' || (base.startsWith('.env.') && !EXAMPLE_ENV.has(base))) return true;
-  if (/^\.(nativ|agentj)\/[^/]*\.local\.json$/.test(lower)) return true;
-  return base.endsWith('.pem') || base.endsWith('.key');
+  return lower === dirRel.toLowerCase() || lower.startsWith(`${dirRel.toLowerCase()}/`);
 }
 
-export function isNativSettingsPath(relPath: string): boolean {
-  return relPath === '.nativ' || relPath.toLowerCase().startsWith('.nativ/');
+export function isNativSettingsPath(relPath: string, root: string = process.cwd()): boolean {
+  const loc = resolveState(root);
+  const current = normalizeSlashes(path.relative(loc.projectRoot, loc.settingsDir));
+  // The in-tree folder stays protected after the state moves out, so a planted copy is never trusted.
+  return underDir(relPath, current) || underDir(relPath, LEGACY_DIRS.settings);
 }
 
-/** Everything under `.ai/` is written by nativ commands or the architect, never by a worker's file tools. */
-export function isProtectedContractPath(relPath: string): boolean {
-  return relPath === '.ai' || relPath.toLowerCase().startsWith('.ai/');
+/** Everything in the contract folder is written by nativ commands or the architect, never by a worker's file tools. */
+export function isProtectedContractPath(relPath: string, root: string = process.cwd()): boolean {
+  const loc = resolveState(root);
+  const current = normalizeSlashes(path.relative(loc.projectRoot, loc.stateDir));
+  return underDir(relPath, current) || underDir(relPath, LEGACY_DIRS.state);
 }
 
-function loadInProgressTasks(root: string): PlanTaskLite[] {
+export function loadInProgressTasks(root: string): PlanTaskLite[] {
+  return loadPlanTasks(root).filter((t) => t.status === 'in_progress');
+}
+
+/** Tasks not yet finished: a worktree may exist before the task starts. */
+export function loadOpenTasks(root: string): PlanTaskLite[] {
+  return loadPlanTasks(root).filter((t) => t.status === 'in_progress' || t.status === 'pending');
+}
+
+function loadPlanTasks(root: string): PlanTaskLite[] {
   try {
     const plan = parseJsonLoose<{
       milestones?: Array<{ tasks?: Array<{ id?: unknown; status?: unknown; targetFiles?: unknown }> }>;
-    }>(fs.readFileSync(path.join(root, '.ai', 'master_plan.json'), 'utf8'));
+    }>(fs.readFileSync(statePath(resolveState(root), 'plan'), 'utf8'));
     const tasks: PlanTaskLite[] = [];
     for (const milestone of plan.milestones ?? []) {
       for (const task of milestone.tasks ?? []) {
-        if (typeof task.id === 'string' && task.status === 'in_progress') {
+        if (typeof task.id === 'string' && typeof task.status === 'string') {
           tasks.push({
             id: task.id,
             status: task.status,
-            targetFiles: Array.isArray(task.targetFiles) ? task.targetFiles.filter((f): f is string => typeof f === 'string') : [],
+            targetFiles: Array.isArray(task.targetFiles)
+              ? task.targetFiles.filter((f): f is string => typeof f === 'string')
+              : [],
           });
         }
       }
@@ -257,8 +202,74 @@ function loadInProgressTasks(root: string): PlanTaskLite[] {
   }
 }
 
-function verdict(mode: EnforcementMode, root: string, relPath: string | null, taskIds: string[], rule: ViolationRule, reason: string): WriteCheckResult {
+function verdict(
+  mode: EnforcementMode, root: string, relPath: string | null, taskIds: string[],
+  rule: ViolationRule, reason: string,
+): WriteCheckResult {
   return { decision: mode === 'block' ? 'deny' : 'warn', mode, rule, reason, root, relPath, taskIds };
+}
+
+function isUnderDir(dir: string, target: string): boolean {
+  const rel = path.relative(canonicalPath(dir), canonicalPath(target));
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/** Local settings, and any key or certificate file under the state or worktrees folders. */
+function isStateSecret(root: string, abs: string): boolean {
+  if (homeStateHit(abs, resolveStateHome())?.secret) return true;
+  const loc = resolveState(root);
+  if (isStatePath(loc, abs) === 'secret') return true;
+  const base = path.basename(abs).toLowerCase();
+  if (!base.endsWith('.key') && !base.endsWith('.pem')) return false;
+  return [loc.stateDir, loc.settingsDir, loc.worktreesDir].some((d) => isUnderDir(d, abs));
+}
+
+/** Reads and writes of state credentials are denied for every agent, tool and mode. */
+export function checkStateSecretAccess(input: WriteCheckInput): WriteCheckResult | null {
+  const root = resolveProjectRoot(input.cwd);
+  const abs = path.resolve(input.cwd, input.filePath);
+  if (!isStateSecret(root, abs)) return null;
+  const mode = input.mode ?? loadEnforcementMode(resolveMainRoot(input.cwd));
+  const reason = `${abs} is nativ credential state, which agents never read or write.`;
+  const relPath = toProjectRelative(root, abs, input.cwd);
+  return { decision: 'deny', mode, rule: 'secret_path', reason, root, relPath, taskIds: [] };
+}
+
+type OtherProjectHit = Pick<WriteCheckResult, 'decision' | 'rule' | 'reason'>;
+
+/** Any write into another project's folder or worktrees in the nativ home is denied. */
+function otherProjectHit(abs: string, ownId: string | null): OtherProjectHit | null {
+  const hit = homeStateHit(abs, resolveStateHome());
+  if (!hit) return null;
+  if (ownId && hit.id === (process.platform === 'win32' ? ownId.toLowerCase() : ownId)) return null;
+  const reason = `${abs} belongs to another nativ project, which agents never write. Ask the human.`;
+  return { decision: 'deny', rule: 'protected_path', reason };
+}
+
+/** Judges a write by absolute path, so state kept outside the project is guarded like in-tree state. */
+function checkStateFolder(
+  input: WriteCheckInput, root: string, mode: EnforcementMode, isArchitect: boolean,
+): WriteCheckResult | null {
+  const abs = path.resolve(input.cwd, input.filePath);
+  const secret = checkStateSecretAccess(input);
+  if (secret) return { ...secret, mode };
+  const loc = resolveState(root);
+  const other = otherProjectHit(abs, loc.projectId);
+  if (other) return { ...other, mode, root, relPath: toProjectRelative(root, abs, input.cwd), taskIds: [] };
+  const kind = isStatePath(loc, abs);
+  if (!kind) return null;
+  const base = { mode, root, relPath: toProjectRelative(root, abs, input.cwd), taskIds: [] as string[] };
+  if (kind === 'secret' || kind === 'settings') {
+    const what = kind === 'secret' ? 'credential' : 'settings';
+    const reason = `${abs} is nativ ${what} state, which agents never write. Ask the human to change it.`;
+    const rule = kind === 'secret' ? 'secret_path' : 'protected_path';
+    return { ...base, decision: 'deny', rule, reason };
+  }
+  const reason = `${abs} is protected nativ state (${kind}). Only the architect edits it, with the human's yes. ` +
+    'Propose a change with `nativ task propose-patch` or escalate with `nativ task escalate`.';
+  if (isArchitect) return { ...base, decision: 'ask', rule: 'protected_path', reason };
+  const decision = mode === 'block' ? 'deny' : 'ask';
+  return { ...base, decision, rule: 'protected_path', reason };
 }
 
 /**
@@ -274,12 +285,30 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
   if (relPath === null && mainRoot !== root) {
     // A worktree session can reach the main checkout through ../..; judge those paths as its own.
     const mainRel = toProjectRelative(mainRoot, input.filePath, input.cwd);
-    const guarded = (p: string) => isSecretPath(p) || isNativSettingsPath(p) || isProtectedContractPath(p);
+    const guarded = (p: string) => isSecretPath(p) || isNativSettingsPath(p, root) || isProtectedContractPath(p, root);
     if (mainRel !== null && guarded(mainRel)) {
       relPath = mainRel;
     }
   }
   const allow: WriteCheckResult = { decision: 'allow', mode, root, relPath, taskIds: [] };
+
+  const escape = checkWorktreeEscape(input, mainRoot);
+  if (escape) return escape;
+
+  const role = (input.role ?? process.env[ROLE_ENV] ?? '').toLowerCase();
+  const isArchitect = ARCHITECT_ROLES.has(role);
+  // Paths the project-relative rules below already judge keep their messages.
+  const judgedBelow = relPath !== null
+    && (isSecretPath(relPath) || isNativSettingsPath(relPath, root) || isProtectedContractPath(relPath, root));
+  if (mode === 'off' && !judgedBelow) {
+    const abs = path.resolve(input.cwd, input.filePath);
+    const homeSecret = homeStateHit(abs, resolveStateHome())?.secret;
+    if (homeSecret) return checkStateSecretAccess(input) ?? allow;
+  }
+  if (mode !== 'off' && !judgedBelow) {
+    const stateHit = checkStateFolder(input, root, mode, isArchitect);
+    if (stateHit) return stateHit;
+  }
 
   if (mode === 'off' || relPath === null) return allow;
 
@@ -290,20 +319,18 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
       relPath,
       [],
       'secret_path',
-      `${relPath} holds credentials. Agents must not write secret files; ask the user to edit it or use \`nativ db\` for structure-only access.`,
+      `${relPath} holds credentials. Agents must not write secret files; ask the user to edit it ` +
+        'or use `nativ db` for structure-only access.',
     );
   }
 
-  const role = (input.role ?? process.env[ROLE_ENV] ?? '').toLowerCase();
-  const isArchitect = ARCHITECT_ROLES.has(role);
-
   // The settings decide what the gate runs and how strict the hook is, so no agent edits them.
-  if (isNativSettingsPath(relPath)) {
+  if (isNativSettingsPath(relPath, root)) {
     const reason = `${relPath} holds nativ settings, which only the operator changes. Ask the human to edit it.`;
     return verdict(mode, root, relPath, [], 'protected_path', reason);
   }
 
-  if (isProtectedContractPath(relPath)) {
+  if (isProtectedContractPath(relPath, root)) {
     if (isArchitect) return allow;
     return verdict(
       mode,
@@ -311,19 +338,24 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
       relPath,
       [],
       'protected_path',
-      `${relPath} is a protected contract. Only the architect role edits .ai/. Propose a change with \`nativ task propose-patch\` or escalate with \`nativ task escalate <taskId> --type schema_flaw --details "..."\`.`,
+      `${relPath} is a protected contract. Only the architect role edits .ai/. ` +
+        'Propose a change with `nativ task propose-patch` or escalate with ' +
+        '`nativ task escalate <taskId> --type schema_flaw --details "..."`.',
     );
   }
 
   if (isArchitect) return allow;
 
-  let tasks = loadInProgressTasks(root);
-  if (!tasks.length) return allow;
-
-  const fromWorktree = worktreeTaskId(root, input.cwd);
+  const fromWorktree =
+    worktreeTaskId(root, input.cwd) ?? worktreeTaskFromPath(path.resolve(input.cwd, input.filePath), root);
+  let tasks: PlanTaskLite[];
   if (fromWorktree) {
-    const own = tasks.filter((t) => t.id === fromWorktree);
-    if (own.length) tasks = own;
+    // Judge by the worktree's own task whatever its status; an unknown id has no scope.
+    const own = loadPlanTasks(root).find((t) => t.id === fromWorktree);
+    tasks = [own ?? { id: fromWorktree, status: 'unknown', targetFiles: [] }];
+  } else {
+    tasks = loadInProgressTasks(root);
+    if (!tasks.length) return allow;
   }
 
   const taskIds = tasks.map((t) => t.id);
@@ -343,60 +375,8 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
     'out_of_scope',
     `${relPath} is outside the target files of ${label}` +
       `${scope.length ? ` (${scope.join(', ')})` : ''}. ` +
-      'Stay inside the task scope. If this file really needs to change, run `nativ task escalate <taskId> --type architectural_ambiguity --details "..."` instead of editing it.',
+      'Stay inside the task scope. If this file really needs to change, run ' +
+      '`nativ task escalate <taskId> --type architectural_ambiguity --details "..."` ' +
+      'instead of editing it.',
   );
-}
-
-// ─── Hook I/O ──────────────────────────────────────────────────────────────────────────────────────
-
-/** Tools whose input names the file they write, per the payloads Claude Code delivers to PreToolUse. */
-const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-
-export interface HookCheck {
-  /** JSON to print on stdout, or null when there is nothing to say. */
-  output: Record<string, unknown> | null;
-  result: WriteCheckResult | null;
-}
-
-/** Reads the path a write tool targets. Real payloads use `file_path` (`notebook_path` for notebooks); `path` is tolerated. */
-export function extractWritePath(toolInput: unknown): string | null {
-  if (!toolInput || typeof toolInput !== 'object') return null;
-  const input = toolInput as Record<string, unknown>;
-  for (const key of ['file_path', 'notebook_path', 'path']) {
-    const value = input[key];
-    if (typeof value === 'string' && value.trim()) return value;
-  }
-  return null;
-}
-
-/**
- * Turns a PreToolUse payload into the hook's answer. Warn adds context for the model; block denies the call.
- * Malformed or unrecognized payloads yield no output, which Claude Code treats as "no opinion".
- */
-export function evaluateHookPayload(payload: unknown, options: { mode?: EnforcementMode; role?: string; fallbackCwd?: string } = {}): HookCheck {
-  if (!payload || typeof payload !== 'object') return { output: null, result: null };
-  const p = payload as Record<string, unknown>;
-  if (typeof p.tool_name !== 'string' || !WRITE_TOOLS.has(p.tool_name)) return { output: null, result: null };
-
-  const filePath = extractWritePath(p.tool_input);
-  if (!filePath) return { output: null, result: null };
-
-  const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : options.fallbackCwd ?? process.cwd();
-  // Inside a subagent Claude Code adds agent_type (the agent's name) to the payload; the main session has none.
-  // That identity outranks NATIV_ROLE, so a worker spawned from an architect session is still judged as a worker.
-  const agentType = typeof p.agent_type === 'string' && p.agent_type.trim() ? p.agent_type.trim() : undefined;
-  const result = checkWrite({ filePath, toolName: p.tool_name, cwd, role: options.role ?? agentType, mode: options.mode });
-  if (result.decision === 'allow') return { output: null, result };
-
-  const reason = `nativ role enforcement: ${result.reason}`;
-  if (result.decision === 'deny') {
-    return {
-      output: { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } },
-      result,
-    };
-  }
-  return {
-    output: { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: `${reason} (warning only; enforcement is in warn mode)` } },
-    result,
-  };
 }

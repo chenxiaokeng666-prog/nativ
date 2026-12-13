@@ -1,31 +1,28 @@
 import path from 'node:path';
 import pc from 'picocolors';
 import { applySetup, type SetupOptions, type SetupResult } from '../core/setup-assets.js';
+import { setupResultLines } from '../tools/init.js';
 import type { EnforcementMode } from '../core/enforcement.js';
+import { offerUserDenyMirror, type InitCommandOptions } from './init.js';
 
-export interface SetupCommandOptions {
+export interface SetupCommandOptions
+  extends Pick<InitCommandOptions, 'interactive' | 'askYesNo' | 'home' | 'detectBinary'> {
   command?: string;
   enforcement?: string;
   dryRun?: boolean;
   force?: boolean;
   gitVisibility?: 'hidden' | 'shared';
   json?: boolean;
+  /** Writes the Claude project files the plugin now delivers. */
+  projectFiles?: boolean;
   /** Suppresses the report; `nativ init` prints its own. */
   quiet?: boolean;
 }
 
-const MODES: EnforcementMode[] = ['off', 'warn', 'block'];
-
-const ICON: Record<string, string> = { created: '+', updated: '~', unchanged: '=', skipped: '!' };
+const MODES: EnforcementMode[] = ['warn', 'block'];
 
 export function printSetupResult(result: SetupResult): void {
-  const paint = (action: string, text: string) =>
-    action === 'created' ? pc.green(text) : action === 'updated' ? pc.cyan(text) : action === 'skipped' ? pc.yellow(text) : pc.dim(text);
-  for (const change of result.changes) {
-    const verb = result.dryRun && (change.action === 'created' || change.action === 'updated') ? `would be ${change.action}` : change.action;
-    console.log(paint(change.action, `  ${ICON[change.action]} ${change.path}`) + pc.dim(`  ${verb}${change.detail ? `: ${change.detail}` : ''}`));
-  }
-  for (const warning of result.warnings) console.log(pc.yellow(`\n⚠ ${warning}`));
+  for (const line of setupResultLines(result)) console.log(line);
 }
 
 /**
@@ -44,12 +41,13 @@ export async function runSetup(targetDirArg?: string, options: SetupCommandOptio
     return null;
   }
 
-  const setupOptions: SetupOptions & { dryRun?: boolean } = {
+  const setupOptions: SetupOptions & { dryRun?: boolean; projectFiles?: boolean } = {
     command: options.command,
     enforcement: options.enforcement as EnforcementMode | undefined,
     force: options.force,
     gitVisibility: options.gitVisibility,
     dryRun: options.dryRun,
+    projectFiles: options.projectFiles,
   };
   const result = applySetup(targetDir, setupOptions);
 
@@ -67,5 +65,6 @@ export async function runSetup(targetDirArg?: string, options: SetupCommandOptio
       ? pc.green(`\n✔ ${result.dryRun ? `${changed} change(s) pending` : `${changed} file(s) written`}.`) + pc.dim(' Restart Claude Code (or run /hooks) to load the hooks.\n')
       : pc.green('\n✔ Everything is already set up. Nothing changed.\n'),
   );
+  if (!result.dryRun) await offerUserDenyMirror(options);
   return result;
 }

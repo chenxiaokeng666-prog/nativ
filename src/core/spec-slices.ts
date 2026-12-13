@@ -1,9 +1,10 @@
 import fs from 'node:fs';
+import { resolveState } from '../modules/state/index.js';
 import path from 'node:path';
 
 export interface SpecSlice {
   ref: string;
-  /** Path relative to the project root, forward slashes (e.g. ".ai/ui_specs.md"). */
+  /** Path relative to the project root, forward slashes (state folder name first). */
   file: string;
   text: string;
   truncated: boolean;
@@ -258,7 +259,7 @@ export function resolveSpecSlices(root: string, specRefs: string[] | undefined, 
   const warnings: string[] = [];
   const maxChars = options.maxChars ?? DEFAULT_SLICE_CHARS;
   const maxTotal = options.maxTotalChars ?? maxChars * 4;
-  const aiDir = path.resolve(root, '.ai');
+  const aiDir = resolveState(root).stateDir;
   let total = 0;
 
   for (const ref of specRefs ?? []) {
@@ -315,7 +316,7 @@ export function resolveSpecSlices(root: string, specRefs: string[] | undefined, 
     }
     const capped = cap(body, Math.min(maxChars, remaining));
     total += capped.text.length;
-    slices.push({ ref, file: `.ai/${rel.split(path.sep).join('/')}`, text: capped.text, truncated: capped.truncated });
+    slices.push({ ref, file: `${path.basename(aiDir)}/${rel.split(path.sep).join('/')}`, text: capped.text, truncated: capped.truncated });
   }
 
   return { slices, warnings };

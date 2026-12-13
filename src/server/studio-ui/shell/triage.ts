@@ -3,9 +3,10 @@ export const triageScript = String.raw`  // ─── Tier 1 AI Strategist (/api
   /** Decision-card selection for the escalation on screen; survives re-renders from live updates. */
   var t1Choice = { escalationId: null, index: 0, custom: '' };
 
-  /** "gemini-3.8-flash" -> "Gemini 3.8 Flash". */
-  function modelName(id) {
-    return String(id || 'gemini').split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+  /** Provider and model from status; "provider default" when no model is set. */
+  function modelName(provider, id) {
+    var name = id || 'provider default';
+    return provider ? provider + ' ' + name : name;
   }
   function triageRunningCount() { return Object.keys(pipe.triageRunning).length; }
   /** Pending escalations whose stored Tier 1 verdict asks the product owner to decide. */
@@ -25,17 +26,13 @@ export const triageScript = String.raw`  // ─── Tier 1 AI Strategist (/api
 
   function renderTriageChip() {
     var t = pipe.triage;
-    var model = (t && t.model) || 'gemini-3.8-flash';
+    var provider = (t && t.provider) || '';
+    var label = modelName(provider, t && t.model);
     var waiting = awaitingDecision().length;
     var state = triageRunningCount() ? 'triaging' : waiting ? 'attention' : 'idle';
-    var chip = $('t1-chip');
-    chip.setAttribute('data-state', state);
-    chip.title = state === 'triaging' ? 'Tier 1 AI Strategist is assessing an escalation'
-      : state === 'attention' ? waiting + ' escalation' + (waiting === 1 ? ' needs' : 's need') + ' your decision' : 'Tier 1 AI Strategist';
-    $('t1-chip-model').textContent = modelName(model);
-    $('t1-model').textContent = model;
+    $('t1-model').textContent = label;
     var last = lastTriage();
-    $('t1-latency').textContent = last ? fmtMs(last.latencyMs) + ', ' + modelName(last.model || model) : 'No evaluations yet';
+    $('t1-latency').textContent = last ? fmtMs(last.latencyMs) + ', ' + modelName(provider, last.model || (t && t.model)) : 'No evaluations yet';
     $('t1-key').textContent = pipe.errors.triage && !t ? 'Status unavailable' : !t ? 'Checking' : t.hasApiKey ? 'Configured' : 'Not set (offline rules)';
     var sw = $('t1-auto');
     var on = !!(t && t.autoTriageEnabled);
@@ -48,16 +45,22 @@ export const triageScript = String.raw`  // ─── Tier 1 AI Strategist (/api
     $('t1-human').textContent = num(stats.escalatedToHuman || 0);
   }
 
-  function setTriageMenu(open) {
-    var menu = $('t1-menu');
-    if (menu.hidden === !open) return;
-    menu.hidden = !open;
-    $('t1-chip').setAttribute('aria-expanded', String(open));
-    if (!open) return;
+  var t1Opener = null;
+
+  Studio.openTier1 = function () {
+    t1Opener = document.activeElement;
     renderTriageChip();
     fetchPipeline(['triage']);
-    ($('t1-auto').disabled ? menu : $('t1-auto')).focus();
-  }
+    openDialog($('t1-dialog'));
+    var first = $('t1-auto').disabled ? $('t1-dialog').querySelector('.modal-foot .btn') : $('t1-auto');
+    first.focus();
+  };
+
+  Studio.commands.add({
+    id: 'tier1', label: 'Tier 1 AI', words: 'tier 1 ai strategist triage model auto',
+    enabled: function () { return true; },
+    run: function () { Studio.openTier1(); },
+  });
 
   function checkAutoTriage() {
     if (!pipe.triage || !pipe.triage.autoTriageEnabled) return;
@@ -199,10 +202,32 @@ export const triageScript = String.raw`  // ─── Tier 1 AI Strategist (/api
     '</article>';
   }
 
+  /** Without a Studio session key the console cannot decide: show the command and a Copy button. */
+  function noKeyActions(command) {
+    return '<div class="heal-actions no-key"><code class="mono">' + esc(command) + '</code>' +
+      '<span class="copy-wrap"><span class="tooltip">Copied!</span>' +
+      '<button class="rc-btn" type="button" data-heal-copy="' + esc(command) + '">Copy</button></span>' +
+      '<p class="heal-diag">Open Studio from your terminal to decide here.</p></div>';
+  }
+  function escalationCommand(escalation) { return 'nativ triage ' + escalation.id; }
+
   function decisionActions(escalation) {
+    if (!pipe.session.human) return noKeyActions(escalationCommand(escalation));
     return '<div class="heal-actions"><button class="rc-btn reject" type="button" data-heal="t1-dismiss">Dismiss Escalation</button>' +
       '<button class="rc-btn approve" type="button" data-heal="t1-decide">' + (escalation.proposedPatch ? 'Apply Proposal &amp; Unblock' : 'Unblock with This Decision') + '</button></div>';
   }
+
+  // The proposal body carries Approve and Reject; the same key rule hides them.
+  var healBodyWithButtons = healBody;
+  healBody = function (escalation, opts) {
+    var wanted = !(opts && opts.actions === false);
+    if (!wanted || pipe.session.human) return healBodyWithButtons(escalation, opts);
+    return healBodyWithButtons(escalation, { actions: false }) + noKeyActions(escalationCommand(escalation));
+  };
+  $('rc-heal').addEventListener('click', function (e) {
+    var copy = e.target.closest('[data-heal-copy]');
+    if (copy) copyText(copy.getAttribute('data-heal-copy'), copy);
+  });
 
   /** Sends the card choice (or custom instructions) as the resolution notes the unblocked agent reads. */
   function commitDecision(decision) {

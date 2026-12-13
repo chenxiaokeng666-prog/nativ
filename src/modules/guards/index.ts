@@ -1,0 +1,27 @@
+// Public surface of the guards module: re-exports only, no logic.
+export * from '../../core/enforcement.js';
+export * from '../../core/enforcement-roles.js';
+export * from '../../core/credential-read-guard.js';
+export * from '../../core/credential-store.js';
+export * from '../../core/env-reads.js';
+export * from '../../core/generic-key-check.js';
+export * from '../../core/web-guard.js';
+export * from '../../core/shell-edit-guard.js';
+export * from '../../core/code-shape.js';
+export * from '../../core/hooks/conversation-map.js';
+export * from '../../core/hooks/helper-model.js';
+export * from '../../core/notify.js';
+export * from '../../core/grants.js';
+export * from '../../core/cards.js';
+export * from '../../core/hooks/delegation-guard.js';
+export * from '../../core/style/aggregate.js';
+export * from '../../core/style/measure-js.js';
+export { measurePython } from '../../core/style/measure-python.js';
+export * from '../../core/style/style-drift.js';
+export * from '../../core/style/style-git.js';
+export * from '../../core/style/style-read.js';
+export * from '../../core/style/style-types.js';
+export * from '../../core/config-safety.js';
+export { checkPluginHooks } from '../../core/config-safety-hooks.js';
+export * from '../../core/secret-coverage.js';
+export * from '../../core/command-paths.js';

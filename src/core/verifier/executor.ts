@@ -1,4 +1,5 @@
 import { spawn, execFile } from 'node:child_process';
+import { withoutNativKeys } from '../agent-env.js';
 import type { VerificationResult } from './types.js';
 
 const MAX_OUTPUT = 10 * 1024 * 1024;
@@ -38,12 +39,13 @@ export async function executeVerification(
 
   return new Promise<VerificationResult>((resolve) => {
     let timedOut = false;
+    let spawnFailed = false;
     let out = '';
     let errOut = '';
     const child = spawn(finalCommand, {
       cwd,
       shell: true,
-      env: options.env ?? { ...process.env, NATIV_VERIFY_SANDBOX: '1' },
+      env: withoutNativKeys(options.env ?? { ...process.env, NATIV_VERIFY_SANDBOX: '1' }),
       detached: process.platform !== 'win32',
       windowsHide: true,
     });
@@ -56,6 +58,7 @@ export async function executeVerification(
       killTree(child.pid);
     }, timeoutMs);
     const finish = (code: number | null, message?: string) => {
+      const missing = spawnFailed || (code === 127 && !timedOut);
       clearTimeout(timer);
       const durationMs = Date.now() - start;
       if (code === 0 && !message && !timedOut) {
@@ -73,9 +76,14 @@ export async function executeVerification(
         stderr: errOut || error,
         durationMs,
         error,
+        ...(timedOut ? { cause: 'timeout' as const } : {}),
+        ...(!timedOut && missing ? { cause: 'spawn' as const } : {}),
       });
     };
-    child.on('error', (e) => finish(null, e.message));
+    child.on('error', (e) => {
+      spawnFailed = true;
+      finish(null, e.message);
+    });
     child.on('close', (code) => finish(code));
   });
 }

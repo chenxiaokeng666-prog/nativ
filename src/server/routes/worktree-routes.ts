@@ -5,12 +5,69 @@ import { runWorktreeMerge, runWorktreeRemove, type WorktreeInfo } from '../../co
 import type { MasterPlanTask } from '../../scanner/types.js';
 import { HttpError } from '../http-utils.js';
 import { parseTaskId, planMilestones, readPlan } from '../plan-utils.js';
+import { loadSettings } from '../../core/settings/load.js';
+import type { ActivityFeed } from '../activity-feed.js';
 import { jsonErrorMessage, runCaptured, truncateOutput } from '../cli-runner.js';
 
 export interface PipelineWorktree extends WorktreeInfo {
   taskStatus: MasterPlanTask['status'] | null;
   mergeEligible: boolean;
   mergeBlockedReason: string | null;
+  agent: string | null;
+  provider: string | null;
+  model: string | null;
+  filesChanged: number;
+  aheadOfDev: number;
+  baseBranch: string;
+  gitError: string | null;
+  state: 'working' | 'checking' | 'ready';
+}
+
+async function countChanged(cwd: string): Promise<number> {
+  const out = await git(cwd, ['status', '--porcelain', '--untracked-files=all']);
+  return out.split('\n').filter(Boolean).length;
+}
+
+export const DETACHED_BASE = 'detached HEAD';
+
+/** The main checkout's current branch: where worktree merges go. Throws on a detached HEAD. */
+async function baseBranchOf(root: string): Promise<string> {
+  const out = await git(root, ['symbolic-ref', '--short', 'HEAD']).catch(() => {
+    throw new Error(`the main checkout is on a detached HEAD, so there is no base branch`);
+  });
+  return out.trim();
+}
+
+async function countAhead(cwd: string, base: string): Promise<number> {
+  const out = await git(cwd, ['rev-list', '--count', `${base}..HEAD`]);
+  return Number.parseInt(out.trim(), 10) || 0;
+}
+
+interface GitCounts {
+  filesChanged: number;
+  aheadOfDev: number;
+  error: string | null;
+}
+
+// A git failure is reported in `error` so the UI can show it, not hidden as 0.
+async function gitCounts(cwd: string, base: string | null): Promise<GitCounts> {
+  const errors: string[] = [];
+  const count = async (read: (dir: string) => Promise<number>): Promise<number> => {
+    try {
+      return await read(cwd);
+    } catch (err) {
+      errors.push(`git failed: ${(err as Error).message}`);
+      return 0;
+    }
+  };
+  const filesChanged = await count(countChanged);
+  const aheadOfDev = base === null ? 0 : await count((dir) => countAhead(dir, base));
+  return { filesChanged, aheadOfDev, error: errors.length ? errors.join('; ') : null };
+}
+
+function stateOf(taskStatus: string | null, checking: boolean): PipelineWorktree['state'] {
+  if (taskStatus === 'completed') return 'ready';
+  return checking ? 'checking' : 'working';
 }
 
 export function git(cwd: string, args: string[]): Promise<string> {
@@ -23,12 +80,12 @@ export function git(cwd: string, args: string[]): Promise<string> {
 
 /** `git diff --no-index` exits 1 when the inputs differ, so stdout is also read from that "error". */
 export function gitNoIndexDiff(cwd: string, file: string): Promise<string> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     execFile(
       'git',
       ['diff', '--no-index', '--', '/dev/null', file],
       { cwd, timeout: 10_000, windowsHide: true, maxBuffer: 1024 * 1024 },
-      (err, stdout) => resolve(!err || (err as { code?: unknown }).code === 1 ? String(stdout) : ''),
+      (err, stdout) => (!err || (err as { code?: unknown }).code === 1 ? resolve(String(stdout)) : reject(err)),
     );
   });
 }
@@ -68,17 +125,41 @@ export async function listGitWorktrees(root: string): Promise<WorktreeInfo[]> {
  * GET /api/pipeline/worktrees. Merge eligibility mirrors the `nativ worktree merge` gatekeeper (task completed,
  * circuit breaker not tripped), and additionally requires the task to be declared in the plan.
  */
-export async function describeWorktrees(root: string): Promise<PipelineWorktree[]> {
-  const statusById = new Map(planMilestones(readPlan(root)).flatMap((m) => m.tasks.map((t) => [t.id, t.status] as const)));
-  return (await listGitWorktrees(root)).map((wt) => {
+export async function describeWorktrees(root: string, feed?: ActivityFeed): Promise<PipelineWorktree[]> {
+  const tasks = planMilestones(readPlan(root)).flatMap((m) => m.tasks);
+  const statusById = new Map(tasks.map((t) => [t.id, t.status] as const));
+  const agentById = new Map(tasks.map((t) => [t.id, t.assignedSubagent as string] as const));
+  const roles = loadSettings(root).roles as Record<string, { provider: string; model: string | null } | undefined>;
+  const checkers = new Set(
+    (feed?.snapshot().lanes ?? [])
+      .filter((l) => l.role === 'verifier' && l.status === 'active' && l.task)
+      .map((l) => l.task!.id),
+  );
+  let base: string | null = null;
+  let baseError: string | null = null;
+  try {
+    base = await baseBranchOf(root);
+  } catch (err) {
+    baseError = (err as Error).message;
+  }
+  return Promise.all((await listGitWorktrees(root)).map(async (wt) => {
     const taskStatus = (wt.taskId && statusById.get(wt.taskId)) || null;
     let mergeBlockedReason: string | null = null;
     if (!wt.isAgentWorktree || !wt.taskId) mergeBlockedReason = 'Not an agent task worktree';
     else if (!taskStatus) mergeBlockedReason = `Task "${wt.taskId}" is not declared in .ai/master_plan.json`;
     else if (taskStatus !== 'completed') mergeBlockedReason = `Task status is '${taskStatus}'; only completed tasks may be merged`;
     else if (CircuitBreaker.getStatus(root, wt.taskId).tripped) mergeBlockedReason = 'Circuit breaker is tripped; resolve the escalation before merging';
-    return { ...wt, taskStatus, mergeEligible: mergeBlockedReason === null, mergeBlockedReason };
-  });
+    const agent = (wt.taskId && agentById.get(wt.taskId)) || null;
+    const setting = agent ? roles[agent] : undefined;
+    const counts = await gitCounts(wt.path, base);
+    return {
+      ...wt, taskStatus, mergeEligible: mergeBlockedReason === null, mergeBlockedReason,
+      agent, provider: setting?.provider ?? null, model: setting?.model ?? null,
+      filesChanged: counts.filesChanged, aheadOfDev: counts.aheadOfDev, baseBranch: base ?? DETACHED_BASE,
+      gitError: [baseError, counts.error].filter(Boolean).join('; ') || null,
+      state: stateOf(taskStatus, checkers.has(wt.taskId ?? '')),
+    };
+  }));
 }
 
 /** POST /api/pipeline/worktrees/action: `nativ worktree merge|remove`, never forced past the merge gatekeeper. */
@@ -105,12 +186,20 @@ export async function handleWorktreeAction(root: string, body: Record<string, un
 /** GET /api/pipeline/worktrees/diff: uncommitted changes and unified diff for an agent worktree. */
 export async function handleWorktreeDiff(root: string, searchParams: URLSearchParams) {
   const rawTaskId = searchParams.get('taskId');
-  if (!rawTaskId) throw new HttpError(400, 'VALIDATION_ERROR', '"taskId" query parameter is required');
-  const taskId = parseTaskId(rawTaskId);
+  const rawBranch = searchParams.get('branch');
+  if (!rawTaskId === !rawBranch) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'Send exactly one of "taskId" or "branch"');
+  }
+  const taskId = rawTaskId ? parseTaskId(rawTaskId) : null;
 
-  const worktree = (await describeWorktrees(root)).find((wt) => wt.isAgentWorktree && wt.taskId === taskId);
+  // The branch is only compared against the listed worktrees, never used as a path or git arg.
+  const listed = await describeWorktrees(root);
+  const worktree = taskId
+    ? listed.find((wt) => wt.isAgentWorktree && wt.taskId === taskId)
+    : listed.find((wt) => wt.branch === rawBranch);
+  const label = taskId ? `task "${taskId}"` : `branch "${rawBranch}"`;
   if (!worktree || !fs.existsSync(worktree.path)) {
-    throw new HttpError(400, 'WORKTREE_NOT_FOUND', `No agent worktree found for task "${taskId}"`);
+    throw new HttpError(400, 'WORKTREE_NOT_FOUND', `No worktree found for ${label}`);
   }
 
   let statusOut: string;
@@ -118,7 +207,7 @@ export async function handleWorktreeDiff(root: string, searchParams: URLSearchPa
     // -z keeps paths unquoted and unambiguous; -uall lists the files inside untracked directories.
     statusOut = await git(worktree.path, ['status', '--porcelain', '-z', '--untracked-files=all']);
   } catch {
-    throw new HttpError(400, 'WORKTREE_INVALID', `Failed to read git status in the worktree for task "${taskId}"`);
+    throw new HttpError(400, 'WORKTREE_INVALID', `Failed to read git status in the worktree for ${label}`);
   }
 
   const filesChanged: string[] = [];
@@ -139,16 +228,24 @@ export async function handleWorktreeDiff(root: string, searchParams: URLSearchPa
   try {
     diff = await git(worktree.path, ['diff', 'HEAD']);
   } catch {
-    diff = await git(worktree.path, ['diff']).catch(() => '');
+    try {
+      diff = await git(worktree.path, ['diff']);
+    } catch {
+      throw new HttpError(400, 'WORKTREE_INVALID', `Failed to read the diff for ${label}`);
+    }
   }
   // `git diff HEAD` skips untracked files; render them as additions without touching the index.
   for (const file of untracked) {
-    diff += (await gitNoIndexDiff(worktree.path, file)) || `+++ b/${file} (untracked)\n`;
+    try {
+      diff += (await gitNoIndexDiff(worktree.path, file)) || `+++ b/${file} (untracked)\n`;
+    } catch {
+      throw new HttpError(400, 'WORKTREE_INVALID', `Failed to diff untracked file "${file}"`);
+    }
   }
 
   return {
     ok: true,
-    taskId,
+    taskId: worktree.taskId ?? null,
     branch: worktree.branch,
     hasChanges: filesChanged.length > 0,
     filesChanged,

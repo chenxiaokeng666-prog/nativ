@@ -1,9 +1,7 @@
 ---
 name: explorer
-description: Reads an existing codebase and reports what is there (components, routes, data models, conventions), where it drifts from the .ai/ contracts, and which files a feature would touch. Read-only by its tools. Use before the architect designs on existing code, when the codebase map is stale, or for a quick "where is X" lookup (pass model haiku for those). Pass it the current commit from `git rev-parse --short HEAD`.
+description: Reads an existing codebase and reports what is there (components, routes, data models, conventions), where it drifts from the .ai/ contracts, and which files a feature would touch. Read-only by its tools. Use before the architect designs on existing code, when the codebase map is stale, or for a quick "where is X" lookup. Pass it the current commit from `git rev-parse --short HEAD`.
 tools: Read, Grep, Glob
-model: sonnet
-effort: medium
 maxTurns: 30
 ---
 

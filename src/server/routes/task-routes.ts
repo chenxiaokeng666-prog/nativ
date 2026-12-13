@@ -12,9 +12,14 @@ import {
   cacheHitRate,
   loadTelemetry,
 } from '../../core/telemetry.js';
+import { countedTasks, doneTaskIds, isSettled } from '../../core/plan-status.js';
 import { loadCodeStyle } from '../../core/style/style-store.js';
 import { STYLE_RULES } from '../../core/style/style-types.js';
+import { resolveWorkerModel, roleForTask } from '../../core/model-routing.js';
+import type { MasterPlanTask } from '../../scanner/types.js';
 import { HttpError } from '../http-utils.js';
+import { STATE_NAMES, resolveState, statePath } from '../../modules/state/index.js';
+import { assertQueueIdle } from './queue-routes.js';
 import { AI_DIR, findTask, parseTaskId, planMilestones, readPlan } from '../plan-utils.js';
 import { runCaptured, truncateOutput } from '../cli-runner.js';
 import {
@@ -27,11 +32,11 @@ import {
 } from './telemetry-routes.js';
 
 export const CONTRACT_FILES = {
-  masterPlanExists: 'master_plan.json',
-  contextExists: 'context.md',
-  dbSchemaExists: 'db_schema.json',
-  apiContractsExists: 'api_contracts.json',
-  uiSpecsExists: 'ui_specs.md',
+  masterPlanExists: path.basename(STATE_NAMES.plan.rel),
+  contextExists: path.basename(STATE_NAMES.context.rel),
+  dbSchemaExists: path.basename(STATE_NAMES.dbSchema.rel),
+  apiContractsExists: path.basename(STATE_NAMES.apiContracts.rel),
+  uiSpecsExists: path.basename(STATE_NAMES.uiSpecs.rel),
 } as const;
 
 export const TASK_ACTION_STATUS = { start: 'in_progress', complete: 'completed', block: 'blocked' } as const;
@@ -87,9 +92,11 @@ export function handlePipelineStatus(root: string) {
   const tasks = milestones.flatMap((m) => m.tasks);
   const count = (items: Array<{ status: string }>, status: string) => items.filter((i) => i.status === status).length;
   // Archived tasks are gone from the plan but still count as done work.
-  const kept = archivedCount(milestones);
+  const archivedDropped = milestones.reduce((n, m) => n + (m.archived?.droppedTaskIds?.length ?? 0), 0);
+  const kept = archivedCount(milestones) - archivedDropped;
+  const counted = countedTasks(tasks).length + kept;
   const completedTasks = count(tasks, 'completed') + kept;
-  const { summary, tasks: trackedTasks } = loadTelemetry(path.join(aiDir, 'telemetry.json'));
+  const { summary, tasks: trackedTasks } = loadTelemetry(statePath(resolveState(root), 'telemetry'));
   const actual = aggregateActualUsage(trackedTasks);
 
   return {
@@ -105,12 +112,13 @@ export function handlePipelineStatus(root: string) {
         pending: count(milestones, 'pending'),
       },
       tasks: {
-        total: tasks.length + kept,
+        total: counted,
         completed: completedTasks,
         inProgress: count(tasks, 'in_progress'),
         pending: count(tasks, 'pending'),
         blocked: count(tasks, 'blocked'),
-        progressPercentage: percent(completedTasks, tasks.length + kept),
+        dropped: count(tasks, 'dropped') + archivedDropped,
+        progressPercentage: percent(completedTasks, counted),
       },
       telemetry: {
         totalTokens: finiteOr(summary?.estimatedTotalTokens, 0),
@@ -135,12 +143,14 @@ export function handlePipelineStatus(root: string) {
 export function handlePipelineTasks(root: string) {
   const plan = readPlan(root);
   const milestones = planMilestones(plan);
-  const completedIds = new Set(
-    [
-      ...milestones.flatMap((m) => m.tasks).filter((t) => t.status === 'completed').map((t) => t.id),
-      ...milestones.flatMap((m) => m.archived?.taskIds ?? []),
-    ],
-  );
+  const completedIds = plan ? doneTaskIds(plan) : new Set<string>();
+  // The model depends only on the role here, so settings are read once per role, not per task.
+  const modelByRole = new Map<string, string | null>();
+  const plannedModel = (task: MasterPlanTask): string | null => {
+    const role = roleForTask(task);
+    if (!modelByRole.has(role)) modelByRole.set(role, resolveWorkerModel(root, task));
+    return modelByRole.get(role) ?? null;
+  };
   return {
     ok: true,
     projectName: plan?.projectName ?? null,
@@ -150,7 +160,10 @@ export function handlePipelineTasks(root: string) {
       ...m,
       progressPercentage: m.archived
         ? 100
-        : percent(m.tasks.filter((t) => t.status === 'completed').length, m.tasks.length),
+        : percent(
+            m.tasks.filter((t) => t.status === 'completed').length,
+            countedTasks(m.tasks).length,
+          ),
       tasks: m.tasks.map((t) => ({
         ...t,
         // Same readiness rule as `nativ task list --available`.
@@ -158,6 +171,7 @@ export function handlePipelineTasks(root: string) {
           (t.status === 'pending' || t.status === 'in_progress') &&
           (t.dependencies ?? []).every((d) => completedIds.has(d)),
         circuitBreaker: CircuitBreaker.getStatus(root, t.id),
+        recommendedModel: plannedModel(t),
       })),
     })),
   };
@@ -180,6 +194,7 @@ export async function handleTaskAction(root: string, body: Record<string, unknow
   }
   if (taskAction === 'block' && !reason) throw new HttpError(400, 'VALIDATION_ERROR', '"reason" is required when blocking a task');
 
+  if (taskAction === 'start') assertQueueIdle(root);
   const task = findTask(readPlan(root), taskId);
   if (!task) throw new HttpError(400, 'TASK_NOT_FOUND', `Task "${taskId}" not found in .ai/master_plan.json`);
   if (task.status === TASK_ACTION_STATUS[taskAction]) {
@@ -260,7 +275,7 @@ export function parseThinkingBudget(value: unknown): number | undefined {
 export function parseModel(value: unknown): string | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value !== 'string' || !MODEL_ID_PATTERN.test(value.trim())) {
-    throw new HttpError(400, 'VALIDATION_ERROR', '"model" must be a model ID such as claude-opus-5-5');
+    throw new HttpError(400, 'VALIDATION_ERROR', '"model" must be a model ID from your provider');
   }
   return value.trim();
 }
@@ -274,8 +289,15 @@ export function runView(run: RunnerRecord) {
  * POST /api/pipeline/tasks/dispatch: hands a task to a background runner, either the native
  * Messages API engine or a CLI command (Claude Code by default), in an isolated worktree.
  */
-export async function handleTaskDispatch(supervisor: AgentSupervisor, body: Record<string, unknown>) {
+export async function handleTaskDispatch(
+  supervisor: AgentSupervisor, body: Record<string, unknown>, root: string,
+) {
+  assertQueueIdle(root);
   const taskId = parseTaskId(body.taskId);
+  const live = findTask(readPlan(root), taskId);
+  if (live && isSettled(live)) {
+    throw new HttpError(400, 'INVALID_TRANSITION', `Task "${taskId}" is ${live.status} and cannot be dispatched`);
+  }
   const runnerEngine = parseRunnerEngine(body.runnerEngine);
   const runnerCommand = parseRunnerCommand(body.runnerCommand);
   const thinkingBudget = parseThinkingBudget(body.thinkingBudget);

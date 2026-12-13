@@ -86,6 +86,8 @@ nativ doctor
 
 A healthy install reports that `nativ` runs, the MCP server, hooks, permissions and agents are in place, and (if Claude Code is installed) that Claude Code connects to the `nativ` MCP server. `nativ doctor --fix` repairs missing or out-of-date files. Warnings are informational; failures are not.
 
+Releases after 2.10.0 are published with npm provenance. Run `npm audit signatures` after installing one to check it. See [SECURITY.md](../SECURITY.md).
+
 Check what the enforcement hook will do:
 
 ```bash
@@ -102,6 +104,8 @@ nativ doctor
 ```
 
 `nativ update` refreshes what nativ wrote and you have not touched: the directives, the role guides, the agents, the hooks and the MCP entry. Files you edited are kept and listed; add `--force` to replace them. Your contracts and plan in `.ai/` are never modified. If the tools list in Claude Code looks stale after an update, restart the session, then run `nativ doctor`.
+
+Projects set up before the state-guard change need the new hook matcher, which covers read, search and find tools. `nativ update` adds it. `nativ doctor` reports an older matcher, and `nativ doctor --fix` repairs it. Project state can also move outside the repository; see the README section [Where project state lives](../README.md#where-project-state-lives).
 
 Upgrading from 1.x? Read [CHANGELOG.md](../CHANGELOG.md): the `agentj_*` tools and `agentj://` resources were removed, so any config that still calls them must use the `nativ_*` names.
 

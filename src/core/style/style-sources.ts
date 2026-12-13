@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { gitOutput } from './style-git.js';
+import { gitOutput } from '../../modules/guards/index.js';
 
 export const EXISTING_CODEBASE_MIN_FILES = 10;
 export const MAX_FILES_PER_DIR = 40;

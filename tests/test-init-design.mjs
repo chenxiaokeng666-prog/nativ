@@ -3,13 +3,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { checkHarnessIntegrity } from '../dist/core/harness-integrity.js';
 
 console.log('--- Starting init --design Tests ---');
-const CLI = path.resolve('bin', 'cli.js');
-const nativ = (cwd, ...a) =>
-  spawnSync(process.execPath, [CLI, ...a], { cwd, encoding: 'utf8', timeout: 120_000 });
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CLI = path.join(ROOT, 'bin', 'cli.js');
+// Fails loudly on a timeout or signal so load problems are not read as assertion failures.
+const nativ = (cwd, ...a) => {
+  const r = spawnSync(process.execPath, [CLI, ...a], { cwd, encoding: 'utf8', timeout: 240_000 });
+  assert.ok(!r.error && r.signal === null, `nativ ${a[0]} did not finish: ${r.error ?? r.signal}`);
+  return r;
+};
 const dirs = [];
 const tmp = () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-design-'));
@@ -55,6 +61,7 @@ try {
   fs.rmSync(P(a, '.ai/design/taste/v1/DIGEST.md'));
   fs.writeFileSync(P(a, '.ai/design/taste/v2/SKILL.md'), 'my edit\n');
   const up = nativ(a, 'update', a);
+  assert.equal(up.status, 0, up.stderr);
   assert.ok(fs.existsSync(P(a, '.ai/design/taste/v1/DIGEST.md')), 'deleted file re-added');
   assert.equal(fs.readFileSync(P(a, '.ai/design/taste/v2/SKILL.md'), 'utf8'), 'my edit\n');
   assert.equal(fs.readFileSync(P(a, '.ai/ui_specs.md'), 'utf8'), before, 'ui_specs untouched');
@@ -69,10 +76,10 @@ try {
   fs.writeFileSync(P(a, '.ai/design/taste/v1/SKILL.md'), old);
   manifest['v1/SKILL.md'] = createHash('sha256').update(old).digest('hex');
   fs.writeFileSync(mpath, JSON.stringify(manifest));
-  nativ(a, 'update', a);
+  assert.equal(nativ(a, 'update', a).status, 0);
   assert.equal(
     fs.readFileSync(P(a, '.ai/design/taste/v1/SKILL.md'), 'utf8'),
-    fs.readFileSync(path.resolve('templates/design/taste/v1/SKILL.md'), 'utf8'),
+    fs.readFileSync(path.join(ROOT, 'templates/design/taste/v1/SKILL.md'), 'utf8'),
     'untouched old file refreshed',
   );
   assert.equal(fs.readFileSync(P(a, '.ai/design/taste/v2/SKILL.md'), 'utf8'), 'my edit\n', 'edit kept');

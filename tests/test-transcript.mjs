@@ -38,8 +38,9 @@ try {
     w.write('run_end', { status: 'completed', durationMs: 1500 });
     const events = lines(file);
     assert.deepEqual(events.map((e) => e.seq), [1, 2, 3], 'events are numbered in order');
-    assert.deepEqual(events.map((e) => e.type), ['run_start', 'assistant_text', 'run_end'], 'a field cannot overwrite the event type');
-    assert.ok(events.every((e) => e.v === 1 && !Number.isNaN(Date.parse(e.at))));
+    assert.deepEqual(events.map((e) => e.kind), ['status', 'say', 'status'], 'a field cannot overwrite the event kind');
+    assert.deepEqual(events.map((e) => e.step), [0, 1, 1], 'steps count agent actions');
+    assert.ok(events.every((e) => e.v === 2 && !Number.isNaN(Date.parse(e.at))));
     w.write('note', { text: 'after the end' });
     assert.equal(lines(file).length, 3, 'nothing is written after run_end');
     console.log('✔ Events are versioned, ordered, and closed by run_end.');
@@ -75,10 +76,49 @@ try {
     for (let i = 0; i < 50; i++) w.write('assistant_text', { text: `line ${i} ${'x'.repeat(200)}` });
     w.write('run_end', { status: 'completed' });
     const events = lines(file);
-    assert.equal(events.filter((e) => e.type === 'truncated').length, 1, 'one truncation marker');
-    assert.equal(events[events.length - 1].type, 'run_end', 'run_end still lands in a capped transcript');
+    assert.equal(events.filter((e) => e.truncated).length, 1, 'one truncation marker');
+    assert.equal(events[events.length - 1].state, 'done', 'run_end still lands in a capped transcript');
     assert.ok(fs.statSync(file).size < 2000 + 600, 'the file stays near its cap');
     console.log('✔ Long fields are clipped and the file is capped with a marker; run_end always lands.');
+  }
+
+  // ── Version 2 kinds, caps, redaction before write ────────────────────────────
+  {
+    const root = project();
+    const file = transcriptFile(root, 'run-v2');
+    const w = new TranscriptWriter(file, { secrets: ['sekret-value-123'] });
+    const diff = Array.from({ length: 500 }, (_, i) => `+line ${i} sekret-value-123`).join('\n');
+    w.write('edit', { path: 'a.ts', added: 500, removed: 0, diff });
+    w.write('check', { command: 'npm test', attempt: 1, pass: false, summary: 'x', raw: 'r'.repeat(100_000) + 'sekret-value-123' });
+    w.write('owner', { text: 'hi', messageId: 'm1', deliveredStep: 2 });
+    const [edit, check, owner] = lines(file);
+    assert.equal(edit.kind, 'edit');
+    assert.equal(edit.diff.split('\n').length, 401, 'a diff is cut to 400 lines plus a note');
+    assert.ok(!fs.readFileSync(file, 'utf8').includes('sekret-value-123'), 'redacted before write');
+    assert.ok(Buffer.byteLength(check.raw) <= 64 * 1024, 'raw check output is capped at 64 KB');
+    assert.equal(owner.deliveredStep, 2);
+    console.log('✔ Version 2 kinds are written with capped diffs and raw output, redacted first.');
+  }
+
+  // ── Version 1 files read as version 2 kinds ──────────────────────────────────
+  {
+    const root = project();
+    const file = transcriptFile(root, 'old');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const at = '2026-01-01T10:00:00.000Z';
+    const old = [
+      { v: 1, seq: 1, at, type: 'prompt', text: 'go' },
+      { v: 1, seq: 2, at, type: 'assistant_text', text: 'ok' },
+      { v: 1, seq: 3, at, type: 'tool_call', id: 'a', name: 'Bash', input: { command: 'ls' } },
+      { v: 1, seq: 4, at, type: 'tool_result', id: 'a', isError: true, output: 'bad' },
+    ];
+    fs.writeFileSync(file, old.map((e) => JSON.stringify(e)).join('\n') + '\n');
+    const { events } = readTranscript(file);
+    assert.deepEqual(events.map((e) => e.kind), ['brief', 'say', 'tool', 'tool']);
+    assert.deepEqual(events.map((e) => e.step), [0, 1, 2, 2]);
+    assert.equal(events[2].tool, 'Bash');
+    assert.equal(events[3].ok, false);
+    console.log('✔ A version 1 file reads as version 2 kinds.');
   }
 
   // ── Writer never throws ───────────────────────────────────────────────────────

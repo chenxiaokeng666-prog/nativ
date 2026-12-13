@@ -1,0 +1,153 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import { appendEvent, pruneEvents } from '../core/activity/event-log.js';
+import type { ActivityEvent, TokenCounts } from '../core/activity/event-types.js';
+import { captureToolEvent } from '../core/activity/transcript-capture.js';
+import { fromDialectPayload } from '../core/activity/normalize.js';
+import { detectDialect } from '../core/hooks/dialect.js';
+import { readCoveredThrough } from '../core/scorecard/watermark.js';
+import { resolveMainRoot } from '../core/root-resolver.js';
+import { resolveState, statePath } from '../modules/state/index.js';
+
+export const STDIN_CAP = 1024 * 1024;
+export const TRANSCRIPT_CAP = 50 * 1024 * 1024;
+export const GIVE_UP_MS = 2000;
+
+const MODEL_CAP = 64;
+
+interface Summary {
+  tokens: TokenCounts;
+  models: string[];
+}
+
+// Resolves with the input, or null when it is over the cap.
+function readStdin(): Promise<string | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    process.stdin.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > STDIN_CAP) resolve(null);
+      else chunks.push(chunk);
+    });
+    process.stdin.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    process.stdin.on('error', () => resolve(null));
+  });
+}
+
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+function addLine(line: string, sum: Summary): void {
+  let parsed: any;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    return;
+  }
+  const message = parsed?.message;
+  if (!message || typeof message !== 'object') return;
+  const usage = message.usage;
+  if (usage && typeof usage === 'object') {
+    sum.tokens.input += num(usage.input_tokens);
+    sum.tokens.output += num(usage.output_tokens);
+    sum.tokens.cacheRead += num(usage.cache_read_input_tokens);
+    sum.tokens.cacheCreation += num(usage.cache_creation_input_tokens);
+  }
+  const model = message.model;
+  if (typeof model === 'string' && /^[\w.:-]+$/.test(model) && !sum.models.includes(model)) {
+    sum.models.push(model.slice(0, MODEL_CAP));
+  }
+}
+
+/** Sums usage and collects model ids from a transcript; reads at most 50 MB. */
+export async function summarizeTranscript(file: string): Promise<Summary | null> {
+  const sum: Summary = {
+    tokens: { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 },
+    models: [],
+  };
+  try {
+    const stream = fs.createReadStream(file, { end: TRANSCRIPT_CAP - 1 });
+    const lines = readline.createInterface({ input: stream, crlfDelay: Infinity });
+    for await (const line of lines) addLine(line, sum);
+    return sum;
+  } catch {
+    return null;
+  }
+}
+
+async function withTranscript(event: ActivityEvent, payload: any): Promise<void> {
+  const file = payload?.agent_transcript_path;
+  if (event.kind !== 'agent' || event.data.phase !== 'stop' || typeof file !== 'string') return;
+  const sum = await summarizeTranscript(file);
+  if (!sum) return;
+  event.data.tokens = sum.tokens;
+  if (sum.models.length) event.data.models = sum.models;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// At most one prune a day; it honours the rollup watermark and reads nothing else.
+function pruneDaily(main: string): void {
+  const stamp = statePath(resolveState(main), 'eventsPruneStamp');
+  try {
+    if (Date.now() - fs.statSync(stamp).mtimeMs < DAY_MS) return;
+  } catch {
+    // No stamp yet: prune now.
+  }
+  fs.writeFileSync(stamp, '');
+  pruneEvents(main, { coveredThrough: readCoveredThrough(main) });
+}
+
+function payloadCwd(payload: any): string {
+  return typeof payload?.cwd === 'string' ? payload.cwd : '';
+}
+
+function hasState(main: string): boolean {
+  const loc = resolveState(main);
+  return [loc.stateDir, loc.settingsDir].some((dir) => fs.existsSync(dir));
+}
+
+async function record(targetDir?: string, cli?: string): Promise<void> {
+  if (process.env.NATIV_RUN_ID) return;
+  const text = await readStdin();
+  if (!text) return;
+  let payload: any;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    return;
+  }
+  const event = fromDialectPayload(cli ? cli : detectDialect(payload), payload, process.env);
+  if (!event) return;
+  await withTranscript(event, payload);
+  const cwd = payloadCwd(payload) ? payloadCwd(payload) : process.cwd();
+  const main = resolveMainRoot(targetDir ?? cwd);
+  // No state of either kind: record nothing and create nothing.
+  if (!hasState(main)) return;
+  // An event too large to append still gets its transcript line.
+  if (appendEvent(main, event)) pruneDaily(main);
+  captureToolEvent(main, event);
+}
+
+/** Hook entry: records one activity event; prints nothing and never fails. */
+export async function runHookEvent(targetDir?: string, cli?: string): Promise<void> {
+  const timer = setTimeout(() => process.exit(0), GIVE_UP_MS);
+  try {
+    await record(targetDir, cli);
+  } catch {
+    // A hook must never fail the call it observes.
+  }
+  clearTimeout(timer);
+  process.stdin.destroy();
+}
+
+// Reads the CLI name and the target dir from `hook event` args; the value is read only when the flag is present.
+export function parseHookEventArgs(rest: string[]): { dir?: string; cli?: string } {
+  const at = rest.indexOf('--cli');
+  const inline = rest.find((arg) => arg.startsWith('--cli='));
+  const cli = inline ? inline.slice(6) || undefined : at === -1 ? undefined : rest[at + 1];
+  const valueAt = at === -1 ? -1 : at + 1;
+  const positional = rest.filter((arg, i) => !arg.startsWith('-') && i !== valueAt);
+  return { dir: positional[0], cli };
+}

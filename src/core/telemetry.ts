@@ -3,13 +3,27 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { withFileLock } from './lock-manager.js';
 import { MasterPlanTask } from '../scanner/types.js';
-import { VerificationResult } from './verifier.js';
+import { findModelPricing, loadModelPrices, type ModelPricing } from './prices.js';
+import { redactSecrets, localSecretsToRedact } from './redact.js';
+import { resolveState, statePath } from '../modules/state/index.js';
+
+// The verification fields telemetry reads.
+type VerificationResult = {
+  success: boolean;
+  exitCode: number;
+  command: string;
+  durationMs: number;
+  skipped?: boolean;
+  stdout?: string; // unread; kept so callers can pass full results
+  stderr?: string;
+};
 
 export interface TokenEstimate {
   inputEstimated: number;
   outputEstimated: number;
   totalEstimated: number;
-  costUsdEstimated: number;
+  /** Null when the model has no price. */
+  costUsdEstimated: number | null;
 }
 
 export interface TaskTelemetryRecord {
@@ -29,6 +43,8 @@ export interface TaskTelemetryRecord {
   tokens?: TokenEstimate;
   /** Grounded usage reported by the Messages API across every native run of this task. */
   actualUsage?: ActualTokenUsage;
+  /** The same usage split by model, so a task served by two models keeps both. */
+  actualUsageByModel?: Record<string, ActualTokenUsage>;
   notes?: string;
 }
 
@@ -45,7 +61,8 @@ export interface ActualTokenUsage {
   cacheReadTokens: number;
   /** Subset of `outputTokens` spent on internal reasoning (0 when not reported). */
   thinkingTokens: number;
-  costUsd: number;
+  /** Null when the model has no price; never 0 for unknown. */
+  costUsd: number | null;
 }
 
 export interface TelemetrySummary {
@@ -53,6 +70,8 @@ export interface TelemetrySummary {
   totalDurationMs: number;
   estimatedTotalTokens: number;
   estimatedTotalCostUsd: number;
+  /** Completed tasks whose estimate could not be priced; their cost is left out of the total. */
+  unpricedEstimates?: number;
   verificationPassRate: number;
   totalVerificationsRun: number;
   totalVerificationsPassed: number;
@@ -61,6 +80,8 @@ export interface TelemetrySummary {
   roleViolations?: number;
   /** Grounded spend across all native runs, including failed ones (billing is billing). */
   actualSpendUsd?: number;
+  /** Tasks whose actual usage could not be priced; their cost is left out of the spend. */
+  unpricedRuns?: number;
   actualInputTokens?: number;
   actualOutputTokens?: number;
   cacheReadTokens?: number;
@@ -73,7 +94,9 @@ export interface TelemetrySummary {
 /** One write that left its role: an out-of-scope edit, a contract edit by a non-architect, or a secret file. */
 export interface RoleViolationRecord {
   at: string;
-  rule: 'protected_path' | 'secret_path' | 'out_of_scope';
+  rule: 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
+    | 'worktree_escape'
+    | 'helper_model';
   /** `warn` was logged and allowed; `block` was denied. */
   mode: 'warn' | 'block';
   tool: string;
@@ -90,68 +113,35 @@ export interface ProjectTelemetry {
   version: string;
   projectName: string;
   lastUpdated: string;
-  modelTierDefault: string;
+  modelTierDefault: string | null;
   summary: TelemetrySummary;
   tasks: TaskTelemetryRecord[];
   violations?: RoleViolationRecord[];
 }
 
-/** Model whose rates price heuristic estimates; matches the native engine's default model. */
-export const DEFAULT_TELEMETRY_MODEL = 'claude-opus-5-5';
-/** List price of DEFAULT_TELEMETRY_MODEL; also the fallback for models missing from MODEL_PRICING. */
-export const INPUT_TOKEN_COST_PER_M = 4.0; // $4.00 / 1M tokens
-export const OUTPUT_TOKEN_COST_PER_M = 20.0; // $20.00 / 1M tokens
+export type { ModelPricing } from './prices.js';
 
-export interface ModelPricing {
-  inputPerM: number;
-  outputPerM: number;
-  /** 5-minute ephemeral cache writes. */
-  cacheWritePerM: number;
-  cacheReadPerM: number;
-}
+/** Shipped price table (data/model-prices.json). */
+export const MODEL_PRICING: Readonly<Record<string, ModelPricing>> = loadModelPrices();
 
-function standardPricing(inputPerM: number, outputPerM: number, cacheReadPerM = inputPerM * 0.1): ModelPricing {
-  return { inputPerM, outputPerM, cacheWritePerM: inputPerM * 1.25, cacheReadPerM };
-}
-
-/** First-party Claude API list prices in USD per 1M tokens. */
-export const MODEL_PRICING: Readonly<Record<string, ModelPricing>> = {
-  'claude-fable-5-1': standardPricing(10, 50, 0.25),
-  'claude-fable-5': standardPricing(10, 50),
-  'claude-opus-5-5': standardPricing(4, 20, 0.2),
-  'claude-opus-5': standardPricing(5, 25),
-  'claude-opus-4-8': standardPricing(5, 25),
-  'claude-opus-4-7': standardPricing(5, 25),
-  'claude-opus-4-6': standardPricing(5, 25),
-  'claude-sonnet-5': standardPricing(2, 10),
-  'claude-sonnet-4-6': standardPricing(3, 15),
-  'claude-haiku-4-5': standardPricing(1, 5),
-};
-
-/** Unknown models fall back to the heuristic estimate rates so spend is never silently zero. */
-const FALLBACK_PRICING = standardPricing(INPUT_TOKEN_COST_PER_M, OUTPUT_TOKEN_COST_PER_M);
-
-/** True when MODEL_PRICING knows the model (exactly or as a dated / suffixed variant). */
+/** True when the price file knows the model (exactly or as a dated / suffixed variant). */
 export function isPricedModel(model: unknown): model is string {
-  return typeof model === 'string' && Object.keys(MODEL_PRICING).some((id) => model === id || model.startsWith(`${id}-`));
+  return typeof model === 'string' && findModelPricing(model) !== null;
 }
 
-/** Resolves pricing by exact ID, then by longest known prefix (e.g. dated or `-fast` variants). */
+/** Rates for savings math only: an unpriced model reads as zero rates, so it saves nothing. */
 export function resolveModelPricing(model: string): ModelPricing {
-  const exact = MODEL_PRICING[model];
-  if (exact) return exact;
-  const prefix = Object.keys(MODEL_PRICING)
-    .filter((id) => model.startsWith(id))
-    .sort((a, b) => b.length - a.length)[0];
-  return prefix ? MODEL_PRICING[prefix] : FALLBACK_PRICING;
+  return findModelPricing(model) ?? { inputPerM: 0, outputPerM: 0, cacheWritePerM: 0, cacheReadPerM: 0 };
 }
 
-/** Prices one usage slice with the model's input, output, cache-write and cache-read rates. */
-export function computeActualCostUsd(
+/** Cost of one usage slice, or null when the model has no price. */
+export function priceUsageUsd(
   model: string,
   usage: Pick<ActualTokenUsage, 'inputTokens' | 'outputTokens' | 'cacheCreationTokens' | 'cacheReadTokens'>,
-): number {
-  const p = resolveModelPricing(model);
+): number | null {
+  if (!model) return null;
+  const p = findModelPricing(model);
+  if (!p) return null;
   const cost =
     (usage.inputTokens * p.inputPerM +
       usage.outputTokens * p.outputPerM +
@@ -161,9 +151,22 @@ export function computeActualCostUsd(
   return Math.round(cost * 1_000_000) / 1_000_000;
 }
 
-export function emptyActualUsage(model: string): ActualTokenUsage {
+/** Prices one usage slice with the model's input, output, cache-write and cache-read rates. */
+export function computeActualCostUsd(
+  model: string,
+  usage: Pick<ActualTokenUsage, 'inputTokens' | 'outputTokens' | 'cacheCreationTokens' | 'cacheReadTokens'>,
+): number | null {
+  return priceUsageUsd(model, usage);
+}
+
+function addCost(a: number | null, b: number | null): number | null {
+  if (a === null || b === null) return null;
+  return Math.round((a + b) * 1_000_000) / 1_000_000;
+}
+
+export function emptyActualUsage(model: string | null): ActualTokenUsage {
   return {
-    model,
+    model: model ?? '',
     turns: 0,
     inputTokens: 0,
     outputTokens: 0,
@@ -184,7 +187,7 @@ export function mergeActualUsage(a: ActualTokenUsage, b: ActualTokenUsage): Actu
     cacheCreationTokens: a.cacheCreationTokens + b.cacheCreationTokens,
     cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
     thinkingTokens: a.thinkingTokens + b.thinkingTokens,
-    costUsd: Math.round((a.costUsd + b.costUsd) * 1_000_000) / 1_000_000,
+    costUsd: addCost(a.costUsd, b.costUsd),
   };
 }
 
@@ -194,8 +197,10 @@ export function cacheHitRate(usage: Pick<ActualTokenUsage, 'inputTokens' | 'cach
 }
 
 /** Prices estimated input/output tokens at a model's list rates. */
-export function priceEstimate(model: string, inputEstimated: number, outputEstimated: number): number {
-  const p = resolveModelPricing(model);
+export function priceEstimate(model: string | null, inputEstimated: number, outputEstimated: number): number | null {
+  if (!model) return null;
+  const p = findModelPricing(model);
+  if (!p) return null;
   const cost = (inputEstimated / 1_000_000) * p.inputPerM + (outputEstimated / 1_000_000) * p.outputPerM;
   return Math.round(cost * 10000) / 10000;
 }
@@ -203,7 +208,7 @@ export function priceEstimate(model: string, inputEstimated: number, outputEstim
 /**
  * Calculates estimated tokens and cost based on contract slice, target files, and diff heuristics.
  */
-export function estimateTokens(targetDir: string, task: MasterPlanTask, model: string = DEFAULT_TELEMETRY_MODEL): TokenEstimate {
+export function estimateTokens(targetDir: string, task: MasterPlanTask, model: string | null = null): TokenEstimate {
   let fileBytes = 0;
   if (Array.isArray(task.targetFiles)) {
     for (const relFile of task.targetFiles) {
@@ -236,7 +241,7 @@ export function estimateTokens(targetDir: string, task: MasterPlanTask, model: s
     inputEstimated,
     outputEstimated,
     totalEstimated: inputEstimated + outputEstimated,
-    costUsdEstimated: priceEstimate(model, inputEstimated, outputEstimated),
+    costUsdEstimated: model ? priceEstimate(model, inputEstimated, outputEstimated) : null,
   };
 }
 
@@ -249,9 +254,6 @@ export function loadTelemetry(telemetryPath: string, projectName: string = 'proj
       const raw = fs.readFileSync(telemetryPath, 'utf8');
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && Array.isArray(parsed.tasks)) {
-        // Files written before the current model table name retired models (e.g. claude-3-7-sonnet);
-        // estimates are priced at the current default instead.
-        if (!isPricedModel(parsed.modelTierDefault)) parsed.modelTierDefault = DEFAULT_TELEMETRY_MODEL;
         return parsed as ProjectTelemetry;
       }
     } catch {
@@ -264,7 +266,7 @@ export function loadTelemetry(telemetryPath: string, projectName: string = 'proj
     version: '1.0.0',
     projectName,
     lastUpdated: new Date().toISOString(),
-    modelTierDefault: DEFAULT_TELEMETRY_MODEL,
+    modelTierDefault: null,
     summary: {
       totalTasksCompleted: 0,
       totalDurationMs: 0,
@@ -324,6 +326,16 @@ export function saveTelemetry(telemetryPath: string, telemetry: ProjectTelemetry
   }
 }
 
+/** Loads the telemetry of the project at root. */
+export function loadProjectTelemetry(root: string, projectName: string = 'project'): ProjectTelemetry {
+  return loadTelemetry(statePath(resolveState(root), 'telemetry'), projectName);
+}
+
+/** Saves the telemetry of the project at root. */
+export function saveProjectTelemetry(root: string, telemetry: ProjectTelemetry): boolean {
+  return saveTelemetry(statePath(resolveState(root), 'telemetry'), telemetry);
+}
+
 /**
  * Recomputes aggregate summary metrics across all recorded tasks.
  */
@@ -334,6 +346,7 @@ export function recomputeTelemetrySummary(telemetry: ProjectTelemetry): void {
   let totalDuration = 0;
   let totalTokens = 0;
   let totalCost = 0;
+  let unpricedEstimates = 0;
 
   for (const t of completedTasks) {
     totalDuration += t.durationMs || 0;
@@ -341,19 +354,27 @@ export function recomputeTelemetrySummary(telemetry: ProjectTelemetry): void {
       // Token estimates are kept as recorded; only the rate is current, so older records are re-priced.
       t.tokens.costUsdEstimated = priceEstimate(telemetry.modelTierDefault, t.tokens.inputEstimated || 0, t.tokens.outputEstimated || 0);
       totalTokens += t.tokens.totalEstimated || 0;
-      totalCost += t.tokens.costUsdEstimated;
+      if (t.tokens.costUsdEstimated === null) unpricedEstimates++;
+      else totalCost += t.tokens.costUsdEstimated;
     }
   }
 
   telemetry.summary.totalDurationMs = totalDuration;
   telemetry.summary.estimatedTotalTokens = totalTokens;
   telemetry.summary.estimatedTotalCostUsd = Math.round(totalCost * 10000) / 10000;
+  telemetry.summary.unpricedEstimates = unpricedEstimates;
 
   let actual = emptyActualUsage(telemetry.modelTierDefault);
+  let spend = 0;
+  let unpricedRuns = 0;
   for (const t of telemetry.tasks) {
-    if (t.actualUsage) actual = mergeActualUsage(actual, t.actualUsage);
+    if (!t.actualUsage) continue;
+    actual = mergeActualUsage(actual, t.actualUsage);
+    if (t.actualUsage.costUsd === null) unpricedRuns++;
+    else spend += t.actualUsage.costUsd;
   }
-  telemetry.summary.actualSpendUsd = Math.round(actual.costUsd * 10000) / 10000;
+  telemetry.summary.actualSpendUsd = Math.round(spend * 10000) / 10000;
+  telemetry.summary.unpricedRuns = unpricedRuns;
   telemetry.summary.actualInputTokens = actual.inputTokens;
   telemetry.summary.actualOutputTokens = actual.outputTokens;
   telemetry.summary.cacheReadTokens = actual.cacheReadTokens;
@@ -376,7 +397,7 @@ export async function recordTaskStart(
   targetDir: string,
   task: MasterPlanTask
 ): Promise<void> {
-  const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+  const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
   await withFileLock(telemetryPath, () => {
     const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
     const existing = telemetry.tasks.find((t) => t.taskId === task.id);
@@ -391,7 +412,7 @@ export async function recordTaskStart(
         startedAt: new Date().toISOString(),
         durationMs: 0,
         status: 'in_progress',
-        notes: task.notes || '',
+        notes: maskText(targetDir, task.notes || ''),
       });
     }
     saveTelemetry(telemetryPath, telemetry);
@@ -407,7 +428,7 @@ export async function recordTaskComplete(
   verificationResult?: VerificationResult | null,
   notes?: string
 ): Promise<TaskTelemetryRecord | null> {
-  const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+  const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
   return withFileLock(telemetryPath, () => {
     const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
     let record = telemetry.tasks.find((t) => t.taskId === task.id);
@@ -430,7 +451,7 @@ export async function recordTaskComplete(
     record.completedAt = completedAt;
     record.durationMs = Math.max(0, now.getTime() - startTime);
     record.status = 'completed';
-    if (notes) record.notes = notes;
+    if (notes) record.notes = maskText(targetDir, notes);
 
     if (verificationResult) {
       record.verification = {
@@ -456,6 +477,17 @@ export async function recordTaskComplete(
   });
 }
 
+/** Counts a failed verification run, so the pass rate moves on failures too. */
+export async function recordVerificationFailure(targetDir: string): Promise<void> {
+  const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
+  await withFileLock(telemetryPath, () => {
+    const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
+    telemetry.summary.totalVerificationsRun++;
+    recomputeTelemetrySummary(telemetry);
+    saveTelemetry(telemetryPath, telemetry);
+  });
+}
+
 /**
  * Folds one native run's API-reported usage into the task's grounded telemetry.
  * Creates the task record when the run was dispatched without `nativ task start`.
@@ -465,7 +497,7 @@ export async function recordRunnerUsage(
   task: Pick<MasterPlanTask, 'id' | 'title' | 'assignedSubagent'>,
   usage: ActualTokenUsage,
 ): Promise<TaskTelemetryRecord> {
-  const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+  const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
   return withFileLock(telemetryPath, () => {
     const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
     let record = telemetry.tasks.find((t) => t.taskId === task.id);
@@ -481,6 +513,9 @@ export async function recordRunnerUsage(
       telemetry.tasks.push(record);
     }
     record.actualUsage = record.actualUsage ? mergeActualUsage(record.actualUsage, usage) : { ...usage };
+    const byModel = record.actualUsageByModel ?? {};
+    byModel[usage.model] = mergeActualUsage(byModel[usage.model] ?? emptyActualUsage(usage.model), usage);
+    record.actualUsageByModel = byModel;
     recomputeTelemetrySummary(telemetry);
     saveTelemetry(telemetryPath, telemetry);
     return record;
@@ -493,11 +528,15 @@ export async function recordRunnerUsage(
  */
 export async function recordRoleViolation(targetDir: string, violation: Omit<RoleViolationRecord, 'at'>): Promise<void> {
   try {
-    const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+    const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
     await withFileLock(telemetryPath, () => {
       const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
       const violations = telemetry.violations ?? [];
-      violations.push({ at: new Date().toISOString(), ...violation });
+      violations.push({
+        at: new Date().toISOString(),
+        ...violation,
+        path: maskText(targetDir, violation.path),
+      });
       telemetry.violations = violations.slice(-MAX_ROLE_VIOLATIONS);
       telemetry.summary.roleViolations = (telemetry.summary.roleViolations ?? 0) + 1;
       saveTelemetry(telemetryPath, telemetry);
@@ -511,7 +550,7 @@ export async function recordRoleViolation(targetDir: string, violation: Omit<Rol
  * Increments circuit breaker trips counter in telemetry.
  */
 export async function recordCircuitBreakerTrip(targetDir: string, taskId: string): Promise<void> {
-  const telemetryPath = path.join(targetDir, '.ai', 'telemetry.json');
+  const telemetryPath = statePath(resolveState(targetDir), 'telemetry');
   await withFileLock(telemetryPath, () => {
     const telemetry = loadTelemetry(telemetryPath, path.basename(targetDir));
     telemetry.summary.circuitBreakerTrips++;
@@ -535,7 +574,7 @@ export function formatTelemetrySummary(telemetry: ProjectTelemetry, plan?: { com
 
   const lines = [
     pc.bold(pc.cyan('\n⚡ Execution & Cost Telemetry')),
-    pc.dim('  Model Tier Benchmark: ') + pc.white(telemetry.modelTierDefault),
+    pc.dim('  Model Tier Benchmark: ') + pc.white(telemetry.modelTierDefault ?? 'not set'),
     pc.dim('  Tasks Completed:      ') +
       pc.green(`${summary.totalTasksCompleted}`) +
       (untracked ? pc.dim(` measured (+${untracked} completed without telemetry)`) : ''),
@@ -556,4 +595,9 @@ export function formatTelemetrySummary(telemetry: ProjectTelemetry, plan?: { com
       (summary.circuitBreakerTrips > 0 ? pc.red(` ${summary.circuitBreakerTrips}`) : pc.dim(' 0')),
   ];
   return lines.join('\n');
+}
+
+// Free text is masked before it is saved; a failed lookup throws rather than saving it raw.
+function maskText(targetDir: string, text: string): string {
+  return redactSecrets(text, localSecretsToRedact(targetDir));
 }

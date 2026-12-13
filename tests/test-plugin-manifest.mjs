@@ -5,6 +5,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { renderPlugin, findStaleFiles, PLUGIN_NAME, PLUGIN_DIR } from '../scripts/sync-plugin.mjs';
 import { buildDesiredConfig, resolveCliInvocation } from '../dist/core/setup-assets.js';
+import { renderRoleSlice } from '../dist/core/setup/directive.js';
+import { PRE_TOOL_USE_MATCHER } from '../dist/core/setup/types.js';
 
 console.log('--- Starting Plugin Manifest Tests ---');
 
@@ -62,8 +64,12 @@ const frontmatter = (text) => Object.fromEntries((/^---\n([\s\S]*?)\n---/.exec(t
   assert.match(manifest.name, /^[a-z0-9-]+$/, 'kebab-case');
   assert.equal(manifest.version, pkg.version, 'the plugin version follows package.json');
   assert.ok(manifest.description.length > 20 && manifest.author?.name && manifest.license);
-  // The repository is private, so package.json has no link to give the plugin; when there is one it must parse as a URL.
-  if (manifest.homepage !== undefined) assert.match(manifest.homepage, /^https:\/\//, 'homepage must parse as a URL or the plugin fails to load');
+  // The repository is public: the plugin links to the same GitHub URL as package.json.
+  const repoUrl = pkg.repository.url.replace(/^git\+/, '').replace(/\.git$/, '');
+  assert.equal(pkg.repository.url, 'git+https://github.com/njeybe/nativ.git', 'package.json links the public repository for npm provenance');
+  assert.match(manifest.homepage, /^https:\/\//, 'homepage must parse as a URL or the plugin fails to load');
+  assert.equal(manifest.homepage, repoUrl, 'plugin homepage matches the package repository');
+  assert.equal(manifest.repository, repoUrl, 'plugin repository matches the package repository');
   assert.deepEqual(Object.keys(manifest).filter((k) => ['hooks', 'mcpServers', 'agents', 'skills', 'commands'].includes(k)), [], 'components use their default locations, not manifest keys');
   console.log('✔ Test 3: plugin.json is valid, kebab-case, and versioned from package.json');
 }
@@ -73,12 +79,25 @@ const frontmatter = (text) => Object.fromEntries((/^---\n([\s\S]*?)\n---/.exec(t
   const desired = buildDesiredConfig(resolveCliInvocation({ command: 'nativ' }));
   const hooks = readJson(`${PLUGIN_DIR}/hooks/hooks.json`);
   assert.deepEqual(Object.keys(hooks), ['hooks'], 'a plugin hooks file wraps the events in a top-level hooks key');
-  assert.deepEqual(hooks.hooks.PreToolUse, [{ matcher: desired.preToolUse.matcher, hooks: [{ type: 'command', command: 'nativ hook check', timeout: 10 }] }]);
-  assert.deepEqual(hooks.hooks.SessionStart, [{ matcher: desired.sessionStart.matcher, hooks: [{ type: 'command', command: 'nativ hook context --from-plugin', timeout: 10 }] }]);
-  assert.ok(!JSON.stringify(hooks).includes('CLAUDE_PLUGIN_ROOT'), 'nothing in the plugin depends on files bundled inside it');
+  const bin = '${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs';
+  const pre = hooks.hooks.PreToolUse;
+  assert.equal(pre[0].matcher, PRE_TOOL_USE_MATCHER, 'the matcher still equals PRE_TOOL_USE_MATCHER');
+  assert.equal(pre[0].matcher, desired.preToolUse.matcher);
+  assert.deepEqual(pre[0].hooks, [
+    { type: 'command', command: `node "${bin}" hook check --cli claude`, timeout: 10, onFailure: 'block' },
+  ]);
+  assert.equal(hooks.hooks.SessionStart[0].matcher, desired.sessionStart.matcher);
+  assert.equal(hooks.hooks.SessionStart[0].hooks[0].command, `node "${bin}" hook context --cli claude --from-plugin`);
+  const commands = Object.values(hooks.hooks).flat().flatMap((g) => g.hooks.map((h) => h.command));
+  assert.ok(commands.length >= 7, 'every hook is checked');
+  for (const command of commands) {
+    assert.ok(command.startsWith(`node "${bin}" hook `), `hook uses the bundled CLI: ${command}`);
+    assert.ok(!/(^|[\s"/\\])nativ(\s|$)/.test(command), `no bare nativ binary: ${command}`);
+  }
 
   const mcp = readJson(`${PLUGIN_DIR}/.mcp.json`);
-  assert.deepEqual(mcp, { mcpServers: { nativ: { command: 'nativ', args: ['mcp'] } } });
+  assert.deepEqual(mcp, { mcpServers: { nativ: { command: 'node', args: [bin, 'mcp'] } } });
+  assert.notEqual(mcp.mcpServers.nativ.command, 'nativ', 'the MCP server is not a bare nativ binary');
   console.log('✔ Test 4: hooks.json and .mcp.json match the setup generator');
 }
 
@@ -94,7 +113,9 @@ const frontmatter = (text) => Object.fromEntries((/^---\n([\s\S]*?)\n---/.exec(t
       assert.match(fm.tools, /mcp__plugin_nativ_nativ(?=__|\b)/, `${file} uses the plugin's MCP tool prefix (mcp__plugin_<plugin>_<server>)`);
     }
     assert.ok(!/\bmcp__nativ(?=__|\b)/.test(fm.tools), `${file} must not use the project-scope prefix, which matches nothing inside a plugin`);
-    assert.equal(agent, template.replace(/\bmcp__nativ(?=__|\b)/g, 'mcp__plugin_nativ_nativ'), `${file} differs from its template only by the tool prefix`);
+    const slice = renderRoleSlice(file.replace('.md', ''));
+    const expected = `${template.trimEnd()}\n\n## Directive\n\n${slice}\n`;
+    assert.equal(agent, expected.replace(/\bmcp__nativ(?=__|\b)/g, 'mcp__plugin_nativ_nativ'), `${file} is its template plus the directive slice, tool prefix aside`);
   }
   for (const agent of ['verifier', 'explorer']) {
     const tools = frontmatter(read(`${PLUGIN_DIR}/agents/${agent}.md`)).tools;
@@ -205,17 +226,17 @@ const frontmatter = (text) => Object.fromEntries((/^---\n([\s\S]*?)\n---/.exec(t
   assert.ok(read('CHANGELOG.md').includes('@njeybe/nativ'), 'the changelog explains the rename');
   console.log('✔ Test 12: published as @njeybe/nativ (public), command still nativ, no stale nativ-cli in user-facing files');
 
-  // The source repository is private: nothing a user reads may depend on it, and the npm page must not link to it.
-  for (const key of ['repository', 'homepage', 'bugs']) assert.equal(pkg[key], undefined, `package.json must not declare ${key} while the repository is private`);
+  // The repository is public and npm provenance needs the link; installs still go through npm.
+  assert.equal(pkg.repository.url, 'git+https://github.com/njeybe/nativ.git', 'package.json declares the GitHub repository');
   assert.equal(readJson('package-lock.json').version, pkg.version, 'the lockfile carries the package version');
   assert.equal(readJson('package-lock.json').packages[''].version, pkg.version, 'and so does its root package entry');
   for (const rel of ['README.md', 'docs/installation.md', 'templates/GEMINI.md', 'templates/AGENTS.md', 'plugin/skills/nativ/SKILL.md']) {
     const text = read(rel);
-    assert.ok(!/github:njeybe|github\.com\/njeybe|marketplace add/i.test(text), `${rel} must not tell users to reach the private repository`);
+    assert.ok(!/github:njeybe|npm i(nstall)? [^\n]*github\.com\/njeybe|marketplace add/i.test(text), `${rel} must not tell users to install from GitHub instead of npm`);
   }
   const owner = readJson('.claude-plugin/marketplace.json').owner.name;
   assert.equal(owner, pkg.author, 'the marketplace owner is the package author');
-  console.log('✔ Test 13: no install path or link depends on the private repository');
+  console.log('✔ Test 13: the public repository is linked and no install path uses GitHub instead of npm');
 }
 
 console.log('\n🎉 ALL PLUGIN MANIFEST TESTS PASSED!');

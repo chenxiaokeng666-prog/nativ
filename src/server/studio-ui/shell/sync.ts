@@ -1,31 +1,35 @@
-// Live sync over the event stream.
-export const syncScript = String.raw`  // ─── Real-time sync: EventSource on /api/events ────────────────────────────
+import { queuePureScript, queueScript } from './queue.js';
+
+// Live sync over the event stream, plus the queue control that listens to it.
+export const syncScript = queuePureScript + queueScript + String.raw`  // ─── Real-time sync: EventSource on /api/events ────────────────────────────
   var live = { mode: 'connecting', es: null, retry: 0, timer: null, lastBeat: 0, sawBeat: false, opened: false };
-  var LIVE_TEXT = { connecting: 'Connecting', live: 'Live', offline: 'Reconnecting' };
+  var LIVE_TEXT = { connecting: 'Connecting', live: 'Live', offline: 'Offline, retrying' };
   // Keys are SSE event names on the wire; values are the pipeline slices each one invalidates.
   var EVENT_PARTS = {
     // .ai/escalation.json writes (circuit-breaker trips, resolutions) arrive as plan changes.
-    'plan_change': ['status', 'tasks', 'worktrees', 'escalations', 'triage'],
+    'plan_change': ['status', 'tasks', 'worktrees', 'escalations', 'triage', 'planChanges',
+      'digest', 'lessons'],
     // The server also reports .ai/benchmark_report.json writes (e.g. a CLI "nativ bench") as telemetry changes.
     'telemetry_change': ['status', 'benchmarks', 'telemetry'],
     'benchmark_change': ['benchmarks'],
-    'worktree_change': ['worktrees']
+    'worktree_change': ['worktrees'],
+    // Activity lanes and events; only the activity page reads this slice.
+    'activity_change': ['activity'],
+    // queue.json changes: the top-bar chip, Home queue line and long-pause banner.
+    'queue_change': ['queue'],
+    'attention_change': ['attention', 'agents'],
+    'inbox_change': ['attention', 'agents'],
+    'settings_change': ['agents', 'providers'],
+    'provider_change': ['providers', 'agents', 'attention']
   };
+  // These also move the live agents and the open decisions.
+  var LIVE_TRIGGERS = { activity_change: true, queue_change: true };
 
+  // Nothing shows while live; the banner covers offline and this region tells screen readers.
   function setLive(mode, detail) {
     live.mode = mode;
-    var el = $('live');
-    el.setAttribute('data-state', mode);
-    $('live-label').textContent = LIVE_TEXT[mode];
-    el.title = detail || (mode === 'live' ? 'Receiving real-time updates from /api/events' : '');
+    $('live-status').textContent = detail && mode === 'offline' ? detail : LIVE_TEXT[mode];
     paintChrome();
-  }
-
-  function flashLive() {
-    var dot = $('live-dot');
-    dot.classList.remove('flash');
-    void dot.offsetWidth;
-    dot.classList.add('flash');
   }
 
   // fs.watch fires several events per write; batch them into one refetch.
@@ -45,8 +49,8 @@ export const syncScript = String.raw`  // ─── Real-time sync: EventSource 
     if (type === 'heartbeat' || type === 'ping') { live.sawBeat = true; return; }
     var parts = EVENT_PARTS[type];
     if (!parts) return;
-    flashLive();
     queueRefresh(parts);
+    if (LIVE_TRIGGERS[type]) refetchLiveSlices();
     if (parts.indexOf('worktrees') !== -1) queueConsoleDiff();
   }
 
@@ -85,7 +89,6 @@ export const syncScript = String.raw`  // ─── Real-time sync: EventSource 
     // Runner events carry a payload, so they bypass the slice-invalidation table.
     es.addEventListener('runner_status', function (e) {
       live.lastBeat = Date.now();
-      flashLive();
       onRunnerStatus(parseEventData(e));
     });
     es.addEventListener('runner_log', function (e) {
@@ -95,7 +98,6 @@ export const syncScript = String.raw`  // ─── Real-time sync: EventSource 
     // Native engine: one event per API turn with the delta and the run's running total.
     es.addEventListener('runner_token_usage', function (e) {
       live.lastBeat = Date.now();
-      flashLive();
       onRunnerUsage(parseEventData(e));
     });
   }

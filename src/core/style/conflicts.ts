@@ -1,5 +1,5 @@
 import { scanEnvReads } from '../env-reads.js';
-import type { StyleRuleId } from './style-types.js';
+import type { StyleRuleId } from '../../modules/guards/index.js';
 
 /** nativ · Finds habits that break an AGENTS.md code style rule, by file text. */
 export interface ConflictEvidence {

@@ -6,8 +6,7 @@ import { resolveExpected } from './aggregate.js';
 import { measureJs } from './measure-js.js';
 import { measurePython } from './measure-python.js';
 import { gitOutput } from './style-git.js';
-import { langOf } from './style-scan.js';
-import { loadCodeStyle } from './style-store.js';
+import { langOf, loadCodeStyle } from './style-read.js';
 import type { CodeShapeIssue } from '../code-shape.js';
 import type { CodeStyleFile, StyleLanguage } from './style-types.js';
 
@@ -125,7 +124,7 @@ function checkFile(root: string, style: CodeStyleFile, file: string): CodeShapeI
   return issues;
 }
 
-/** Drift findings for the given files; none without git or `.ai/code_style.json`. */
+/** Drift findings for the given files; none without git or a code style file. */
 export function checkStyleDrift(root: string, targetFiles: string[]): CodeShapeIssue[] {
   const style = loadCodeStyle(root).file;
   if (!style || gitOutput(root, ['rev-parse', '--verify', 'HEAD']) === null) return [];

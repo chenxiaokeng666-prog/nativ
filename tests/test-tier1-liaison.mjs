@@ -1,3 +1,10 @@
+import {
+  assertNoStoreProgramStarted,
+  storeProgramCalls,
+  resetStoreProgramCalls,
+  primeEmptyCredentialStore,
+  clearAndPrimeCredentialStore,
+} from './helpers/empty-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,8 +15,9 @@ import {
   evaluateEscalation,
   redactSecrets,
   Tier1Liaison,
-  DEFAULT_MODEL,
 } from '../dist/core/tier1-liaison.js';
+import { resolveProviderKey } from '../dist/providers/anthropic-key.js';
+import { clearCredentialMemo, readApiKey } from '../dist/core/credential-store.js';
 
 console.log('--- Starting Tier 1 AI Strategist (provider chain) Liaison Tests ---');
 
@@ -20,6 +28,15 @@ delete process.env.GEMINI_API_KEY;
 delete process.env.GOOGLE_API_KEY;
 delete process.env.ANTHROPIC_API_KEY;
 process.env.NATIV_PROVIDER_CHILD = '1';
+
+// Guard self-check: an unprimed lookup is recorded and blocked, then the record is reset.
+clearCredentialMemo();
+resetStoreProgramCalls();
+assert.equal(readApiKey('claude-api'), null, 'a blocked store program reads as not found');
+assert.ok(storeProgramCalls() >= 1, 'the guard records an unprimed store lookup');
+resetStoreProgramCalls();
+clearCredentialMemo();
+primeEmptyCredentialStore();
 
 function createFixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-tier1-test-'));
@@ -34,23 +51,47 @@ function createFixture() {
   return dir;
 }
 
-// Test 1: API Key resolution
-{
-  const dir = createFixture();
-  fs.writeFileSync(path.join(dir, '.env'), 'GEMINI_API_KEY="test-mock-gemini-key"\n', 'utf8');
-  assert.equal(resolveGeminiApiKey(dir), 'test-mock-gemini-key', 'resolveGeminiApiKey must parse GEMINI_API_KEY from .env');
-  assert.equal(hasGeminiApiKey(dir), true, 'hasGeminiApiKey must return true when key exists');
-  fs.rmSync(dir, { recursive: true, force: true });
-  console.log('✔ Test 1: resolveGeminiApiKey correctly extracts GEMINI_API_KEY from .env');
+// A fake credential store (linux secret-tool shape): never touches the real OS store.
+function fakeStore(value) {
+  const spawn = () => (value === null
+    ? { status: 1, stdout: '', stderr: '' }
+    : { status: 0, stdout: value, stderr: '' });
+  return { spawn, platform: 'linux' };
 }
 
-// Test 2: GOOGLE_API_KEY alias resolution
+// Test 1: the key comes from NATIV_GEMINI_API_KEY (trimmed) or the store; .env is not read
 {
   const dir = createFixture();
-  fs.writeFileSync(path.join(dir, '.env'), 'GOOGLE_API_KEY="test-mock-google-key"\n', 'utf8');
-  assert.equal(resolveGeminiApiKey(dir), 'test-mock-google-key', 'resolveGeminiApiKey must support GOOGLE_API_KEY alias');
+  fs.writeFileSync(path.join(dir, '.env'), 'GEMINI_API_KEY="test-mock-generic-key"\n', 'utf8');
+  clearCredentialMemo();
+  const env = { NATIV_GEMINI_API_KEY: '  test-mock-nativ-key ' };
+  assert.equal(resolveProviderKey('gemini-api', { credentials: fakeStore(null) }, env), 'test-mock-nativ-key', 'NATIV_GEMINI_API_KEY is used, trimmed');
+  clearCredentialMemo();
+  assert.equal(resolveProviderKey('gemini-api', { credentials: fakeStore('test-mock-store-key\n') }, {}), 'test-mock-store-key', 'the fake store key is used, trimmed');
+  clearAndPrimeCredentialStore();
+  assert.equal(resolveProviderKey('gemini-api', { credentials: fakeStore(null) }, {}), null, 'no nativ key, no value, even with a generic key in .env');
+  // The public resolvers read process.env; the NATIV_ variable wins before any store is consulted.
+  process.env.NATIV_GEMINI_API_KEY = ' test-mock-nativ-key ';
+  assert.equal(resolveGeminiApiKey(dir), 'test-mock-nativ-key', 'resolveGeminiApiKey reads NATIV_GEMINI_API_KEY');
+  assert.equal(hasGeminiApiKey(dir), true, 'hasGeminiApiKey must return true when the nativ key exists');
+  delete process.env.NATIV_GEMINI_API_KEY;
   fs.rmSync(dir, { recursive: true, force: true });
-  console.log('✔ Test 2: resolveGeminiApiKey recognizes GOOGLE_API_KEY alias');
+  console.log('✔ Test 1: resolveGeminiApiKey uses NATIV_GEMINI_API_KEY or the store, never .env');
+}
+
+// Test 2: the generic GEMINI_API_KEY and GOOGLE_API_KEY names are ignored everywhere
+{
+  const dir = createFixture();
+  fs.writeFileSync(path.join(dir, '.env'), 'GOOGLE_API_KEY="test-mock-google-key"\nGEMINI_API_KEY="test-mock-gemini-key"\n', 'utf8');
+  clearCredentialMemo();
+  const env = { GEMINI_API_KEY: 'test-mock-gemini-key', GOOGLE_API_KEY: 'test-mock-google-key' };
+  assert.equal(resolveProviderKey('gemini-api', { credentials: fakeStore(null) }, env), null, 'generic names in the environment are ignored');
+  clearCredentialMemo();
+  const both = { ...env, NATIV_GEMINI_API_KEY: 'test-mock-nativ-key' };
+  assert.equal(resolveProviderKey('gemini-api', { credentials: fakeStore(null) }, both), 'test-mock-nativ-key', 'the nativ key wins over generic names');
+  clearAndPrimeCredentialStore();
+  fs.rmSync(dir, { recursive: true, force: true });
+  console.log('✔ Test 2: GEMINI_API_KEY and GOOGLE_API_KEY are ignored');
 }
 
 // Test 3: Safe contract issue classification (AUTO_RESOLVE)
@@ -162,6 +203,7 @@ const GOOGLE_KEY = `AIza${'x'.repeat(35)}`;
       escalations: [
         {
           id: 'esc-07',
+          type: 'missing_credential',
           taskId: 'task-sync',
           status: 'pending_review',
           summary: 'Sync job cannot reach the reporting database',
@@ -196,7 +238,7 @@ const GOOGLE_KEY = `AIza${'x'.repeat(35)}`;
     });
   };
   try {
-    const result = await evaluateEscalation(dir, 'esc-07', { apiKey: API_KEY });
+    const result = await evaluateEscalation(dir, 'esc-07', { apiKey: API_KEY, model: 'model-a' });
     assert.equal(calls.length, 1, 'exactly one Gemini request');
     const { url, init } = calls[0];
     assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/[^/?]+:generateContent$/, 'URL carries no query string');
@@ -208,9 +250,9 @@ const GOOGLE_KEY = `AIza${'x'.repeat(35)}`;
     assert.ok(init.body.includes('esc-07') && init.body.includes('postgres://admin:'), 'escalation context is still sent, minus secrets');
     assert.equal(result.ok, true);
     assert.equal(result.source, 'gemini');
-    assert.equal(result.provider, 'gemini', 'reports the provider that answered');
+    assert.equal(result.provider, 'gemini-api', 'reports the provider that answered');
     assert.equal(result.classification, 'REQUIRE_HUMAN_DECISION');
-    assert.equal(result.model, 'gemini-3.8-flash', 'reports the Gemini default model');
+    assert.equal(result.model, 'model-a', 'reports the model called');
     assert.ok(url.endsWith(`/models/${result.model}:generateContent`), 'the model called is the model reported');
   } finally {
     globalThis.fetch = realFetch;
@@ -279,7 +321,7 @@ const GOOGLE_KEY = `AIza${'x'.repeat(35)}`;
 
 // Test 9: one model identifier — the Claude triage default, or an override — is both called and reported
 {
-  assert.equal(DEFAULT_MODEL, 'haiku', 'triage defaults to the cheapest Claude tier');
+  assert.equal(new Tier1Liaison(createFixture()).getStatus().model, '', 'no model set: none is invented');
   const dir = createFixture();
   fs.writeFileSync(
     path.join(dir, '.ai', 'escalation.json'),
@@ -331,7 +373,7 @@ function escalationFixture(id, details = '') {
   const dir = createFixture();
   fs.writeFileSync(
     path.join(dir, '.ai', 'escalation.json'),
-    JSON.stringify({ version: '1.0.0', escalations: [{ id, taskId: 'task-x', status: 'pending_review', summary: 'Sync job cannot reach the reporting database', details }] }, null, 2),
+    JSON.stringify({ version: '1.0.0', escalations: [{ id, taskId: 'task-x', type: 'missing_credential', status: 'pending_review', summary: 'Sync job cannot reach the reporting database', details }] }, null, 2),
     'utf8',
   );
   return dir;
@@ -343,6 +385,7 @@ function fakeDeps({ cli, gemini, binary = true, env = {} }) {
     calls,
     deps: {
       env,
+      credentials: fakeStore(null),
       hasBinary: () => binary,
       spawn: async (command, args, request) => {
         calls.spawn.push({ command, args, request });
@@ -359,19 +402,19 @@ function fakeDeps({ cli, gemini, binary = true, env = {} }) {
 // Test 10: Claude answers first, over stdin, with secrets masked, and no other vendor is contacted
 {
   const dir = escalationFixture('esc-10', `Connected with postgres://admin:${DB_PASSWORD}@db.local:5432/app using api_key=${INLINE_KEY}`);
-  const { deps, calls } = fakeDeps({ cli: () => ({ code: 0, stdout: cliReply(), stderr: '', timedOut: false }), env: { ANTHROPIC_API_KEY: 'sk-ant-should-never-be-sent-1234567890' } });
+  const { deps, calls } = fakeDeps({ cli: () => ({ code: 0, stdout: cliReply(), stderr: '', timedOut: false }), env: { ANTHROPIC_API_KEY: 'sk-ant-should-never-be-sent-1234567890', GEMINI_API_KEY: 'ignored-generic-key' } });
   const result = await evaluateEscalation(dir, 'esc-10', { deps });
 
   assert.equal(result.ok, true);
   assert.equal(result.provider, 'claude-cli', 'a Claude login is the first choice');
   assert.equal(result.source, 'claude');
-  assert.equal(result.model, 'haiku', 'the model reported is the model called');
+  assert.equal(result.model, '', 'no model set: none is reported');
   assert.equal(result.classification, 'REQUIRE_HUMAN_DECISION');
   assert.ok(result.humanCard.options.length >= 2);
   assert.equal(calls.spawn.length, 1, 'exactly one Claude call');
   assert.equal(calls.fetch.length, 0, 'no other vendor is contacted');
   const { args, request } = calls.spawn[0];
-  assert.equal(args[args.indexOf('--model') + 1], 'haiku');
+  assert.ok(!args.includes('--model'), 'no model set: no model flag');
   assert.ok(!args.includes('--bare') && !args.some((a) => /dangerously/.test(a)));
   assert.ok(request.input.includes('esc-10') && request.input.includes('postgres://admin:'), 'escalation context is sent');
   for (const secret of [DB_PASSWORD, INLINE_KEY, 'sk-ant-should-never-be-sent-1234567890']) {
@@ -386,23 +429,24 @@ function fakeDeps({ cli, gemini, binary = true, env = {} }) {
 {
   const dir = escalationFixture('esc-11', 'contract drift');
   const limit = () => ({ code: 1, stdout: cliReply({ is_error: true, result: 'Claude usage limit reached' }), stderr: '', timedOut: false });
-  const { deps, calls } = fakeDeps({ cli: limit, gemini: geminiReply, env: { GEMINI_API_KEY: API_KEY } });
+  const { deps, calls } = fakeDeps({ cli: limit, gemini: geminiReply, env: { NATIV_GEMINI_API_KEY: API_KEY } });
 
-  const first = await evaluateEscalation(dir, 'esc-11', { deps });
-  assert.equal(first.provider, 'gemini', 'Gemini takes over when Claude is limited');
+  const config = { providers: { fallback: 'gemini-api' }, models: { 'gemini-api': 'model-a' } };
+  const first = await evaluateEscalation(dir, 'esc-11', { deps, providerConfig: config });
+  assert.equal(first.provider, 'gemini-api', 'the explicit fallback takes over when Claude is limited');
   assert.equal(first.source, 'gemini');
-  assert.equal(first.model, 'gemini-3.8-flash');
+  assert.equal(first.model, 'model-a');
   assert.equal(calls.spawn.length, 1);
   assert.equal(calls.fetch.length, 1);
   assert.ok(fs.existsSync(path.join(dir, '.nativ', 'provider-state.json')), 'the limit is remembered on disk');
 
-  const second = await evaluateEscalation(dir, 'esc-11', { deps });
-  assert.equal(second.provider, 'gemini');
+  const second = await evaluateEscalation(dir, 'esc-11', { deps, providerConfig: config });
+  assert.equal(second.provider, 'gemini-api');
   assert.equal(calls.spawn.length, 1, 'the limited provider is skipped, not retried');
   assert.equal(calls.fetch.length, 2);
 
-  const status = new Tier1Liaison(dir, { deps }).getStatus();
-  assert.equal(status.provider, 'gemini', 'status reflects the provider a call would use now');
+  const status = new Tier1Liaison(dir, { deps, providerConfig: config }).getStatus();
+  assert.equal(status.provider, 'gemini-api', 'status reflects the provider a call would use now');
   assert.equal(status.hasApiKey, true);
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('✔ Test 11: A Claude limit falls through to Gemini and the limited provider is skipped afterwards');
@@ -411,7 +455,7 @@ function fakeDeps({ cli, gemini, binary = true, env = {} }) {
 // Test 12: every provider failing, or answering with garbage, ends at the deterministic engine
 {
   const dir = escalationFixture('esc-12', 'API contracts schema drift: missing sort param');
-  const failing = fakeDeps({ cli: () => ({ code: 1, stdout: cliReply({ is_error: true, result: 'boom' }), stderr: '', timedOut: false }), env: { GEMINI_API_KEY: API_KEY } });
+  const failing = fakeDeps({ cli: () => ({ code: 1, stdout: cliReply({ is_error: true, result: 'boom' }), stderr: '', timedOut: false }), env: { NATIV_GEMINI_API_KEY: API_KEY } });
   const down = await evaluateEscalation(dir, 'esc-12', { deps: failing.deps });
   assert.equal(down.ok, true, 'a provider outage never fails triage');
   assert.equal(down.provider, 'deterministic');
@@ -432,32 +476,35 @@ function fakeDeps({ cli, gemini, binary = true, env = {} }) {
   console.log('✔ Test 12: Provider failure, garbage replies and no providers all end at the deterministic engine');
 }
 
-// Test 13: status reports the active provider and model, and model hints steer the chain
+// Test 13: status reports the active provider and model; a provider never switches on its own
 {
   const dir = createFixture();
   const offline = new Tier1Liaison(dir, { deps: fakeDeps({ binary: false }).deps }).getStatus();
   assert.equal(offline.provider, 'deterministic');
   assert.equal(offline.hasApiKey, false);
-  assert.equal(offline.model, DEFAULT_MODEL);
+  assert.equal(offline.model, '');
 
   const claude = new Tier1Liaison(dir, { deps: fakeDeps({}).deps }).getStatus();
   assert.equal(claude.provider, 'claude-cli');
-  assert.equal(claude.model, 'haiku');
   assert.equal(claude.hasApiKey, true, 'a Claude login counts as usable credentials');
 
-  const geminiOnly = new Tier1Liaison(dir, { deps: fakeDeps({ binary: false, env: { GEMINI_API_KEY: API_KEY } }).deps }).getStatus();
-  assert.equal(geminiOnly.provider, 'gemini');
-  assert.equal(geminiOnly.model, 'gemini-3.8-flash');
+  const noSwitch = new Tier1Liaison(dir, { deps: fakeDeps({ binary: false, env: { NATIV_GEMINI_API_KEY: API_KEY } }).deps }).getStatus();
+  assert.equal(noSwitch.provider, 'deterministic', 'no automatic switch to Gemini when Claude is missing');
 
-  const pinned = new Tier1Liaison(dir, { model: 'gemini-pinned', deps: fakeDeps({ env: { GEMINI_API_KEY: API_KEY } }).deps }).getStatus();
-  assert.equal(pinned.provider, 'gemini', 'a gemini-* model pins Gemini even when Claude is available');
-  assert.equal(pinned.model, 'gemini-pinned');
-
-  const claudePinned = new Tier1Liaison(dir, { model: 'sonnet', deps: fakeDeps({ env: { GEMINI_API_KEY: API_KEY } }).deps }).getStatus();
-  assert.equal(claudePinned.provider, 'claude-cli', 'a Claude model keeps Gemini out of the chain');
-  assert.equal(claudePinned.model, 'sonnet');
+  const pinned = new Tier1Liaison(dir, { model: 'model-b', deps: fakeDeps({}).deps }).getStatus();
+  assert.equal(pinned.provider, 'claude-cli', 'a model never changes the provider');
+  assert.equal(pinned.model, 'model-b');
+  const fallback = { providers: { fallback: 'gemini-api' } };
+  const env = { NATIV_GEMINI_API_KEY: API_KEY };
+  const withFallback = new Tier1Liaison(dir, { providerConfig: fallback, deps: fakeDeps({ binary: false, env }).deps }).getStatus();
+  assert.equal(withFallback.provider, 'gemini-api', 'only an explicit fallback reaches Gemini');
+  assert.equal(withFallback.hasApiKey, true);
+  assert.equal(withFallback.model, '', 'no model is invented for the fallback');
+  const keyed = new Tier1Liaison(dir, { apiKey: API_KEY, deps: fakeDeps({ binary: false }).deps }).getStatus();
+  assert.equal(keyed.provider, 'gemini-api', 'a legacy apiKey implies gemini-api');
   fs.rmSync(dir, { recursive: true, force: true });
-  console.log('✔ Test 13: Status reports the active provider and model; model hints steer the chain');
+  console.log('✔ Test 13: Status reports the active provider and model; providers never switch on their own');
 }
 
 console.log('\n🎉 ALL TIER 1 LIAISON TESTS PASSED!');
+assertNoStoreProgramStarted('test-tier1-liaison.mjs');

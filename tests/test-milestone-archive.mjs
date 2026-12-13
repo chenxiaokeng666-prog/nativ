@@ -83,10 +83,10 @@ const restore = (dir, id) => nativ(dir, 'milestone', 'restore', id);
 const GOOD = ['--summary', 'done', '--check', 'node pass.cjs'];
 
 /** The command refuses, naming the reason, with plan and archive folder as they were. */
-function assertRefused(dir, args, reason) {
+function assertRefused(dir, args, reason, code = 1) {
   const before = planText(dir);
   const res = archive(dir, ...args);
-  assert.equal(res.code, 1, res.out);
+  assert.equal(res.code, code, res.out);
   assert.match(res.out, reason);
   assert.equal(planText(dir), before);
   assert.equal(fs.existsSync(archiveDir(dir)), false);
@@ -169,7 +169,7 @@ const tests = {
 
   'refuses when the suite outlives the timeout'() {
     const args = ['m1', '--summary', 'x', '--check', 'node slow.cjs', '--timeout', '300'];
-    assertRefused(fixture(), args, /timed out/);
+    assertRefused(fixture(), args, /Not archived.*run it again/s, 0);
   },
 
   'refuses when the suite itself changes tracked code'() {
@@ -204,7 +204,7 @@ const tests = {
     const config = JSON.parse(fs.readFileSync(path.join(dir, '.nativ', 'config.json'), 'utf8'));
     assert.deepEqual(config, { keep: 1, regressionCommand: 'node pass.cjs' });
     assert.equal(archive(dir, 'm2', '--summary', 'x').code, 0);
-    assert.equal(runs(dir), 2);
+    assert.equal(runs(dir), 1); // same commit: the passed job is reused
   },
 
   'several milestones run the suite once'() {

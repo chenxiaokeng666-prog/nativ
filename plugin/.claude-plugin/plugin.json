@@ -1,11 +1,13 @@
 {
   "name": "nativ",
   "displayName": "nativ",
-  "version": "2.10.0",
-  "description": "Role-based multi-agent workflow for Claude Code: architect, worker, verifier and explorer agents, task-scope enforcement, and the nativ MCP server.",
+  "version": "3.0.0",
+  "description": "Role-based multi-agent workflow for Claude Code: architect, worker, verifier, explorer, researcher and documenter agents, task-scope enforcement, and the nativ MCP server.",
   "author": {
     "name": "JB Natividad"
   },
+  "homepage": "https://github.com/njeybe/nativ",
+  "repository": "https://github.com/njeybe/nativ",
   "license": "MIT",
   "keywords": [
     "multi-agent",

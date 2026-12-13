@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { HIDDEN_AND_NEWLINE } from './learnings.js';
+import { HIDDEN_AND_NEWLINE } from './hidden-chars.js';
 
 /**
  * nativ · The person who ran a human-only action, from `git config user.name`. A record only, never

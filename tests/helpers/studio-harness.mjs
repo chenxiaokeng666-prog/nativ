@@ -10,7 +10,7 @@ export const NOW = Date.parse('2026-09-30T12:00:00.000Z');
 export function createStudio({ now = NOW } = {}) {
   const ctx = vm.createContext({ Date, Math, JSON, Object, Array, String, Number, isNaN, isFinite, parseInt });
   vm.runInContext(pureScript, ctx, { filename: 'studio-shell.js' });
-  const order = pages.map((p) => ({ id: p.id, group: p.group, label: p.label, icon: p.icon }));
+  const order = pages.map((p) => ({ id: p.id, group: p.group, label: p.label, icon: p.icon, nav: p.nav }));
   vm.runInContext(`Studio.order = ${JSON.stringify(order)}; Studio.now = function () { return ${now}; };`, ctx);
   return ctx;
 }

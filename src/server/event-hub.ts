@@ -1,25 +1,35 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type http from 'node:http';
+import { STATE_NAMES, resolveState, statePath, type StateName } from '../modules/state/index.js';
+import { readQueueState } from '../runner/orchestrator.js';
 import { sendPipelineError } from './http-utils.js';
 
 export const DEFAULT_HEARTBEAT_MS = 15_000;
 export const EVENT_DEBOUNCE_MS = 100;
 export const WATCH_POLL_INTERVAL_MS = 1000;
 
-export type PipelineEventName = 'plan_change' | 'telemetry_change';
+export type PipelineEventName =
+  | 'plan_change' | 'telemetry_change' | 'activity_change' | 'queue_change'
+  | 'transcript_event' | 'inbox_change' | 'attention_change' | 'provider_change' | 'settings_change';
 
 /** Files in .ai/ that drive /api/events, mapped to the event a change emits. Anything else (tmp/lock files) is ignored. */
+const rel = (name: StateName): string => STATE_NAMES[name].rel;
+
 export const WATCHED_FILES = new Map<string, PipelineEventName>([
-  ['master_plan.json', 'plan_change'],
-  ['escalation.json', 'plan_change'],
-  ['.governor_ledger.json', 'plan_change'],
-  ['context.md', 'plan_change'],
-  ['db_schema.json', 'plan_change'],
-  ['api_contracts.json', 'plan_change'],
-  ['ui_specs.md', 'plan_change'],
-  ['telemetry.json', 'telemetry_change'],
-  ['benchmark_report.json', 'telemetry_change'],
+  [rel('plan'), 'plan_change'],
+  [rel('escalations'), 'plan_change'],
+  [rel('planChanges'), 'plan_change'],
+  [rel('ledger'), 'plan_change'],
+  [rel('context'), 'plan_change'],
+  [rel('dbSchema'), 'plan_change'],
+  [rel('apiContracts'), 'plan_change'],
+  [rel('uiSpecs'), 'plan_change'],
+  [rel('reviewDigest'), 'plan_change'],
+  [rel('learnings'), 'plan_change'],
+  [rel('codeStyle'), 'plan_change'],
+  [rel('telemetry'), 'telemetry_change'],
+  [rel('benchmarkReport'), 'telemetry_change'],
 ]);
 
 /**
@@ -38,6 +48,7 @@ export class PipelineEventHub {
   private heartbeat: NodeJS.Timeout | null = null;
   private flushTimer: NodeJS.Timeout | null = null;
   private closed = false;
+  private queueFile: string | null = null;
 
   constructor(
     private readonly aiDir: string,
@@ -75,6 +86,7 @@ export class PipelineEventHub {
       this.heartbeat.unref();
     }
     this.startWatcher();
+    this.watchQueue();
   }
 
   /** Pushes an agent-supervisor event (`runner_status`, `runner_log`, `runner_token_usage`) to every connected client. */
@@ -83,7 +95,13 @@ export class PipelineEventHub {
     this.broadcast(event, data);
   }
 
-  publishPlanChange(files: string[] = ['escalation.json']): void {
+  /** Pushes a change frame such as `activity_change` to every connected client. */
+  publishChange(name: PipelineEventName, data: unknown): void {
+    if (this.closed || this.clients.size === 0) return;
+    this.broadcast(name, data);
+  }
+
+  publishPlanChange(files: string[] = [rel('escalations')]): void {
     if (this.closed || this.clients.size === 0) return;
     this.broadcast('plan_change', { files, at: new Date().toISOString() });
   }
@@ -116,6 +134,25 @@ export class PipelineEventHub {
     }
   }
 
+  /** queue.json lives in .nativ/ next to .ai/; poll it while the hub is open. */
+  private watchQueue(): void {
+    if (this.queueFile) return;
+    const file = statePath(resolveState(path.join(this.aiDir, '..')), 'queue');
+    this.queueFile = file;
+    fs.watchFile(file, { interval: 500, persistent: false }, (curr, prev) => {
+      if (curr.mtimeMs === prev.mtimeMs) return;
+      this.broadcast('queue_change', { at: new Date().toISOString(), state: this.queueState() });
+    });
+  }
+
+  private queueState(): string | null {
+    try {
+      return readQueueState(path.join(this.aiDir, '..'))?.state ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   private startPolling(): void {
     if (this.pollers.length) return;
     for (const file of WATCHED_FILES.keys()) {
@@ -134,6 +171,8 @@ export class PipelineEventHub {
     this.heartbeat = this.flushTimer = null;
     this.pending.clear();
     this.closeWatcher();
+    if (this.queueFile) fs.unwatchFile(this.queueFile);
+    this.queueFile = null;
     for (const { file, listener } of this.pollers) fs.unwatchFile(path.join(this.aiDir, file), listener);
     this.pollers = [];
   }

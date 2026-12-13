@@ -1,8 +1,9 @@
 {
   "mcpServers": {
     "nativ": {
-      "command": "nativ",
+      "command": "node",
       "args": [
+        "${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs",
         "mcp"
       ]
     }

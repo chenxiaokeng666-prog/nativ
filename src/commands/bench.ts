@@ -1,13 +1,20 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
-import { runBenchmarks, formatBenchmarkReport, BenchmarkOptions, BenchmarkReport } from '../core/benchmark.js';
+import { formatBenchmarkReport, BenchmarkOptions, BenchmarkReport } from '../core/benchmark.js';
+import { runAndSaveBenchmarks } from '../tools/bench.js';
+import { resolveRole } from '../modules/settings/index.js';
 
 export interface BenchCommandOptions extends BenchmarkOptions {
   output?: string;
   json?: boolean;
   scenario?: string;
   concurrency?: number;
+}
+
+/** Run options with the project root and the worker's configured effort. */
+export function benchRunOptions(targetDir: string, options: BenchCommandOptions): BenchCommandOptions {
+  const effort = resolveRole(targetDir, 'worker').effort ?? undefined;
+  return { ...options, root: targetDir, effort };
 }
 
 export async function runBench(targetDirArg?: string, options: BenchCommandOptions = {}) {
@@ -24,7 +31,7 @@ export async function runBench(targetDirArg?: string, options: BenchCommandOptio
       }
     }
 
-    const report = await runBenchmarks(options);
+    const { report, savedTo } = await runAndSaveBenchmarks(targetDir, benchRunOptions(targetDir, options));
 
     if (options.json) {
       console.log(JSON.stringify(report, null, 2));
@@ -32,25 +39,8 @@ export async function runBench(targetDirArg?: string, options: BenchCommandOptio
       console.log(formatBenchmarkReport(report));
     }
 
-    // Write to output file if requested or if inside an existing .ai project
-    let outputPath = options.output;
-    if (!outputPath) {
-      const aiDir = path.join(targetDir, '.ai');
-      if (fs.existsSync(aiDir)) {
-        outputPath = path.join(aiDir, 'benchmark_report.json');
-      }
-    }
-
-    if (outputPath) {
-      const resolvedOutput = path.resolve(outputPath);
-      const outDir = path.dirname(resolvedOutput);
-      if (!fs.existsSync(outDir)) {
-        fs.mkdirSync(outDir, { recursive: true });
-      }
-      fs.writeFileSync(resolvedOutput, JSON.stringify(report, null, 2) + '\n', 'utf8');
-      if (!options.json) {
-        console.log(pc.dim(`📁 Benchmark report saved to: `) + pc.white(resolvedOutput) + '\n');
-      }
+    if (savedTo && !options.json) {
+      console.log(pc.dim(`📁 Benchmark report saved to: `) + pc.white(savedTo) + '\n');
     }
 
     if (report.summary.failedScenarios > 0) {

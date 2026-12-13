@@ -85,7 +85,7 @@ export const dispatchScript = String.raw`  // ─── Autonomous dispatch: POS
     if (engine === 'cli') {
       return budget ? 'Passed to Claude Code as MAX_THINKING_TOKENS=' + budget + '.' : 'Claude Code chooses its own thinking budget.';
     }
-    if (!budget) return 'Runs at low effort, the fastest setting (Claude Opus 5.5 cannot switch thinking off entirely).';
+    if (!budget) return 'Runs at low effort, the fastest setting (the model cannot switch thinking off entirely).';
     var effort = budget <= 2048 ? 'medium' : budget <= 8192 ? 'high' : budget <= 32768 ? 'xhigh' : 'max';
     return 'Runs at ' + effort + ' effort: the native engine maps token budgets onto effort levels.';
   }
@@ -146,24 +146,5 @@ export const dispatchScript = String.raw`  // ─── Autonomous dispatch: POS
     $('dispatch-dialog').close();
     runDispatch(id, opts);
   }
-
-  // ─── Top bar: Dispatch next ────────────────────────────────────────────────
-  var nextBtn = $('btn-dispatch-next'), nextId = null, nextSeen = null;
-  function syncDispatchNext() {
-    var m = Studio.model;
-    if (!m) return;
-    var t = m.tasks.filter(function (x) { return Studio.status.isReady(x); })[0];
-    var key = t ? t.id : '';
-    if (key === nextSeen) return;
-    nextSeen = key;
-    nextId = t ? t.id : null;
-    nextBtn.hidden = !t;
-    if (!t) return;
-    $('dispatch-next-label').textContent = 'Dispatch ' + t.id;
-    nextBtn.title = 'Open the dispatch dialog for ' + t.id;
-  }
-  nextBtn.addEventListener('click', function () { if (nextId) openDispatchDialog(nextId); });
-  Studio.onPaint(syncDispatchNext);
-  syncDispatchNext();
 
 `;

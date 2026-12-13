@@ -1,136 +1,152 @@
 import assert from 'node:assert/strict';
-import { renderPage, NOW } from './helpers/studio-harness.mjs';
+import { createStudio, run } from './helpers/studio-harness.mjs';
+import { wrapPage } from '../src/server/studio-ui/shell/pure.ts';
+import { pages } from '../src/server/studio-ui/pages/index.ts';
 
-// Run with `npx tsx tests/test-studio-team.mjs`: renders the Team page from fixture data, no DOM.
-console.log('--- Starting Studio Team page verification ---');
-
-const iso = (minsAgo) => new Date(NOW - minsAgo * 60_000).toISOString();
-const task = (id, agent, status) => ({
-  id, title: 'Title of ' + id, status, assignedSubagent: agent, dependencies: [],
-});
-const timing = (id, endMinsAgo, durationMs, costUsd) => ({
-  taskId: id, startedAt: iso(endMinsAgo + 5), completedAt: iso(endMinsAgo), durationMs,
-  ...(costUsd ? { actual: { costUsd } } : {}),
-});
-
-function api(tasks, breakdowns = []) {
-  return {
-    milestones: [{ id: 'm1', name: 'One', tasks }],
-    status: { styleDecisions: [] }, telemetry: { taskBreakdowns: breakdowns }, runs: [], escalations: [], logTail: {},
-  };
+// Loads the Agents page with a stubbed live slice and fetch.
+function loadAgentsPage(body, { error = null } = {}) {
+  const ctx = createStudio();
+  ctx.__body = body;
+  ctx.__error = error;
+  run(ctx, `var __fetched = 0; var pipe = { agents: { agents: __body.agents, notRecorded: __body.notRecorded },
+    errors: { agents: __error }, loaded: { agents: true } };
+    var fetchPipeline = function () { __fetched++; return Promise.resolve(); };
+    Studio.repaint = function () {}; Studio.state.view = 'agents';`);
+  run(ctx, wrapPage(pages.find((p) => p.id === 'agents').script));
+  const def = ctx.Studio.pages.agents;
+  return { ctx, def, html: () => def.render({}), fetched: () => run(ctx, '__fetched') };
 }
+const click = (attrs, card = {}) => ({
+  getAttribute: (n) => attrs[n],
+  closest: () => ({ getAttribute: (n) => card[n] }),
+});
+import { agentsCss } from '../src/server/studio-ui/pages/agents/styles.ts';
+import { agentsPage } from '../src/server/studio-ui/pages/agents/index.ts';
 
-const fixture = api(
-  [
-    task('d-1', 'database', 'pending'),
-    task('b-1', 'backend', 'completed'),
-    task('b-2', 'backend', 'completed'),
-    task('b-3', 'backend', 'completed'),
-    task('b-4', 'backend', 'pending'),
-    task('f-1', 'frontend', 'completed'),
-    task('f-2', 'frontend', 'in_progress'),
-    task('f-3', 'frontend', 'pending'),
-    task('q-1', 'qa-tester', 'blocked'),
-    task('q-2', 'qa-tester', 'pending'),
-    task('q-3', 'qa-agent', 'pending'),
+// Run with `npx tsx tests/test-studio-team.mjs`: the Agents page, no DOM.
+console.log('--- Starting Studio Agents page verification ---');
+
+const stats = (tasks, firstTryRate, costUsd, runs = tasks) => ({ tasks, firstTryRate, costUsd, runs });
+const agent = (role, state, extra = {}) => ({
+  key: role, role, taskId: null, runId: null, provider: 'claude', model: 'sonnet', effort: null,
+  state, step: null, doing: 'Idle', stats: stats(0, null, null, 0), ...extra,
+});
+const body = {
+  ok: true,
+  notRecorded: 2,
+  agents: [
+    agent('frontend', 'working', { key: 'run-f2', taskId: 'f-2', runId: 'run-f2', step: 3,
+      doing: 'Writing Title of f-2', effort: 'high', stats: stats(4, 0.5, 0.75) }),
+    agent('qa-tester', 'waiting', { key: 'run-q1', taskId: 'q-1', runId: 'run-q1', doing: 'Stuck q-1' }),
+    agent('backend', 'idle', { stats: stats(3, 1, null) }),
+    agent('pm', 'working', { key: 'main-1', provider: null, model: null, doing: 'Handing out work' }),
+    agent('architect', 'idle', { stats: stats(0, null, 1044.19, 40) }),
   ],
-  [
-    timing('b-1', 60, 60_000, 0.5),
-    timing('b-2', 30, 180_000, 0.25),
-    // b-3 completed with no timing at all
-    timing('f-1', 120, 300_000),
-    { taskId: 'f-2', startedAt: iso(3) },
-  ],
-);
-
-// A stale claim (over 4 hours, no run) is not running work.
-const stale = api([{ ...task('s-1', 'devops-agent', 'in_progress'), claimedAt: iso(300) }]);
-const staleHtml = renderPage('team', stale);
-const sRow = staleHtml.slice(staleHtml.indexOf('<tr data-agent="devops-agent"'));
-assert.ok(!/Running/.test(sRow.slice(0, sRow.indexOf('</tr>'))), 'stale task row does not say Running');
-
-const html = renderPage('team', fixture);
-const rowOf = (agent) => {
-  const start = html.indexOf('<tr data-agent="' + agent + '"');
-  assert.ok(start >= 0, 'row for ' + agent);
-  return html.slice(start, html.indexOf('</tr>', start));
 };
-const cells = (agent) => [...rowOf(agent).matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
-const text = (s) => s.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 
-// Row order: most tasks first
-const order = [...html.matchAll(/<tr data-agent="([^"]+)"/g)].map((m) => m[1]);
-assert.deepEqual(order, ['backend', 'frontend', 'qa-tester', 'database']);
+const { ctx, def, html, fetched } = loadAgentsPage(body);
+const page = html();
+const cardOf = (key, source = page) => {
+  const start = source.indexOf('<section class="agent-card" data-agent="' + key + '"');
+  assert.ok(start >= 0, 'card for ' + key);
+  return source.slice(start, source.indexOf('</section>', start));
+};
+const text = (s) => s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
-// Table structure and columns
-const heads = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
-assert.deepEqual(heads, ['Agent', 'Current task', 'Tasks done', 'Time', 'Cost', 'Success rate', 'Last active']);
-assert.ok(html.includes('<table') && !html.includes('class="panel"'), 'table, no cards');
-assert.equal(cells('backend').length, 7);
+// One card per live run or idle role, in API order, no table
+assert.equal([...page.matchAll(/<section class="agent-card"/g)].length, 5);
+assert.ok(page.includes('>Agents</h1>') && !page.includes('<table'), 'cards, no table');
+assert.ok(page.indexOf('run-f2') < page.indexOf('data-agent="backend"'), 'API order is kept');
 
-// Aliases merge into one row; the id is kept raw in data-agent
-assert.equal(order.length, 4);
-// Agent name as text, tasks done as a plain number
-assert.equal(text(cells('backend')[0]), 'Backend');
-assert.equal(text(cells('qa-tester')[0]), 'QA tester');
-assert.equal(text(cells('database')[0]), 'Database');
-assert.equal(text(cells('backend')[2]), '3');
-assert.equal(text(cells('frontend')[2]), '1');
-assert.equal(text(cells('database')[2]), '0');
+// Name, task id, state word and what it is doing
+assert.ok(text(cardOf('run-f2')).includes('Frontend worker · f-2'), 'role and task id');
+assert.ok(cardOf('run-f2').includes('● Working · step 3'), 'working state with step');
+assert.ok(cardOf('run-f2').includes('Writing Title of f-2'), 'what it is doing');
+assert.ok(cardOf('run-q1').includes('● Waiting on you'), 'stuck work asks for the owner');
+assert.ok(cardOf('backend').includes('● Idle<'), 'idle state word');
+assert.equal((text(cardOf('backend')).match(/Idle/g) || []).length, 1, 'Idle shows once');
+assert.ok(text(cardOf('backend')).includes('Builds server code'), 'idle card shows the job sentence');
+assert.ok(!cardOf('backend').includes('step'), 'idle card has no step');
+assert.ok(text(cardOf('run-q1')).includes('Stuck q-1'), 'stuck work text');
 
-// Success rate: completed over finished (completed + blocked), hyphen without data
-assert.equal(text(cells('backend')[5]), '100%');
-assert.equal(text(cells('qa-tester')[5]), '0%');
-assert.equal(text(cells('database')[5]), '-');
-assert.ok(rowOf('backend').includes('class="mono r hide-sm"'), 'mono rate');
+// Role words, never raw ids
+assert.ok(text(cardOf('main-1')).includes('Project manager'), 'pm reads Project manager');
+assert.ok(!/\bPm\b/.test(page), 'no Pm');
+assert.ok(!/unknown|not set/.test(page.replace(/<p class="ui-head-sub">.*?<\/p>/, '')), 'no unknown or not set');
+assert.ok(cardOf('main-1').includes('model not recorded'), 'main session has one chip');
+assert.equal((cardOf('main-1').match(/class="agent-chip"/g) || []).length, 1);
+assert.ok(cardOf('run-f2').includes('>effort high<'), 'effort chip');
+assert.equal((cardOf('run-f2').match(/class="agent-chip"/g) || []).length, 3, 'three chips');
 
-// Last active
-assert.ok(cells('backend')[6].includes('title="'), 'exact time on hover');
-assert.equal(text(cells('backend')[6]), '30m ago');
-assert.equal(text(cells('database')[6]), '-');
+// Stats: tasks, first try, spend
+assert.ok(text(cardOf('run-f2')).includes('4 tasks 50% first try $0.75 spend'), 'stats row');
+assert.ok(text(cardOf('backend')).includes('3 tasks 100% first try - spend'), 'no cost without data');
+assert.ok(!page.includes('data-agent="database"'), 'only the given agents have cards');
+const runsOnly = text(cardOf('architect'));
+assert.ok(runsOnly.includes('40 runs') && runsOnly.includes('- first try') && runsOnly.includes('$1,044'),
+  'a role with no checked tasks shows runs and spend');
+assert.ok(cardOf('architect').includes('title="Estimated from token use at API prices"'), 'spend title');
 
-// Current task: running shows id and title, others a state word
-const f = cells('frontend');
-assert.ok(f[1].includes('data-tid="f-2"') && text(f[1]) === 'f-2Title of f-2', 'running task');
-assert.ok(f[1].includes('title="Title of f-2"'), 'truncated title has hover text');
-assert.equal(text(cells('backend')[1]), 'Up next');
-assert.equal(text(cells('qa-tester')[1]), 'Stuck q-1Title of q-1');
-assert.ok(cells('qa-tester')[1].includes('data-tid="q-1"'), 'stuck task button');
-assert.ok(cells('backend')[1].includes('class="idle"'), 'state word is muted');
-assert.ok(!html.includes('Idle'), 'no Idle word');
+// Buttons: transcript only with a run, Change model for every card
+assert.ok(cardOf('run-f2').includes('data-run="run-f2"') && cardOf('run-f2').includes('data-task-id="f-2"'));
+assert.ok(!/<button[^>]*disabled[^>]*>Transcript/.test(cardOf('run-f2')), 'transcript enabled with a run');
+assert.ok(/<button[^>]*disabled[^>]*>Transcript/.test(cardOf('backend')), 'transcript disabled without a run');
+assert.ok(cardOf('backend').includes('title="This agent has no recorded run yet"'), 'disabled title');
+assert.ok(cardOf('backend').includes('data-act="agents-model"'), 'change model');
+assert.ok(cardOf('main-1').includes('Change model'), 'main session can change its model');
+assert.ok(agentsPage.script.includes('Studio.openTranscript(a.run, a.task)'), 'opens Transcript');
 
-// Inspector link
-assert.ok(f[1].includes('data-act="team-open"'), 'opens the inspector');
-import { teamScript } from '../src/server/studio-ui/pages/team/script.ts';
-assert.ok(teamScript.includes('Studio.openTask('), 'opens the task drawer');
+// Pills count live and idle roles, and follow the filter
+assert.ok(page.includes('All 5') && page.includes('Working 3') && page.includes('Idle 2'), 'pill counts');
+assert.ok(page.includes('data-pill="all" aria-pressed="true"'), 'All is the default');
+def.actions['agents-filter'](click({ 'data-pill': 'idle' }));
+const idleOnly = html();
+assert.equal([...idleOnly.matchAll(/<section class="agent-card"/g)].length, 2, 'idle filter');
+assert.ok(!idleOnly.includes('run-f2'));
+assert.ok(idleOnly.includes('data-pill="idle" aria-pressed="true"'), 'pressed follows the filter');
+def.actions['agents-filter'](click({ 'data-pill': 'working' }));
+const working = html();
+assert.equal([...working.matchAll(/<section class="agent-card"/g)].length, 3, 'working filter');
+assert.ok(working.includes('run-q1') && working.includes('main-1') && !working.includes('data-agent="backend"'));
 
-// No status dots, colours come from tokens
-assert.ok(!html.includes('run-dot'));
-import { teamCss } from '../src/server/studio-ui/pages/team/styles.ts';
-assert.ok(!/background:\s*#|style="[^"]*background/.test(rowOf('frontend')), 'no inline colours');
-assert.ok(!html.includes('--ag-') && !html.includes('agent-chip'), 'no per-agent colours');
+// An empty filter says so
+const none = loadAgentsPage({ agents: [agent('backend', 'idle')], notRecorded: 0 });
+none.def.actions['agents-filter'](click({ 'data-pill': 'working' }));
+assert.ok(none.html().includes('No agents here right now.'), 'empty filter');
+assert.ok(!none.html().includes('agent-card'));
 
-// Time and cost
-assert.equal(text(cells('backend')[3]), '4m 00s');
-assert.equal(text(cells('backend')[4]), '$0.75');
-assert.equal(text(cells('database')[3]) + text(cells('database')[4]), '--');
-assert.ok(html.includes('title="Completed / (completed + blocked)"'), 'rate header tip');
-assert.ok(html.includes('<details') && html.includes('What these columns mean'), 'definitions');
-for (const k of ['Tasks done', 'Time', 'Cost', 'Current task']) assert.ok(html.includes('<b>' + k + '</b>'));
+// Actions
+run(ctx, 'Studio.go = function (v) { Studio.__went = v; };');
+def.actions['agents-model'](click({}, { 'data-role': 'backend' }));
+assert.equal(run(ctx, 'Studio.__went'), 'models', 'change model opens Models');
+assert.equal(run(ctx, 'Studio.state.modelsRole'), 'backend', 'for that role');
+def.actions['agents-bench']();
+assert.equal(run(ctx, 'Studio.__went'), 'benchmarks');
 
-// Narrow screens hide the last two columns
-assert.ok(teamCss.includes('max-width: 1023px') && html.includes('hide-sm'));
+// Foot note: real count, hidden at zero
+assert.ok(page.includes('2 older tasks show as "Not recorded"') && page.includes('data-act="agents-bench"'));
+assert.ok(page.includes('See in Benchmarks'));
+assert.ok(!loadAgentsPage({ ...body, notRecorded: 0 }).html().includes('Not recorded'), 'no note at zero');
+assert.ok(page.includes('Nothing runs as &quot;unknown&quot;.'), 'intro in plain words');
 
-// Old card/definition content is gone; plain words only
-assert.ok(!html.includes('Share of work'));
+// Grid reflows and cards use the canvas sizes
+assert.ok(agentsCss.includes('auto-fill'), 'grid reflows');
+assert.ok(/\.agent-card \{[^}]*padding: 16px;[^}]*border-radius: 16px/.test(agentsCss), 'card box');
+assert.ok(/\.agent-avatar-lg \{[^}]*width: 40px;[^}]*border-radius: 12px/.test(agentsCss), 'avatar');
+
+// Plain words only
 for (const bad of ['thinking budget', 'token burn', 'phase', 'cockpit', 'teleprompter', 'pod']) {
-  assert.ok(!html.toLowerCase().includes(bad), 'no old word: ' + bad);
+  assert.ok(!page.toLowerCase().includes(bad), 'no old word: ' + bad);
 }
-assert.ok(!/[\u{1F300}-\u{1FAFF}☀-➿]/u.test(html), 'no emojis');
-assert.ok(!/[\u2013\u2014]/.test(html), 'no en or em dashes');
+assert.ok(!/[\u{1F300}-\u{1FAFF}☀-➿]/u.test(page), 'no emojis');
+assert.ok(!/[–—]/.test(page), 'no en or em dashes');
+assert.ok(!page.includes('class="state"'), 'the shared state class is gone');
 
-// Empty state
-const empty = renderPage('team', { milestones: [], status: { styleDecisions: [] }, telemetry: {}, runs: [], escalations: [], logTail: {} });
-assert.ok(empty.includes('No agents have worked on this project yet.') && !empty.includes('<table'));
+// Failure shows a message and a retry button
+const failed = loadAgentsPage({ agents: [], notRecorded: 0 }, { error: 'Server unreachable' });
+const failedHtml = failed.html();
+assert.ok(failedHtml.includes('Server unreachable') && failedHtml.includes('data-act="agents-retry"'));
+failed.def.actions['agents-retry']();
+assert.equal(failed.fetched(), 1, 'retry refetches the slice');
 
-console.log('✔ Team page render checks passed');
+console.log('✔ Agents page render checks passed');

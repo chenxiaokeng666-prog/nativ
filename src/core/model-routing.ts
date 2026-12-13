@@ -1,49 +1,66 @@
 /**
- * Picks the worker model from a task's complexity.
- * Overrides live under `workerModels` in .nativ/config.json. The separate `models` key is
- * for nativ's own provider calls and is never read here.
+ * Resolves the provider, model and effort a task runs with, from the role settings.
+ * A role with no model resolves to null: the provider CLI then uses its own default.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import { TASK_COMPLEXITIES, type MasterPlanTask, type TaskComplexity } from '../scanner/types.js';
+import { loadSettings } from './settings/load.js';
+import type { Effort, SettingsRole } from './settings/schema.js';
+import type { DiscoveredModel } from './settings/provider-ids.js';
+import type { MasterPlanTask } from '../scanner/types.js';
 
-export const DEFAULT_WORKER_MODELS: Record<TaskComplexity, string> = {
-  simple: 'haiku',
-  standard: 'sonnet',
-  complex: 'opus',
-};
+export interface ResolvedRole {
+  provider: string;
+  model: string | null;
+  effort: Effort | null;
+  /** True when the model was raised above the configured one for a complex task. */
+  stronger: boolean;
+}
 
-// Full IDs for the native engine. Opus is passed in by the caller (its default model).
-const NATIVE_MODEL_IDS: Record<string, string> = {
-  haiku: 'claude-haiku-4-5-20251001',
-  sonnet: 'claude-sonnet-4-6',
-};
+export type RoutedTask = Pick<MasterPlanTask, 'complexity'> & { assignedSubagent?: string };
 
-function loadWorkerModelOverrides(root: string): Partial<Record<TaskComplexity, string>> {
-  try {
-    const raw = fs.readFileSync(path.join(root, '.nativ', 'config.json'), 'utf8');
-    const overrides = JSON.parse(raw)?.workerModels;
-    if (!overrides || typeof overrides !== 'object') return {};
-    const result: Partial<Record<TaskComplexity, string>> = {};
-    for (const level of TASK_COMPLEXITIES) {
-      const value = overrides[level];
-      if (typeof value === 'string' && value.trim()) result[level] = value.trim();
-    }
-    return result;
-  } catch {
-    return {};
+/** The role a task runs as: documenter tasks use the documenter, all others the worker. */
+export function roleForTask(task: RoutedTask): SettingsRole {
+  return task.assignedSubagent === 'documenter' ? 'documenter' : 'worker';
+}
+
+function tierOf(models: DiscoveredModel[], id: string | null): number {
+  const found = models.find((model) => model.id === id);
+  return found?.tier ?? -1;
+}
+
+function strongestUnlocked(models: DiscoveredModel[]): DiscoveredModel | null {
+  let best: DiscoveredModel | null = null;
+  for (const model of models) {
+    if (model.locked || model.tier === null) continue;
+    if (!best || model.tier > (best.tier ?? -1)) best = model;
   }
+  return best;
 }
 
-/** Model alias for the task, or null when it has no complexity (behaviour stays unchanged). */
-export function resolveWorkerModel(root: string, task: Pick<MasterPlanTask, 'complexity'>): string | null {
-  const level = task.complexity;
-  if (!level || !TASK_COMPLEXITIES.includes(level)) return null;
-  return loadWorkerModelOverrides(root)[level] ?? DEFAULT_WORKER_MODELS[level];
+/**
+ * Settings for the task's role. `models` is the provider's catalog; it is only needed to
+ * raise a complex task to a stronger model when routing.allowStrongerModel is on.
+ */
+export function resolveRole(
+  root: string,
+  role: SettingsRole,
+  task: RoutedTask = {},
+  models: DiscoveredModel[] = [],
+): ResolvedRole {
+  const settings = loadSettings(root);
+  const { provider, model, effort } = settings.roles[role];
+  const resolved: ResolvedRole = { provider, model, effort, stronger: false };
+  if (task.complexity !== 'complex' || !settings.routing.allowStrongerModel) return resolved;
+  const top = strongestUnlocked(models);
+  if (!top || top.tier === null || top.tier <= tierOf(models, model)) return resolved;
+  return { ...resolved, model: top.id, stronger: true };
 }
 
-/** Turns an alias into a full model ID for the native engine; unknown values pass through. */
-export function toNativeModelId(model: string, opusModelId: string): string {
-  if (model === 'opus') return opusModelId;
-  return NATIVE_MODEL_IDS[model] ?? model;
+/** Helpers and sub-agents of a worker always run with the worker's own settings. */
+export function resolveHelperRole(worker: ResolvedRole): ResolvedRole {
+  return { ...worker };
+}
+
+/** The task's configured model, or null when its role has none. Never invents a model. */
+export function resolveWorkerModel(root: string, task: RoutedTask): string | null {
+  return resolveRole(root, roleForTask(task), task).model;
 }

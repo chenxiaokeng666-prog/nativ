@@ -2,6 +2,7 @@ import type { PageModule } from '../types.js';
 import { ICON_PATHS } from '../../shell/icons.js';
 import { homeCss } from './styles.js';
 import { homeScript } from './script.js';
+import { bentoScript } from './bento.js';
 
 export const homePage: PageModule = {
   id: 'home',
@@ -9,5 +10,5 @@ export const homePage: PageModule = {
   label: 'Home',
   icon: ICON_PATHS.home,
   css: homeCss,
-  script: homeScript,
+  script: bentoScript + homeScript,
 };

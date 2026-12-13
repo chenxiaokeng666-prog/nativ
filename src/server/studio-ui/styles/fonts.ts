@@ -1,0 +1,6 @@
+// The two bundled faces, served by Studio's own server. Both files are variable, so one rule each.
+export const fontsCss = `@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900;
+  font-display: swap; src: url("/fonts/inter-latin-variable.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800;
+  font-display: swap; src: url("/fonts/jetbrains-mono-latin-variable.woff2") format("woff2"); }
+`;

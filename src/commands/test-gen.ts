@@ -1,7 +1,6 @@
-import path from 'node:path';
 import pc from 'picocolors';
-import { generateContractTests, TestGenError } from '../core/test-generator.js';
-import { TEST_FRAMEWORKS, type TestGenResult, type TestFramework } from '../core/test-generator-types.js';
+import { runTestGeneration, testGenJson, TEST_FRAMEWORKS } from '../modules/contracts/index.js';
+import type { TestGenResult } from '../modules/contracts/index.js';
 
 /**
  * `nativ test gen`: synthesizes contract and database integrity tests from .ai/ contracts.
@@ -23,25 +22,14 @@ const SUITE_LABEL: Record<string, string> = {
 };
 
 export async function runTestGen(targetDirArg?: string, options: TestGenCommandOptions = {}): Promise<TestGenResult | null> {
-  const targetDir = path.resolve(targetDirArg || process.cwd());
-
-  let result: TestGenResult;
-  try {
-    result = generateContractTests({
-      targetDir,
-      outputDir: options.output,
-      framework: options.framework as TestFramework | undefined,
-      baseUrl: options.baseUrl,
-      dryRun: options.dryRun,
-    });
-  } catch (err) {
-    const code = err instanceof TestGenError ? err.code : 'TEST_GEN_FAILED';
-    const message = err instanceof Error ? err.message : String(err);
-    if (options.json) console.log(JSON.stringify({ error: { code, message } }, null, 2));
-    else console.error(pc.red(`\n✖ ${message}\n`));
+  const outcome = runTestGeneration(targetDirArg, options);
+  if (!outcome.ok) {
+    if (options.json) console.log(testGenJson(outcome).text);
+    else console.error(pc.red(`\n✖ ${outcome.message}\n`));
     process.exitCode = 1;
     return null;
   }
+  const result = outcome.result;
 
   if (options.json) {
     console.log(JSON.stringify(result, null, 2));

@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState } from '../modules/state/index.js';
+import { settingsWrite } from '../modules/settings/index.js';
 import { spawn } from 'node:child_process';
 import { writeJsonAtomicSync } from './lock-manager.js';
+import { withoutNativKeys } from './agent-env.js';
+import { redactSecrets } from './redact.js';
+import { secretsToRedact } from './redact-keys.js';
 
 /**
  * nativ · Tells a person when the workflow needs them, through a webhook (Slack, Discord, ntfy, any JSON
@@ -10,8 +15,13 @@ import { writeJsonAtomicSync } from './lock-manager.js';
  * NATIV_NOTIFY_COMMAND. Delivery is best-effort and never fails the command that triggered it.
  */
 
-export type NotifyEvent = 'human_decision' | 'circuit_breaker_tripped';
-export const NOTIFY_EVENTS: readonly NotifyEvent[] = ['human_decision', 'circuit_breaker_tripped'];
+export type NotifyEvent =
+  | 'human_decision' | 'circuit_breaker_tripped'
+  | 'queue_paused' | 'queue_holding' | 'milestone_ready' | 'milestone_check_failed' | 'queue_done';
+export const NOTIFY_EVENTS: readonly NotifyEvent[] = [
+  'human_decision', 'circuit_breaker_tripped',
+  'queue_paused', 'queue_holding', 'milestone_ready', 'milestone_check_failed', 'queue_done',
+];
 
 export interface NotifyConfig {
   webhook?: string;
@@ -45,7 +55,7 @@ export interface NotifyDeps {
 
 const WEBHOOK_TIMEOUT_MS = 5_000;
 const COMMAND_TIMEOUT_MS = 10_000;
-const stateFile = (root: string) => path.join(root, '.nativ', 'notify-state.json');
+const stateFile = (root: string) => path.join(resolveState(root).settingsDir, 'notify-state.json');
 
 /** Plain http would send the payload, and often a token in the URL, in the clear; it is allowed only to this machine. */
 export function isAllowedWebhook(url: string): boolean {
@@ -59,12 +69,9 @@ export function isAllowedWebhook(url: string): boolean {
 
 export function loadNotifyConfig(root: string, env: NodeJS.ProcessEnv = process.env): NotifyConfig | null {
   let file: Record<string, unknown> = {};
-  try {
-    const parsed = JSON.parse(fs.readFileSync(path.join(root, '.nativ', 'config.json'), 'utf8'));
-    if (parsed && typeof parsed.notify === 'object' && parsed.notify) file = parsed.notify;
-  } catch {
-    // No config file, or an unreadable one: notifications stay off unless the environment sets them.
-  }
+  // No config file, or an unreadable one: notifications stay off unless the environment sets them.
+  const parsed = settingsWrite.readProjectConfig(root);
+  if (parsed && typeof parsed.notify === 'object' && parsed.notify) file = parsed.notify as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
   const webhook = str(env.NATIV_NOTIFY_WEBHOOK) ?? str(file.webhook);
   const command = str(env.NATIV_NOTIFY_COMMAND) ?? str(file.command);
@@ -78,16 +85,29 @@ export function loadNotifyConfig(root: string, env: NodeJS.ProcessEnv = process.
   };
 }
 
-function buildPayload(root: string, input: NotifyInput) {
+/** Only these fields ever leave the machine; each text is masked first. */
+function buildPayload(root: string, input: NotifyInput, secrets: string[]) {
+  const clean = (text: string) => redactSecrets(text, secrets);
   const project = path.basename(root);
   const nextStep = input.escalationId ? `nativ triage ${input.escalationId}` : `nativ status`;
-  const lines = [`nativ [${project}] needs you: ${input.summary}`, `Task ${input.taskId}${input.escalationId ? `, ${input.escalationId}` : ''}.`];
-  if (input.question) lines.push(input.question);
-  if (input.options?.length) lines.push(`Options: ${input.options.join(' | ')}`);
+  const summary = clean(input.summary);
+  const question = input.question === undefined ? undefined : clean(input.question);
+  const options = input.options?.map(clean);
+  const lines = [`nativ [${project}] needs you: ${summary}`, `Task ${input.taskId}${input.escalationId ? `, ${input.escalationId}` : ''}.`];
+  if (question) lines.push(question);
+  if (options?.length) lines.push(`Options: ${options.join(' | ')}`);
   lines.push(`Next: ${nextStep}`);
-  const text = lines.join('\n');
+  const text = clean(lines.join('\n'));
+  const fields = {
+    event: input.event,
+    taskId: input.taskId,
+    ...(input.escalationId ? { escalationId: input.escalationId } : {}),
+    summary,
+    ...(question === undefined ? {} : { question }),
+    ...(options ? { options } : {}),
+  };
   // `text` suits Slack and ntfy, `content` suits Discord; the structured fields suit everything else.
-  return { ...input, project, nextStep, at: new Date().toISOString(), text, content: text };
+  return { ...fields, project: clean(project), nextStep, at: new Date().toISOString(), text, content: text };
 }
 
 function readSent(root: string): Record<string, string> {
@@ -105,7 +125,7 @@ function runCommand(command: string, payload: object): Promise<string | null> {
     const child = spawn(command, {
       shell: true,
       stdio: ['pipe', 'ignore', 'ignore'],
-      env: { ...process.env, NATIV_NOTIFY_JSON: body },
+      env: withoutNativKeys({ ...process.env, NATIV_NOTIFY_JSON: body }),
     });
     const timer = setTimeout(() => {
       child.kill();
@@ -133,7 +153,7 @@ export async function notifyHuman(root: string, input: NotifyInput, deps: Notify
   const sent = readSent(root);
   if (sent[key] && !deps.force) return { sent: false, skipped: 'already_sent', errors: [] };
 
-  const payload = buildPayload(root, input);
+  const payload = buildPayload(root, input, secretsToRedact(root, { env: deps.env }));
   const errors: string[] = config.rejectedWebhook ? ['webhook must be an https:// URL (plain http only to localhost)'] : [];
   let delivered = false;
 

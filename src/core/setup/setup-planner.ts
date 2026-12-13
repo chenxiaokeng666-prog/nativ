@@ -21,9 +21,20 @@ import {
   isObject,
   Json,
 } from './config-merger.js';
+import { mergeGeminiSettings } from './gemini-hooks.js';
+import { mergeAntigravityHooks } from './antigravity-hooks.js';
+import { CODEX_TRUST_NOTE, mergeCodexHooks } from './codex-hooks.js';
 import { applyBlock, listGeneratedPaths, trackedNativPaths } from './gitignore-block.js';
 import type { GitVisibility } from './gitignore-block.js';
 import { loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
+import { loadSettings } from '../settings/load.js';
+import { settingsWrite } from '../../modules/settings/index.js';
+import { LEGACY_DIRS, STATE_NAMES } from '../../modules/state/index.js';
+import { planAgentFiles, readManagedHistory } from './agent-files.js';
+import type { SettingsRole } from '../settings/schema.js';
+
+// The user-level deny mirror is offered by `init`, through the setup module.
+export { applyUserDenyMirror, planUserDenyMirror } from './user-settings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -71,20 +82,42 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
   if (visibility === 'shared') return disk;
   const created = new Set(changes.filter((c) => c.action === 'created').map((c) => `/${c.path}`));
   const canonical = [
-    '/.ai/', '/.nativ/', '/.worktrees/', '/AGENTS.md', '/CLAUDE.md', '/GEMINI.md',
-    ...AGENT_FILES.map((f) => `/.claude/agents/${f}`), '/.mcp.json', '/.claude/settings.json',
+    '/.ai/', '/.nativ/', '/.worktrees/', '/AGENTS.md', '/CLAUDE.md', '/GEMINI.md', /* nativ-allow-state-literal */
+    ...AGENT_FILES.map((f) => `/.claude/agents/${f}`), '/.mcp.json', '/.claude/settings.json', '/.codex/hooks.json',
+    '/.agents/hooks.json',
   ];
   return canonical.filter((p) => disk.includes(p) || created.has(p));
 }
 
+/** True when .ai/ or .nativ/ is on disk or this run creates a file in one. */
+function hasNativState(root: string, changes: AssetChange[]): boolean {
+  const dirs: string[] = [LEGACY_DIRS.state, LEGACY_DIRS.settings];
+  if (dirs.some((d) => fs.existsSync(path.join(root, d)))) return true;
+  // The bare state config alone does not count: it is written for every setup
+  const bareConfig = `${LEGACY_DIRS.settings}/${STATE_NAMES.config.rel}`;
+  const made = changes.filter((c) => c.action === 'created' && c.path !== bareConfig);
+  return made.some((c) => dirs.some((d) => c.path.startsWith(d + '/')));
+}
+
+/** Shown instead of writing Claude project files: the plugin delivers hooks, MCP, agents and the directive. */
+export const PLUGIN_INSTALL_STEP =
+  'Claude Code: nativ writes no files into this project. Install the plugin once: ' +
+  '/plugin marketplace add njeybe/nativ, then /plugin install nativ@nativ. ' +
+  'It brings the hooks, MCP server, agents and directive.';
+
+/** `projectFiles` is the opt-in to the old Claude project files (.mcp.json, hooks, agents, CLAUDE.md). */
+export type PlanOptions = SetupOptions & { projectFiles?: boolean };
+
 /** Computes what `nativ setup` would do, without touching disk. */
-export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPlan {
+export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan {
   const root = path.resolve(rootArg);
   const invocation = options.command?.trim()
     ? resolveCliInvocation({ command: options.command, hasBinary: options.hasBinary })
     : configuredInvocation(root) ?? resolveCliInvocation({ hasBinary: options.hasBinary });
   const desired = buildDesiredConfig(invocation);
   const templatesDir = options.templatesDir ?? getTemplatesDir();
+  // Throws the settings error (naming the key) before anything is planned or written.
+  const roleSettings = loadSettings(root);
   const changes: AssetChange[] = [];
   const warnings: string[] = [];
   const writes = new Map<string, string>();
@@ -128,15 +161,21 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
     return null;
   };
 
+  // Design D7: no Claude project files unless asked; existing ones are left for `unsetup`.
+  const claudeFiles = options.projectFiles === true;
+  const otherClis = (options.clis ?? []).some((c) => c !== 'claude');
+  const wantsDirective = claudeFiles || otherClis;
+  if (!claudeFiles) warnings.push(PLUGIN_INSTALL_STEP);
+
   // .mcp.json
-  const mcp = readJsonObject('.mcp.json');
+  const mcp = claudeFiles ? readJsonObject('.mcp.json') : null;
   if (mcp) {
     const { merged, changed } = mergeMcpConfig(mcp.value, desired);
     record('.mcp.json', mcp.text, changed || mcp.text === null ? serializeJson(merged) : mcp.text, changed ? `${MCP_SERVER_NAME} server -> ${desired.cli} mcp` : undefined);
   }
 
   // .claude/settings.json
-  const settings = readJsonObject('.claude/settings.json');
+  const settings = claudeFiles ? readJsonObject('.claude/settings.json') : null;
   if (settings) {
     const { merged, changes: settingChanges, warnings: settingWarnings } = mergeClaudeSettings(settings.value, desired);
     warnings.push(...settingWarnings);
@@ -148,44 +187,98 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
     );
   }
 
-  // .claude/agents/*.md: written only when missing, pristine, or forced
-  for (const file of AGENT_FILES) {
-    const rel = `.claude/agents/${file}`;
-    const template = readText(path.join(templatesDir, 'claude-agents', file));
-    if (template === null) {
-      skip(rel, `template templates/claude-agents/${file} is missing from this nativ install.`);
+  // .gemini/settings.json: when options.clis names gemini (callers pass CLIs found), or the file exists
+  const wantsGemini = options.clis?.includes('gemini') === true;
+  const gemini = readJsonObject('.gemini/settings.json');
+  if (gemini && (wantsGemini || gemini.text !== null)) {
+    const { merged, changes: geminiChanges } = mergeGeminiSettings(gemini.value, desired);
+    record(
+      '.gemini/settings.json',
+      gemini.text,
+      geminiChanges.length || gemini.text === null ? serializeJson(merged) : (gemini.text ?? ''),
+      geminiChanges.join('; ') || undefined,
+    );
+  }
+
+  // .codex/hooks.json: same rule as Gemini; Codex needs the owner to trust changed hooks
+  const wantsCodex = options.clis?.includes('codex') === true;
+  const codex = readJsonObject('.codex/hooks.json');
+  if (codex && (wantsCodex || codex.text !== null)) {
+    const { merged, changes: codexChanges } = mergeCodexHooks(codex.value, desired);
+    record(
+      '.codex/hooks.json',
+      codex.text,
+      codexChanges.length || codex.text === null ? serializeJson(merged) : (codex.text ?? ''),
+      codexChanges.join('; ') || undefined,
+    );
+    if (codexChanges.length) warnings.push(CODEX_TRUST_NOTE);
+  }
+
+  // .agents/hooks.json: Antigravity, same rule as Gemini
+  const wantsAg = options.clis?.includes('antigravity') === true;
+  const ag = readJsonObject('.agents/hooks.json');
+  if (ag && (wantsAg || ag.text !== null)) {
+    const { merged, changes: agChanges } = mergeAntigravityHooks(ag.value, desired);
+    record(
+      '.agents/hooks.json',
+      ag.text,
+      agChanges.length || ag.text === null ? serializeJson(merged) : (ag.text ?? ''),
+      agChanges.join('; ') || undefined,
+    );
+  }
+
+  const history = readManagedHistory(templatesDir);
+  const shipped = (key: string): string[] => history[key] ?? [];
+
+  // .claude/agents/*.md: new files only with project files; pristine stale copies always refresh
+  for (const plan of planAgentFiles(root, templatesDir, roleSettings.roles)) {
+    const { rel, file, next, existing, state } = plan;
+    if (next === null) {
+      if (claudeFiles) skip(rel, `template templates/claude-agents/${file} is missing from this nativ install.`);
       continue;
     }
-    const next = stampManaged(template);
-    const existing = readText(path.join(root, rel));
-    if (existing === null || existing === next) {
-      record(rel, existing, next);
+    if (existing === null) {
+      if (claudeFiles) record(rel, existing, next);
       continue;
     }
-    const state = managedState(existing);
-    if (state === 'pristine' || options.force) record(rel, existing, next, state === 'pristine' ? 'template updated' : 'forced');
-    else skip(rel, state === 'modified' ? 'was edited by hand; not overwritten (use --force to replace).' : 'exists and is not managed by nativ; not overwritten (use --force to replace).');
+    if (existing === next) {
+      if (claudeFiles) record(rel, existing, next);
+      continue;
+    }
+    if (state === 'pristine' || (claudeFiles && options.force)) {
+      record(rel, existing, next, state === 'pristine' ? 'template updated' : 'forced');
+    } else if (claudeFiles) {
+      skip(rel, state === 'modified' ? 'was edited by hand; not overwritten (use --force to replace).' : 'exists and is not managed by nativ; not overwritten (use --force to replace).');
+    }
   }
 
   // AGENTS.md is the canonical directive; CLAUDE.md and GEMINI.md only ever get a pointer, and only when absent
-  const agents = readText(path.join(templatesDir, 'AGENTS.md'));
-  if (agents === null) {
+  const agents = wantsDirective ? readText(path.join(templatesDir, 'AGENTS.md')) : '';
+  if (!wantsDirective) {
+    // The plugin delivers the directive; nothing to write.
+  } else if (agents === null) {
     skip('AGENTS.md', 'template templates/AGENTS.md is missing from this nativ install.');
   } else {
     const next = stampManaged(agents);
     const existing = readText(path.join(root, 'AGENTS.md'));
     if (existing === null || existing === next) record('AGENTS.md', existing, next);
-    else if (managedState(existing) === 'pristine' || options.force) record('AGENTS.md', existing, next, 'template updated');
+    else if (managedState(existing, shipped('AGENTS.md')) === 'pristine' || options.force) record('AGENTS.md', existing, next, 'template updated');
     else skip('AGENTS.md', 'exists and was not written by nativ (or was edited); not overwritten (use --force to replace).');
   }
-  for (const [file, title] of [['CLAUDE.md', 'Claude Code'], ['GEMINI.md', 'Gemini / Antigravity']] as const) {
+  const pointers: [string, string][] = [];
+  if (claudeFiles) pointers.push(['CLAUDE.md', 'Claude Code']);
+  // GEMINI.md points at AGENTS.md, so it needs that file written or present
+  const hasAgents = changes.some((c) => c.path === 'AGENTS.md' && c.action !== 'skipped')
+    || readText(path.join(root, 'AGENTS.md')) !== null;
+  if (wantsDirective && hasAgents) pointers.push(['GEMINI.md', 'Gemini / Antigravity']);
+  for (const [file, title] of pointers) {
     const existing = readText(path.join(root, file));
     if (existing === null) record(file, null, stampManaged(`# ${title} directive\n\n@AGENTS.md\n`));
     else changes.push({ path: file, action: 'unchanged', detail: /AGENTS\.md/.test(existing) ? undefined : 'exists; does not reference AGENTS.md' });
   }
 
   // .nativ/config.json
-  const config = readJsonObject('.nativ/config.json');
+  const config = readJsonObject('.nativ/config.json'); /* nativ-allow-state-literal */
   if (config) {
     const next: Json = { ...config.value };
     let detail: string | undefined;
@@ -200,25 +293,44 @@ export function planSetup(rootArg: string, options: SetupOptions = {}): SetupPla
       next.gitVisibility = options.gitVisibility;
       detail = [detail, `gitVisibility=${options.gitVisibility}`].filter(Boolean).join(', ');
     }
-    record('.nativ/config.json', config.text, detail || config.text === null ? serializeJson(next) : (config.text ?? ''), detail);
+    record('.nativ/config.json', config.text, detail || config.text === null ? serializeJson(next) : (config.text ?? ''), detail); /* nativ-allow-state-literal */
     visibility = options.gitVisibility ?? (next.gitVisibility === 'shared' ? 'shared' : 'hidden');
   }
 
   // .gitignore: the managed block, from what is on disk plus what this run creates
   const paths = blockPaths(root, visibility, changes);
   const ignore = readText(path.join(root, '.gitignore'));
-  record('.gitignore', ignore, applyBlock(ignore, paths), 'nativ block');
+  // A Claude-only setup with no nativ state has nothing to ignore
+  if (wantsDirective || hasNativState(root, changes)) {
+    record('.gitignore', ignore, applyBlock(ignore, paths), 'nativ block');
+  }
   const gitRmCommand = trackedNativPaths(root, paths).command;
   if (gitRmCommand) warnings.push(`nativ files are already tracked by git. To stop tracking them, run: ${gitRmCommand}`);
 
   return { root, invocation, changes, warnings, writes, gitRmCommand: gitRmCommand || undefined };
 }
 
+/** Writes the planned config through its owner, with the same content. */
+function writeConfig(root: string, content: string): void {
+  const planned = JSON.parse(content) as Record<string, unknown>;
+  settingsWrite.mutateProjectConfig(root, (config) => {
+    for (const key of Object.keys(config)) delete config[key];
+    Object.assign(config, planned);
+  });
+}
+
 /** Writes the planned differences. Idempotent: applying twice changes nothing the second time. */
-export function applySetup(rootArg: string, options: SetupOptions & { dryRun?: boolean } = {}): SetupResult {
+export function applySetup(
+  rootArg: string,
+  options: PlanOptions & { dryRun?: boolean } = {},
+): SetupResult {
   const plan = planSetup(rootArg, options);
   if (!options.dryRun) {
     for (const [rel, content] of plan.writes) {
+      if (rel === '.nativ/config.json') { /* nativ-allow-state-literal */
+        writeConfig(plan.root, content);
+        continue;
+      }
       const file = path.join(plan.root, rel);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const tmp = `${file}.${process.pid}.tmp`;

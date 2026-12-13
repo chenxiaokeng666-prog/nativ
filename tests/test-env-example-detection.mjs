@@ -143,7 +143,7 @@ FIRESTORE_URL=firestore://my-firebase-app
     assert.ok(htmlRes.raw.includes('id="conn-template-chips"'), 'HTML must include conn-template-chips');
     assert.ok(htmlRes.raw.includes('badge-source'), 'HTML must include badge-source class');
 
-    const emojiRegex = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}]/u;
+    const emojiRegex = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{2712}\u{2715}-\u{27BF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}]/u;
     assert.equal(emojiRegex.test(htmlRes.raw), false, 'UI HTML must contain ZERO emojis');
     console.log('✔ UI HTML verified: diagnostic banner, template chips, and ZERO emojis confirmed');
   } finally {

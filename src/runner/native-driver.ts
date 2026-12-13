@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveState, statePath } from '../modules/state/index.js';
 import Anthropic from '@anthropic-ai/sdk';
 import type { MasterPlanTask } from '../scanner/types.js';
 import {
@@ -16,6 +17,7 @@ import {
 } from './types.js';
 import { killProcessTree } from './process-utils.js';
 import { blockParts } from './transcript.js';
+import { takeRunMessages } from './inbox-bridge.js';
 import {
   NATIVE_TOOLS,
   ToolInputError,
@@ -43,12 +45,13 @@ export interface NativeDriverContext {
   toolShell: string | boolean;
   appendLog: (run: ActiveRun, stream: 'stdout' | 'stderr', chunk: string) => void;
   onTurnUsage: (record: RunnerRecord, delta: ActualTokenUsage, model: string) => void;
+  onToolRun: (record: RunnerRecord, name: string, input: unknown, ok: boolean) => void;
 }
 
 export function readRoleGuide(rootDir: string, task: MasterPlanTask): string | null {
   if (!/^[\w-]+$/.test(task.assignedSubagent || '')) return null;
   try {
-    const text = fs.readFileSync(path.join(rootDir, '.ai', 'subagents', `${task.assignedSubagent}.md`), 'utf8');
+    const text = fs.readFileSync(path.join(statePath(resolveState(rootDir), 'subagentsDir'), `${task.assignedSubagent}.md`), 'utf8');
     return text.length > ROLE_GUIDE_LIMIT ? `${text.slice(0, ROLE_GUIDE_LIMIT)}\n[... truncated ...]` : text;
   } catch {
     return null;
@@ -143,6 +146,7 @@ export async function runNativeLoop(
       const toolStartedAt = Date.now();
       const result = await executeNativeTool(ctx, run, block);
       results.push(result);
+      ctx.onToolRun(run.record, block.name, block.input, result.is_error !== true);
       run.transcript?.write('tool_result', {
         id: block.id,
         name: block.name,
@@ -151,7 +155,9 @@ export async function runNativeLoop(
         latencyMs: Date.now() - toolStartedAt,
       });
     }
-    messages.push({ role: 'user', content: results });
+    const owner = takeRunMessages(ctx.rootDir, run.record.runId, turn, run.transcript);
+    const notes = owner.map((text) => ({ type: 'text' as const, text }));
+    messages.push({ role: 'user', content: [...results, ...notes] });
   }
 }
 
@@ -210,7 +216,7 @@ function recordTurnUsage(
     run,
     'stdout',
     `[native] turn ${record.usage.turns}: in ${delta.inputTokens} · out ${delta.outputTokens}` +
-      ` · cache read ${delta.cacheReadTokens} / write ${delta.cacheCreationTokens} · $${delta.costUsd.toFixed(4)}\n`,
+      ` · cache read ${delta.cacheReadTokens} / write ${delta.cacheCreationTokens} · ${delta.costUsd === null ? 'price unknown' : '$' + delta.costUsd.toFixed(4)}\n`,
   );
   ctx.onTurnUsage(record, delta, model);
   return delta;
@@ -225,7 +231,7 @@ async function executeNativeTool(
   try {
     let content: string;
     if (block.name === 'bash') {
-      content = await runBashTool(ctx, run, input);
+      content = await runBashTool(nativeBashOptions(ctx, run), input);
     } else if (block.name === 'str_replace_based_edit_tool') {
       ctx.appendLog(run, 'stdout', `[native] edit ${String(input.command)} ${String(input.path)}\n`);
       content = runEditorCommand(run.record.worktreeDir, ctx.rootDir, input);
@@ -240,33 +246,63 @@ async function executeNativeTool(
   }
 }
 
-async function runBashTool(
-  ctx: NativeDriverContext,
-  run: ActiveRun,
-  input: Record<string, unknown>
-): Promise<string> {
+function nativeBashOptions(ctx: NativeDriverContext, run: ActiveRun): BashToolOptions {
+  return {
+    cwd: run.record.worktreeDir,
+    env: run.native?.env,
+    runId: run.record.runId,
+    taskId: run.record.taskId,
+    rootDir: ctx.rootDir,
+    allowed: ctx.nativeAllowedCommands,
+    shell: ctx.toolShell,
+    timeoutMs: ctx.nativeToolTimeoutMs,
+    log: (stream, text) => ctx.appendLog(run, stream, text),
+    onPid: (pid) => {
+      run.toolPid = pid;
+    },
+  };
+}
+
+export interface BashToolOptions {
+  cwd: string;
+  env?: NodeJS.ProcessEnv;
+  runId?: string;
+  taskId?: string;
+  rootDir?: string;
+  allowed: ReadonlySet<string>;
+  shell: string | boolean;
+  timeoutMs: number;
+  log?: (stream: 'stdout' | 'stderr', text: string) => void;
+  onPid?: (pid: number | null) => void;
+}
+
+function bashEnv(opts: BashToolOptions): NodeJS.ProcessEnv {
+  const env = buildToolEnv(process.env, opts.env);
+  if (opts.runId) env.NATIV_RUN_ID = opts.runId;
+  if (opts.taskId) env.NATIV_TASK_ID = opts.taskId;
+  if (opts.rootDir) env.NATIV_PROJECT_ROOT = opts.rootDir;
+  return env;
+}
+
+/** Run one allowed shell command and return its clipped output; shared by every native-style loop. */
+export async function runBashTool(opts: BashToolOptions, input: Record<string, unknown>): Promise<string> {
   if (input.restart === true) return 'Shell restarted. Every command already starts in a fresh shell at the workspace root.';
   const command = requireString(input, 'command').trim();
   if (!command) throw new ToolInputError('"command" must be a non-empty string.');
 
-  const rejection = checkNativeBashCommand(command, ctx.nativeAllowedCommands);
+  const rejection = checkNativeBashCommand(command, opts.allowed);
   if (rejection) throw new ToolInputError(`Command rejected: ${rejection}`);
 
-  ctx.appendLog(run, 'stdout', `[native] $ ${command}\n`);
+  opts.log?.('stdout', `[native] $ ${command}\n`);
   const child = spawn(command, {
-    cwd: run.record.worktreeDir,
-    shell: ctx.toolShell,
+    cwd: opts.cwd,
+    shell: opts.shell,
     detached: process.platform !== 'win32',
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: {
-      ...buildToolEnv(process.env, run.native?.env),
-      NATIV_RUN_ID: run.record.runId,
-      NATIV_TASK_ID: run.record.taskId,
-      NATIV_PROJECT_ROOT: ctx.rootDir,
-    },
+    env: bashEnv(opts),
   });
-  run.toolPid = child.pid ?? null;
+  opts.onPid?.(child.pid ?? null);
 
   let output = '';
   let omitted = 0;
@@ -286,7 +322,7 @@ async function runBashTool(
   const timer = setTimeout(() => {
     timedOut = true;
     if (child.pid) killProcessTree(child.pid, 'SIGKILL');
-  }, ctx.nativeToolTimeoutMs);
+  }, opts.timeoutMs);
   timer.unref?.();
 
   const exitCode = await new Promise<number | null>((resolve) => {
@@ -297,13 +333,13 @@ async function runBashTool(
     child.on('close', (code) => resolve(code));
   });
   clearTimeout(timer);
-  run.toolPid = null;
+  opts.onPid?.(null);
 
   const clipped = clipToolOutput(output, omitted);
-  if (clipped) ctx.appendLog(run, 'stdout', clipped.endsWith('\n') ? clipped : `${clipped}\n`);
+  if (clipped) opts.log?.('stdout', clipped.endsWith('\n') ? clipped : `${clipped}\n`);
   if (timedOut) {
     throw new ToolInputError(
-      `Command exceeded the ${Math.round(ctx.nativeToolTimeoutMs / 1000)}s tool budget and was terminated.\n${clipped}`,
+      `Command exceeded the ${Math.round(opts.timeoutMs / 1000)}s tool budget and was terminated.\n${clipped}`,
     );
   }
   const body = clipped || '(no output)';
