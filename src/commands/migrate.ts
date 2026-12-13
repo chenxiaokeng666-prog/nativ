@@ -68,7 +68,7 @@ async function removeOld(dir: string): Promise<void> {
   if (plan.resume) console.log('An earlier run stopped partway; finishing it now.');
   else console.log(`Verified ${plan.checked} files. These will be moved to the trash:`);
   plan.paths.forEach((p) => console.log(`  ${p}`));
-  console.log('The nativ block in .gitignore will be removed; your own lines stay.');
+  console.log('Your .gitignore is not changed.');
   if (!(await askTypedYes('Type yes to continue: '))) return fail('Not confirmed; nothing was moved.');
   try {
     applyRemoveOld(plan);

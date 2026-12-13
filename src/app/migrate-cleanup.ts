@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { LEGACY_DIRS, readProjectId, resolveState, resolveStateHome } from '../modules/state/index.js';
-import { removeBlock } from '../modules/setup/index.js';
+import { AGENT_FILES, listGeneratedPaths } from '../modules/setup/index.js';
+import { writeExcludeBlock } from '../core/setup/git-exclude.js';
 import { findBlockers, migrateVerify } from './migrate.js';
 import { moveError } from './migrate-errors.js';
 import { isAppendOnly } from './migrate-logs.js';
@@ -86,12 +87,22 @@ export function planRemoveOld(startDir?: string, home = resolveStateHome()): Rem
   return { ok: true, projectRoot: loc.projectRoot, projectId, paths, checked: report.checked };
 }
 
-function dropGitignoreBlock(root: string): void {
-  const file = path.join(root, '.gitignore');
-  if (!fs.existsSync(file)) return;
-  const text = fs.readFileSync(file, 'utf8');
-  const next = removeBlock(text);
-  if (next !== text) fs.writeFileSync(file, next);
+// Nativ-owned paths plus any provider file that exists, so none shows up as untracked.
+function providerPaths(root: string): string[] {
+  const names = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.mcp.json'];
+  const agents = AGENT_FILES.map((f) => `.claude/agents/${f}`);
+  const present = [...names, ...agents]
+    .filter((rel) => fs.existsSync(path.join(root, rel)))
+    .map((rel) => `/${rel}`);
+  return [...new Set([...listGeneratedPaths(root, 'hidden'), ...present])];
+}
+
+// .gitignore is left alone: dropping a committed block would show up as a team-wide diff.
+function hideProviderFiles(root: string): void {
+  writeExcludeBlock(root, providerPaths(root));
+  console.log('Provider files are now hidden through .git/info/exclude.');
+  console.log('The nativ block in .gitignore was left as is; remove it in a normal commit');
+  console.log('once the whole team has migrated.');
 }
 
 // An unfinished journal means a past run stopped midway; it is finished without re-verifying.
@@ -175,7 +186,7 @@ function tailSync(journal: Journal, projectId: string, home: string): void {
   }
 }
 
-/** Moves the old folders to the trash all-or-nothing, then removes the managed .gitignore block. */
+/** Moves the old folders to the trash all-or-nothing, then hides provider files via .git/info/exclude. */
 export function applyRemoveOld(
   plan: RemovePlan,
   home = resolveStateHome(),
@@ -199,5 +210,5 @@ export function applyRemoveOld(
   }
   runMoves(journal, trash, plan, home, ops, undo);
   tailSync(journal, plan.projectId, home);
-  dropGitignoreBlock(plan.projectRoot);
+  hideProviderFiles(plan.projectRoot);
 }
