@@ -13,12 +13,12 @@ const reply = (c) => ({ ...c, text: '{"score":4,"note":"ok"}' });
 const diff = { resolve: (r) => (r === 'worker' ? claude : gemini), complete: async () => reply(gemini) };
 const same = { resolve: () => claude, complete: async () => reply(claude) };
 
-function project() {
+function project(role) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-evalwire-'));
   fs.mkdirSync(path.join(root, '.ai'));
   const tasks = Array.from({ length: 10 }, (_, i) => ({
     id: `task-${i + 1}`, title: 'T', description: 'd', targetFiles: ['a.ts'],
-    status: 'completed', dependencies: [],
+    status: 'completed', dependencies: [], assignedSubagent: role,
   }));
   const plan = { milestones: [{ id: 'm1', name: 'M', status: 'active', tasks }] };
   fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), JSON.stringify(plan));
@@ -33,7 +33,11 @@ const b = project();
 await runEvalJudge(b, { rate: '0.5' }, diff);
 const c = project();
 await runEvalJudge(c, { rate: '1' }, same);
+const seen = [];
+const spy = { resolve: (r) => (seen.push(r), claude), complete: async () => reply(claude) };
+await runEvalJudge(project('qa-tester'), { rate: '1' }, spy);
 console.log = log;
+assert.notEqual(seen[0], 'worker', 'doer resolved from the task role');
 
 const all = loadJudgements(a);
 assert.equal(all.length, 10);

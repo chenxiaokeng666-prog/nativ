@@ -54,6 +54,7 @@ function doneTasks(root: string): JudgeTask[] {
     .filter((t) => t.status === 'completed')
     .map((t) => ({
       id: t.id, title: t.title, description: t.description, targetFiles: t.targetFiles,
+      assignedSubagent: t.assignedSubagent,
     }));
 }
 
