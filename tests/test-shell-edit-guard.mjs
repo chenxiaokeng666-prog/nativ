@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { fileURLToPath } from 'node:url';
 import { runHookCheck } from '../dist/commands/hook.js';
 import { shellEditReason } from '../dist/core/shell-edit-guard.js';
 
-const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// A temp git project with state, so the test never touches the nativ repo.
+const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'shell-guard-')));
+fs.mkdirSync(path.join(repo, '.ai'));
+fs.mkdirSync(path.join(repo, '.nativ'));
+fs.mkdirSync(path.join(repo, 'src'));
+fs.writeFileSync(path.join(repo, 'src', 'index.ts'), '');
+fs.writeFileSync(path.join(repo, 'package.json'), '{}');
+const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
+git('init');
+git('add', 'src/index.ts', 'package.json');
 const tracked = (p) => p === 'src/index.ts' || p === 'package.json';
 
 // Pure rule checks.
@@ -57,4 +68,5 @@ assert.equal(await hook({ ...fresh, agent_type: 'worker' }, { mode: 'block' }), 
 const read = { ...write, tool_input: { command: 'git status' }, agent_type: 'worker' };
 assert.equal(await hook(read, { mode: 'block' }), null);
 
+fs.rmSync(repo, { recursive: true, force: true });
 console.log('shell-edit-guard: ok');
