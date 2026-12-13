@@ -4,7 +4,7 @@
 
 ### Added
 
-- **LLM judge and human ratings.** `nativ eval judge [targetDir] [--rate <fraction>]` judges a sample of finished tasks (default 0.2) against a task rubric, using a model from a different provider or family than the task's doer. If none differs, the task reads "not measured". Results go to `judgements.json`. The judge never affects completion and never turns on paid overage. `nativ eval rate <taskId> <1-5> [--note]` is human only (interactive terminal): it stores your rating and the calibration counts only ratings paired with a judge score.
+- **LLM judge and human ratings.** `nativ eval judge [targetDir] [--rate <fraction>]` judges a sample of finished tasks (default 0.2) against a task rubric, using a model from a different provider or family than the task's doer. If none differs, the task reads "not measured". Results go to the judgements file in nativ's state folder. The judge never affects completion and never turns on paid overage. `nativ eval rate <taskId> <1-5> [--note]` is human only (interactive terminal): it stores your rating and the calibration counts only ratings paired with a judge score.
 - **Judge agreement on the scorecard.** `nativ scorecard` prints the mean difference and rank correlation between your ratings and the judge, or "judge uncalibrated" below 10 ratings. `--json` carries the same fields.
 - **Scorecard trends.** `nativ scorecard` prints, per group, the first-try change against the 5 tasks before the last 5, or "too few tasks" when the benchmarks guard applies.
 - **Benchmark effort and judge score.** `nativ bench` reports the worker's configured effort and the mean judge score, each "not measured" when unknown.

@@ -1171,7 +1171,7 @@ nativ eval judge [targetDir] [--rate <fraction>]
 ```
 
 - `eval rate` is for you only. It refuses to run without an interactive terminal. It stores the rating and prints how the judge agrees with your ratings so far.
-- `eval judge` judges a sample of finished tasks (default `--rate 0.2`) against each task's own role, using a model from a different provider or model family. If no configured model differs from the doer, the task reads "not measured"; the judge never uses the same model. Results go to `judgements.json` in the nativ state folder. The judge never changes whether a task completes. It prints how many tasks were judged and how many were not measured. If a usage limit or missing login ends the run early, it says so; run it again later. It never turns on paid overage.
+- `eval judge` judges a sample of finished tasks (default `--rate 0.2`) against each task's own role, using a model from a different provider or model family. If no configured model differs from the doer, the task reads "not measured"; the judge never uses the same model. Results go to the judgements file in nativ's state folder. The judge never changes whether a task completes. It prints how many tasks were judged and how many were not measured. If a usage limit or missing login ends the run early, it says so; run it again later. It never turns on paid overage.
 - Agreement is shown only once there are 10 human ratings on judged tasks. Below that the judge is "uncalibrated".
 
 #### `nativ mcp`
