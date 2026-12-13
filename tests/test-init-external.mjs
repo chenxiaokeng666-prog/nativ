@@ -50,6 +50,12 @@ function checkExternal(name, options) {
 try {
   checkExternal('full', {});
   checkExternal('lite', { lite: true });
+  const plain = path.join(tmp, 'plain');
+  fs.mkdirSync(plain);
+  const refused = initProject(plain, {});
+  assert.equal(refused.failed, true, 'non-git folder must be refused');
+  const text = refused.errors.join('\n');
+  assert.ok(text.includes('git init') && text.includes('--legacy-state'), text);
   console.log('init external state: ok');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

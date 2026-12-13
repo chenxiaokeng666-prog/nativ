@@ -51,6 +51,7 @@ export async function offerUserDenyMirror(options: InitCommandOptions): Promise<
   console.log(result.written ? `Added ${result.missing.length} deny rules to ${result.file}.` : 'Nothing written.');
 }
 
+/** Runs init; bootstrap options (newId, adopt, confirm, legacyState) pass to initProject. */
 export async function runInit(targetDirArg?: string, options: InitCommandOptions = {}) {
   const run = initProject(targetDirArg, options);
   for (const line of run.errors) console.error(line);
