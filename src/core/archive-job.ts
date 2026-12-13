@@ -2,8 +2,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { digestOutput } from './verifier/output-digest.js';
-import { resolveGitHead } from './git-head.js';
-import { resolveState, statePath } from '../modules/state/index.js';
+import { resolveGitHead, resolveState, statePath } from '../modules/state/index.js';
 import { submitJob } from './jobs/job-submit.js';
 import { startDetached } from './jobs/job-detach.js';
 import { pidAlive } from './jobs/job-lock.js';
