@@ -116,35 +116,61 @@ test('failing breaking check is fine when a task is marked breaking', () => {
   assert.equal(planRelease(root).ok, true);
 });
 
-function setCommit(root, ids, commit) {
+function setCompleted(root, ids, at) {
   const file = path.join(root, '.ai', 'master_plan.json');
   const plan = JSON.parse(fs.readFileSync(file, 'utf8'));
-  for (const t of plan.milestones[0].tasks) if (ids.includes(t.id)) t.completionCommit = commit;
+  for (const t of plan.milestones[0].tasks) if (ids.includes(t.id)) t.completedAt = at;
   fs.writeFileSync(file, JSON.stringify(plan));
 }
 
-test('live task completed before the tag is not counted', () => {
+function tagAt(root, iso) {
+  const env = { ...process.env, GIT_COMMITTER_DATE: iso };
+  execFileSync('git', ['tag', '-a', 'v1.0.0', '-m', 'r'], { cwd: root, env });
+}
+
+const past = '2020-01-01T00:00:00Z';
+const mid = '2021-01-01T00:00:00Z';
+const future = '2022-01-01T00:00:00Z';
+
+test('task completed before the tag is not counted', () => {
   const root = makeRepo([['task-1', 'feature']]);
-  setCommit(root, ['task-1'], git(root, 'rev-parse', 'HEAD'));
-  git(root, 'add', '.');
-  git(root, 'commit', '-qm', 'two');
-  git(root, 'tag', 'v1.0.0');
+  setCompleted(root, ['task-1'], past);
+  tagAt(root, mid);
   const res = planRelease(root);
   assert.equal(res.ok, true);
   assert.equal(res.taskCount, 0);
   assert.equal(res.bump, 'none');
 });
 
-test('live tasks after the tag or with no commit are counted', () => {
-  const root = makeRepo([['task-1', 'feature'], ['task-2', 'fix'], ['task-3', 'fix']]);
-  git(root, 'tag', 'v1.0.0');
+test('task completed after a tag on its base commit is counted', () => {
+  const root = makeRepo([['task-1', 'feature']]);
+  tagAt(root, mid);
+  setCompleted(root, ['task-1'], future);
+  const res = planRelease(root);
+  assert.equal(res.taskCount, 1);
+  assert.deepEqual(res.changelog.features, ['Title n1']);
+});
+
+test('completedAt wins over a later archive commit', () => {
+  const root = makeRepo([['task-1', 'feature']]);
+  setCompleted(root, ['task-1'], past);
+  tagAt(root, mid);
   fs.writeFileSync(path.join(root, 'f.txt'), 'x');
   git(root, 'add', '.');
   git(root, 'commit', '-qm', 'later');
-  setCommit(root, ['task-1'], git(root, 'rev-parse', 'HEAD'));
-  setCommit(root, ['task-3'], git(root, 'rev-parse', 'HEAD~1'));
-  const res = planRelease(root);
-  assert.equal(res.taskCount, 2);
-  assert.deepEqual(res.changelog.features, ['Title n1']);
-  assert.deepEqual(res.changelog.fixes, ['Title n2']);
+  const file = path.join(root, '.ai', 'master_plan.json');
+  const plan = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const archive = path.join(root, '.ai', 'archive');
+  fs.mkdirSync(archive, { recursive: true });
+  fs.writeFileSync(path.join(archive, 'm1.json'), JSON.stringify({ tasks: plan.milestones[0].tasks }));
+  plan.milestones[0].archived = { commit: git(root, 'rev-parse', 'HEAD') };
+  plan.milestones[0].tasks = [];
+  fs.writeFileSync(file, JSON.stringify(plan));
+  assert.equal(planRelease(root).taskCount, 0);
+});
+
+test('task with no completedAt and no commit is counted', () => {
+  const root = makeRepo([['task-1', 'feature']]);
+  tagAt(root, mid);
+  assert.equal(planRelease(root).taskCount, 1);
 });

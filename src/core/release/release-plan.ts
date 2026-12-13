@@ -35,7 +35,7 @@ export type ReleasePlan =
 
 interface Candidate {
   task: MasterPlanTask;
-  // The task's own completion commit, else the one that archived its milestone.
+  // The commit that archived its milestone, if any.
   commit: string | null;
 }
 
@@ -82,15 +82,27 @@ function collectCandidates(root: string): Candidate[] {
     const info = milestone.archived;
     const tasks = info ? readArchivedTasks(root, info, milestone.id) : milestone.tasks;
     for (const task of tasks) {
-      if (task.status === 'completed') found.push({ task, commit: info?.commit ?? task.completionCommit ?? null });
+      if (task.status === 'completed') found.push({ task, commit: info?.commit ?? null });
     }
   }
   return found;
 }
 
-// A task counts when its commit is in HEAD and not in the tag; one with no commit counts.
+// The creation time of the tag, in ms.
+function tagTime(root: string, tag: string): number {
+  const out = gitOrThrow(root, ['for-each-ref', `refs/tags/${tag}`, '--format=%(creatordate:iso-strict)']);
+  const time = Date.parse(out);
+  if (Number.isNaN(time)) throw new Error(`The creation time of tag ${tag} cannot be read.`);
+  return time;
+}
+
+// A task counts when it completed after the tag. With no time, its archive commit is
+// used: in HEAD and not in the tag. With neither, it counts.
 function isAfterTag(root: string, c: Candidate, tag: string | null): boolean {
-  if (!c.commit || !tag) return true;
+  if (!tag) return true;
+  const at = c.task.completedAt ? Date.parse(c.task.completedAt) : NaN;
+  if (!Number.isNaN(at)) return at > tagTime(root, tag);
+  if (!c.commit) return true;
   if (!isAncestor(root, c.commit, 'HEAD')) return false;
   return !isAncestor(root, c.commit, tag);
 }
