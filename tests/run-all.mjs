@@ -98,7 +98,7 @@ const NODE_SUITES = [
 const TSX_SUITES = [
   'scorecard-agreement', 'change-kind',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
-  'migrate-append-only', 'migrate-remove-atomic', 'migrate-exclude', 'doctor-external',
+  'migrate-append-only', 'migrate-remove-atomic', 'migrate-trash-posix','migrate-exclude', 'doctor-external',
   'external-no-intree',
   'plan-store', 'plan-store-complete', 'escalation-store', 'settings-write', 'parts', 'part-gate',
   'part-gate-all', 'parts-command', 'pm-scaffold', 'pm-score', 'canaries',
