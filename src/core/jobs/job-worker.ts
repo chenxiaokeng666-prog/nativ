@@ -1,0 +1,50 @@
+// Runs one queued check job: waits its turn, runs the command, records the result.
+import fs from 'node:fs';
+import { executeVerification } from '../verifier/executor.js';
+import { acquireTurn, type TurnOptions } from './job-lock.js';
+import { jobLogPath, readJob, updateJob, type JobRecord } from './job-store.js';
+
+export interface JobWorkerDeps extends TurnOptions {
+  heartbeatMs?: number;
+}
+
+const JOB_ID = /^j[0-9a-z]{4,40}$/;
+
+export function assertJobId(id: string): void {
+  if (!JOB_ID.test(id)) throw new Error(`Invalid job id: ${JSON.stringify(id)}`);
+}
+
+function appendLog(dir: string, id: string, text: string): void {
+  if (text) fs.appendFileSync(jobLogPath(dir, id), text);
+}
+
+export async function runJob(jobId: string, deps: JobWorkerDeps): Promise<JobRecord> {
+  assertJobId(jobId);
+  const job = readJob(deps.jobsDir, jobId);
+  if (!job) throw new Error(`Job ${jobId} does not exist.`);
+  const release = await acquireTurn(jobId, deps);
+  const beat = setInterval(
+    () => updateJob(deps.jobsDir, jobId, { heartbeatAt: Date.now() }),
+    deps.heartbeatMs ?? 15_000,
+  );
+  try {
+    const now = Date.now();
+    updateJob(deps.jobsDir, jobId, {
+      status: 'running', pid: process.pid, startedAt: now, heartbeatAt: now,
+    });
+    const result = await executeVerification(job.command, job.root, job.timeoutMs);
+    appendLog(deps.jobsDir, jobId, result.stdout + result.stderr);
+    if (result.cause === 'timeout') appendLog(deps.jobsDir, jobId, '\n[timeout]\n');
+    return updateJob(deps.jobsDir, jobId, {
+      status: result.success ? 'passed' : 'failed',
+      exitCode: result.exitCode,
+      finishedAt: Date.now(),
+    });
+  } catch (err) {
+    appendLog(deps.jobsDir, jobId, `\n[worker error] ${(err as Error).message}\n`);
+    return updateJob(deps.jobsDir, jobId, { status: 'failed', exitCode: 1, finishedAt: Date.now() });
+  } finally {
+    clearInterval(beat);
+    release();
+  }
+}
