@@ -18,6 +18,7 @@ export * from '../../core/packs/pack-loader.js';
 export * from '../../core/packs/pack-detect.js';
 export * from '../../core/packs/pack-proof.js';
 export * from '../../core/human-gate.js';
+export * from '../../core/jobs/job-store.js';
 export * from '../../core/verify-timeout.js';
 export * from '../../governor/circuit-breaker.js';
 export * from '../../governor/test-integrity.js';

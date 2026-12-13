@@ -57,6 +57,7 @@ export const STATE_NAMES = {
   eventsPruneStamp: settings('record', 'events-prune.stamp'),
   inboxDir: settings('record', 'inbox', true),
   runsDir: settings('record', 'runs', true),
+  jobsDir: settings('record', 'jobs', true),
   logsDir: settings('record', 'logs', true),
   testTimings: settings('record', 'test-timings.json'),
   queue: settings('record', 'queue.json'),
