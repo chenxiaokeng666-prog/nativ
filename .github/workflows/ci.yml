@@ -28,6 +28,8 @@ jobs:
     env:
       # The Studio suites run through `npx tsx`; let npx fetch it without a prompt.
       npm_config_yes: 'true'
+      # Run suites one at a time on CI until no suite rebuilds dist/ while others read it.
+      NATIV_TEST_JOBS: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
