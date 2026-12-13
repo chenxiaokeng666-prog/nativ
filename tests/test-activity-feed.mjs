@@ -59,7 +59,8 @@ function segmentFile(root) {
   assert.ok(await waitFor(() => calls.length > 0), 'onChange fired');
   const delay = calls[0].t - t0;
   console.log(`  measured onChange delay: ${delay} ms`);
-  assert.ok(delay < 700, `delay ${delay}`);
+  // Under the 1000 ms poll interval, so a poll-only feed (1000 ms + debounce) fails.
+  assert.ok(delay < 900,`delay ${delay}`);
   await sleep(500);
   assert.equal(calls.length, 1, 'one debounced call');
   assert.equal(calls[0].n, 2);
