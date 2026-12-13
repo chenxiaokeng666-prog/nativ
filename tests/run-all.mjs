@@ -3,11 +3,13 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { JOB_SUITES } from './helpers/job-suites.mjs';
-import { parseRunnerArgs, suiteCommand } from './helpers/suite-plan.mjs';
+import { SOLO_SUITES, parseRunnerArgs, poolSize, suiteCommand } from './helpers/suite-plan.mjs';
+import { printResult, runPhases, runSuite } from './helpers/suite-pool.mjs';
 import { buildTimingsFile, formatSlowest } from './helpers/suite-timing.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,7 +17,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NODE_SUITES = [
   'role-registry', 'role-table', 'static-guard-roles', 'critical-list', 'stop-rules','card-open','no-role-literals', 'lazy-commands',
   'profiles', 'task-router', 'task-fields','design-templates', 'spec-slices', 'learnings',
-  'contract-generator', 'test-timings', 'suite-plan',
+  'contract-generator', 'test-timings', 'suite-plan', 'suite-pool',
   'verify-gatekeeper', 'mcp-server', 'data-studio', 'fragmented-env', 'env-example-detection', 'contract-governor',
   'worktree-lifecycle', 'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',
   'task-claims', 'grants', 'task-questions', 'task-next-answers',
@@ -228,7 +230,7 @@ function headCommit() {
 }
 
 async function main() {
-  const { filter } = parseRunnerArgs(process.argv.slice(2), process.env);
+  const { filter, serial, jobs } = parseRunnerArgs(process.argv.slice(2), process.env);
   const known = loadKnown();
   const suites = [
     ...NODE_SUITES.map((name) => ({ name, ...suiteCommand({ name, runner: 'node' }) })),
@@ -256,14 +258,19 @@ async function main() {
   const failed = [];
   const knownFailed = [];
   const nowPass = [];
-  for (const s of suites) {
-    const t0 = performance.now();
-    const r = spawnSync(s.cmd, s.args, { cwd: root, env, stdio: 'inherit' });
-    timed.push({ name: s.name, ms: Math.round(performance.now() - t0), code: r.status });
-    const verdict = judgeSuite(s.name, r.status === 0, known);
-    if (verdict === 'failed') failed.push(s.name);
-    if (verdict === 'known-failure') knownFailed.push(s.name);
-    if (verdict === 'now-passes') nowPass.push(s.name);
+  const requested = jobs;
+  const size = serial ? 1 : poolSize({
+    freeMemBytes: os.freemem(), cpus: os.cpus().length, requested,
+  });
+  const results = await runPhases(suites, {
+    size, solo: SOLO_SUITES, run: (s) => runSuite(s, { cwd: root, env }), onDone: printResult,
+  });
+  for (const r of results) {
+    timed.push({ name: r.name, ms: r.ms, code: r.code });
+    const verdict = judgeSuite(r.name, r.code === 0, known);
+    if (verdict === 'failed') failed.push(r.name);
+    if (verdict === 'known-failure') knownFailed.push(r.name);
+    if (verdict === 'now-passes') nowPass.push(r.name);
   }
 
   console.log(`\n${suites.length - failed.length - knownFailed.length}/${suites.length} suites passed.`);
@@ -274,7 +281,7 @@ async function main() {
   if (failed.length) console.error(`Failed: ${failed.join(', ')}`);
   const totalMs = Math.round(performance.now() - runStart);
   const data = buildTimingsFile({
-    commit: headCommit(), mode: 'serial', jobs: 1, totalMs,
+    commit: headCommit(), mode: size > 1 ? 'parallel' : 'serial', jobs: size, totalMs,
     startupMs: estimateStartup(suites), suites: timed,
   });
   await writeTimings(data);
