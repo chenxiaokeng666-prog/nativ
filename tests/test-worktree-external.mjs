@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+// A completed task's stored command runs this under plain node, so it registers tsx itself.
+const { register } = await import('tsx/esm/api');
+register();
 
 const { makeExternalProject, git } = await import('./helpers/external-project.mjs');
 const { worktreeCreate, worktreeRemove } = await import('../src/runner/worktree-actions.ts');
