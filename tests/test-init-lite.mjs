@@ -5,6 +5,7 @@ import path from 'node:path';
 import { initProject } from '../src/tools/init.ts';
 import { loadSettings } from '../src/core/settings/load.ts';
 import { runParts } from '../src/commands/parts.ts';
+import { readProjectId } from '../src/modules/state/project-id.ts';
 import { planStore } from '../src/modules/plan/index.ts';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-lite-home-'));
@@ -13,13 +14,15 @@ process.env.USERPROFILE = home;
 process.env.NATIV_HEADLESS = '1';
 const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-lite-'));
 const has = (root, rel) => fs.existsSync(path.join(root, rel));
-const opts = { detectBinary: () => false };
+const opts = { detectBinary: () => false, legacyState: true };
 const log = console.log;
 console.log = () => {};
 
 const lite = fresh();
 const run = initProject(lite, { ...opts, lite: true });
 assert.equal(run.failed, false);
+assert.ok(has(lite, '.ai'), 'legacyState creates .ai/');
+assert.equal(readProjectId(lite), null, 'legacyState registers no id');
 assert.ok(run.lines.some((l) => /Lite mode/.test(l)), 'tells the user it is lite');
 
 // Creates: an empty plan and parts: [].

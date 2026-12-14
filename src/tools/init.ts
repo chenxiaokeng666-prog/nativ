@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveAssetDir } from '../modules/state/index.js';
 import pc from 'picocolors';
-import { detectProject, buildContextContent } from '../modules/state/index.js';
+import {
+  detectProject, buildContextContent, bootstrapState, resolveState,
+} from '../modules/state/index.js';
 import {
   applySetup, resolveSetupClis, stampManaged, ensureSubagentsDir, installTasteBundle, readStateTemplate,
   seedContext, seedSubagentGuides, seedUiSpecs,
@@ -26,6 +28,12 @@ export interface InitOptions {
   projectFiles?: boolean;
   /** Core parts only: empty plan, no contracts or guides, `parts: []`. */
   lite?: boolean;
+  /** Keep state in the project (.ai/) instead of the external state folder. */
+  legacyState?: boolean;
+  newId?: boolean;
+  adopt?: boolean;
+  /** The typed project id that --adopt needs. */
+  confirm?: string;
   detectBinary?: (binary: string) => boolean;
 }
 
@@ -154,7 +162,17 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
   say(pc.dim('  └─ Verification Gate: ') + pc.cyan(projectInfo.verificationCommand));
   say('');
 
-  // 2. Prepare directories
+  // 2. Create the external state first, unless the user asks for the legacy layout
+  if (!options.legacyState) {
+    try {
+      bootstrapState({ root: targetDir, newId: options.newId, adopt: options.adopt, confirm: options.confirm });
+    } catch (err) {
+      const hint = 'Use --legacy-state to keep state in the project instead.';
+      return { errors: [pc.red(`✖ ${(err as Error).message} ${hint}`)], lines, failed: true };
+    }
+  }
+  const where = resolveState(targetDir).stateDir;
+  say(pc.dim(`State directory: ${where}`));
   ensureSubagentsDir(targetDir);
 
   const timestamp = new Date().toISOString();
@@ -162,9 +180,9 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
   // 3. Write .ai/context.md
   const build = (template: string) => buildContextContent(template, projectInfo);
   if (seedContext(templatesDir, targetDir, build, options.force)) {
-    say(pc.green('✔ Created .ai/context.md'));
+    say(pc.green('✔ Created context.md'));
   } else {
-    say(pc.dim('- Skipped existing .ai/context.md'));
+    say(pc.dim('- Skipped existing context.md'));
   }
 
   const full = !options.lite;
@@ -180,7 +198,7 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
     .replace(/\{\{DETECTED_DATABASE_ENGINE\}\}/g, engine);
   if (full && seedContract(targetDir, 'db_schema', dbContent, { overwrite: options.force })) {
-    say(pc.green('✔ Created .ai/db_schema.json'));
+    say(pc.green('✔ Created db_schema.json')); // nativ-allow-state-literal: display text
   }
 
   // 5. Write .ai/api_contracts.json
@@ -188,12 +206,12 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp);
   if (full && seedContract(targetDir, 'api_contracts', apiContent, { overwrite: options.force })) {
-    say(pc.green('✔ Created .ai/api_contracts.json'));
+    say(pc.green('✔ Created api_contracts.json')); // nativ-allow-state-literal: display text
   }
 
   // 6. Write .ai/ui_specs.md
   if (full && seedUiSpecs(templatesDir, targetDir, { design: options.design, overwrite: options.force })) {
-    say(pc.green('✔ Created .ai/ui_specs.md'));
+    say(pc.green('✔ Created ui_specs.md')); // nativ-allow-state-literal: display text
   }
   if (full) {
     const tasteShown = installTasteBundle(templatesDir, targetDir, options.force);
@@ -206,13 +224,13 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
     .replace(/\{\{VERIFICATION_COMMAND\}\}/g, projectInfo.verificationCommand);
   if (full && planStore.seedPlan(targetDir, planContent, { overwrite: options.force })) {
-    say(pc.green('✔ Created .ai/master_plan.json'));
+    say(pc.green('✔ Created master_plan.json')); // nativ-allow-state-literal: display text
   }
 
   // 7. Write Sub-agent specifications
   const guides = full ? seedSubagentGuides(templatesDir, targetDir, options.force) : [];
   for (const file of guides) {
-    say(pc.green(`✔ Created .ai/subagents/${file}`));
+    say(pc.green(`✔ Created subagents/${file}`));
   }
 
   // 8. Write root CLAUDE.md
@@ -245,9 +263,10 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
   say(pc.bold('Next Steps:'));
   say(pc.white(` 1. Run ${pc.green('claude')} in this directory and ask the ${pc.magenta('architect')} agent to ` +
     `design your contracts (database, API, UI). You approve each step.`));
-  say(pc.white(` 2. The architect writes ${pc.cyan('.ai/db_schema.json')}, ` + // nativ-allow-state-literal
-    `${pc.cyan('.ai/api_contracts.json')}, ` + // nativ-allow-state-literal
-    `${pc.cyan('.ai/ui_specs.md')}, and ${pc.cyan('.ai/master_plan.json')}.`)); // nativ-allow-state-literal
+  say(pc.white(` 2. The architect writes ${pc.cyan('db_schema.json')}, ` + // nativ-allow-state-literal: display text
+    `${pc.cyan('api_contracts.json')}, ${pc.cyan('ui_specs.md')}, ` + // nativ-allow-state-literal
+    `and ${pc.cyan('master_plan.json')} ` + // nativ-allow-state-literal
+    `in ${pc.cyan(where)}.`));
   say(pc.white(` 3. Ask Claude to run ${pc.green('nativ task next')} and delegate each task to a ` +
     `${pc.magenta('worker')} agent; use ${pc.magenta('verifier')} for an independent check.`));
   say(pc.white(` On existing code, ask for the ${pc.magenta('explorer')} agent first: it maps the code for the ` +

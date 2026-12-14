@@ -7,7 +7,7 @@ import { resolveSetupClis } from '../core/setup/types.js';
 import { printSetupResult } from './setup.js';
 import { hasClaudeProjectFiles } from '../tools/doctor-checks.js';
 import { runValidate } from './validate.js';
-import { resolveState } from '../modules/state/index.js';
+import { resolveState, describeStatePath } from '../modules/state/index.js';
 import { codeStylePath, seedContract } from '../modules/contracts/index.js';
 import {
   readStateTemplate, seedUiSpecs, subagentGuideTargets, syncTasteBundle, writeSubagentGuide,
@@ -49,7 +49,7 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
   console.log(pc.bold(pc.cyan(`\nnativ update: synchronizing directives and agents in ${targetDir}\n`)));
 
   if (!fs.existsSync(aiDir)) {
-    console.error(pc.red(`✖ No .ai/ directory found in: ${targetDir}`));
+    console.error(pc.red(`✖ No nativ state found at: ${aiDir}`));
     console.log(pc.yellow('Run `nativ init` first to scaffold the initial environment.\n'));
     process.exitCode = 1;
     return;
@@ -105,9 +105,9 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
     .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp);
   if (seedContract(targetDir, 'api_contracts', apiContent)) {
-    console.log(pc.green('✔ Added missing contract: .ai/api_contracts.json'));
+    console.log(pc.green(`✔ Added missing contract: ${describeStatePath(loc, 'apiContracts')}`));
   } else {
-    console.log(pc.dim('  • Preserved existing .ai/api_contracts.json'));
+    console.log(pc.dim(`  • Preserved existing ${describeStatePath(loc, 'apiContracts')}`));
   }
 
   const engine = projectInfo.databaseOrm !== 'None detected' ? projectInfo.databaseOrm : 'PostgreSQL';
@@ -116,19 +116,19 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
     .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
     .replace(/\{\{DETECTED_DATABASE_ENGINE\}\}/g, engine);
   if (seedContract(targetDir, 'db_schema', dbContent)) {
-    console.log(pc.green('✔ Added missing contract: .ai/db_schema.json'));
+    console.log(pc.green(`✔ Added missing contract: ${describeStatePath(loc, 'dbSchema')}`));
   } else {
-    console.log(pc.dim('  • Preserved existing .ai/db_schema.json'));
+    console.log(pc.dim(`  • Preserved existing ${describeStatePath(loc, 'dbSchema')}`));
   }
 
   if (seedUiSpecs(templatesDir, targetDir)) {
-    console.log(pc.green('✔ Added missing spec: .ai/ui_specs.md'));
+    console.log(pc.green(`✔ Added missing spec: ${describeStatePath(loc, 'uiSpecs')}`));
   } else {
-    console.log(pc.dim('  • Preserved existing .ai/ui_specs.md'));
+    console.log(pc.dim(`  • Preserved existing ${describeStatePath(loc, 'uiSpecs')}`));
   }
 
-  console.log(pc.dim('  • Preserved existing .ai/master_plan.json (active milestones intact)'));
-  console.log(pc.dim('  • Preserved existing .ai/context.md (project context intact)'));
+  console.log(pc.dim(`  • Preserved existing ${describeStatePath(loc, 'plan')} (active milestones intact)`));
+  console.log(pc.dim(`  • Preserved existing ${describeStatePath(loc, 'context')} (project context intact)`));
 
   if (!fs.existsSync(codeStylePath(targetDir))) {
     console.log(pc.dim("  • Run nativ style scan to record this project's code style."));

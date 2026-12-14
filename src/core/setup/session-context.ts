@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROLE_ENV, loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
 import { resolveProjectRoot } from '../root-resolver.js';
-import { ROLE_TABLE, resolveState, statePath } from '../../modules/state/index.js';
+import { ROLE_TABLE, resolveGitMainRoot, resolveState, statePath, readProjectId } from '../../modules/state/index.js';
 import { loadEscalationFile } from '../../governor/store.js';
 import { DEFAULT_STALE_HOURS, claimAgeHours, isStaleClaim } from '../task-claims.js';
 import { resolveRole } from '../model-routing.js';
@@ -98,10 +98,20 @@ function enabledPartsSetting(root: string): string[] | undefined {
   }
 }
 
+const IN_TREE_LINE = 'nativ state lives inside this repo: run `nativ migrate --auto` to move it out of the tree.';
+
+/** One line for a git repo nativ does not know yet; writes nothing. */
+function unregisteredLine(root: string): string | null {
+  if (!resolveGitMainRoot(root)) return null;
+  if (readProjectId(root)) return null;
+  return 'This repo is not set up with nativ: run `nativ init` to create its workflow state outside the repo.';
+}
+
 /** A few lines of orientation for a new Claude Code session, or null when this is not a nativ project. */
 export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = process.env): string | null {
   const root = resolveProjectRoot(cwd);
-  if (!fs.existsSync(statePath(resolveState(root), 'plan'))) return null;
+  const state = resolveState(root);
+  if (!fs.existsSync(statePath(state, 'plan'))) return unregisteredLine(root);
 
   const tasks = readPlanTasks(root);
   const active = tasks.filter((t) => t.status === 'in_progress');
@@ -122,6 +132,7 @@ export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = proces
   }
   const open = openItems(root, tasks);
   if (open) lines.push(open);
+  if (state.mode === 'legacy') lines.push(IN_TREE_LINE);
   lines.push('Prefer the nativ_* MCP tools (or the `nativ` CLI). Do not edit .ai/ directly: escalate contract gaps with `nativ task escalate`.');
   if (role === 'project manager') {
     const parts = enabledPartsSetting(root);

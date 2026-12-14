@@ -59,7 +59,7 @@ export async function withFileLock<T>(
 export function loadPlan(planPath: string, options: { silent?: boolean; retries?: number } = {}): MasterPlan | null {
   if (!fs.existsSync(planPath)) {
     if (!options.silent) {
-      console.error(pc.red(`\n✖ No .ai/master_plan.json found at: ${planPath}`));
+      console.error(pc.red(`\n✖ No plan found at: ${planPath}`));
       console.log(pc.yellow('Run `nativ init` first to scaffold the workflow.\n'));
     }
     return null;
@@ -73,7 +73,7 @@ export function loadPlan(planPath: string, options: { silent?: boolean; retries?
     } catch (err: any) {
       if (attempt === maxAttempts - 1) {
         if (!options.silent) {
-          console.error(pc.red(`\n✖ Failed to parse .ai/master_plan.json: ${err.message}\n`));
+          console.error(pc.red(`\n✖ Failed to parse the plan: ${err.message}\n`));
         }
         return null;
       }
@@ -85,7 +85,7 @@ export function loadPlan(planPath: string, options: { silent?: boolean; retries?
 }
 
 /**
- * Atomically writes the plan using a temp file rename with Windows EPERM/EBUSY resilience.
+ * Atomically writes the plan file using a temp file rename with Windows EPERM/EBUSY resilience.
  * Creates a unique temp file to prevent rename collisions across threads/processes.
  */
 export function savePlan(planPath: string, plan: MasterPlan): boolean {
@@ -123,7 +123,7 @@ export function savePlan(planPath: string, plan: MasterPlan): boolean {
     return true;
   } catch (err: any) {
     fs.rmSync(tmpPath, { force: true });
-    console.error(pc.red(`\n✖ Failed to save .ai/master_plan.json: ${err.message}\n`));
+    console.error(pc.red(`\n✖ Failed to save the plan: ${err.message}\n`));
     return false;
   }
 }
@@ -138,7 +138,7 @@ export async function withPlanLock<T>(
   options: LockOptions = {}
 ): Promise<T | null> {
   if (!fs.existsSync(planPath)) {
-    console.error(pc.red(`\n✖ No .ai/master_plan.json found at: ${planPath}`));
+    console.error(pc.red(`\n✖ No plan found at: ${planPath}`));
     console.log(pc.yellow('Run `nativ init` first to scaffold the workflow.\n'));
     return null;
   }
@@ -148,7 +148,7 @@ export async function withPlanLock<T>(
     async () => {
       const plan = loadPlan(planPath);
       if (!plan) {
-        console.error(pc.red(`\n✖ Failed to parse .ai/master_plan.json at: ${planPath}\n`));
+        console.error(pc.red(`\n✖ Failed to parse the plan at: ${planPath}\n`));
         return null;
       }
 

@@ -29,7 +29,7 @@ const designFindings = (root) => checkHarnessIntegrity(root)
 
 try {
   const a = tmp();
-  assert.equal(nativ(a, 'init', a).status, 0);
+  assert.equal(nativ(a, 'init', a, '--legacy-state').status, 0);
   for (const f of ['LICENSE', 'SOURCE.md', 'v1/SKILL.md', 'v1/DIGEST.md', 'v2/SKILL.md', 'v2/DIGEST.md']) {
     assert.ok(fs.existsSync(P(a, `.ai/design/taste/${f}`)), f);
   }
@@ -39,19 +39,19 @@ try {
   console.log('✔ Test 1: init installs the bundle and keeps the placeholder');
 
   const b = tmp();
-  assert.equal(nativ(b, 'init', b, '--design', 'taste-v2').status, 0);
+  assert.equal(nativ(b, 'init', b, '--legacy-state', '--design', 'taste-v2').status, 0);
   const sb = fs.readFileSync(P(b, '.ai/ui_specs.md'), 'utf8');
   assert.match(sb, /^- \*\*Profile:\*\*\s*(taste-v1|taste-v2)\s*$/m);
   assert.match(sb, /^- \*\*Profile:\*\* taste-v2\s*$/m);
   assert.match(sb, /^- \*\*Digest:\*\* \.ai\/design\/taste\/v2\/DIGEST\.md\s*$/m);
   const c = tmp();
-  const nv = nativ(c, 'init', c, '--design', 'nativ');
+  const nv = nativ(c, 'init', c, '--legacy-state', '--design', 'nativ');
   assert.equal(nv.status, 1);
   assert.ok(!fs.existsSync(P(c, '.ai')), 'nativ profile writes nothing');
   console.log('✔ Test 2: --design writes the Profile and Digest lines');
 
   const d = tmp();
-  const bad = nativ(d, 'init', d, '--design', 'bogus');
+  const bad = nativ(d, 'init', d, '--legacy-state', '--design', 'bogus');
   assert.equal(bad.status, 1);
   assert.match(bad.stderr + bad.stdout, /taste-v1, taste-v2/);
   assert.ok(!fs.existsSync(P(d, '.ai')), 'no .ai/ created');

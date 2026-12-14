@@ -29,7 +29,8 @@ import type { GitVisibility } from './gitignore-block.js';
 import { loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
 import { loadSettings } from '../settings/load.js';
 import { settingsWrite } from '../../modules/settings/index.js';
-import { LEGACY_DIRS, STATE_NAMES } from '../../modules/state/index.js';
+import { LEGACY_DIRS, STATE_NAMES, resolveState } from '../../modules/state/index.js';
+import { excludeFilePath } from './git-exclude.js';
 import { planAgentFiles, readManagedHistory } from './agent-files.js';
 import type { SettingsRole } from '../settings/schema.js';
 
@@ -87,6 +88,31 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
     '/.agents/hooks.json',
   ];
   return canonical.filter((p) => disk.includes(p) || created.has(p));
+}
+
+/** External mode: provider files this run creates or finds on disk, in a fixed order. */
+function externalPaths(root: string, changes: AssetChange[]): string[] {
+  const disk = listGeneratedPaths(root, 'hidden');
+  const projectFiles = changes.filter((c) => c.action === 'created' && c.path !== CONFIG_KEY);
+  const made = projectFiles.map((c) => `/${c.path}`);
+  const wanted = new Set([...disk, ...made]);
+  wanted.delete('/.gitignore');
+  return [...wanted].sort();
+}
+
+// Plan keys for the two external-mode writes that are not project files.
+const EXCLUDE_KEY = '.git/info/exclude';
+const CONFIG_KEY = 'state:config.json';
+
+type Recorder = (rel: string, existing: string | null, next: string, detail?: string) => void;
+
+/** External mode keeps git quiet through the local exclude file, never the project .gitignore. */
+function planExclude(root: string, visibility: GitVisibility, changes: AssetChange[], record: Recorder): void {
+  if (visibility === 'shared') return;
+  const paths = externalPaths(root, changes);
+  if (!paths.length) return;
+  const existing = readText(excludeFilePath(root));
+  record(EXCLUDE_KEY, existing, applyBlock(existing, paths), 'nativ block');
 }
 
 /** True when .ai/ or .nativ/ is on disk or this run creates a file in one. */
@@ -148,8 +174,11 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
   };
 
   /** Reads a JSON file for merging. Returns null (after recording a skip) when it exists but is not valid JSON. */
-  const readJsonObject = (rel: string): { text: string | null; value: Json } | null => {
-    const text = readText(path.join(root, rel));
+  const readJsonObject = (
+    rel: string,
+    abs: string = path.join(root, rel),
+  ): { text: string | null; value: Json } | null => {
+    const text = readText(abs);
     if (text === null || !text.trim()) return { text, value: {} };
     try {
       const parsed = parseJsonLoose(text);
@@ -278,7 +307,11 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
   }
 
   // .nativ/config.json
-  const config = readJsonObject('.nativ/config.json'); /* nativ-allow-state-literal */
+  const external = resolveState(root).mode === 'external';
+  const configKey = external ? CONFIG_KEY : '.nativ/config.json'; /* nativ-allow-state-literal */
+  const config = external
+    ? readJsonObject(configKey, settingsWrite.projectConfigPath(root))
+    : readJsonObject(configKey);
   if (config) {
     const next: Json = { ...config.value };
     let detail: string | undefined;
@@ -293,11 +326,15 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
       next.gitVisibility = options.gitVisibility;
       detail = [detail, `gitVisibility=${options.gitVisibility}`].filter(Boolean).join(', ');
     }
-    record('.nativ/config.json', config.text, detail || config.text === null ? serializeJson(next) : (config.text ?? ''), detail); /* nativ-allow-state-literal */
+    record(configKey, config.text, detail || config.text === null ? serializeJson(next) : (config.text ?? ''), detail);
     visibility = options.gitVisibility ?? (next.gitVisibility === 'shared' ? 'shared' : 'hidden');
   }
 
   // .gitignore: the managed block, from what is on disk plus what this run creates
+  if (external) {
+    planExclude(root, visibility, changes, record);
+    return { root, invocation, changes, warnings, writes };
+  }
   const paths = blockPaths(root, visibility, changes);
   const ignore = readText(path.join(root, '.gitignore'));
   // A Claude-only setup with no nativ state has nothing to ignore
@@ -319,6 +356,12 @@ function writeConfig(root: string, content: string): void {
   });
 }
 
+function writeExcludeText(root: string, content: string): void {
+  const file = excludeFilePath(root);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, 'utf8');
+}
+
 /** Writes the planned differences. Idempotent: applying twice changes nothing the second time. */
 export function applySetup(
   rootArg: string,
@@ -327,8 +370,12 @@ export function applySetup(
   const plan = planSetup(rootArg, options);
   if (!options.dryRun) {
     for (const [rel, content] of plan.writes) {
-      if (rel === '.nativ/config.json') { /* nativ-allow-state-literal */
+      if (rel === '.nativ/config.json' || rel === CONFIG_KEY) { /* nativ-allow-state-literal */
         writeConfig(plan.root, content);
+        continue;
+      }
+      if (rel === EXCLUDE_KEY) {
+        writeExcludeText(plan.root, content);
         continue;
       }
       const file = path.join(plan.root, rel);

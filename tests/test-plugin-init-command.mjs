@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
@@ -11,6 +12,9 @@ console.log('--- Starting /nativ:init command and nativ_init mode checks ---');
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = (rel) => import(pathToFileURL(path.join(repoRoot, rel)).href);
 const { createMcpServer } = await load('dist/mcp/server.js');
+const { resolveState } = await load('dist/modules/state/state-paths.js');
+// External state needs a git folder and a nativ home that is not the real one
+process.env.NATIV_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-init-state-'));
 const { renderInitCommand } = await load('scripts/sync-plugin.mjs');
 
 // Test 1: the committed command is the generated text and asks one question, then calls the tool
@@ -27,6 +31,7 @@ const { renderInitCommand } = await load('scripts/sync-plugin.mjs');
 
 async function callInit(args) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-init-cmd-'));
+  spawnSync('git', ['init', '-q'], { cwd: dir });
   fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"fixture"}');
   const server = createMcpServer(dir);
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -46,7 +51,8 @@ async function callInit(args) {
   }
 }
 
-const planOf = (dir) => path.join(dir, '.ai', 'master_plan.json');
+const stateOf = (dir) => resolveState(dir).stateDir;
+const planOf = (dir) => path.join(stateOf(dir), 'master_plan.json');
 
 // Test 2: the schema offers the mode
 {
@@ -69,7 +75,7 @@ const planOf = (dir) => path.join(dir, '.ai', 'master_plan.json');
   assert.ok(!result.isError, result.content[0].text);
   const plan = JSON.parse(fs.readFileSync(planOf(dir), 'utf8'));
   assert.deepEqual(plan.milestones, [], 'the plan is empty');
-  assert.ok(!fs.existsSync(path.join(dir, '.ai', 'db_schema.json')), 'no contract files');
+  assert.ok(!fs.existsSync(path.join(stateOf(dir), 'db_schema.json')), 'no contract files');
   assert.deepEqual(fs.readdirSync(home), [], 'nothing written to the user home, so no prompt or mirror');
   console.log('✔ Test 3: mode lite gives an empty plan and no contracts');
 }
@@ -78,7 +84,7 @@ const planOf = (dir) => path.join(dir, '.ai', 'master_plan.json');
 for (const args of [{ mode: 'full' }, {}]) {
   const { dir, home, result } = await callInit(args);
   assert.ok(!result.isError, result.content[0].text);
-  assert.ok(fs.existsSync(path.join(dir, '.ai', 'db_schema.json')), `contracts written for ${JSON.stringify(args)}`);
+  assert.ok(fs.existsSync(path.join(stateOf(dir), 'db_schema.json')), `contracts written for ${JSON.stringify(args)}`);
   assert.deepEqual(fs.readdirSync(home), [], 'the deny-mirror offer stays out of MCP init');
 }
 console.log('✔ Test 4: full and no mode write contracts and never touch the user home');

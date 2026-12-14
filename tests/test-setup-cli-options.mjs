@@ -2,9 +2,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createProgram } from '../dist/index.js';
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-cliopt-'));
+// External state needs a git folder and a nativ home that is not the real one
+process.env.NATIV_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-cliopt-home-'));
+const tmp = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-cliopt-'));
+  spawnSync('git', ['init', '-q'], { cwd: dir });
+  return dir;
+};
 const has = (root, rel) => fs.existsSync(path.join(root, rel));
 const quiet = async (fn) => {
   const log = console.log;

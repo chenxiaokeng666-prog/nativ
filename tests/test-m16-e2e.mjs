@@ -10,7 +10,8 @@ console.log('--- Starting M16 End-to-End Scenario ---');
 // One invented git project, driven through the real CLI: init, skip policy, clean-copy checks,
 // timeout cleanup, config fallbacks and the docs check.
 const CLI = path.resolve('bin', 'cli.js');
-const env = { ...process.env, NATIV_PROVIDER_CHILD: '1' };
+const stateHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-m16-home-'));
+const env = { ...process.env, NATIV_PROVIDER_CHILD: '1', NATIV_HOME: stateHome };
 for (const k of ['CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'NATIV_ROLE', 'NATIV_CI_OVERRIDE']) delete env[k];
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-m16-e2e-'));
@@ -27,7 +28,7 @@ const leftovers = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('
 try {
   git('init', '-q');
   write('package.json', JSON.stringify({ name: 'shop-demo', version: '1.0.0' }));
-  const init = nativ('init', '.');
+  const init = nativ('init', '.', '--legacy-state');
   assert.equal(init.status, 0, init.stdout + init.stderr);
 
   // init: the managed block exists and git sees no nativ path
