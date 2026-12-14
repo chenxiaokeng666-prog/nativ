@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import pc from 'picocolors';
-import { resolveState, statePath, resolveProjectRoot } from '../modules/state/index.js';
+import { resolveState, statePath, describeStatePath, resolveProjectRoot } from '../modules/state/index.js';
 import {
   loadEnforcementMode, readStoredEnforcement, parseJsonLoose, findGenericKeys, genericKeyMessage,
 } from '../modules/guards/index.js';
@@ -52,16 +52,18 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
   const hasBinary = options.hasBinary ?? defaultHasBinary;
   const runVersion = options.runVersion ?? defaultRunVersion;
 
-  const planFile = statePath(resolveState(root), 'plan');
+  const loc = resolveState(root);
+  const planFile = statePath(loc, 'plan');
+  const planShown = describeStatePath(loc, 'plan');
   if (!fs.existsSync(planFile)) {
-    add('project', 'fail', 'No .ai/master_plan.json. Run `nativ init` first.');
+    add('project', 'fail', `No plan at ${planShown}. Run \`nativ init\` first.`);
   } else {
     try {
       parseJsonLoose(fs.readFileSync(planFile, 'utf8'));
-      add('project', 'ok', '.ai/ workflow found');
+      add('project', 'ok', `Workflow found at ${planShown}`);
     } catch (err) {
       // Enforcement cannot see the active task in a plan it cannot read, so this must never be a quiet state.
-      add('project', 'fail', `.ai/master_plan.json cannot be parsed ` +
+      add('project', 'fail', `${planShown} cannot be parsed ` +
         `(${err instanceof Error ? err.message : String(err)}). Role enforcement cannot see the active task until it ` +
           `is fixed.`);
     }

@@ -83,6 +83,12 @@ export const STATE_NAMES = {
 
 export type StateName = keyof typeof STATE_NAMES;
 
+// Files and folders that only ever grow; a copy of them may lag the live file.
+export const APPEND_ONLY: readonly StateName[] = [
+  'eventsDir', 'runsDir', 'transcriptsDir', 'jobsDir', 'logsDir',
+  'queueLog', 'auditLog', 'prodAudit',
+];
+
 // Folder names of the legacy layout, kept here so no other file spells them out.
 export const LEGACY_DIRS = { state: '.ai', settings: '.nativ', worktrees: '.worktrees' } as const;
 

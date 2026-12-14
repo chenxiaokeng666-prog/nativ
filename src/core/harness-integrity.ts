@@ -95,7 +95,8 @@ function checkGuardrailOverrides(root: string): IntegrityFinding[] {
       add(`guardrail:${rel}:hooks`, 'fail', message);
     }
     if (settings?.permissions?.defaultMode === 'bypassPermissions') {
-      const message = `${rel} sets bypassPermissions, so writes under .ai/ and .nativ/ no longer ask a human first.`;
+      const message = `${rel} sets bypassPermissions, so writes to nativ state `
+        + 'and settings no longer ask a human first.';
       add(`guardrail:${rel}:bypass`, 'warn', message);
     }
   }
@@ -161,7 +162,7 @@ function checkMissingRoleGuides(root: string): IntegrityFinding[] {
     id: 'role-guides:missing',
     status: 'warn',
     category: 'roles',
-    message: `Tasks name roles with no guide in .ai/subagents/: ${missing.sort().join(', ')}. `
+    message: `Tasks name roles with no role guide: ${missing.sort().join(', ')}. `
       + 'Their workers start without one.',
   }];
 }

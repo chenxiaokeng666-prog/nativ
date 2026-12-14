@@ -98,6 +98,8 @@ const NODE_SUITES = [
 const TSX_SUITES = [
   'scorecard-agreement', 'change-kind',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
+  'migrate-append-only', 'migrate-remove-atomic', 'migrate-trash-posix','migrate-exclude', 'doctor-external',
+  'external-no-intree',
   'plan-store', 'plan-store-complete', 'escalation-store', 'settings-write', 'parts', 'part-gate',
   'part-gate-all', 'parts-command', 'pm-scaffold', 'pm-score', 'canaries',
   'parts-templates', 'init-lite', 'caller', 'parallel-picks', 'models-suggest', 'check-quick',
@@ -134,7 +136,8 @@ const TSX_SUITES = [
   'lessons-mine-expiry', 'lite-to-full', 'pack-detect', 'scorecard-time-render', 'scorecard-time',
   'secret-coverage', 'static-guard', 'task-quick', 'timing-attempts-cli', 'timing-card-waits',
   'timing-question-waits', 'unsetup', 'validate-lite', 'worktree-diff-branch',
-  'worktree-route-base',
+  'worktree-route-base', 'init-external', 'init-footprint', 'migrate-auto',
+  'session-start-hints', 'state-bootstrap', 'worktree-external',
 ];
 
 // Suites kept out of the run, each with the reason.

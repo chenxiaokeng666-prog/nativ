@@ -5,16 +5,24 @@ import os from 'node:os';
 import path from 'node:path';
 import { runInit } from '../dist/commands/init.js';
 import { runUpdate } from '../dist/commands/update.js';
+import { resolveState, statePath } from '../dist/modules/state/state-paths.js';
+
+const nativHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-istyle-home-'));
+process.env.NATIV_HOME = nativHome;
+const styleFile = (d) => statePath(resolveState(d), 'codeStyle');
 
 console.log('--- Starting init style Tests ---');
 async function nativ(cwd, cmd) {
   const lines = [];
   const orig = console.log;
+  const origErr = console.error;
   console.log = (x) => lines.push(String(x));
+  console.error = (x) => lines.push(String(x));
   try {
     await (cmd === 'init' ? runInit(cwd) : runUpdate(cwd));
   } finally {
     console.log = orig;
+    console.error = origErr;
   }
   return lines.join('\n');
 }
@@ -39,24 +47,34 @@ try {
   g(a, '-c', 'core.autocrlf=false', 'add', '-A');
   g(a, '-c', 'core.autocrlf=false', 'commit', '-qm', 'init');
   const out = await nativ(a, 'init');
-  assert.ok(fs.existsSync(path.join(a, '.ai', 'code_style.json')));
+  assert.ok(fs.existsSync(styleFile(a)));
   assert.match(out, /Pipeline Scaffolding Completed/);
   assert.equal((out.match(/Code style:/g) ?? []).length, 1);
   console.log('✔ Test 1: init scans an existing git codebase');
 
   const b = tmp();
   const rb = await nativ(b, 'init');
-  assert.ok(!fs.existsSync(path.join(b, '.ai', 'code_style.json')));
-  assert.match(rb, /Pipeline Scaffolding Completed/);
-  assert.match(rb, /Code style scan skipped: not a git repository/);
-  console.log('✔ Test 2: outside git init prints one reason line');
+  process.exitCode = 0;
+  assert.match(rb, /git init/);
+  assert.match(rb, /--legacy-state/);
+  assert.ok(!fs.existsSync(path.join(b, '.ai')));
+  console.log('✔ Test 2: outside git init refuses, naming git init and --legacy-state');
 
-  const u1 = await nativ(b, 'update');
+  const c = tmp();
+  g(c, 'init', '-q');
+  g(c, 'config', 'user.email', 't@t.t');
+  g(c, 'config', 'user.name', 't');
+  g(c, '-c', 'core.autocrlf=false', 'add', '-A');
+  g(c, '-c', 'core.autocrlf=false', 'commit', '-qm', 'init');
+  await nativ(c, 'init');
+  fs.rmSync(styleFile(c), { force: true });
+  const u1 = await nativ(c, 'update');
   assert.match(u1, /Run nativ style scan to record/);
-  assert.ok(!fs.existsSync(path.join(b, '.ai', 'code_style.json')));
+  assert.ok(!fs.existsSync(styleFile(c)));
   const u2 = await nativ(a, 'update');
   assert.doesNotMatch(u2, /Run nativ style scan to record/);
   console.log('✔ Test 3: update hints only when the record is missing');
 } finally {
+  fs.rmSync(nativHome, { recursive: true, force: true });
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 }

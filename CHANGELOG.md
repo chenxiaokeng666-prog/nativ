@@ -1,5 +1,52 @@
 # Changelog
 
+## 3.1.0 - 2026-12-13
+
+### Features
+
+- State bootstrap: id, register, create folders, copy and moved handling
+- Git exclude writer: common-dir aware, idempotent, removes only its own block
+- init bootstraps external state first; adds --new-id, --adopt, --legacy-state
+- Session-start lines for an unregistered repo and for in-tree state; texts name nativ where
+- migrate --auto: dry-run, copy, verify; never removes
+- describeStatePath helper in the state module
+
+### Fixes
+
+- Init always writes the gitignore block and never a dangling GEMINI pointer
+- Setup and gitignore plan read config and state through the resolver
+- Worktree create, resolve and merge in external mode
+- task start prints the absolute worktree path
+- Register init and migrate flags in the command registry
+- Docs checker treats state-folder paths as valid state references in every mode
+- Init next-steps text marked as display text so the single-writer baseline holds
+- Append-only state list; copy hashes the bytes it read; verify by prefix with tail append
+- Active-session detection and warning in dry-run and migrate --auto
+- remove-old: preflight, journal, rollback, resume and lock error text
+- migrate --remove-old command: resume and rollback report, lock text, final tail sync
+- Doctor messages and --fix stay out of the project tree in external mode
+- Messages in update, lock-manager, task-complete and harness-integrity name the real state location
+- remove-old hides provider files through .git/info/exclude and leaves .gitignore untouched
+- remove-old: always move to nativ's trash first, hand off to the OS trash after success; boundary import; tail sync copies a missing log
+
+## Unreleased
+
+### Features
+
+- `nativ init` keeps a new project's state outside the repository by default, under the nativ home
+- `nativ init --legacy-state` creates the older in-tree `.ai/` layout for a new project
+- `nativ init --new-id` and `--adopt --confirm <id>` handle a copied project
+- `nativ migrate --auto` runs the dry-run, copy and verify steps and never removes the old folders
+- Session start tells an unregistered repository to run `nativ init`, and a project with in-tree state to run `nativ migrate --auto`
+
+### Changes
+
+- In-tree state (`.ai/` and `.nativ/`) keeps working unchanged. Moving it out is still a choice, and `--remove-old` stays a human-only step
+- `nativ migrate --remove-old` checks append-only logs by prefix and appends any bytes written after the copy before the move
+- `nativ migrate --remove-old` is all or nothing: it rolls back a failed move, and an interrupted run resumes on the next run
+- `nativ migrate --remove-old` moves old folders into nativ's own trash on every platform, then hands them to the system trash only after success (best effort)
+- `nativ migrate --remove-old` no longer edits `.gitignore`; provider files are hidden through `.git/info/exclude`. Remove the managed `.gitignore` block in a normal commit once the team has migrated
+
 ## 3.0.0 - 2026-12-13
 
 ### Breaking

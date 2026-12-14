@@ -8,6 +8,8 @@ import {
   writeJsonAtomicSync, LEGACY_DIRS, STATE_NAMES, statePath,
 } from '../modules/state/index.js';
 import type { StateLocation } from '../modules/state/index.js';
+import { isAppendOnly, isPrefix } from './migrate-logs.js';
+import { activeSessionWarnings } from './migrate-sessions.js';
 import { planStore } from '../modules/plan/index.js';
 
 export type MigrateSide = 'state' | 'local';
@@ -16,6 +18,7 @@ export interface MigrateFile {
   side: MigrateSide;
   path: string; // relative to its side, forward slashes
   size: number;
+  mtimeMs?: number;
 }
 
 export interface MigrateListing {
@@ -25,6 +28,7 @@ export interface MigrateListing {
   files: MigrateFile[];
   totalBytes: number;
   blockers: string[];
+  warnings?: string[];
 }
 
 export interface ManifestFile extends MigrateFile {
@@ -78,11 +82,19 @@ function walk(base: string, rel = ''): string[] {
 function listSide(root: string, side: MigrateSide): MigrateFile[] {
   const base = sourceDir(root, side);
   if (!fs.existsSync(base)) return [];
-  return walk(base).map((p) => ({ side, path: p, size: fs.statSync(path.join(base, p)).size }));
+  return walk(base).map((p) => ({ side, path: p, size: stat(base, p).size, mtimeMs: stat(base, p).mtimeMs }));
+}
+
+function stat(base: string, p: string): fs.Stats {
+  return fs.statSync(path.join(base, p));
+}
+
+function hashBytes(bytes: Buffer): string {
+  return crypto.createHash('sha256').update(bytes).digest('hex');
 }
 
 function hashFile(file: string): string {
-  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  return hashBytes(fs.readFileSync(file));
 }
 
 function pidAlive(pid: number): boolean {
@@ -140,6 +152,10 @@ export function migrateDryRun(startDir?: string, home = resolveStateHome()): Mig
     files,
     totalBytes: files.reduce((sum, f) => sum + f.size, 0),
     blockers: findBlockers(loc),
+    warnings: activeSessionWarnings(
+      files.map((f) => ({ path: f.path, mtimeMs: f.mtimeMs ?? 0 })),
+      runningQueue(loc.projectRoot),
+    ),
   };
 }
 
@@ -148,8 +164,9 @@ function copyAll(listing: MigrateListing, target: string): ManifestFile[] {
     const from = path.join(sourceDir(listing.projectRoot, f.side), f.path);
     const to = path.join(copyDir(target, f.side), f.path);
     fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(from, to);
-    return { ...f, sha256: hashFile(from) };
+    const bytes = fs.readFileSync(from);
+    fs.writeFileSync(to, bytes);
+    return { ...f, size: bytes.length, sha256: hashBytes(bytes) };
   });
 }
 
@@ -167,11 +184,24 @@ export function migrateCopy(startDir?: string, home = resolveStateHome()): Migra
   return manifest;
 }
 
+// A log may have grown: its copy must be a prefix of it; the tail is appended.
+function checkLog(from: string, to: string, f: ManifestFile): string | null {
+  const live = fs.readFileSync(from);
+  const copy = fs.readFileSync(to);
+  if (!isPrefix(copy, live)) return `${f.side}/${f.path}: copy is not a prefix of the log`;
+  if (hashBytes(copy) !== f.sha256) return `${f.side}/${f.path}: copy differs`;
+  if (live.length > copy.length) fs.appendFileSync(to, live.subarray(copy.length));
+  f.size = live.length;
+  f.sha256 = hashBytes(live);
+  return null;
+}
+
 function checkFile(root: string, target: string, f: ManifestFile): string | null {
   const from = path.join(sourceDir(root, f.side), f.path);
   const to = path.join(copyDir(target, f.side), f.path);
   if (!fs.existsSync(from)) return `${f.side}/${f.path}: missing in the project`;
   if (!fs.existsSync(to)) return `${f.side}/${f.path}: missing in the copy`;
+  if (isAppendOnly(f.path)) return checkLog(from, to, f);
   const original = hashFile(from);
   if (original !== f.sha256) return `${f.side}/${f.path}: changed since the copy`;
   return hashFile(to) === original ? null : `${f.side}/${f.path}: copy differs`;
@@ -197,4 +227,41 @@ export function migrateVerify(startDir?: string, home = resolveStateHome()): Ver
   const ok = problems.length === 0;
   writeJsonAtomicSync(file, { ...manifest, verified: ok });
   return { ok, checked: manifest.files.length, problems };
+}
+
+export interface AutoStep {
+  name: 'dry-run' | 'copy' | 'verify';
+  ok: boolean;
+  detail: string;
+}
+
+export interface AutoResult {
+  steps: AutoStep[];
+  stoppedAt: AutoStep['name'] | null;
+  removeOldCommand: string | null;
+  warnings: string[];
+}
+
+/** Runs dry-run, copy, verify in order, stops at the first failure and never removes. */
+export function migrateAuto(startDir?: string, home = resolveStateHome()): AutoResult {
+  const steps: AutoStep[] = [];
+  let warnings: string[] = [];
+  const stop = (name: AutoStep['name'], detail: string): AutoResult => {
+    steps.push({ name, ok: false, detail });
+    return { steps, stoppedAt: name, removeOldCommand: null, warnings };
+  };
+  const listing = migrateDryRun(startDir, home);
+  warnings = listing.warnings ?? [];
+  if (listing.blockers.length) return stop('dry-run', listing.blockers.join('; '));
+  steps.push({ name: 'dry-run', ok: true, detail: `${listing.files.length} files` });
+  try {
+    const manifest = migrateCopy(startDir, home);
+    steps.push({ name: 'copy', ok: true, detail: `${manifest.files.length} files copied` });
+  } catch (err) {
+    return stop('copy', (err as Error).message);
+  }
+  const report = migrateVerify(startDir, home);
+  if (!report.ok) return stop('verify', report.problems.join('; '));
+  steps.push({ name: 'verify', ok: true, detail: `${report.checked} files match` });
+  return { steps, stoppedAt: null, removeOldCommand: 'nativ migrate --remove-old', warnings };
 }

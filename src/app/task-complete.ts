@@ -35,20 +35,20 @@ function changedDuringVerification(
   return null;
 }
 
-/** The plan, or why it cannot be read; the plan loader's own printing is switched off. */
+/** The plan, or why it cannot be read; the plan file loader's own printing is switched off. */
 function readPlanFile(planPath: string): { plan: MasterPlan } | { code: 'no_plan' | 'unreadable'; reason: string } {
   const plan = loadPlan(planPath, { silent: true });
   if (plan) return { plan };
-  if (!fs.existsSync(planPath)) return { code: 'no_plan', reason: `No .ai/master_plan.json found at: ${planPath}` };
+  if (!fs.existsSync(planPath)) return { code: 'no_plan', reason: `No plan found at: ${planPath}` };
   try {
     JSON.parse(fs.readFileSync(planPath, 'utf8'));
-    return { code: 'unreadable', reason: 'Failed to parse .ai/master_plan.json' };
+    return { code: 'unreadable', reason: 'Failed to parse the plan' };
   } catch (err) {
-    return { code: 'unreadable', reason: `Failed to parse .ai/master_plan.json: ${(err as Error).message}` };
+    return { code: 'unreadable', reason: `Failed to parse the plan: ${(err as Error).message}` };
   }
 }
 
-/** Marks the task completed under the plan lock; a refusal here means it changed during the check. */
+/** Marks the task completed under the plan file lock; a refusal here means it changed during the check. */
 async function writeCompletion(
   input: CompleteInput, info: CompleteInfo, seen: { status: string; claimedBy?: string }, agent?: string,
 ) {
@@ -60,7 +60,7 @@ async function writeCompletion(
     const hit = findTask(plan, taskId);
     if (!hit) {
       ctx.abort();
-      info.lateNotFound = `Task [${taskId}] not found in .ai/master_plan.json`;
+      info.lateNotFound = `Task [${taskId}] not found in the plan`;
       return;
     }
     const why = droppedRefusal(hit.task) ?? changedDuringVerification(hit.task, seen, agent);
@@ -92,7 +92,7 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   const read = readPlanFile(planPath);
   if (!('plan' in read)) return { ok: false, code: read.code, reason: read.reason, path: planPath } as CompleteResult;
   const hit = findTask(read.plan, taskId);
-  if (!hit) return refused('not_found', `Task [${taskId}] not found in .ai/master_plan.json`) as CompleteResult;
+  if (!hit) return refused('not_found', `Task [${taskId}] not found in the plan`) as CompleteResult;
   const task = hit.task;
   const agent = resolveAgentId();
   const early = droppedRefusal(task) ?? blockedRefusal(task) ?? claimConflict(task, agent);

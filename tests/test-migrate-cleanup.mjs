@@ -74,13 +74,14 @@ fs.writeFileSync(path.join(nativ, 'config.json'), '{"x":1}');
 const plan = planRemoveOld(repo, home);
 assert.equal(plan.ok, true);
 assert.deepEqual(plan.paths, [ai, nativ]);
-let trashed = null;
+let trashed = { paths: [] };
+const before = fs.readFileSync(path.join(repo, '.gitignore'), 'utf8');
 applyRemoveOld(plan, home, (paths, id) => {
-  trashed = { paths, id };
+  trashed = { paths: trashed.paths.concat(paths), id };
   paths.forEach((p) => fs.rmSync(p, { recursive: true, force: true }));
 });
 assert.deepEqual(trashed.paths, [ai, nativ]);
-assert.equal(fs.readFileSync(path.join(repo, '.gitignore'), 'utf8'), mine);
+assert.equal(fs.readFileSync(path.join(repo, '.gitignore'), 'utf8'), before);
 const after = resolveState(repo, { home });
 assert.equal(after.mode, 'external');
 assert.ok(fs.existsSync(path.join(after.stateDir, STATE_NAMES.plan.rel)));

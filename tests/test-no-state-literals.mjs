@@ -1,4 +1,4 @@
-// Fails when a source file holds a state-path literal outside the state module.
+// Fails when a source file, template or plugin text holds a state-path literal outside the state module.
 // Usage: node tests/test-no-state-literals.mjs [file or folder ...]  (default: src)
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -41,10 +41,58 @@ function listFiles(args) {
   return out.split('\n').filter((f) => SOURCE_EXT.test(f) && !f.startsWith(STATE_MODULE));
 }
 
+// Existing hard-coded folder names in shipped text; the counts may only shrink.
+const TEXT_BASELINE = {
+  'plugin/agents/architect.md': 13,
+  'plugin/agents/documenter.md': 4,
+  'plugin/agents/explorer.md': 7,
+  'plugin/agents/researcher.md': 3,
+  'plugin/agents/verifier.md': 4,
+  'plugin/agents/worker.md': 3,
+  'plugin/skills/nativ/SKILL.md': 12,
+  'templates/.claudeignore': 2,
+  'templates/AGENTS.md': 10,
+  'templates/GEMINI.md': 12,
+  'templates/claude-agents/architect.md': 10,
+  'templates/claude-agents/documenter.md': 1,
+  'templates/claude-agents/explorer.md': 5,
+  'templates/claude-agents/researcher.md': 1,
+  'templates/claude-agents/verifier.md': 2,
+  'templates/claude-agents/worker.md': 1,
+  'templates/dot-ai/context.md': 4,
+  'templates/dot-ai/subagents/architect.md': 12,
+  'templates/dot-ai/subagents/backend.md': 2,
+  'templates/dot-ai/subagents/database.md': 3,
+  'templates/dot-ai/subagents/db-migration.md': 2,
+  'templates/dot-ai/subagents/devops-agent.md': 2,
+  'templates/dot-ai/subagents/flutter-developer.md': 5,
+  'templates/dot-ai/subagents/frontend.md': 8,
+  'templates/dot-ai/subagents/qa-tester.md': 2,
+  'templates/dot-ai/subagents/security-auditor.md': 1,
+  'templates/dot-ai/ui_specs.md': 2,
+};
+const TEXT_RE = /(^|[^A-Za-z0-9_])\.(ai|nativ)\//;
+
+export function countTextLiterals(text) {
+  return text.split('\n').filter((line) => TEXT_RE.test(line)).length;
+}
+
+function checkShippedText() {
+  const out = execFileSync('git', ['ls-files', '--', 'templates', 'plugin'], { cwd: root, encoding: 'utf8' });
+  const problems = [];
+  for (const file of out.split('\n').filter(Boolean)) {
+    if (/\.(png|svg|woff2?|ico)$/.test(file)) continue;
+    const count = countTextLiterals(readFileSync(path.join(root, file), 'utf8'));
+    const allowed = TEXT_BASELINE[file] ?? 0;
+    if (count > allowed) problems.push(`${file}: ${count} lines with state folder literals, allowed ${allowed}`);
+  }
+  return problems;
+}
+
 function main() {
   const args = process.argv.slice(2);
   const files = listFiles(args.length ? args : ['src']);
-  const problems = [];
+  const problems = args.length ? [] : checkShippedText();
   for (const file of files) {
     const source = readFileSync(path.join(root, file), 'utf8');
     for (const hit of findLiterals(source)) problems.push(`${file}:${hit.line} "${hit.text}"`);

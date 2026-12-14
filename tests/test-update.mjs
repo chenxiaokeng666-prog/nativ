@@ -26,7 +26,7 @@ const template = (rel) => fs.readFileSync(path.join(TEMPLATES, ...rel.split('/')
 function freshProject() {
   const root = tmp('nativ-update-test-');
   write(root, 'package.json', JSON.stringify({ name: 'demo', version: '1.0.0' }));
-  assert.equal(nativ(root, 'init', root, '--project-files').status, 0);
+  assert.equal(nativ(root, 'init', root, '--project-files', '--legacy-state').status, 0);
   assert.equal(nativ(root, 'setup', root, '--project-files', '--command', `node ${CLI.replace(/\\/g, '/')}`).status, 0);
   return root;
 }
@@ -203,7 +203,7 @@ const line = (out, rel) => out.split('\n').find((l) => l.includes(rel)) ?? '';
   const run = nativ(root, 'update', root);
   assert.equal(run.status, 0, run.stderr);
   assert.ok(exists(root, '.ai/ui_specs.md') && exists(root, '.ai/db_schema.json'), 'missing contracts are backfilled');
-  assert.match(run.stdout, /Added missing contract: \.ai\/db_schema\.json/);
+  assert.match(run.stdout, /Added missing contract: .*[\\/]\.ai[\\/]db_schema\.json/);
   assert.equal(read(root, '.ai/master_plan.json'), mine['.ai/master_plan.json'], 'the plan is still untouched');
   fs.rmSync(root, { recursive: true, force: true });
   console.log('✔ Test 6: contracts, plan and context are never modified, even with --force; missing ones are backfilled');
@@ -241,7 +241,7 @@ const line = (out, rel) => out.split('\n').find((l) => l.includes(rel)) ?? '';
   const root = tmp('nativ-update-empty-');
   const run = nativ(root, 'update', root);
   assert.equal(run.status, 1);
-  assert.match(run.stderr + run.stdout, /No \.ai\/ directory found/);
+  assert.match(run.stderr + run.stdout, /No nativ state found at: .*[\\/]\.ai/);
   assert.deepEqual(fs.readdirSync(root), [], 'nothing was created');
   fs.rmSync(root, { recursive: true, force: true });
   console.log('✔ Test 8: update without .ai/ fails cleanly and creates nothing');
@@ -251,7 +251,7 @@ const line = (out, rel) => out.split('\n').find((l) => l.includes(rel)) ?? '';
 {
   const root = tmp('nativ-update-nofiles-');
   write(root, 'package.json', JSON.stringify({ name: 'demo', version: '1.0.0' }));
-  assert.equal(nativ(root, 'init', root).status, 0);
+  assert.equal(nativ(root, 'init', root, '--legacy-state').status, 0);
   assert.equal(nativ(root, 'update', root).status, 0);
   for (const rel of ['.mcp.json', '.claude', 'CLAUDE.md']) assert.ok(!exists(root, rel), `update must not create ${rel}`);
   fs.rmSync(root, { recursive: true, force: true });

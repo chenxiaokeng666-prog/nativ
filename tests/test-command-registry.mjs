@@ -61,6 +61,28 @@ assert.deepEqual(policy.PALETTE_COMMANDS, [
   ['nativ bench', 'bench benchmark speed tests'],
 ]);
 
+// Parse through the real commands; a stub load() captures the options the handler would get.
+const { Command } = await import('commander');
+const { buildCli } = await load('commands/registry/build-cli.js');
+const { ALL_RECORDS, ALL_GROUPS } = await load('commands/registry/index.js');
+const reaching = async (name, argv) => {
+  let seen;
+  const records = ALL_RECORDS.map((r) => (r.cli?.path.join(' ') === name
+    ? { ...r, load: async () => (...args) => { seen = args; } }
+    : r));
+  const program = new Command().exitOverride();
+  buildCli(program, records, ALL_GROUPS);
+  await program.parseAsync(['node', 'nativ', name, ...argv]);
+  assert.ok(seen, `${name} handler was called`);
+  return seen[seen.length - 1];
+};
+const init = await reaching('init', ['--new-id', '--adopt', '--confirm', 'abc', '--legacy-state']);
+assert.equal(init.newId, true);
+assert.equal(init.adopt, true);
+assert.equal(init.confirm, 'abc');
+assert.equal(init.legacyState, true);
+assert.equal((await reaching('migrate', ['--auto'])).auto, true);
+
 // The server throws if the policy and its registrations differ, so it must build with the real list.
 const { createMcpServer } = await load('mcp/server.js');
 assert.ok(createMcpServer(root), 'server registers every policy tool');

@@ -20,7 +20,7 @@ delete process.env.NATIV_ROLE;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-quick-'));
 execFileSync('git', ['init', '-q'], { cwd: root });
 execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init'], { cwd: root });
-initProject(root, { detectBinary: () => false, lite: true });
+initProject(root, { detectBinary: () => false, lite: true, legacyState: true });
 const readPlan = () => JSON.parse(fs.readFileSync(planStore.planStorePath(root), 'utf8'));
 assert.deepEqual(readPlan().milestones, [], 'lite plan starts empty');
 

@@ -8,7 +8,7 @@
 
 ```bash
 npm install -g @njeybe/nativ     # the package is @njeybe/nativ, the command is nativ
-cd your-project && nativ init    # scaffold .ai/ and print the Claude Code plugin step
+cd your-project && nativ init    # set up the project's state and print the Claude Code plugin step
 ```
 
 ---
@@ -52,7 +52,7 @@ nativ --version
 
 Releases after 2.10.0 are published from GitHub Actions with npm provenance. `npm audit signatures` checks one after you install it. [SECURITY.md](SECURITY.md) says what nativ protects and what it does not.
 
-**2. Set up a project.** `init` scaffolds `.ai/` and the workflow files. For Claude Code it writes no project files: `nativ init` prints the one-time plugin step to run inside Claude Code.
+**2. Set up a project.** `init` creates the project's state and the workflow files. For a new project the state lives outside the repository, so the tree gets no `.ai/` folder; a project that already has `.ai/` in the tree keeps it (see [Where project state lives](#where-project-state-lives)). For Claude Code it writes no project files: `nativ init` prints the one-time plugin step to run inside Claude Code.
 
 The plugin brings the hooks, the MCP server, the agents and the directive. Use `nativ init --project-files` to write the older Claude project files (`.mcp.json`, hooks, agents, `CLAUDE.md`) instead. Setup merges: it never overwrites your own settings, hooks, MCP servers or edited files. Other supported CLIs get their hooks when found on your PATH; see [Hooks on each CLI](#hooks-on-each-cli).
 
@@ -151,14 +151,14 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 
 | Command | What it does | Who |
 | :--- | :--- | :--- |
-| [`init`](#nativ-init) | Scaffold `.ai/`; `--design` picks a design profile, `--lite` a state-only plan | You |
+| [`init`](#nativ-init) | Create the project's state (outside the repository by default); `--design` picks a design profile, `--lite` a state-only plan | You |
 | [`design check`](#nativ-design-check) | Scan UI files for design-rule violations | You, Agent |
 | [`setup`](#nativ-setup) | Print the plugin step; `--project-files` writes the Claude Code project files | You |
 | [`unsetup`](#nativ-unsetup) | Remove the project files nativ wrote, after a typed `yes` | *You only* |
 | [`profile`](#nativ-profile) | Inspect or switch ceremony profile (`prototype`, `solo`, `enterprise`) | You, Agent |
 | [`parts`](#nativ-parts) | List, turn on or turn off the optional parts | You, Agent |
 | [`where`](#where-project-state-lives) | Show where the project's state lives, its size and mode | You, Agent |
-| [`migrate`](#where-project-state-lives) | Move state outside the project: `--dry-run`, `--copy`, `--verify`, `--remove-old` | You (`--remove-old`: *You only*) |
+| [`migrate`](#where-project-state-lives) | Move state outside the project: `--auto`, `--dry-run`, `--copy`, `--verify`, `--remove-old` | You, Agent (`--auto`); `--remove-old`: *You only* |
 | [`forget`](#where-project-state-lives) | Remove the state kept outside the project | *You only* |
 | [`doctor`](#nativ-doctor) | Check the integration and the harness; `--fix` repairs | You, Agent (read-only) |
 | [`models`](#nativ-models) | Provider access, each provider's models and each role's model; `--refresh` asks again; `--disconnect` removes a saved key | You, Agent (read-only); `--disconnect`: *You only* |
@@ -214,10 +214,19 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 
 ### Where project state lives
 
-A project's state (`.ai/` and `.nativ/`) can stay in the repository or move to nativ's own folder outside it.
+A project's state (`.ai/` and `.nativ/`) lives outside the repository by default. It can also stay in the repository in the older legacy layout.
 
-- **In the repository.** If a project already has its state folders in the tree, nativ keeps using them.
-- **Outside the repository.** Otherwise a registered project keeps its state in `projects/<id>/` under the nativ home, its local settings under that folder, and its worktrees under `worktrees/<id>/`.
+- **Outside the repository (default).** `nativ init` gives a new project an id and keeps its state in `projects/<id>/` under the nativ home, its local settings under that folder, and its worktrees under `worktrees/<id>/`. The project's files get no `.ai/` folder.
+- **In the repository (legacy, still supported).** A project that already has its state folders in the tree keeps using them, and nothing changes on upgrade. `nativ init --legacy-state` creates the in-tree layout for a new project.
+
+Moving an existing in-tree project out is a choice you make, never automatic. The session start and `nativ doctor` show one line when in-tree state exists, and `nativ migrate --auto` does the move up to the last step:
+
+```bash
+nativ migrate --auto                     # dry-run, copy and verify; deletes nothing
+nativ migrate [targetDir] --remove-old   # human only: close agent sessions first
+```
+
+`migrate --auto` stops at the first blocker, refuses while a task is in progress, and prints the `--remove-old` command for you to run. Until `--remove-old` runs, the in-tree folders still win, so an interrupted migration is safe to retry.
 
 The nativ home is `NATIV_HOME` when set (it must be an absolute path). Otherwise it is:
 
@@ -238,7 +247,13 @@ nativ forget [targetDir]                 # human only, interactive
 
 `migrate` refuses to run while a task, a worktree, the queue or the Studio is running.
 
-`--remove-old` re-verifies the copy, lists what it will move, and asks you to type exactly `yes`. It moves the old in-repository state folders to the system trash on macOS and Linux. On Windows, or where no trash is available, it moves them to `<home>/trash/<id>/<timestamp>/`. It deletes nothing outright. It removes only nativ's managed block from `.gitignore`; your own lines stay.
+`--remove-old` re-verifies the copy, lists what it will move, and asks you to type exactly `yes`. Append-only logs are checked by prefix: the copy must be the start of the live file, and any bytes the live log gained after the copy are appended before the move.
+
+The move is all or nothing. Every platform first moves the old in-repository state folders into `<home>/trash/<id>/<timestamp>/`. After a successful move, nativ copies any log bytes written since the verify, then writes the provider files to `.git/info/exclude`. Only after that does it hand each trashed folder to the system trash, on a best-effort basis. If a move fails, nativ rolls the moves back and reports that. An interrupted run is finished by the next `--remove-old`, which says so in plain words. Nothing is deleted outright.
+
+`--remove-old` no longer edits `.gitignore`. Provider files are hidden through `.git/info/exclude`, so they stay out of git on your machine only. The managed `nativ` block in `.gitignore` is left in place for the team; once everyone has migrated, remove it in a normal commit.
+
+Before any move, nativ renames each folder to a sibling and back. A folder that is locked, for example by an open editor or agent session, stops the run before anything moves.
 
 `forget` asks you to type the project id, then removes the project's state folder, its worktrees folder, its registry entry and `nativ.projectId`. Your working tree is not touched.
 
@@ -259,15 +274,21 @@ Projects set up before this change get the new hook matcher from `nativ update`.
 
 #### `nativ init`
 
-Scaffold the workflow (`.ai/`, `AGENTS.md`, directives), scan the stack into `.ai/context.md`, then run `setup`. Setup writes no Claude project files by default; it prints the plugin step (see [Quick start](#quick-start)).
+Create the project's state, scan the stack into the context file, write the workflow files (`AGENTS.md`, directives), then run `setup`. The state goes outside the repository unless the project already has in-tree state or you pass `--legacy-state`. Setup writes no Claude project files by default; it prints the plugin step (see [Quick start](#quick-start)).
 
 ```bash
-nativ init [targetDir] [-f, --force] [--cli <name>] [--lite] [--project-files]
+nativ init [targetDir] [-f, --force] [--cli <name>] [--lite] [--project-files] [--legacy-state]
+nativ init [targetDir] --new-id                 # a copied project gets a fresh id and empty state
+nativ init [targetDir] --adopt --confirm <id>   # take over the state of a copied project
 ```
 
 | Option | Description |
 | :--- | :--- |
 | `-f, --force` | Overwrite existing specification and directive files |
+| `--legacy-state` | Keep the state inside the project in `.ai/` (the older layout) |
+| `--new-id` | Give a copied project a fresh id, so it gets its own empty state |
+| `--adopt` | Take over the state of a copied project. Needs `--confirm <id>`, the project's typed id, so two copies never share a plan by accident |
+| `--confirm <id>` | The typed project id that confirms `--adopt` |
 | `--lite` | State only: an empty plan, with no contracts or role guides. Add them later with `nativ parts on <part>` |
 | `--project-files` | Also write the Claude project files (`.mcp.json`, hooks, agents, `CLAUDE.md`) the plugin would otherwise deliver |
 | `--design <taste-v1|taste-v2>` | Set the design profile in `.ai/ui_specs.md` and install the taste-skill bundle |
@@ -997,7 +1018,7 @@ nativ db sync --yes                  # write
 
 #### `nativ worktree`
 
-Run independent tasks in parallel, each in its own git worktree. A worktree uses the main checkout's `.ai/` and `.nativ/` folders, so every agent works from one shared state. When the state lives outside the repository, worktrees are created under `<home>/worktrees/<id>/` (see [Where project state lives](#where-project-state-lives)).
+Run independent tasks in parallel, each in its own git worktree. By default the state lives outside the repository, and worktrees are created under `<home>/worktrees/<id>/` (see [Where project state lives](#where-project-state-lives)). In legacy mode, a worktree uses the main checkout's `.ai/` and `.nativ/` folders, so every agent works from one shared state.
 
 ```bash
 nativ worktree create <taskId> [--json]
