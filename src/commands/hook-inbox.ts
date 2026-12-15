@@ -37,6 +37,42 @@ function frame(message: InboxMessage): string {
   return `Message from the owner (sent ${message.at}): ${message.text}`;
 }
 
+const MAX_PAYLOAD_CHARS = 1_000_000;
+
+/**
+ * The hook payload on stdin, or undefined when there is none within a second, it is not JSON or it is
+ * over the cap. Reading it here keeps the inbox hook off the heavy check module, since it runs every step.
+ */
+export function readInboxPayload(stream: NodeJS.ReadStream = process.stdin): Promise<unknown> {
+  if (stream.isTTY) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    let data = '';
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      try {
+        resolve(data.trim() ? JSON.parse(data) : undefined);
+      } catch {
+        resolve(undefined);
+      }
+    };
+    setTimeout(done, 1000).unref();
+    stream.setEncoding('utf8');
+    stream.on('data', (chunk: string) => {
+      data += chunk;
+      if (data.length > MAX_PAYLOAD_CHARS) done();
+    });
+    stream.on('end', done);
+    stream.on('error', done);
+  });
+}
+
+/** `nativ hook inbox`: reads the payload, then delivers. The CLI command and the bin fast path share it. */
+export async function runHookInboxCommand(targetDir: string | undefined, cli: string | undefined): Promise<void> {
+  runHookInbox(targetDir, { payload: await readInboxPayload(), cli });
+}
+
 /** Prints pending owner messages in the CLI's context format and marks them delivered. */
 export function runHookInbox(targetDir: string | undefined, options: HookInboxOptions): void {
   try {
