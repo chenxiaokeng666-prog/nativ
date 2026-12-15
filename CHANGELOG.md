@@ -23,6 +23,7 @@
 - The `nativ hook check` fast path no longer resets the exit code to 0, so a deny that Cursor and OpenCode read from exit code 2, and the fail-closed path, now take effect. It also reads `--cli <name>` instead of taking the name as the project folder, and `hook context` uses it for the answer format
 
 - The Claude Code plugin's hook matchers now include its own MCP tool names (`mcp__plugin_nativ_nativ__*`), and the activity log links plugin MCP task calls to their task
+- `nativ doctor` no longer stops with a stack trace when the system credential store cannot be reached (Linux without a Secret Service, such as WSL, containers or SSH sessions). Each API route reads `unreachable` with the reason and the `NATIV_*_API_KEY` variable to set instead, and the provider chain skips such a route instead of throwing
 
 ## 3.1.0 - 2026-12-13
 

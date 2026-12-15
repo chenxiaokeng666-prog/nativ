@@ -63,7 +63,7 @@ const NODE_SUITES = [
   'role-check', 'scorecard-archived-doer', 'settings', 'unknown-price',
   'agent-env', 'credential-read-guard', 'shell-edit-guard', 'credential-store', 'generic-key-check',
   'hook-credential-guard', 'network-egress', 'no-secret-sinks', 'plan-command-retires',
-  'plan-retires-tests-approve', 'plan-retires-tests', 'provider-api-key', 'provider-disconnect',
+  'plan-retires-tests-approve', 'plan-retires-tests', 'provider-api-key', 'provider-store-down', 'provider-disconnect',
   'redact-keys', 'release-config', 'review-retires-tests', 'task-start-commit',
   'test-integrity-retire', 'store-block', 'resolve-keeps-notes', 'skip-plan-check-flag',
   'claude-plugins', 'skill-discover','skill-map', 'task-skills-field', 'task-next-skills', 'task-next-plugin-skills',
