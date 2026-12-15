@@ -5,6 +5,7 @@ import { buildDesiredConfig, isObject, nativHookGroups, WantedHook } from './con
 import type { DesiredClaudeConfig, Json } from './config-merger.js';
 import { codexHookGroups } from './codex-hooks.js';
 import { CURSOR_HOOKS_FILE, onlyNativCursor } from './cursor-hooks.js';
+import { OPENCODE_PLUGIN_FILE, isNativOpencodePlugin } from './opencode-plugin.js';
 import { ANTIGRAVITY_HOOK_KEY, onlyNativAntigravity } from './antigravity-hooks.js';
 import { LEGACY_DIRS, legacyRelPath, resolveState } from '../../modules/state/index.js';
 import { AGENT_FILES, MCP_SERVER_NAME, managedState } from './types.js';
@@ -217,6 +218,7 @@ export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hi
   if (onlyNativCodexHooks(root)) paths.push('/.codex/hooks.json');
   if (onlyNativAgentsHooks(root)) paths.push('/.agents/hooks.json');
   if (onlyNativCursorHooks(root)) paths.push(`/${CURSOR_HOOKS_FILE}`);
+  if (isNativOpencodePlugin(read(root, OPENCODE_PLUGIN_FILE))) paths.push(`/${OPENCODE_PLUGIN_FILE}`);
   return paths;
 }
 

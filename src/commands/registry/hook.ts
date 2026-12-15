@@ -6,7 +6,7 @@ type Opts = Record<string, any>;
 
 const HOOK_CLI: OptionSpec = {
   flags: '--cli <name>',
-  help: 'Calling CLI: claude, gemini, codex, antigravity or cursor (default: detect from the payload)',
+  help: 'Calling CLI: claude, gemini, codex, antigravity, cursor or opencode (default: detect from the payload)',
 };
 
 const hookMod = () => import('../hook.js');

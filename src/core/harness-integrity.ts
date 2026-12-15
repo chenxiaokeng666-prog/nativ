@@ -12,6 +12,7 @@ import {
 import { nativHookGroups } from './setup/config-merger.js';
 import { geminiHookGroups } from './setup/gemini-hooks.js';
 import { cursorHookGroups, CURSOR_HOOKS_FILE } from './setup/cursor-hooks.js';
+import { OPENCODE_PLUGIN_FILE, isNativOpencodePlugin, renderOpencodePlugin } from './setup/opencode-plugin.js';
 import { codexHookGroups } from './setup/codex-hooks.js';
 import { canonicalRole, listLearnings, loadLearnings } from './learnings.js';
 import { loadPlanChanges } from './plan-changes.js';
@@ -349,5 +350,31 @@ export function checkCliHooks(root: string, hasBinary: (name: string) => boolean
     const message = 'Gemini documents no hooks-on switch, so nativ cannot check that Gemini runs its hooks.';
     findings.push({ id: 'hooks:gemini-enabled', category: 'hooks', status: 'info', message });
   }
+  findings.push(opencodeFinding(root, desired, hasBinary));
   return findings;
+}
+
+/** OpenCode gets a generated plugin, not a hook config: present, nativ's, and written for this install. */
+function opencodeFinding(
+  root: string, desired: ReturnType<typeof buildDesiredConfig>, hasBinary: (name: string) => boolean,
+): IntegrityFinding {
+  const base = { id: 'hooks:opencode', category: 'hooks' as const };
+  if (!hasBinary(SETUP_CLI_BINARIES.opencode)) {
+    return { ...base, status: 'info', message: 'OpenCode is not installed, so its hooks were skipped' };
+  }
+  let text: string | null = null;
+  try {
+    text = fs.readFileSync(path.join(root, OPENCODE_PLUGIN_FILE), 'utf8');
+  } catch {
+    // Missing: reported below.
+  }
+  const fix = 'Run `nativ update --cli opencode`.';
+  if (!isNativOpencodePlugin(text)) {
+    const what = text === null ? 'is missing' : 'is not the plugin nativ generates';
+    return { ...base, status: 'warn', message: `OpenCode: ${OPENCODE_PLUGIN_FILE} ${what}. ${fix}` };
+  }
+  if (text !== renderOpencodePlugin(desired)) {
+    return { ...base, status: 'warn', message: `OpenCode: ${OPENCODE_PLUGIN_FILE} is from another nativ install. ${fix}` };
+  }
+  return { ...base, status: 'ok', message: 'OpenCode: nativ plugin present (check, event)' };
 }

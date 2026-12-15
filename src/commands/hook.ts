@@ -102,7 +102,7 @@ function toClaudeShape(n: NormalizedHookInput, fallbackCwd: string): Raw {
 
 /**
  * `nativ hook check`: the PreToolUse hook entry point. Reads the CLI's JSON from stdin and prints the
- * hook decision in that CLI's format. It exits 0, or 2 on a Cursor deny (Cursor reads 2 as "block"). It fails
+ * hook decision in that CLI's format. It exits 0, or 2 on a Cursor or OpenCode deny (both read 2 as "block"). It fails
  * open: a broken payload, unreadable state or a bug here must never stop an agent's tool call. Only `block` mode
  * denies, and only on a real violation.
  */

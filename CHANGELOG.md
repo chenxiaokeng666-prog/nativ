@@ -10,9 +10,12 @@
 - Verifier verdict: `nativ verdict <taskId> --result pass|fail` and the `nativ_verdict` MCP tool record the verifier's verdict as a `verdict` event with the round's finding counts; a fail needs a finding filed since the task completed. The verifier agent records one as its last step, and the evidence pack shows it, marked stale when the task completed again afterwards
 - File claims across agent CLIs: a successful `nativ task start` from any hooked CLI records the session that started the task (`.nativ/claims.json`), and the write hook refuses another session's writes into that task's target files (`claimed_file`). `task start` warns when target files overlap another in-progress task
 - Cursor hooks: `nativ init/update --cli cursor` (or a `cursor` binary on PATH) writes `.cursor/hooks.json` with the scope check, a read check, orientation, activity and inbox. nativ recognises Cursor's payloads whichever file called it (Cursor also runs `.claude/settings.json` hooks), answers in Cursor's format and exits 2 on a deny; `nativ doctor` checks the file. Warp's agent reads the same file
+- OpenCode hooks: `nativ init/update --cli opencode` (or an `opencode` binary on PATH) writes `.opencode/plugins/nativ.js`, a V1 plugin that sends each tool call to `nativ hook check` (it throws on a deny, which stops the call) and `nativ hook event`. Covers `write`, `edit`, `apply_patch` (every file in the patch), `bash`, `read`, `task` and the web tools; `nativ doctor` checks the file, and an owner's plugin is never overwritten
 - `task complete` records the task's changed files in its `complete` event before it clears the start commit, so later tools can tell what the task changed
 
 ### Fixes
+
+- The `nativ hook check` fast path no longer resets the exit code to 0, so a deny that Cursor and OpenCode read from exit code 2, and the fail-closed path, now take effect. It also reads `--cli <name>` instead of taking the name as the project folder, and `hook context` uses it for the answer format
 
 - The Claude Code plugin's hook matchers now include its own MCP tool names (`mcp__plugin_nativ_nativ__*`), and the activity log links plugin MCP task calls to their task
 

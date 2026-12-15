@@ -1,6 +1,6 @@
 import { mapToolName, type HookTool } from './tool-names.js';
 
-export type HookDialect = 'claude' | 'gemini' | 'codex' | 'antigravity' | 'cursor';
+export type HookDialect = 'claude' | 'gemini' | 'codex' | 'antigravity' | 'cursor' | 'opencode';
 export type HookEvent =
   | 'pre-tool'
   | 'post-tool'
@@ -66,6 +66,12 @@ const CURSOR_EVENTS: Record<string, HookEvent> = {
   subagentStop: 'subagent-stop',
 };
 
+// OpenCode: nativ's generated plugin forwards its V1 tool hooks under their own names (docs/provider-clis.md#opencode).
+const OPENCODE_EVENTS: Record<string, HookEvent> = {
+  'tool.execute.before': 'pre-tool',
+  'tool.execute.after': 'post-tool',
+};
+
 // Provider event name to the shared event, per dialect. Codex shares Claude's names.
 const EVENT_MAPS: Record<string, Record<string, HookEvent>> = {
   claude: CLAUDE_EVENTS,
@@ -73,6 +79,7 @@ const EVENT_MAPS: Record<string, Record<string, HookEvent>> = {
   codex: CLAUDE_EVENTS,
   antigravity: ANTIGRAVITY_EVENTS,
   cursor: CURSOR_EVENTS,
+  opencode: OPENCODE_EVENTS,
 };
 
 // Events a CLI accepts additionalContext on (docs/provider-clis.md).
@@ -85,6 +92,7 @@ const CONTEXT_EVENTS: Record<string, HookEvent[]> = {
   gemini: ['post-tool', 'pre-step', 'session-start'],
   antigravity: ['session-start', 'pre-step'],
   cursor: ['session-start', 'post-tool'],
+  opencode: [],
 };
 
 // Read, search and list tools per CLI (docs/provider-clis.md). Codex has none.
@@ -92,6 +100,7 @@ const READ_TOOLS = new Set([
   'Read', 'Grep', 'Glob', 'NotebookRead',
   'read_file', 'read_many_files', 'glob', 'grep_search', 'list_directory',
   'view_file', 'list_dir', 'find_by_name',
+  'read', 'grep',
 ]);
 
 export function isReadTool(toolName: string): boolean {
@@ -150,6 +159,7 @@ export function isCursorPayload(payload: unknown): boolean {
 export function detectDialect(payload: unknown): HookDialect {
   if (!isRecord(payload)) return 'claude';
   if (isCursorPayload(payload)) return 'cursor';
+  if (text(payload.hook_event_name) in OPENCODE_EVENTS) return 'opencode';
   if (typeof payload.hookEventName === 'string') return 'antigravity';
   const name = text(payload.hook_event_name);
   const geminiOnly = name in GEMINI_EVENTS && !(name in CLAUDE_EVENTS);
@@ -231,6 +241,36 @@ function normalizeCursor(payload: Record<string, unknown>): NormalizedHookInput 
   };
 }
 
+// OpenCode names MCP tools <server>_<tool>; nativ's become mcp__nativ__<tool> (UNCONFIRMED naming).
+function opencodeToolName(raw: string): string {
+  const mcp = /^nativ_(nativ_\w+)$/.exec(raw);
+  return mcp ? `mcp__nativ__${mcp[1]}` : raw;
+}
+
+function normalizeOpencode(payload: Record<string, unknown>): NormalizedHookInput | null {
+  const event = OPENCODE_EVENTS[text(payload.hook_event_name)];
+  if (!event) return null;
+  const rawTool = opencodeToolName(text(payload.tool));
+  const input = isRecord(payload.args) ? { ...payload.args } : {};
+  if (text(input.filePath)) input.file_path = input.filePath;
+  if (rawTool === 'apply_patch') {
+    const paths = parsePatchPaths(text(input.patchText));
+    input.paths = paths;
+    if (paths.length > 0) input.file_path = paths[0];
+  }
+  return {
+    event,
+    tool: mapToolName('opencode', rawTool),
+    rawTool,
+    toolInput: input,
+    cwd: text(input.workdir) || text(payload.directory),
+    session: text(payload.sessionID),
+    toolUseId: text(payload.callID),
+    agent: '',
+    agentType: text(payload.agent),
+  };
+}
+
 function normalizeAntigravity(payload: Record<string, unknown>): NormalizedHookInput | null {
   const event = ANTIGRAVITY_EVENTS[text(payload.hookEventName)];
   if (!event) return null;
@@ -258,6 +298,7 @@ export function normalizeHookInput(
   if (!events || !isRecord(payload)) return null;
   if (dialect === 'antigravity') return normalizeAntigravity(payload);
   if (dialect === 'cursor') return normalizeCursor(payload);
+  if (dialect === 'opencode') return normalizeOpencode(payload);
   const event = events[text(payload.hook_event_name)];
   if (!event) return null;
   const rawTool = text(payload.tool_name);
@@ -310,6 +351,8 @@ function formatContext(dialect: string, event: HookEvent, body: string): object 
 // Returns the JSON line to print, or null when the CLI needs nothing printed.
 export function formatHookAnswer(dialect: string, answer: HookAnswer): string | null {
   if (!isDialect(dialect)) return null;
+  // OpenCode's plugin reads only the exit code and the reason on stderr.
+  if (dialect === 'opencode') return null;
   if (answer.kind === 'allow') {
     if (dialect === 'cursor') return CURSOR_ALLOW;
     return dialect === 'antigravity' ? JSON.stringify({ decision: 'auto_approve' }) : null;
@@ -325,8 +368,11 @@ export function formatHookAnswer(dialect: string, answer: HookAnswer): string | 
 
 const CURSOR_ALLOW = JSON.stringify({ permission: 'allow' });
 
-/** Exit code for the answer: Cursor treats 2 as "block", for its own hooks and for imported Claude ones. */
+/**
+ * Exit code for the answer. Cursor treats 2 as "block", for its own hooks and for imported Claude ones;
+ * nativ's OpenCode plugin throws on 2, which stops the tool call. OpenCode has no ask, so an ask blocks.
+ */
 export function hookExitCode(dialect: string, answer: HookAnswer): number {
-  const denied = answer.kind === 'deny' || (answer.kind === 'ask' && dialect === 'cursor');
-  return dialect === 'cursor' && denied ? 2 : 0;
+  if (dialect !== 'cursor' && dialect !== 'opencode') return 0;
+  return answer.kind === 'deny' || answer.kind === 'ask' ? 2 : 0;
 }

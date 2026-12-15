@@ -296,7 +296,7 @@ nativ init [targetDir] --adopt --confirm <id>   # take over the state of a copie
 | `--project-files` | Also write the Claude project files (`.mcp.json`, hooks, agents, `CLAUDE.md`) the plugin would otherwise deliver |
 | `--design <taste-v1|taste-v2>` | Set the design profile in `.ai/ui_specs.md` and install the taste-skill bundle |
 | `--git-visibility <mode>` | `hidden` (default) adds a managed `.gitignore` block listing only nativ's generated files; `shared` ignores only secret and machine files |
-| `--cli <name>` | Also install hooks for `gemini`, `codex`, `antigravity` or `cursor`. Repeatable. `claude` is accepted and adds nothing. See [Hooks on each CLI](#hooks-on-each-cli) |
+| `--cli <name>` | Also install hooks for `gemini`, `codex`, `antigravity`, `cursor` or `opencode`. Repeatable. `claude` is accepted and adds nothing. See [Hooks on each CLI](#hooks-on-each-cli) |
 
 #### `nativ design check`
 
@@ -482,7 +482,7 @@ nativ hook inbox [--cli <name>]           # prints owner messages waiting for th
 
 #### Hooks on each CLI
 
-nativ installs hooks for five agent CLIs. Claude Code gets them from the plugin, or from `.claude/settings.json` with `--project-files`. Gemini CLI, Codex CLI, Antigravity and Cursor get them when the CLI is found on your PATH (`cursor` for Cursor), or when you name it with `--cli` on [`init`](#nativ-init) or [`update`](#nativ-update). `--cli` is repeatable, and `--cli claude` adds nothing.
+nativ installs hooks for six agent CLIs. Claude Code gets them from the plugin, or from `.claude/settings.json` with `--project-files`. Gemini CLI, Codex CLI, Antigravity, Cursor and OpenCode get them when the CLI is found on your PATH (`cursor` for Cursor), or when you name it with `--cli` on [`init`](#nativ-init) or [`update`](#nativ-update). `--cli` is repeatable, and `--cli claude` adds nothing.
 
 <!-- nativ-check-ignore-start -->
 
@@ -493,6 +493,7 @@ nativ installs hooks for five agent CLIs. Claude Code gets them from the plugin,
 | Codex CLI | `.codex/hooks.json` | Scope check before tool calls; orientation at session start; inbox on prompt submit and after each tool call; activity after each tool call and on stop |
 | Antigravity | `.agents/hooks.json` | Orientation at session start; scope check before tool calls; activity after each tool call; inbox before each model call; inbox and activity on stop |
 | Cursor | `.cursor/hooks.json` | Orientation at session start; scope check before tool calls and before file reads; activity and inbox after each tool call; activity on subagent start and stop |
+| OpenCode | `.opencode/plugins/nativ.js` | Scope check before tool calls (the plugin throws on a deny, which stops the call); activity after each tool call |
 
 <!-- nativ-check-ignore-end -->
 
@@ -500,7 +501,7 @@ The same rules run on every CLI, in the same order: the scope check (writes outs
 
 The permission deny list is different. nativ writes it only to Claude Code's settings. It blocks the human-only commands such as `task unlock`, `plan approve` and `db sync`, and secret-store reads. Other CLIs get the hook rules, not that list.
 
-nativ changes only its own entries in each file, and other hooks and settings stay as they are. In hidden git mode, the Codex, Antigravity and Cursor hook files join the managed `.gitignore` block while they hold only nativ's entries.
+nativ changes only its own entries in each file, and other hooks and settings stay as they are. In hidden git mode, the Codex, Antigravity and Cursor hook files and nativ's OpenCode plugin join the managed `.gitignore` block while they hold only nativ's entries.
 
 **Trust and enable steps**
 
@@ -508,6 +509,7 @@ nativ changes only its own entries in each file, and other hooks and settings st
 - **Codex CLI:** run /hooks in Codex and choose Trust. Rewriting the hooks changes their hash, so trust is needed again after each change nativ makes.
 - **Gemini CLI:** nativ cannot confirm that Gemini runs its hooks, because Gemini documents no switch for them. `nativ doctor` says so.
 - **Antigravity:** nativ writes its hooks switched on. `nativ doctor` lists no trust step for it.
+- **OpenCode:** no step. OpenCode has no hook config file, so nativ writes a small plugin that passes each tool call to `nativ hook check` and `nativ hook event`. It uses OpenCode's 1.x plugin API (`tool.execute.before`), which plugins built for OpenCode 2 do not share. OpenCode reads `AGENTS.md` itself, so it needs no orientation hook; it gets no owner inbox. A plugin file nativ did not write is never overwritten.
 - **Cursor:** no step. Cursor also runs the hooks in `.claude/settings.json` (its third-party imports setting, on by default). nativ recognises a Cursor payload whichever file called it and answers in Cursor's format, with exit code 2 on a deny. Activity is recorded only from Cursor's own hook file, so a project with both files logs each call once. Warp's agent reads the same hook file behind a feature flag (`warp agent run`); nativ has not tested it there.
 
 **Owner inbox.** Messages from the owner to an agent are delivered between steps, so a running agent picks them up without a restart. Each message is delivered once.

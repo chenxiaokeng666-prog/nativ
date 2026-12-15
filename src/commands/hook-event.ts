@@ -146,7 +146,7 @@ export function claimOnStart(main: string, event: ActivityEvent, cli: string, pa
   const started = event.data.nativ === 'task start' || /(?:^|_)task_start$/.test(event.data.name);
   if (!started) return false;
   // Colour codes may sit around the bold task id; JSON escapes them as \u001b.
-  const response = JSON.stringify(payload?.tool_response ?? payload?.tool_output ?? payload?.toolResult ?? '').replace(/\\u001b\[[0-9;]*m/g, '');
+  const response = JSON.stringify(payload?.tool_response ?? payload?.tool_output ?? payload?.output ?? payload?.toolResult ?? '').replace(/\\u001b\[[0-9;]*m/g, '');
   if (!response.includes(`Task [${event.task.id}] marked as`)) return false;
   return recordTaskClaim(main, event.task.id, {
     session: event.lane.session, cli, ...(event.lane.agent ? { agent: event.lane.agent } : {}), at: event.at,

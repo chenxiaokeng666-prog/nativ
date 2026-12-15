@@ -97,7 +97,7 @@ export function defaultHasBinary(name: string): boolean {
 
 /** CLIs nativ can write hooks for, with the binary each one runs as. */
 export const SETUP_CLI_BINARIES: Record<string, string> = {
-  gemini: 'gemini', codex: 'codex', antigravity: 'agy', cursor: 'cursor',
+  gemini: 'gemini', codex: 'codex', antigravity: 'agy', cursor: 'cursor', opencode: 'opencode',
 };
 
 /** The CLIs named with --cli (validated) plus any whose binary the detector finds. */

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { spawnSync } from 'node:child_process';
 import { isCursorPayload, normalizeHookInput, formatHookAnswer, hookExitCode } from '../dist/core/hooks/dialect.js';
 import { runHookCheck, pickDialect } from '../dist/commands/hook.js';
 import { fromDialectPayload } from '../dist/core/activity/normalize.js';
@@ -114,7 +115,18 @@ try {
     assert.equal(r.json.permission, 'deny', 'secret files cannot be read');
     r = await check(pre(dir, 'Write', { file_path: path.join(dir, 'src', 'b.ts') }), { mode: 'warn' });
     assert.deepEqual([r.json, r.code], [{ permission: 'allow' }, 0], 'warn mode allows');
-    console.log('  ✔ hook check allows in scope, denies out of scope and secrets, exit 2 on deny');
+    // Through the real CLI entry: the fast path must keep exit code 2 and read --cli after the flags
+    const cli = path.resolve('bin', 'cli.js');
+    const real = (payload, args) => spawnSync(process.execPath, [cli, 'hook', 'check', ...args], {
+      input: JSON.stringify(payload), encoding: 'utf8', cwd: dir,
+    });
+    const denied = real(pre(dir, 'Write', { file_path: path.join(dir, 'src', 'b.ts') }), ['--cli', 'cursor']);
+    assert.equal(denied.status, 2, denied.stderr);
+    assert.equal(JSON.parse(denied.stdout).permission, 'deny');
+    assert.match(denied.stderr, /outside the target files/);
+    const allowed = real(pre(dir, 'Write', { file_path: path.join(dir, 'src', 'a.ts') }), ['--cli=cursor']);
+    assert.deepEqual([allowed.status, JSON.parse(allowed.stdout)], [0, { permission: 'allow' }]);
+    console.log('  ✔ hook check allows in scope, denies out of scope and secrets, exit 2 on deny (real CLI too)');
   }
 
   // Activity events and claims

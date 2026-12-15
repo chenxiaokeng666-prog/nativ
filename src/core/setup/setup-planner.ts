@@ -23,6 +23,7 @@ import {
 } from './config-merger.js';
 import { mergeGeminiSettings } from './gemini-hooks.js';
 import { CURSOR_HOOKS_FILE, mergeCursorHooks } from './cursor-hooks.js';
+import { OPENCODE_PLUGIN_FILE, isNativOpencodePlugin, renderOpencodePlugin } from './opencode-plugin.js';
 import { mergeAntigravityHooks } from './antigravity-hooks.js';
 import { CODEX_TRUST_NOTE, mergeCodexHooks } from './codex-hooks.js';
 import { applyBlock, listGeneratedPaths, trackedNativPaths } from './gitignore-block.js';
@@ -268,6 +269,17 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
       cursorChanges.length || cursor.text === null ? serializeJson(merged) : (cursor.text ?? ''),
       cursorChanges.join('; ') || undefined,
     );
+  }
+
+  // .opencode/plugins/nativ.js: written when OpenCode is named or found, kept current while it is nativ's own
+  const opencodeText = readText(path.join(root, OPENCODE_PLUGIN_FILE));
+  if (options.clis?.includes('opencode') || opencodeText !== null) {
+    if (opencodeText === null || isNativOpencodePlugin(opencodeText)) {
+      const next = renderOpencodePlugin(desired);
+      record(OPENCODE_PLUGIN_FILE, opencodeText, next, opencodeText !== next ? 'nativ plugin' : undefined);
+    } else {
+      skip(OPENCODE_PLUGIN_FILE, 'exists and is not nativ\'s generated plugin; not overwritten.');
+    }
   }
 
   const history = readManagedHistory(templatesDir);
