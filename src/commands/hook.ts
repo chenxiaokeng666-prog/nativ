@@ -2,9 +2,10 @@ import {
   LEGACY_DIRS, callerOf, resolveState, resolveStateHome, statePath,
 } from '../modules/state/index.js';
 import {
-  REFUSAL, credentialStoreKey, delegationReasonAt, mintGrant, pmVerbInCompound, pmVerbOf, type KeyProvider,
+  REFUSAL, agentModelAlias, credentialStoreKey, delegationReasonAt, mintGrant, pmVerbInCompound, pmVerbOf,
+  spawnModelAt, type KeyProvider,
 } from '../modules/guards/index.js';
-import { resolveWorkerModel } from '../modules/settings/index.js';
+import { resolveRole, resolveWorkerModel, type SettingsRole } from '../modules/settings/index.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -181,7 +182,7 @@ async function decide(
   if (verdict?.kind === 'deny' || verdict?.kind === 'ask') return verdict;
   const outside = outsideProjectAnswer(payload, fallbackCwd);
   if (outside) return outside;
-  const rest = await decideRest(payload, fallbackCwd, options);
+  const rest = await decideRest(payload, dialect, fallbackCwd, options);
   // A static allow only stands when no later rule has something to say.
   if (rest.kind === 'allow' && verdict?.kind === 'allow') return verdict;
   return rest;
@@ -284,7 +285,12 @@ const formatDenyJson = (reason: string): object => ({
   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
 });
 
-async function decideRest(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
+async function decideRest(
+  payload: Raw,
+  dialect: HookDialect,
+  fallbackCwd: string,
+  options: HookCheckOptions,
+): Promise<HookAnswer> {
   const early = stopReason(payload, fallbackCwd) ?? webReason(payload, fallbackCwd)
     ?? secretReason(payload, fallbackCwd) ?? readSecretReason(payload, fallbackCwd, options)
     ?? stateShellReason(payload, fallbackCwd, options);
@@ -298,8 +304,34 @@ async function decideRest(payload: Raw, fallbackCwd: string, options: HookCheckO
   const shellEdit = shellEditAnswer(payload, fallbackCwd, options);
   if (shellEdit) return shellEdit;
   const scope = await scopeAnswer(payload, fallbackCwd, options);
-  emitSpawnEvent(payload, fallbackCwd);
-  return scope;
+  const rewrite = scope.kind === 'allow' ? modelRewrite(payload, dialect, fallbackCwd, options) : null;
+  emitSpawnEvent(rewrite?.kind === 'rewrite' ? { ...payload, tool_input: rewrite.input } : payload, fallbackCwd);
+  return rewrite ?? scope;
+}
+
+/**
+ * Claude Code takes a hook's changed input, so a nativ role spawned without a model runs on the model its
+ * role is set to, instead of inheriting the main session's. Other CLIs and an explicit model are left alone.
+ */
+function modelRewrite(
+  payload: Raw,
+  dialect: HookDialect,
+  fallbackCwd: string,
+  options: HookCheckOptions,
+): HookAnswer | null {
+  if (dialect !== 'claude' || (payload.tool_name !== 'Agent' && payload.tool_name !== 'Task')) return null;
+  const input = asRaw(payload.tool_input);
+  if (typeof input.model === 'string' && input.model.trim()) return null;
+  const root = rootOf(payload, fallbackCwd);
+  if ((options.mode ?? loadEnforcementMode(root)) === 'off') return null;
+  const alias = agentModelAlias(spawnModelAt(root, {
+    toolInput: input,
+    modelOf: (task) => resolveWorkerModel(root, task),
+    roleModelOf: (role) => resolveRole(root, role as SettingsRole).model,
+  }));
+  if (!alias) return null;
+  const reason = `nativ runs this agent on ${alias}, the model set for its role.`;
+  return { kind: 'rewrite', input: { ...input, model: alias }, reason };
 }
 
 // A spawn must name its task by id; free-form briefs are refused.

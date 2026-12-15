@@ -26,6 +26,7 @@
 - `nativ doctor` no longer stops with a stack trace when the system credential store cannot be reached (Linux without a Secret Service, such as WSL, containers or SSH sessions). Each API route reads `unreachable` with the reason and the `NATIV_*_API_KEY` variable to set instead, and the provider chain skips such a route instead of throwing
 - The queue's milestone check now shows the verifier the exact `VERDICT` line nativ reads, with the allowed finding kinds and severities, and tells it not to file findings itself. Before, no prompt or guide described that line, so a failing milestone read as "no readable verdict" and lost its findings
 - Headless verifier, architect and documenter runs get nativ's own role guide when the project has no `.claude/agents/` file, as in every plugin install, instead of a one-line prompt
+- Role models now apply to agents the project manager starts in Claude Code. When it leaves the model out, the hook sets the role's configured model (as the Agent tool's family alias, so a full id such as `claude-sonnet-5-5` becomes `sonnet`) instead of letting the agent inherit the main session's. The delegation check also accepts that alias, where it used to demand a full model id the Agent tool cannot take
 
 ## 3.1.0 - 2026-12-13
 

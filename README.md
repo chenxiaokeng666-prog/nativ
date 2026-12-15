@@ -501,6 +501,8 @@ nativ installs hooks for six agent CLIs. Claude Code gets them from the plugin, 
 
 The same rules run on every CLI, in the same order: the scope check (writes outside the active task's target files, and into `.ai/`, `.nativ/` and secret files), the stop flag, the web guard, the credential guard and the helper-model guard. A worker's spawn of a helper on another model is denied in `block` mode and only logged otherwise. A payload nativ cannot read fails open: the call is allowed and the reason goes to stderr.
 
+In Claude Code, when the project manager starts a nativ agent without a model, the hook sets the one its role is configured with (`roles.<role>.model`, as the Agent tool's `opus`, `sonnet`, `haiku` or `fable` alias), so the agent does not inherit the main session's model. A model the project manager does pass must match that role's, by id or by alias. Other CLIs and enforcement `off` are left as they are.
+
 The permission deny list is different. nativ writes it only to Claude Code's settings. It blocks the human-only commands such as `task unlock`, `plan approve` and `db sync`, and secret-store reads. Other CLIs get the hook rules, not that list.
 
 nativ changes only its own entries in each file, and other hooks and settings stay as they are. In hidden git mode, the Codex, Antigravity and Cursor hook files and nativ's OpenCode plugin join the managed `.gitignore` block while they hold only nativ's entries.

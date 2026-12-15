@@ -72,6 +72,24 @@
       ]
     }
   ],
+  "agentAliasRules": [
+    {
+      "pattern": "(^|claude-(\\d[\\d.-]*-)?)fable($|[-.:@\\[])",
+      "alias": "fable"
+    },
+    {
+      "pattern": "(^|claude-(\\d[\\d.-]*-)?)opus($|[-.:@\\[])",
+      "alias": "opus"
+    },
+    {
+      "pattern": "(^|claude-(\\d[\\d.-]*-)?)sonnet($|[-.:@\\[])",
+      "alias": "sonnet"
+    },
+    {
+      "pattern": "(^|claude-(\\d[\\d.-]*-)?)haiku($|[-.:@\\[])",
+      "alias": "haiku"
+    }
+  ],
   "models": {
     "claude-fable-5-1": {
       "family": "claude",

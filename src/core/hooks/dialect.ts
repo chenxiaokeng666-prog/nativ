@@ -26,7 +26,8 @@ export type HookAnswer =
   | { kind: 'allow' }
   | { kind: 'deny'; reason: string }
   | { kind: 'ask'; reason: string }
-  | { kind: 'context'; text: string; event: HookEvent };
+  | { kind: 'context'; text: string; event: HookEvent }
+  | { kind: 'rewrite'; input: Record<string, unknown>; reason: string };
 
 const CLAUDE_EVENTS: Record<string, HookEvent> = {
   PreToolUse: 'pre-tool',
@@ -353,6 +354,7 @@ export function formatHookAnswer(dialect: string, answer: HookAnswer): string | 
   if (!isDialect(dialect)) return null;
   // OpenCode's plugin reads only the exit code and the reason on stderr.
   if (dialect === 'opencode') return null;
+  if (answer.kind === 'rewrite') return formatRewrite(dialect, answer);
   if (answer.kind === 'allow') {
     if (dialect === 'cursor') return CURSOR_ALLOW;
     return dialect === 'antigravity' ? JSON.stringify({ decision: 'auto_approve' }) : null;
@@ -367,6 +369,22 @@ export function formatHookAnswer(dialect: string, answer: HookAnswer): string | 
 }
 
 const CURSOR_ALLOW = JSON.stringify({ permission: 'allow' });
+
+/**
+ * A changed tool input. Only Claude Code takes one (updatedInput): it checks it against the tool's schema
+ * and still applies deny and ask rules. Every other CLI gets a plain allow.
+ */
+function formatRewrite(dialect: HookDialect, answer: Extract<HookAnswer, { kind: 'rewrite' }>): string | null {
+  if (dialect !== 'claude') return formatHookAnswer(dialect, { kind: 'allow' });
+  return JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'allow',
+      permissionDecisionReason: answer.reason,
+      updatedInput: answer.input,
+    },
+  });
+}
 
 /**
  * Exit code for the answer. Cursor treats 2 as "block", for its own hooks and for imported Claude ones;

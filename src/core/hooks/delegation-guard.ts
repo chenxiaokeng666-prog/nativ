@@ -1,4 +1,5 @@
 import { planStore } from '../../modules/plan/index.js';
+import { resolveAgentModelAlias } from '../../modules/settings/index.js';
 import { ROLE_TABLE } from '../../modules/state/index.js';
 import type { MasterPlan, MasterPlanTask } from '../../modules/state/index.js';
 
@@ -38,14 +39,30 @@ function agentFor(task: MasterPlanTask): string {
 
 const bareType = (type: string): string => type.replace(/^nativ:/, '');
 
+/**
+ * Claude Code's Agent tool takes a family alias for its model, never a full model id. The alias comes
+ * from the alias rules in the model data, so no model name lives in code; null for other models.
+ */
+export function agentModelAlias(model: string | null | undefined): string | null {
+  return resolveAgentModelAlias(model);
+}
+
+// One model spelled two ways: the same id, or the same Claude family.
+function sameModel(asked: string, configured: string | null): boolean {
+  if (asked === configured) return true;
+  const alias = agentModelAlias(asked);
+  return alias !== null && alias === agentModelAlias(configured);
+}
+
 function taskReason(task: MasterPlanTask, input: DelegationInput): string | null {
   const type = text(input.toolInput.subagent_type);
   const want = agentFor(task);
   if (bareType(type) !== want) return `Task ${task.id} goes to subagent_type "${want}", not "${type}".`;
   const model = text(input.toolInput.model);
   const rec = input.modelOf(task);
-  if (model && model !== rec) {
-    return rec ? `Use model "${rec}" for ${task.id}, or leave it out.` : `Leave model out for ${task.id}.`;
+  if (model && !sameModel(model, rec)) {
+    const name = agentModelAlias(rec) ?? rec;
+    return name ? `Use model "${name}" for ${task.id}, or leave it out.` : `Leave model out for ${task.id}.`;
   }
   return stateReason(task, input.agentId);
 }
@@ -78,4 +95,29 @@ export function delegationReason(input: DelegationInput): string | null {
 /** Reads the plan for a project root; the hook supplies the model lookup. */
 export function delegationReasonAt(root: string, rest: Omit<DelegationInput, 'plan'>): string | null {
   return delegationReason({ ...rest, plan: planStore.readPlan(root) });
+}
+
+export interface SpawnModelInput {
+  toolInput: Record<string, unknown>;
+  plan: MasterPlan | null;
+  /** The configured model of a task's role. */
+  modelOf: (task: MasterPlanTask) => string | null;
+  /** The configured model of a harness role such as the architect. */
+  roleModelOf: (role: string) => string | null;
+}
+
+/** The configured model for a nativ role spawn, or null: a brief takes its task's, an id role its own. */
+export function spawnModel(input: SpawnModelInput): string | null {
+  const rawType = text(input.toolInput.subagent_type);
+  if (FREE_TEXT_TYPES.includes(rawType)) return null;
+  const type = bareType(rawType);
+  const id = BRIEF.exec(text(input.toolInput.prompt))?.[1];
+  if (!id) return ID_ROLES.includes(type) ? input.roleModelOf(type) : null;
+  const task = input.plan ? planStore.findTask(input.plan, id)?.task : null;
+  return task && type === agentFor(task) ? input.modelOf(task) : null;
+}
+
+/** Reads the plan for a project root; the hook supplies the model lookups. */
+export function spawnModelAt(root: string, rest: Omit<SpawnModelInput, 'plan'>): string | null {
+  return spawnModel({ ...rest, plan: planStore.readPlan(root) });
 }
