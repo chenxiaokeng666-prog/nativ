@@ -1,5 +1,38 @@
 # Changelog
 
+## 3.2.0 - 2026-12-15
+
+### Features
+
+- Contract drift check: `nativ contract diff` and the `nativ_contract_diff` MCP tool compare JavaScript and TypeScript routes (Express, Fastify, Hono, Koa router, NestJS, Next.js) with `.ai/api_contracts.json`, and the `ui_specs.md` Component Map with the code
+- Contract drift gates at `task complete` (the task's target files), `worktree merge` (the branch's changed files) and the queue's milestone check (the whole project), set by `contractDrift.mode` and `contractDrift.missingRoutes` (both `warn` by default)
+- PR evidence pack: `nativ evidence <ids...>` and the `nativ_evidence` MCP tool print, for tasks or milestones, the acceptance criteria, gate runs, overrides, changed files against `targetFiles`, hook blocks, contract drift, verifier findings, escalations and cost as Markdown for a pull request description (`--json`, `--out`, and `--base <ref>` to flag branch files no task targets). Read-only; nativ still never pushes
+- Verifier verdict: `nativ verdict <taskId> --result pass|fail` and the `nativ_verdict` MCP tool record the verifier's verdict as a `verdict` event with the round's finding counts; a fail needs a finding filed since the task completed. The verifier agent records one as its last step, and the evidence pack shows it, marked stale when the task completed again afterwards
+- File claims across agent CLIs: a successful `nativ task start` from any hooked CLI records the session that started the task (`.nativ/claims.json`), and the write hook refuses another session's writes into that task's target files (`claimed_file`). `task start` warns when target files overlap another in-progress task
+- Cursor hooks: `nativ init/update --cli cursor` (or a `cursor` binary on PATH) writes `.cursor/hooks.json` with the scope check, a read check, orientation, activity and inbox. nativ recognises Cursor's payloads whichever file called it (Cursor also runs `.claude/settings.json` hooks), answers in Cursor's format and exits 2 on a deny; `nativ doctor` checks the file. Warp's agent reads the same file
+- OpenCode hooks: `nativ init/update --cli opencode` (or an `opencode` binary on PATH) writes `.opencode/plugins/nativ.js`, a V1 plugin that sends each tool call to `nativ hook check` (it throws on a deny, which stops the call) and `nativ hook event`. Covers `write`, `edit`, `apply_patch` (every file in the patch), `bash`, `read`, `task` and the web tools; `nativ doctor` checks the file, and an owner's plugin is never overwritten
+- Instruction-file drift: `nativ check instructions` and the `nativ_check_instructions` MCP tool read other tools' rule files (Cursor, Copilot, Windsurf, Cline, Roo, Kiro, Warp, Junie, Aider, Zed, and hand-written `CLAUDE.md`/`GEMINI.md`) and report lines that contradict nativ's rules, drifted copies of `AGENTS.md`, and files that never point at it. `nativ doctor` summarises it; `--exit-code` for CI
+- Risk-ranked review: `nativ risk <ids...>` and the `nativ_risk` MCP tool rank the files of tasks or milestones by risk, riskiest first, with the reasons: contract drift, verifier findings, hook blocks, out-of-scope or untargeted changes, skipped or failed gates, missing verdicts, size, and sensitive paths (secrets, auth, migrations, CI, agent hook config). Scores come only from recorded facts and path rules, never a model. The evidence pack carries the ranking in its JSON and opens its Markdown with **Review these first**
+- Studio Review opens with **Code to review**: the active milestone's changed files ranked by risk, high and medium first with their reasons, low-risk files folded, and a Diff button that opens the task's diff in the inspector. Served by the read-only `GET /api/pipeline/risk` (`ids` and `base` optional), which uses the same ranking as `nativ risk`
+- `task complete` records the task's changed files in its `complete` event before it clears the start commit, so later tools can tell what the task changed
+
+### Fixes
+
+- Studio no longer asks for the runner log of an in-progress task no runner has run (one started by a chat agent), which showed as a 400 in the browser console. It still fetches the log once a run for the task appears
+- The Studio inspector's diff no longer lists nativ's own plan, ledger, telemetry and event-log files next to the task's work, for main-tree tasks and agent worktrees alike; it notes how many it left out. Contract, settings and secret files still show
+- The `nativ hook check` fast path no longer resets the exit code to 0, so a deny that Cursor and OpenCode read from exit code 2, and the fail-closed path, now take effect. It also reads `--cli <name>` instead of taking the name as the project folder, and `hook context` uses it for the answer format
+
+- The Claude Code plugin's hook matchers now include its own MCP tool names (`mcp__plugin_nativ_nativ__*`), and the activity log links plugin MCP task calls to their task
+- `nativ doctor` no longer stops with a stack trace when the system credential store cannot be reached (Linux without a Secret Service, such as WSL, containers or SSH sessions). Each API route reads `unreachable` with the reason and the `NATIV_*_API_KEY` variable to set instead, and the provider chain skips such a route instead of throwing
+- The queue's milestone check now shows the verifier the exact `VERDICT` line nativ reads, with the allowed finding kinds and severities, and tells it not to file findings itself. Before, no prompt or guide described that line, so a failing milestone read as "no readable verdict" and lost its findings
+- Headless verifier, architect and documenter runs get nativ's own role guide when the project has no `.claude/agents/` file, as in every plugin install, instead of a one-line prompt
+- Role models now apply to agents the project manager starts in Claude Code. When it leaves the model out, the hook sets the role's configured model (as the Agent tool's family alias, so a full id such as `claude-sonnet-5-5` becomes `sonnet`) instead of letting the agent inherit the main session's. The delegation check also accepts that alias, where it used to demand a full model id the Agent tool cannot take
+- The Claude Code plugin now installs from the `plugin-release` branch, where the release job puts the built bundle. The marketplace used to install the plugin folder from the default branch, which has no `bin/nativ.mjs`, so a fresh install's hooks could not start and, being set to block on failure, blocked every tool call they guard. The install command is unchanged
+
+### Changed
+
+- The README is now a short, plain-language guide: what nativ does, who it is for, a quick start, how it works and how it fits each AI tool. The full reference for every command, setting and guardrail moved unchanged to `docs/reference.md`, together with the detailed role and workflow tables
+
 ## 3.1.0 - 2026-12-13
 
 ### Features

@@ -16,7 +16,7 @@ assert.deepEqual(byPart(COMMAND_PARTS), {
   db: ['db.status', 'db.inspect', 'db.diff', 'db.sync', 'db.ui'],
   studio: ['studio'],
   queue: ['queue.start', 'queue.stop', 'queue.pause', 'queue.status', 'runs.list', 'runs.show', 'stop'],
-  contracts: ['triage', 'test.gen'],
+  contracts: ['triage', 'test.gen', 'contract.diff'],
   review: ['review', 'digest.list', 'digest.seen'],
   design: ['design.check'],
   style: ['style.scan', 'style.show'],
@@ -25,7 +25,7 @@ assert.deepEqual(byPart(TOOL_PARTS), {
   db: ['db_status', 'db_inspect', 'db_diff'],
   queue: ['queue_stop', 'queue_status'],
   review: ['review', 'digest'],
-  contracts: ['triage', 'test_gen'],
+  contracts: ['triage', 'test_gen', 'contract_diff'],
 });
 
 // Every gated command exists, and its MCP tool (if any) is gated to the same part.

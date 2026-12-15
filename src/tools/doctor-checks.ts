@@ -15,7 +15,7 @@ import {
 } from '../modules/setup/index.js';
 import type { CheckStatus } from '../modules/setup/index.js';
 import { loadSettings, loadProfile } from '../modules/settings/index.js';
-import { checkAccess, PROVIDER_IDS, checkRoleModels } from '../modules/execution/index.js';
+import { apiKeyVariable, checkAccess, PROVIDER_IDS, checkRoleModels } from '../modules/execution/index.js';
 import type { AccessResult, AccessMap, ProviderDeps } from '../modules/execution/index.js';
 
 export type { CheckStatus };
@@ -146,7 +146,15 @@ export function checkAntigravityHooks(root: string, hasBinary: (name: string) =>
 function accessLine(result: AccessResult): string {
   const via = result.via ? ` via ${result.via}` : '';
   const expires = result.expiresAt ? `, expires ${result.expiresAt}` : '';
-  return `${result.id}: ${result.state}${via}${expires}`;
+  return `${result.id}: ${result.state}${via}${expires}${storeHint(result)}`;
+}
+
+// An API route the store cannot answer for says why and names the variable that works without it.
+function storeHint(result: AccessResult): string {
+  const store = result.state === 'unreachable' ? result.sources?.['credential store'] : undefined;
+  const variable = apiKeyVariable(result.id);
+  if (!store) return '';
+  return variable ? ` (${store}; set ${variable} instead)` : ` (${store})`;
 }
 
 /** Reports each provider's access, then a warning per role locked to a provider without access. */

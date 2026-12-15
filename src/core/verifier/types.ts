@@ -1,4 +1,5 @@
 import type { CodeShapeReport } from '../code-shape.js';
+import type { DriftIssue } from '../../modules/guards/index.js';
 
 export interface VerificationResult {
   success: boolean;
@@ -12,6 +13,8 @@ export interface VerificationResult {
   cause?: 'timeout' | 'spawn';
   skipped?: boolean;
   codeShape?: CodeShapeReport;
+  /** API and UI contract drift in the task's target files, when any was found. */
+  contractDrift?: { blocking: DriftIssue[]; warnings: DriftIssue[] };
   /** Results of the configured `verifyPhases`, when any ran. */
   phases?: PhaseResult[];
   /** Which isolation actually ran the check. */

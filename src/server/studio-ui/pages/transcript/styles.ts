@@ -58,10 +58,10 @@ const runCss = String.raw`
 #panel-transcripts .dl.ctx { color: var(--fg-3); }
 #panel-transcripts .tool-fold { border-top: 1px solid var(--line); padding: 8px 14px; }
 #panel-transcripts .raw { margin: 0; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
-#panel-transcripts .live {
+#panel-transcripts .tr-live {
   display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--run); margin-left: 44px;
 }
-#panel-transcripts .live-dot { width: 8px; height: 8px; border-radius: 99px; background: var(--run); }
+#panel-transcripts .tr-live-dot { width: 8px; height: 8px; border-radius: 99px; background: var(--run); }
 #panel-transcripts .tr-empty { color: var(--fg-3); font-size: 13px; margin: 0; }
 #panel-transcripts .tr-error { color: var(--bad); margin: 0; }
 `;

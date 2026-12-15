@@ -35,6 +35,12 @@ The provider variables named below are the CLIs' own. nativ's API routes never u
 | AG-HEAD | https://antigravity.google/docs/cli/headless.md |
 | AG-SUB | https://antigravity.google/docs/subagents?tab=cli |
 | AG-LOCAL | Local check: `agy --help`, `agy models` and test runs on agy 1.3.1 (2026-11-30). Not a web source. |
+| CU-HOOKS | https://docs.grok.com/build/agents-window/hooks (cursor.com/docs/hooks redirects here; the docs carry the Grok Build name and Cursor's file and variable names) |
+| CU-3P | https://docs.grok.com/build/agents-window/reference/third-party-hooks |
+| WARP-PR | https://github.com/warpdotdev/warp/pull/16558 and https://github.com/warpdotdev/warp/pull/16894 (design and implementation PRs, not docs) |
+| OC-PLUG | https://opencode.ai/en/docs/plugins (V1 plugins; the `.env` protection example throws from `tool.execute.before`) |
+| OC-V2 | https://opencode.ai/docs/build/plugins/server and https://opencode.ai/docs/build/plugins/migrate-v1/ |
+| OC-SRC | OpenCode source at tag v1.19.6 (github.com/anomalyco/opencode, packages/opencode/src/tool/) and the `@opencode-ai/plugin` 1.19.6 type definitions, read 2026-12-15 |
 | CC-LOCAL | Local check: `claude auth --help` (2026-11-30). Not a web source. |
 | C-LOCAL | Local check: `codex login --help` and `codex --help` (2026-11-30). Not a web source. |
 | AG-COMM | Community report, not official. UNCONFIRMED unless stated otherwise. |
@@ -404,6 +410,38 @@ These are planned uses. None is shipped.
 - Sub-agents: `model: inherit`. Map `conversationId` to the nativ task at session start, because the
   payloads carry no agent identity.
 - Models: parse `agy models`. The nativ effort setting maps to the id suffix where a variant exists.
+
+## Cursor
+
+Facts gathered 2026-12-15. No local probe: Cursor was not installed on the machine used.
+
+### Hooks
+
+- Files: `<project>/.cursor/hooks.json` and `~/.cursor/hooks.json`; enterprise, team and plugin hooks also apply (CU-HOOKS).
+- Shape: `{ "version": 1, "hooks": { "<event>": [{ "command", "matcher"?, "timeout"?, "failClosed"? }] } }`. Entries are flat, with no matcher groups (CU-HOOKS). Timeout unit: seconds, UNCONFIRMED (the example uses 30).
+- Events nativ uses: `sessionStart`, `preToolUse`, `beforeReadFile`, `postToolUse`, `subagentStart`, `subagentStop` (CU-HOOKS). `sessionStart` is fire-and-forget (CU-HOOKS).
+- Matcher: a regex. For tool events it is tested against the tool type: `Shell`, `Read`, `Write`, `Grep`, `Delete`, `Task`, `MCP:<tool_name>`; the list is not exhaustive (CU-HOOKS).
+- Input: `conversation_id`, `generation_id`, `hook_event_name`, `workspace_roots`, `cursor_version` on every event; `tool_name`, `tool_input`, `cwd` on tool events; `file_path` on `beforeReadFile`; `tool_output` (a JSON string) on `postToolUse` (CU-HOOKS). The `tool_input` keys of `Write`, `Read` and `Delete` are not documented, UNCONFIRMED; nativ reads `file_path`, `path`, `target_file`, `filePath` or `file`. `tool_input` is an object in the `preToolUse` example and a JSON string for MCP hooks (CU-HOOKS); nativ accepts both.
+- Output: `{"permission": "allow" | "deny" | "ask", "user_message", "agent_message"}`. `ask` is accepted but not enforced on `preToolUse` (CU-HOOKS), so nativ sends a deny with the reason. `additional_context` on `sessionStart` and `postToolUse` (CU-HOOKS).
+- Exit codes: 0 uses the JSON, 2 blocks, others fail open unless `failClosed` (CU-HOOKS). A permission hook whose output is malformed JSON blocks (CU-HOOKS), so nativ always prints a JSON answer.
+- Environment: `CURSOR_PROJECT_DIR`, `CURSOR_VERSION`, and `CLAUDE_PROJECT_DIR` as an alias (CU-HOOKS).
+- Claude Code hooks: Cursor loads the hooks in `.claude/settings.local.json`, `.claude/settings.json` and `~/.claude/settings.json` when Settings → Agents → Third-Party Imports is on, the default (CU-3P). Events map (`PreToolUse` → `preToolUse`, `UserPromptSubmit` → `beforeSubmitPrompt`, ...) and tools map (`Bash` → `Shell`, `Edit` → `Write`); `permissionDecision` maps to `permission` and exit code 2 blocks (CU-3P). The payload shape those hooks receive is not documented, UNCONFIRMED; nativ detects Cursor's shape by its fields. Loading of Claude Code plugin hooks is not documented.
+- Warp: Warp's agent reads the project `.cursor/hooks.json` in its hooks phase 1, for `warp agent run` (WARP-PR). A batched read or edit fires one event per file, and one deny blocks the call (WARP-PR). The feature was behind a flag in November 2026, UNCONFIRMED whether it is on now.
+
+## OpenCode
+
+Facts gathered 2026-12-15 from the source and type definitions (OC-SRC). No local probe: OpenCode was not installed on the machine used. npm `latest` was 1.19.6.
+
+### Hooks
+
+- No hook config file. Plugins are JS or TS files in `.opencode/plugins/` (project) or `~/.config/opencode/plugins/`, or packages listed under `plugin` in `opencode.json` (OC-PLUG).
+- A V1 plugin is `async ({ project, client, $, directory, worktree }) => Hooks` (OC-SRC). Hooks nativ uses: `"tool.execute.before"(input: { tool, sessionID, callID }, output: { args })` and `"tool.execute.after"(input: { tool, sessionID, callID, args }, output: { title, output, metadata })` (OC-SRC).
+- Blocking: throwing from `tool.execute.before` stops the call (OC-PLUG example). A bot reply on issue #52837 said V1 swallowed hook errors; the docs and a reported 1.18.25 test say otherwise. UNCONFIRMED by a local run.
+- `permission.ask` is declared in the 1.x types but is not called (issue #7006). V2 uses `ctx.permission.hook("evaluate", ...)` (OC-V2).
+- V2 plugins (`ctx.tool.hook("execute.before", ...)`, config key `plugins`) are a separate API; V1 plugins do not run in V2 (OC-V2). nativ writes a V1 plugin.
+- Built-in tool ids and argument keys at 1.19.6 (OC-SRC): `bash` {`command`, `workdir`} (the shell keeps the id `bash` until 2.0); `edit` {`filePath`, `oldString`, `newString`}; `write` {`filePath`, `content`}; `apply_patch` {`patchText`} with `*** Add File:`, `*** Update File:`, `*** Delete File:` and `*** Move to:` lines; `read` {`filePath`}; `glob` {`pattern`, `path`}; `grep` {`pattern`, `path`, `include`}; `task` {`subagent_type`, ...}; `webfetch` {`url`}; `websearch` {`query`}.
+- MCP tool names: `<server>_<tool>`, UNCONFIRMED; nativ maps `nativ_nativ_*` to its own MCP names.
+- Orientation: OpenCode reads `AGENTS.md`, so nativ adds no session-start hook.
 
 ## Claude API
 

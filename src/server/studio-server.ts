@@ -58,6 +58,7 @@ import { handleReviewBulk, handleReviewBulkUndo } from './routes/review-bulk-rou
 import { handleAttention, handleAttentionAct } from './routes/attention-routes.js';
 import { handleInbox, handleInboxSend } from './routes/inbox-routes.js';
 import { handlePlanChangeDecide, handlePlanChanges } from './routes/plan-change-routes.js';
+import { handleRisk } from './routes/risk-routes.js';
 import { ActivityFeed } from './activity-feed.js';
 import {
   handleActivity, handleLaneTranscript, handleRunTranscript, handleTaskChanges,
@@ -326,6 +327,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, handleActivity(feed, url.searchParams));
         case 'GET /api/pipeline/tasks/changes':
           return sendJson(res, 200, await handleTaskChanges(root, url.searchParams));
+        case 'GET /api/pipeline/risk':
+          return sendJson(res, 200, await handleRisk(root, url.searchParams));
         case 'GET /api/pipeline/transcripts/lane':
           return sendJson(res, 200, handleLaneTranscript(root, url.searchParams));
         case 'GET /api/pipeline/runs/transcript':
@@ -481,7 +484,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/worktrees/action', '/api/pipeline/worktrees/diff', '/api/pipeline/benchmarks', '/api/pipeline/benchmarks/run',
           '/api/pipeline/telemetry/detailed', '/api/pipeline/escalations', '/api/pipeline/escalations/resolve',
           '/api/pipeline/triage/evaluate', '/api/pipeline/triage/status', '/api/pipeline/triage/config',
-          '/api/pipeline/activity', '/api/pipeline/tasks/changes', '/api/pipeline/runs/transcript',
+          '/api/pipeline/activity', '/api/pipeline/tasks/changes', '/api/pipeline/risk', '/api/pipeline/runs/transcript',
           '/api/pipeline/transcripts/lane',
           '/api/pipeline/session', '/api/pipeline/plan-changes', '/api/pipeline/plan-changes/decide',
           '/api/pipeline/digest', '/api/pipeline/digest/undo', '/api/pipeline/digest/seen',

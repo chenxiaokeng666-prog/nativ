@@ -174,3 +174,16 @@ export async function taskChanges(
   }
   return result;
 }
+
+/**
+ * Drops the per-file sections of a unified git diff whose path `drop` names. A section whose
+ * header cannot be read (quoted names) is kept, so nothing real is ever hidden.
+ */
+export function diffWithoutFiles(diff: string, drop: ReadonlySet<string>): string {
+  if (!drop.size || !diff) return diff;
+  return diff.split(/(?=^diff --git )/m).filter((part) => {
+    const nl = part.indexOf('\n');
+    const m = /^diff --git a\/(.+) b\/(.+)$/.exec(nl === -1 ? part : part.slice(0, nl));
+    return !m || !(drop.has(m[2]) || drop.has(m[1]));
+  }).join('');
+}

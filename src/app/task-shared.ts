@@ -4,6 +4,7 @@ import { resolvePerson, resolveState, worktreeDirFor } from '../modules/state/in
 import type { MasterPlan, MasterPlanTask, TaskOverride, TaskOverrideAction } from '../modules/state/index.js';
 import { resolveAgentId, planStore } from '../modules/plan/index.js';
 import { appendEvent, cleanText } from '../modules/insights/index.js';
+import type { TaskChangesFact } from '../modules/insights/index.js';
 import type { JobRecord } from '../modules/gate/index.js';
 import type { BlockResult } from './task-block.js';
 
@@ -47,6 +48,7 @@ export function emitTaskEvent(
   action: 'start' | 'complete' | 'block' | 'reclaim' | 'escalate',
   agent?: string,
   escalationType?: string,
+  changes?: TaskChangesFact,
 ): void {
   try {
     const by = cleanText(agent ?? resolveAgentId());
@@ -61,6 +63,7 @@ export function emitTaskEvent(
         action,
         ...(by ? { by } : {}),
         ...(escalationType ? { escalationType } : {}),
+        ...(changes ? { changes } : {}),
       },
     });
   } catch {
@@ -176,3 +179,5 @@ export interface VerifyFailure {
   logFile?: string;
   status: string;
 }
+
+export { withoutBookkeeping } from '../modules/state/index.js';

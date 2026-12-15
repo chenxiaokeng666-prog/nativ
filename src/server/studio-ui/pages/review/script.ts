@@ -1,4 +1,5 @@
 import { reviewDecideScript } from './decide.js';
+import { reviewRiskScript } from './risk.js';
 
 // Review page client script: groups of items waiting for the owner, as in the canvas.
 const reviewMain = String.raw`
@@ -137,7 +138,7 @@ const reviewMain = String.raw`
   }
 
   function head() {
-    var sub = 'Things agents want you to approve. Low-risk items can be approved together.';
+    var sub = 'Code agents changed, riskiest first, and things agents want you to approve. Low-risk items can be approved together.';
     return '<header class="rv-head"><h1 data-fact="review-count" data-count="' + queue.count + '">Review</h1>' +
       '<div class="rv-sub">' + sub + '</div></header>';
   }
@@ -150,7 +151,7 @@ const reviewMain = String.raw`
   function render() {
     var err = pipe.errors.digest;
     if (err && !pipe.digest.entries.length) return head() + errorCard('the review digest', err, 'digest');
-    return '<div class="rv-page">' + head() + bannerHtml() + lowGroup() + oneGroup() + '</div>';
+    return '<div class="rv-page">' + head() + bannerHtml() + riskGroup() + lowGroup() + oneGroup() + '</div>';
   }
 
   function markAllGood() {
@@ -167,17 +168,18 @@ const reviewMain = String.raw`
 
   Studio.registerPage('review', {
     deps: ['digest', 'session', 'lessons', 'planChanges', 'escalations'],
-    actions: {
+    onShow: loadRisk,
+    actions: Object.assign({
       'rv-bulk': markAllGood,
       'rv-bulk-undo': function () { queue.undo(); },
       'rv-details': function (el) { toggle(el, 'details'); },
       'rv-decide': function (el) { toggle(el, 'decide'); },
       'rv-approve': function (el) { decide(reasonOf(el), 'approve'); },
       'rv-reject': function (el) { decide(reasonOf(el), 'reject'); }
-    },
+    }, riskActions),
     render: render,
     skeleton: skeleton
   });
 `;
 
-export const reviewScript = '  var esc = Studio.ui.esc;\n' + reviewDecideScript + reviewMain;
+export const reviewScript = '  var esc = Studio.ui.esc;\n' + reviewDecideScript + reviewRiskScript + reviewMain;

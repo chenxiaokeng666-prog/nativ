@@ -6,6 +6,8 @@ import type { MasterPlanTask } from '../../scanner/types.js';
 import { HttpError } from '../http-utils.js';
 import { parseTaskId, planMilestones, readPlan } from '../plan-utils.js';
 import { loadSettings } from '../../core/settings/load.js';
+import { diffWithoutFiles } from '../../modules/insights/index.js';
+import { withoutBookkeeping } from '../../modules/state/index.js';
 import type { ActivityFeed } from '../activity-feed.js';
 import { jsonErrorMessage, runCaptured, truncateOutput } from '../cli-runner.js';
 
@@ -224,6 +226,13 @@ export async function handleWorktreeDiff(root: string, searchParams: URLSearchPa
     if (xy[0] === 'R' || xy[0] === 'C') i++;
   }
 
+  // nativ's own plan, ledger, telemetry and event files are not the task's work.
+  const allChanged = filesChanged.splice(0);
+  const kept = new Set(withoutBookkeeping(root, allChanged));
+  const hidden = new Set(allChanged.filter((f) => !kept.has(f)));
+  filesChanged.push(...allChanged.filter((f) => kept.has(f)));
+  const untrackedKept = untracked.filter((f) => kept.has(f));
+
   let diff = '';
   try {
     diff = await git(worktree.path, ['diff', 'HEAD']);
@@ -234,8 +243,9 @@ export async function handleWorktreeDiff(root: string, searchParams: URLSearchPa
       throw new HttpError(400, 'WORKTREE_INVALID', `Failed to read the diff for ${label}`);
     }
   }
+  diff = diffWithoutFiles(diff, hidden);
   // `git diff HEAD` skips untracked files; render them as additions without touching the index.
-  for (const file of untracked) {
+  for (const file of untrackedKept) {
     try {
       diff += (await gitNoIndexDiff(worktree.path, file)) || `+++ b/${file} (untracked)\n`;
     } catch {
@@ -249,6 +259,7 @@ export async function handleWorktreeDiff(root: string, searchParams: URLSearchPa
     branch: worktree.branch,
     hasChanges: filesChanged.length > 0,
     filesChanged,
+    bookkeepingHidden: hidden.size,
     diff: diff.trim(),
   };
 }

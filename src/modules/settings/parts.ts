@@ -51,6 +51,7 @@ export const TOOL_PARTS: Readonly<Record<string, PartId>> = {
   digest: 'review',
   triage: 'contracts',
   test_gen: 'contracts',
+  contract_diff: 'contracts',
 };
 
 // CLI commands (record ids) that belong to an optional part; other commands are core.
@@ -71,6 +72,7 @@ export const COMMAND_PARTS: Readonly<Record<string, PartId>> = {
   stop: 'queue',
   triage: 'contracts',
   'test.gen': 'contracts',
+  'contract.diff': 'contracts',
   review: 'review',
   'digest.list': 'review',
   'digest.seen': 'review',

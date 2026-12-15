@@ -167,11 +167,17 @@ export const consoleScript = String.raw`  // ─── Live runner console drawe
     }).join('');
   }
 
+  /** The server leaves out nativ's plan, ledger, telemetry and event files; say how many. */
+  function hiddenNote(body) {
+    var n = body && body.bookkeepingHidden;
+    return n ? ' · ' + n + ' nativ bookkeeping file' + (n === 1 ? '' : 's') + ' hidden' : '';
+  }
+
   function showMainTreeChanges(body) {
     var files = Array.isArray(body.files) ? body.files : [];
     var paths = files.map(function (f) { return f.path; });
     var empty = '<span class="rc-empty">No changes in the working tree since task start yet.</span>';
-    setDiffState(MAIN_TREE_LABEL, paths, body.diff ? diffToHtml(body.diff) : empty, files.length,
+    setDiffState(esc(MAIN_TREE_LABEL) + hiddenNote(body), paths, body.diff ? diffToHtml(body.diff) : empty, files.length,
       mainTreeFilesHtml(files));
   }
 
@@ -197,7 +203,7 @@ export const consoleScript = String.raw`  // ─── Live runner console drawe
       if (seq !== rc.diffSeq || rc.taskId !== taskId) return;
       if (mainTree) return showMainTreeChanges(body);
       var files = Array.isArray(body.filesChanged) ? body.filesChanged : [];
-      var summary = '<code>' + esc(body.branch || '') + '</code>, ' + (body.hasChanges ? files.length + ' uncommitted file' + (files.length === 1 ? '' : 's') : 'working tree clean');
+      var summary = '<code>' + esc(body.branch || '') + '</code>, ' + (body.hasChanges ? files.length + ' uncommitted file' + (files.length === 1 ? '' : 's') : 'no uncommitted work') + hiddenNote(body);
       setDiffState(summary, files, body.diff ? diffToHtml(body.diff) : '<span class="rc-empty">No uncommitted changes in this worktree yet.</span>', files.length);
     }, function (e) {
       if (seq !== rc.diffSeq || rc.taskId !== taskId) return;

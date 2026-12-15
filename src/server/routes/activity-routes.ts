@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import { GitChangesError, taskChanges } from '../../core/activity/git-changes.js';
+import { GitChangesError, diffWithoutFiles, taskChanges } from '../../core/activity/git-changes.js';
+import { withoutBookkeeping } from '../../modules/state/index.js';
 import path from 'node:path';
 import { transcriptDir } from '../../runner/transcript.js';
 import { findTranscript, formatTranscript, readTranscript } from '../../runner/transcript-view.js';
@@ -45,7 +46,15 @@ export async function handleTaskChanges(root: string, params: URLSearchParams) {
   if (!findTask(readPlan(root), taskId)) throw new HttpError(400, 'TASK_NOT_FOUND', `No task "${taskId}" in the plan`);
   try {
     const changes = await taskChanges(root, taskId, { full });
-    return { ok: true, taskId, ...changes };
+    // nativ's own plan, ledger, telemetry and event files are not the task's work.
+    const kept = new Set(withoutBookkeeping(root, changes.files.map((f) => f.path)));
+    const hidden = new Set(changes.files.map((f) => f.path).filter((f) => !kept.has(f)));
+    const files = changes.files.filter((f) => kept.has(f.path));
+    return {
+      ok: true, taskId, ...changes, files,
+      ...(changes.diff !== undefined ? { diff: diffWithoutFiles(changes.diff, hidden) } : {}),
+      bookkeepingHidden: hidden.size,
+    };
   } catch (err) {
     if (err instanceof GitChangesError) {
       const code = err.code === 'NO_BASELINE' ? 'NO_BASELINE' : 'GIT_ERROR';

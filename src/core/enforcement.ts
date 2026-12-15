@@ -11,6 +11,7 @@
 
 import {
   canonicalPath, resolveState, resolveStateHome, statePath, isStatePath, taskOfWorktree, LEGACY_DIRS, ROLE_TABLE,
+  readTaskClaims, type TaskClaims,
 } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,6 +21,7 @@ import type { EnforcementMode } from './profiles.js';
 import { matchesTarget, normalizeSlashes, toProjectRelative } from './path-match.js';
 import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
 import { checkWorktreeEscape, homeStateHit, isTaskUnlocked } from './enforcement-roles.js';
+import { DEFAULT_STALE_HOURS } from '../modules/plan/index.js';
 
 export {
   addTaskUnlock, evaluateHookPayload, homeShellWriteReason, homeStateHit, stateShellWriteReason, extractWritePath, isTaskUnlocked, removeTaskUnlock,
@@ -31,7 +33,8 @@ export { parseJsonLoose, matchesTarget, normalizeSlashes, isSecretPath, toProjec
 export type { EnforcementMode };
 export type ViolationRule = 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
   | 'worktree_escape'
-  | 'helper_model';
+  | 'helper_model'
+  | 'claimed_file';
 export type EnforcementDecision = 'allow' | 'warn' | 'deny' | 'ask';
 
 export const DEFAULT_ENFORCEMENT_MODE: EnforcementMode = 'block';
@@ -64,6 +67,8 @@ export interface WriteCheckInput {
   role?: string;
   /** Overrides the configured mode (tests and `nativ hook check --mode`). */
   mode?: EnforcementMode;
+  /** The hook payload's session id; with file claims it decides whose task a main-tree write belongs to. */
+  session?: string;
 }
 
 export interface WriteCheckResult {
@@ -200,6 +205,24 @@ function loadPlanTasks(root: string): PlanTaskLite[] {
   } catch {
     return [];
   }
+}
+
+const STALE_CLAIM_MS = DEFAULT_STALE_HOURS * 3_600_000;
+
+/**
+ * In-progress tasks split by who started them: this session's, and those a different session holds
+ * with a fresh claim. Tasks without a claim, or with a stale one, are in neither list.
+ */
+function splitByClaim(tasks: PlanTaskLite[], claims: TaskClaims, session: string | undefined, now = Date.now()) {
+  const mine: PlanTaskLite[] = [];
+  const others: Array<{ task: PlanTaskLite; claim: TaskClaims[string] }> = [];
+  for (const task of tasks) {
+    const claim = claims[task.id];
+    if (!claim) continue;
+    if (session && claim.session === session) mine.push(task);
+    else if (now - Date.parse(claim.at) < STALE_CLAIM_MS) others.push({ task, claim });
+  }
+  return { mine, others };
 }
 
 function verdict(
@@ -356,6 +379,21 @@ export function checkWrite(input: WriteCheckInput): WriteCheckResult {
   } else {
     tasks = loadInProgressTasks(root);
     if (!tasks.length) return allow;
+    const split = splitByClaim(tasks, readTaskClaims(mainRoot), input.session);
+    if (split.mine.some((t) => t.targetFiles.some((target) => matchesTarget(relPath, target)))) {
+      return { ...allow, taskIds: split.mine.map((t) => t.id) };
+    }
+    const held = split.others.find((o) => o.task.targetFiles.some((target) => matchesTarget(relPath, target)));
+    if (held) {
+      const who = held.claim.cli ? `an agent in ${held.claim.cli}` : 'another agent';
+      return verdict(mode, root, relPath, [held.task.id], 'claimed_file',
+        `${relPath} belongs to task ${held.task.id}, which ${who} started at ${held.claim.at} and is still working on. ` +
+        'Leave it to that agent. If your task needs it, run ' +
+        '`nativ task escalate <taskId> --type dependency_conflict --details "..."` instead of editing it.');
+    }
+    // Tasks another session holds never widen this write's scope; unclaimed ones keep the older rule.
+    const heldIds = new Set(split.others.map((o) => o.task.id));
+    tasks = tasks.filter((t) => !heldIds.has(t.id));
   }
 
   const taskIds = tasks.map((t) => t.id);

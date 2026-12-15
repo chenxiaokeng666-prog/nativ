@@ -7,6 +7,7 @@ import { resolveMainRoot } from '../modules/state/index.js';
 import { runReviews, runTriage } from '../modules/execution/index.js';
 import {
   proposeLesson, addFinding, reviewProposals, readDigest, renderRefused, FINDING_KINDS, FINDING_SEVERITIES,
+  buildEvidence, renderEvidenceMarkdown, renderRiskText, addVerdict, VERDICT_RESULTS,
 } from '../modules/app/index.js';
 import type { Rendered } from '../modules/app/index.js';
 import { captureOutput } from './capture.js';
@@ -111,6 +112,65 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
         const res = addFinding({ dir: targetDir, taskId, kind, severity, file });
         if (res.ok) console.log(res.id);
         else printRendered(renderRefused(res));
+      }),
+  );
+
+  registerNativTool(
+    'verdict',
+    {
+      description: 'Record your verdict on a task after verifying it. File each defect with finding_add first; '
+        + 'fail is refused until a finding was filed since the task completed. No free text is stored.',
+      inputSchema: {
+        taskId: z.string().min(1).describe('Task ID you verified'),
+        result: z.enum(VERDICT_RESULTS).describe('pass or fail'),
+      },
+    },
+    ({ taskId, result }) =>
+      captureOutput(async () => {
+        const res = addVerdict({ dir: targetDir, taskId, result });
+        if (res.ok) console.log(`Verdict ${res.data.result} recorded for [${taskId}]`);
+        else printRendered(renderRefused(res));
+      }),
+  );
+
+  registerNativTool(
+    'evidence',
+    {
+      description: 'Build the PR evidence pack for tasks or milestones: acceptance criteria, gate runs, changed files '
+        + 'against targetFiles, contract drift, verifier findings, escalations and cost. Read-only Markdown to paste '
+        + 'into a pull request description; nativ never pushes or opens one.',
+      inputSchema: {
+        ids: z.array(z.string().min(1)).min(1).describe('Task ids or milestone ids'),
+        base: z.string().optional().describe('Also compare the branch with this ref, e.g. main'),
+        json: z.boolean().optional().describe('Return the pack as JSON'),
+      },
+    },
+    ({ ids, base, json }) =>
+      captureOutput(async () => {
+        const res = await buildEvidence({ dir: targetDir, ids, base });
+        if (!res.ok) printRendered(renderRefused(res));
+        else console.log(json ? JSON.stringify(res.pack, null, 2) : renderEvidenceMarkdown(res.pack));
+      }),
+  );
+
+  registerNativTool(
+    'risk',
+    {
+      description: 'Rank the files of tasks or milestones by risk so review starts with the riskiest: each file gets a '
+        + 'score, a level (high, medium, low) and the reasons, all from facts nativ recorded (contract drift, verifier '
+        + 'findings, hook denials, out-of-scope changes, skipped or failed gates) and sensitive paths. Read-only.',
+      inputSchema: {
+        ids: z.array(z.string().min(1)).min(1).describe('Task ids or milestone ids'),
+        base: z.string().optional().describe('Rank the whole branch diff against this ref, e.g. main'),
+        all: z.boolean().optional().describe('Also list low-risk files'),
+        json: z.boolean().optional().describe('Return the ranking as JSON'),
+      },
+    },
+    ({ ids, base, all, json }) =>
+      captureOutput(async () => {
+        const res = await buildEvidence({ dir: targetDir, ids, base });
+        if (!res.ok) printRendered(renderRefused(res));
+        else console.log(json ? JSON.stringify(res.pack.risk, null, 2) : renderRiskText(res.pack.risk.files, { all }));
       }),
   );
 

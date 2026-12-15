@@ -1,4 +1,4 @@
-import { noKeyMessage, resolveProviderKey, type KeyedProviderDeps } from './anthropic-key.js';
+import { hasProviderKey, noKeyMessage, resolveProviderKey, type KeyedProviderDeps } from './anthropic-key.js';
 import { ProviderError, stripJsonFence, type CompleteRequest, type Provider } from './types.js';
 
 const DEFAULT_TIMEOUT_MS = 60_000;
@@ -65,7 +65,7 @@ export function createOpenAiApiProvider(deps: KeyedProviderDeps = {}): Provider 
     defaultModel: '',
 
     hasCredentials(root: string): boolean {
-      return resolveProviderKey('openai-api', deps) !== null;
+      return hasProviderKey('openai-api', deps);
     },
 
     async complete(request: OpenAiApiRequest, root: string): Promise<string> {

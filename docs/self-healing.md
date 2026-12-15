@@ -1,6 +1,6 @@
 # Running nativ hands-free
 
-This guide covers how nativ keeps working without you: how agents claim tasks, what happens when something goes wrong, and when and how nativ asks for you. Each step links to its command in the [README](../README.md).
+This guide covers how nativ keeps working without you: how agents claim tasks, what happens when something goes wrong, and when and how nativ asks for you. Each step links to its command in the [reference](reference.md).
 
 ## The loop
 
@@ -32,7 +32,7 @@ nativ climbs this ladder and stops at the first rung that fixes the problem. Onl
 
 You get a four-part decision card: what the user would see, why it happened, what is affected, and your options. Answer it with `nativ triage <escalationId>` or in Studio's Self-Healing tab. Routine proposals are decided by another agent first; their outcomes appear in `nativ digest`.
 
-The agent reviews are a convention backed by code, not a sandbox. Read the limits in [Agent review and the digest](../README.md#agent-review-and-the-digest).
+The agent reviews are a convention backed by code, not a sandbox. Read the limits in [Agent review and the digest](reference.md#agent-review-and-the-digest).
 
 To be told without watching the terminal, add a webhook or a command to `.nativ/config.json`. Git ignores that file, so a webhook token stays on your machine:
 
@@ -45,7 +45,7 @@ To be told without watching the terminal, add a webhook or a command to `.nativ/
 }
 ```
 
-- Slack and ntfy read the message from `text`, Discord from `content`, and any other JSON endpoint gets the task, escalation, question, options and next step as separate fields. Only that fixed set of fields is sent, and each text is masked for secrets first; [the README](../README.md#nativ-notify-test) lists them.
+- Slack and ntfy read the message from `text`, Discord from `content`, and any other JSON endpoint gets the task, escalation, question, options and next step as separate fields. Only that fixed set of fields is sent, and each text is masked for secrets first; [the reference](reference.md#nativ-notify-test) lists them.
 - A `"command"` gets the same JSON on stdin and in `NATIV_NOTIFY_JSON`. For example, `"command": "notify-send nativ \"$(jq -r .text)\""` shows a desktop notification on Linux.
 - Each escalation is announced once. A failed delivery never stops the workflow; it is recorded in `.nativ/notify-state.json` and tried again the next time that escalation comes up.
 - Run `nativ notify test` to check the setup.

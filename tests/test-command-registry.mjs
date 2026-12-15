@@ -35,11 +35,11 @@ const wrapped = buildDesiredConfig({ command: 'node', prefixArgs: ['bin/cli.js']
 assert.deepEqual(wrapped, [...block('node bin/cli.js'), ...block('nativ'), ...SECRETS], 'two prefixes');
 
 const TOOLS = [
-  'bench', 'db_diff', 'db_inspect', 'db_status', 'decide', 'digest', 'doctor', 'finding_add', 'init', 'inbox',
-  'learn_propose', 'milestone_archive', 'plan_propose', 'queue_status', 'queue_stop', 'review',
+  'bench', 'check_instructions', 'contract_diff', 'db_diff', 'db_inspect', 'db_status', 'decide', 'digest', 'doctor', 'evidence', 'finding_add', 'init', 'inbox',
+  'learn_propose', 'milestone_archive', 'plan_propose', 'queue_status', 'queue_stop', 'review', 'risk',
   'scorecard', 'status', 'task_add', 'task_block', 'task_complete', 'task_escalate', 'task_list',
   'task_next', 'task_propose_patch', 'task_reclaim', 'task_show', 'task_start', 'test_gen', 'triage',
-  'validate', 'verify', 'worktree_create', 'worktree_list', 'worktree_merge', 'worktree_remove',
+  'validate', 'verdict', 'verify', 'worktree_create', 'worktree_list', 'worktree_merge', 'worktree_remove',
 ].sort();
 assert.deepEqual(Object.values(policy.MCP_TOOLS).sort(), TOOLS, 'MCP tool names in the policy');
 const mcpDir = path.join(root, 'src', 'mcp');

@@ -20,8 +20,8 @@ export function firstToken(command: string): string {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Antigravity may run hooks without nativ on its PATH, so the command must start with an absolute path.
-function absoluteCli(cli: string): string {
+// Antigravity and Cursor may run hooks without nativ on their PATH, so the command must start with an absolute path.
+export function absoluteCli(cli: string): string {
   if (path.isAbsolute(firstToken(cli))) return cli;
   const self = path.resolve(__dirname, '..', '..', '..', 'bin', 'cli.js').replace(/\\/g, '/');
   const node = process.execPath.replace(/\\/g, '/');

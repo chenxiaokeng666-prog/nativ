@@ -10,6 +10,7 @@ const DRY_RUN: OptionSpec = { flags: '--dry-run', help: 'Show what would be gene
 export const REVIEW_GROUPS: GroupSpec[] = [
   { name: 'check', description: 'Checks on project files' },
   { name: 'design', description: 'Design profile tools' },
+  { name: 'contract', description: 'Compare the code with the API and UI contracts' },
   { name: 'card', description: 'Decision cards for the owner' },
   { name: 'digest', description: 'What agent reviews decided, with undo' },
   { name: 'test', description: 'Generate contract and database integrity tests from .ai/ contracts' },
@@ -38,6 +39,15 @@ export const CHECK_RECORDS: CommandRecord[] = [
     load: async () => (await import('../check.js')).runCheckDocs as Fn,
   }),
   record({
+    id: 'check.instructions', path: ['check', 'instructions'], usage: 'instructions [targetDir]',
+    description: 'Find other tools\' rule files (Cursor, Copilot, Windsurf, Cline, ...) that contradict or copy AGENTS.md',
+    options: [
+      { flags: '--exit-code', help: 'Exit with code 1 when a rule file contradicts or drifts from AGENTS.md (for CI)' },
+      JSON_OPT,
+    ],
+    load: async () => (await import('../check.js')).runCheckInstructions as Fn,
+  }),
+  record({
     id: 'check.quick', path: ['check', 'quick'], usage: 'quick [targetDir]',
     description: 'Run the per-file pack checks on changed files; never completes a task',
     options: [
@@ -57,6 +67,54 @@ export const DESIGN_RECORDS: CommandRecord[] = [
     description: 'Scan source files for design-rule violations (default path: src)',
     options: [{ flags: '--profile <id>', help: 'Design profile: nativ, taste-v1 or taste-v2' }, JSON_OPT],
     load: () => gatedLoad('design.check', async () => (await import('../design-check.js')).runDesignCheck as Fn),
+  }),
+];
+
+export const CONTRACT_RECORDS: CommandRecord[] = [
+  record({
+    id: 'contract.diff', path: ['contract', 'diff'], usage: 'diff [targetDir]',
+    description: 'Find API routes and UI components that drifted from .ai/api_contracts.json and ui_specs.md',
+    options: [
+      { flags: '--only <part>', help: 'Check only api or ui' },
+      { flags: '--files <list>', help: 'Comma-separated files: report drift only in these (skips missing routes)' },
+      { flags: '--exit-code', help: 'Exit with code 1 when drift is found (for CI)' },
+      JSON_OPT,
+    ],
+    load: () => gatedLoad('contract.diff', async () => (await import('../contract.js')).runContractDiff as Fn, 0),
+  }),
+];
+
+export const EVIDENCE_RECORDS: CommandRecord[] = [
+  record({
+    id: 'evidence', path: ['evidence'], usage: 'evidence <ids...>',
+    description: 'Print the PR evidence pack for tasks or milestones: criteria, gate runs, scope, drift, '
+      + 'verifier findings and cost (read-only; nativ never pushes)',
+    options: [
+      { flags: '--base <ref>', help: 'Also compare the branch with this ref and flag files no listed task targets' },
+      { flags: '--out <file>', help: 'Write the pack to this file instead of printing it' },
+      { flags: '--json', help: 'Output the pack as JSON' },
+      DIR,
+    ],
+    load: async () => {
+      const { runEvidence } = await import('../evidence.js');
+      return (ids, o) => runEvidence(ids as string[], o as object);
+    },
+  }),
+  record({
+    id: 'risk', path: ['risk'], usage: 'risk <ids...>',
+    description: 'Rank the files of tasks or milestones by risk, riskiest first, with the reasons '
+      + '(contract drift, findings, hooks, scope, sensitive paths, skipped checks)',
+    options: [
+      { flags: '--base <ref>', help: 'Rank the whole branch diff against this ref and flag files no listed task targets' },
+      { flags: '--all', help: 'Also list low-risk files' },
+      { flags: '--limit <n>', help: 'Most files to list', parser: (v: string) => Number(v) },
+      { flags: '--json', help: 'Output the ranking as JSON' },
+      DIR,
+    ],
+    load: async () => {
+      const { runRisk } = await import('../risk.js');
+      return (ids, o) => runRisk(ids as string[], o as object);
+    },
   }),
 ];
 

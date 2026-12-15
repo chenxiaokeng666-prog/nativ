@@ -2,7 +2,7 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { readEvents } from '../core/activity/event-log.js';
-import { addFinding, FINDING_KINDS, FINDING_SEVERITIES } from '../modules/app/index.js';
+import { addFinding, addVerdict, FINDING_KINDS, FINDING_SEVERITIES } from '../modules/app/index.js';
 
 export { FINDING_KINDS, FINDING_SEVERITIES };
 
@@ -44,4 +44,11 @@ export function runFindingList(targetDirArg?: string, options: FindingListOption
     const where = e.data.path ? ` ${e.data.path}` : '';
     console.log(`${e.data.id} ${e.task?.id ?? '-'} ${e.data.severity} ${e.data.kind}${where}`);
   }
+}
+
+export function runVerdict(taskId: string, targetDirArg?: string, options: { result?: string } = {}) {
+  const res = addVerdict({ dir: targetDirArg, taskId, result: options.result });
+  if (!res.ok) return fail(res.reason);
+  const { high, medium, low } = res.data.findings;
+  console.log(`Verdict ${res.data.result} recorded for [${taskId}] (findings: ${high} high, ${medium} medium, ${low} low)`);
 }

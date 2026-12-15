@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { renderPlugin, findStaleFiles, PLUGIN_NAME, PLUGIN_DIR } from '../scripts/sync-plugin.mjs';
+import { renderPlugin, findStaleFiles, PLUGIN_NAME, PLUGIN_DIR, PLUGIN_RELEASE_BRANCH } from '../scripts/sync-plugin.mjs';
 import { buildDesiredConfig, resolveCliInvocation } from '../dist/core/setup-assets.js';
 import { renderRoleSlice } from '../dist/core/setup/directive.js';
 import { PRE_TOOL_USE_MATCHER } from '../dist/core/setup/types.js';
@@ -153,12 +153,16 @@ const frontmatter = (text) => Object.fromEntries((/^---\n([\s\S]*?)\n---/.exec(t
   assert.ok(marketplace.owner?.name, 'owner is required');
   assert.equal(marketplace.plugins.length, 1);
   const entry = marketplace.plugins[0];
-  assert.equal(entry.source, './plugin', 'a relative path from the marketplace root');
+  // The default branch has no bin/ (it is git-ignored), so a relative source would install hooks that cannot start.
+  assert.deepEqual(entry.source, { source: 'git-subdir', url: 'njeybe/nativ', path: PLUGIN_DIR, ref: PLUGIN_RELEASE_BRANCH },
+    'the plugin folder of the release branch, where the built bundle lives');
   assert.ok(exists(`${PLUGIN_DIR}/.claude-plugin/plugin.json`), 'the source directory holds the manifest');
   assert.equal(entry.name, readJson(`${PLUGIN_DIR}/.claude-plugin/plugin.json`).name, 'entry name equals manifest name, or installs by manifest name fail');
   assert.equal(entry.version, pkg.version);
-  assert.ok(!entry.source.includes('..'));
-  console.log('✔ Test 7: the marketplace entry resolves to the plugin and the names agree');
+  assert.ok(!entry.source.path.includes('..'));
+  assert.match(read('.github/workflows/release.yml'), new RegExp(`git push origin ${entry.source.ref}\\b`),
+    'the release job pushes the built plugin to the branch the marketplace reads');
+  console.log('✔ Test 7: the marketplace installs the built plugin from the release branch and the names agree');
 }
 
 // Test 8: packaging

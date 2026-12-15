@@ -2,6 +2,7 @@ import { verifyBatch } from '../core/verifier/task-verifier.js';
 import type { BatchVerificationResult } from '../core/verifier/types.js';
 import { appendDigest, type NewDigestEntry } from '../core/review-digest.js';
 import { isSecretPath } from '../core/enforcement.js';
+import { contractDriftGate } from '../modules/guards/index.js';
 import { CHECK_OVERRIDE_NAMES, isSubagentType } from '../scanner/types.js';
 import { completeWithChain } from '../providers/registry.js';
 import { runTaskAdd } from '../commands/task/task-add.js';
@@ -81,6 +82,27 @@ export interface CheckDeps {
   ) => Promise<string | null>;
   file?: (root: string, finding: Finding) => void;
   digest: (root: string, entry: NewDigestEntry) => void;
+  /** API and UI contract drift on the milestone branch, as messages. */
+  drift?: (cwd: string) => DriftLines;
+}
+
+export interface DriftLines {
+  blocking: string[];
+  warnings: string[];
+}
+
+const NO_DRIFT: DriftLines = { blocking: [], warnings: [] };
+
+/** The whole-project drift gate, missing contract routes included. Never throws. */
+export function milestoneDrift(cwd: string): DriftLines {
+  try {
+    const gate = contractDriftGate(cwd);
+    if (!gate) return NO_DRIFT;
+    const text = (i: { message: string }) => `contract drift: ${i.message}`;
+    return { blocking: gate.blocking.map(text), warnings: gate.warnings.map(text) };
+  } catch {
+    return NO_DRIFT;
+  }
 }
 
 export interface CheckOptions {
@@ -103,10 +125,28 @@ export type CheckOutcome =
   | { status: 'hold'; reason: string; fixRounds: number }
   | { status: 'paused'; resumeAt: number | null; fixRounds: number };
 
-function verifierPrompt(o: CheckOptions): string {
+/**
+ * How to end the report, spelled from the lists parseVerdict enforces so the two cannot drift. nativ
+ * files the findings from this line, so the verifier must not file them again.
+ */
+export function verdictInstruction(): string {
+  const finding = `{"taskId":"<task id>","kind":"${KINDS.join('|')}",`
+    + `"severity":"${SEVERITIES.join('|')}","file":"<optional path>"}`;
+  return [
+    'Report as your guide says, but do not run nativ finding add or nativ verdict: '
+      + 'nativ files the findings from your verdict line.',
+    'Then print one last line, with the JSON on that one line:',
+    `VERDICT {"verdict":"pass|fail","summary":"<at most 120 characters>","findings":[${finding}]}`,
+    'A pass has an empty findings list. Use only the kind and severity values shown.',
+  ].join('\n');
+}
+
+function verifierPrompt(o: CheckOptions, drift: DriftLines): string {
+  const seen = [...drift.blocking, ...drift.warnings];
+  const note = seen.length ? `Contract drift found by nativ:\n${seen.slice(0, 20).join('\n')}\n` : '';
   return `Check milestone ${o.milestoneId}.\n${o.tasksSummary}\n`
-    + `Use git diff ${o.baseRef}..${o.branch}.\n`
-    + 'Report as your guide says. Then print one last line: VERDICT {json}';
+    + `Use git diff ${o.baseRef}..${o.branch}.\n${note}`
+    + verdictInstruction();
 }
 
 /** Findings first (reason finding), then failed checks not already named (regression). */
@@ -179,8 +219,9 @@ export async function checkMilestone(o: CheckOptions, deps: CheckDeps): Promise<
   const unsupported = unsupportedProvider('verifier', o.checkProvider);
   if (unsupported) return { status: 'hold', reason: unsupported, fixRounds: o.fixRounds };
   const batch = await deps.verify(o.root, o.milestoneId);
+  const drift = deps.drift?.(o.cwd) ?? NO_DRIFT;
   const run = await deps.role({
-    role: 'verifier', cwd: o.cwd, prompt: verifierPrompt(o), model: o.checkModel,
+    role: 'verifier', cwd: o.cwd, prompt: verifierPrompt(o, drift), model: o.checkModel,
     provider: o.checkProvider,
   });
   if (run.status === 'failed' && run.config) {
@@ -188,7 +229,7 @@ export async function checkMilestone(o: CheckOptions, deps: CheckDeps): Promise<
   }
   if (run.status === 'limited') return { status: 'paused', resumeAt: run.resumeAt, fixRounds: o.fixRounds };
   const verdict = run.status === 'done' ? parseVerdict(run.text) : unreadable();
-  if (batch.failed === 0 && verdict.verdict === 'pass') {
+  if (batch.failed === 0 && verdict.verdict === 'pass' && drift.blocking.length === 0) {
     return { status: 'pass', summary: verdict.summary, fixRounds: o.fixRounds };
   }
   if (o.fixRounds >= (o.maxFixRounds ?? 1)) {
@@ -199,7 +240,7 @@ export async function checkMilestone(o: CheckOptions, deps: CheckDeps): Promise<
     .map((t) => t.taskId);
   for (const f of verdict.findings) deps.file?.(o.root, f);
   const { added, skipped } = await fixRound(
-    o, deps, batchFailures(batch), verdict, failedIds,
+    o, deps, [...batchFailures(batch), ...drift.blocking], verdict, failedIds,
   );
   if (!added.length) return { status: 'hold', reason: 'check_failed', fixRounds: rounds };
   return { status: 'fixing', added, skipped, fixRounds: rounds };
@@ -223,5 +264,6 @@ export function defaultCheckDeps(root: string, fixModel?: string): CheckDeps {
       return added ? added.task.id : null;
     },
     digest: (dir, entry) => { appendDigest(dir, entry); },
+    drift: milestoneDrift,
   };
 }

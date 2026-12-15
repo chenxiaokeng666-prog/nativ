@@ -2,9 +2,10 @@ import {
   LEGACY_DIRS, callerOf, resolveState, resolveStateHome, statePath,
 } from '../modules/state/index.js';
 import {
-  REFUSAL, credentialStoreKey, delegationReasonAt, mintGrant, pmVerbInCompound, pmVerbOf, type KeyProvider,
+  REFUSAL, agentModelAlias, credentialStoreKey, delegationReasonAt, mintGrant, pmVerbInCompound, pmVerbOf,
+  spawnModelAt, type KeyProvider,
 } from '../modules/guards/index.js';
-import { resolveWorkerModel } from '../modules/settings/index.js';
+import { resolveRole, resolveWorkerModel, type SettingsRole } from '../modules/settings/index.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,7 +34,7 @@ import { credentialReadReason } from '../core/credential-read-guard.js';
 import { isWorkerRole, shellEditReason } from '../core/shell-edit-guard.js';
 import { recordRoleViolation }from '../core/telemetry.js';
 import {
-  detectDialect, formatHookAnswer, isDialect, isReadTool, normalizeHookInput, readTargets,
+  detectDialect, formatHookAnswer, hookExitCode, isCursorPayload, isDialect, isReadTool, normalizeHookInput, readTargets,
   type HookAnswer, type HookDialect, type NormalizedHookInput,
 } from '../core/hooks/dialect.js';
 import { rawDenyReason, staticGuard, type StaticVerdict } from '../modules/state/index.js';
@@ -102,8 +103,9 @@ function toClaudeShape(n: NormalizedHookInput, fallbackCwd: string): Raw {
 
 /**
  * `nativ hook check`: the PreToolUse hook entry point. Reads the CLI's JSON from stdin and prints the
- * hook decision in that CLI's format. It always exits 0 and fails open: a broken payload, unreadable state
- * or a bug here must never stop an agent's tool call. Only `block` mode denies, and only on a real violation.
+ * hook decision in that CLI's format. It exits 0, or 2 on a Cursor or OpenCode deny (both read 2 as "block"). It fails
+ * open: a broken payload, unreadable state or a bug here must never stop an agent's tool call. Only `block` mode
+ * denies, and only on a real violation.
  */
 export async function runHookCheck(targetDirArg?: string, options: HookCheckOptions = {}): Promise<void> {
   const write = options.output ?? ((text: string) => process.stdout.write(text));
@@ -118,7 +120,7 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
       process.stderr.write('nativ hook check: stdin was not JSON; allowing.\n');
       return;
     }
-    const dialect = options.cli && isDialect(options.cli) ? options.cli : detectDialect(parsed);
+    const dialect = pickDialect(options.cli, parsed);
     const normalized = normalizeHookInput(dialect, withEvent(dialect, parsed));
     if (!normalized || normalized.event === 'post-tool') return;
     const fallbackCwd = targetDirArg ? path.resolve(targetDirArg) : process.env.CLAUDE_PROJECT_DIR || process.cwd();
@@ -127,9 +129,23 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
       ?? await decide(shaped, dialect, fallbackCwd, options);
     const line = formatHookAnswer(dialect, answer);
     if (line) write(line);
+    const code = hookExitCode(dialect, answer);
+    if (code) {
+      if (answer.kind === 'deny' || answer.kind === 'ask') process.stderr.write(`${answer.reason}\n`);
+      process.exitCode = code;
+    }
   } catch (err) {
     process.stderr.write(`nativ hook check: ${err instanceof Error ? err.message : String(err)}; allowing.\n`);
   }
+}
+
+/**
+ * The payload's dialect. A Cursor payload is Cursor's whatever --cli says, because Cursor also runs
+ * the Claude hooks in .claude/settings.json (installed with --cli claude) and sends them its own shape.
+ */
+export function pickDialect(cli: string | undefined, payload: unknown): HookDialect {
+  if (isCursorPayload(payload)) return 'cursor';
+  return cli && isDialect(cli) ? cli : detectDialect(payload);
 }
 
 const COMPOUND_REFUSAL = 'A PM-only nativ command must run on its own, not chained with other commands; the PM should run it alone.';
@@ -166,7 +182,7 @@ async function decide(
   if (verdict?.kind === 'deny' || verdict?.kind === 'ask') return verdict;
   const outside = outsideProjectAnswer(payload, fallbackCwd);
   if (outside) return outside;
-  const rest = await decideRest(payload, fallbackCwd, options);
+  const rest = await decideRest(payload, dialect, fallbackCwd, options);
   // A static allow only stands when no later rule has something to say.
   if (rest.kind === 'allow' && verdict?.kind === 'allow') return verdict;
   return rest;
@@ -269,7 +285,12 @@ const formatDenyJson = (reason: string): object => ({
   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
 });
 
-async function decideRest(payload: Raw, fallbackCwd: string, options: HookCheckOptions): Promise<HookAnswer> {
+async function decideRest(
+  payload: Raw,
+  dialect: HookDialect,
+  fallbackCwd: string,
+  options: HookCheckOptions,
+): Promise<HookAnswer> {
   const early = stopReason(payload, fallbackCwd) ?? webReason(payload, fallbackCwd)
     ?? secretReason(payload, fallbackCwd) ?? readSecretReason(payload, fallbackCwd, options)
     ?? stateShellReason(payload, fallbackCwd, options);
@@ -283,8 +304,34 @@ async function decideRest(payload: Raw, fallbackCwd: string, options: HookCheckO
   const shellEdit = shellEditAnswer(payload, fallbackCwd, options);
   if (shellEdit) return shellEdit;
   const scope = await scopeAnswer(payload, fallbackCwd, options);
-  emitSpawnEvent(payload, fallbackCwd);
-  return scope;
+  const rewrite = scope.kind === 'allow' ? modelRewrite(payload, dialect, fallbackCwd, options) : null;
+  emitSpawnEvent(rewrite?.kind === 'rewrite' ? { ...payload, tool_input: rewrite.input } : payload, fallbackCwd);
+  return rewrite ?? scope;
+}
+
+/**
+ * Claude Code takes a hook's changed input, so a nativ role spawned without a model runs on the model its
+ * role is set to, instead of inheriting the main session's. Other CLIs and an explicit model are left alone.
+ */
+function modelRewrite(
+  payload: Raw,
+  dialect: HookDialect,
+  fallbackCwd: string,
+  options: HookCheckOptions,
+): HookAnswer | null {
+  if (dialect !== 'claude' || (payload.tool_name !== 'Agent' && payload.tool_name !== 'Task')) return null;
+  const input = asRaw(payload.tool_input);
+  if (typeof input.model === 'string' && input.model.trim()) return null;
+  const root = rootOf(payload, fallbackCwd);
+  if ((options.mode ?? loadEnforcementMode(root)) === 'off') return null;
+  const alias = agentModelAlias(spawnModelAt(root, {
+    toolInput: input,
+    modelOf: (task) => resolveWorkerModel(root, task),
+    roleModelOf: (role) => resolveRole(root, role as SettingsRole).model,
+  }));
+  if (!alias) return null;
+  const reason = `nativ runs this agent on ${alias}, the model set for its role.`;
+  return { kind: 'rewrite', input: { ...input, model: alias }, reason };
 }
 
 // A spawn must name its task by id; free-form briefs are refused.

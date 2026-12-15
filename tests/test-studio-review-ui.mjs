@@ -11,7 +11,7 @@ console.log('--- Studio Review page: groups, bulk approval, decide and keyless v
 
 assert.equal(reviewPage.id, 'review');
 const ids = pages.map((p) => p.id);
-assert.equal(ids.indexOf('review'), ids.indexOf('activity') + 1);
+assert.equal(ids.indexOf('review'), ids.indexOf('home') + 1, 'Review sits right after Home');
 assert.ok(!reviewScript.includes('`') && !reviewScript.includes('${'));
 
 const entry = (id, extra = {}) => ({

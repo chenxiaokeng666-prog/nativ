@@ -9,5 +9,10 @@ const credential = { id: 'esc-2', taskId: 'task-240', status: 'pending_review', 
 
 export default {
   '/api/pipeline/escalations': { ok: true, escalations: [drop, credential] },
-  '/api/pipeline/learnings': { ok: true, learnings: base['/api/pipeline/learnings'].learnings.slice(0, 2) }
+  '/api/pipeline/learnings': { ok: true, learnings: base['/api/pipeline/learnings'].learnings.slice(0, 2) },
+  // The canvas has no code group: an empty ranking keeps it hidden.
+  '/api/pipeline/risk': {
+    version: 1, ids: [], base: null, tasks: [], summary: { high: 0, medium: 0, low: 0 }, files: [], note: null,
+    generatedAt: '2026-09-30T12:00:00.000Z',
+  }
 };
