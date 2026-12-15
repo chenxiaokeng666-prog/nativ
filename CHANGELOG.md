@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- The Claude Code plugin installs over HTTPS. The 3.2.0 marketplace entry named the repository in its short form, which Claude Code clones over SSH, so installing or updating the plugin failed for anyone without SSH access to GitHub
+
 ## 3.2.0 - 2026-12-15
 
 ### Features

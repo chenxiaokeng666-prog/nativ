@@ -9,7 +9,7 @@
       "name": "nativ",
       "source": {
         "source": "git-subdir",
-        "url": "njeybe/nativ",
+        "url": "https://github.com/njeybe/nativ.git",
         "path": "plugin",
         "ref": "plugin-release"
       },

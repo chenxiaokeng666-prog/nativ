@@ -35,11 +35,14 @@ export const PLUGIN_RELEASE_BRANCH = 'plugin-release';
 
 const AGENT_FILES = ['architect.md', 'worker.md', 'verifier.md', 'explorer.md', 'researcher.md', 'documenter.md'];
 
-/** The marketplace entry's source: the plugin folder of the release branch, from package.json's repository. */
+/**
+ * The marketplace entry's source: the plugin folder of the release branch, from package.json's repository.
+ * A full HTTPS URL, because Claude Code clones an owner/repo shorthand over SSH, which fails without SSH keys.
+ */
 export function pluginSource(pkg) {
   const repo = /github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?$/.exec(pkg.repository?.url ?? '')?.[1];
   if (!repo) throw new Error('package.json repository.url must name the GitHub repository');
-  return { source: 'git-subdir', url: repo, path: PLUGIN_DIR, ref: PLUGIN_RELEASE_BRANCH };
+  return { source: 'git-subdir', url: `https://github.com/${repo}.git`, path: PLUGIN_DIR, ref: PLUGIN_RELEASE_BRANCH };
 }
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n';
