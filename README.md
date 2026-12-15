@@ -29,7 +29,7 @@ You stay the product owner. Agents handle the routine work and the routine decis
 
 | | |
 | :--- | :--- |
-| **Agents stay in scope** | An agent may change only the files its task names. Anything else is flagged, or blocked if you choose. |
+| **Agents stay in scope** | An agent may change only the files its task names. Anything else is blocked, or only flagged in `warn` mode. |
 | **Code follows your design** | `nativ contract diff` finds routes and screens that drifted from the contracts. |
 | **"Done" means done** | A task completes only after nativ runs its checks itself. An agent cannot just say they passed. |
 | **A second opinion** | A separate verifier agent reviews the work against the contracts, and it cannot edit anything. |
@@ -182,7 +182,7 @@ Keep rule files for other tools too, such as Cursor rules or Copilot instruction
 ## Choose how strict
 
 - **Profiles** set the overall pace: `prototype` for spikes and hackathons, `solo` for everyday work (the default) and `enterprise` for strict review. Switch with `nativ profile solo`.
-- **Enforcement** decides what happens when an agent steps outside its task. `warn` (the default) lets the change through and tells the agent why, `block` stops it, and `off` turns the check off. Start with `warn`, look at what it reports, then move to `block`. The setting is `enforcement` in `.nativ/config.json`.
+- **Enforcement** decides what happens when an agent steps outside its task. `block` (the default) stops the change and tells the agent why. `warn` lets it through with the reason, as the `prototype` profile does. The check cannot be switched off: a stored `off` reads as `warn`. The setting is `enforcement` in `.nativ/config.json`.
 - **Parts** let you switch off what you do not use, such as the database tools or Studio: `nativ parts off db`.
 
 ## Models

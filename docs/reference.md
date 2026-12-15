@@ -247,7 +247,7 @@ nativ setup [targetDir] [options]
 | :--- | :--- |
 | `--project-files` | Write the Claude Code project files the plugin would otherwise deliver |
 | `--command <cli>` | How Claude Code should start nativ, e.g. `"npx -y @njeybe/nativ"` (default: `nativ` when installed globally). Used with `--project-files` |
-| `--enforcement <mode>` | `warn` (default), `block` or `off` |
+| `--enforcement <mode>` | `block` (default) or `warn`; a stored `off` reads as `warn` |
 | `--dry-run` | Show what would change without writing |
 | `-f, --force` | Also replace agent and directive files you edited |
 | `--json` | Output the result as JSON |
@@ -424,7 +424,7 @@ nativ installs hooks for six agent CLIs. Claude Code gets them from the plugin, 
 
 The same rules run on every CLI, in the same order: the scope check (writes outside the active task's target files, and into `.ai/`, `.nativ/` and secret files), the stop flag, the web guard, the credential guard and the helper-model guard. A worker's spawn of a helper on another model is denied in `block` mode and only logged otherwise. A payload nativ cannot read fails open: the call is allowed and the reason goes to stderr.
 
-In Claude Code, when the project manager starts a nativ agent without a model, the hook sets the one its role is configured with (`roles.<role>.model`, as the Agent tool's `opus`, `sonnet`, `haiku` or `fable` alias), so the agent does not inherit the main session's model. A model the project manager does pass must match that role's, by id or by alias. Other CLIs and enforcement `off` are left as they are.
+In Claude Code, when the project manager starts a nativ agent without a model, the hook sets the one its role is configured with (`roles.<role>.model`, as the Agent tool's `opus`, `sonnet`, `haiku` or `fable` alias), so the agent does not inherit the main session's model. A model the project manager does pass must match that role's, by id or by alias. Other CLIs are left as they are.
 
 The permission deny list is different. nativ writes it only to Claude Code's settings. It blocks the human-only commands such as `task unlock`, `plan approve` and `db sync`, and secret-store reads. Other CLIs get the hook rules, not that list.
 
@@ -1395,7 +1395,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | :--- | :--- | :--- |
 | `profile` | `solo` | Active ceremony profile: `prototype`, `solo` or `enterprise`. See [`nativ profile`](#nativ-profile) |
 | `parts` | every part on | The optional parts that are on. A missing key means all are on. See [`nativ parts`](#nativ-parts) |
-| `enforcement` | `warn` | Role enforcement mode: `warn`, `block` or `off`. See [Guardrails](#guardrails) |
+| `enforcement` | `block` (`warn` in the `prototype` profile) | Role enforcement mode: `block` or `warn`. A stored `off` reads as `warn`: the check cannot be switched off. See [Guardrails](#guardrails) |
 | `verifyPhases` | none | Checks run before every task's own command. See [Verification](#verification) |
 | `codeStyle.mode` | `warn` | `warn`, `block` or `off` for the line-length and comment check |
 | `codeStyle.maxLineLength` | `120` | Longest allowed line |
@@ -1449,11 +1449,11 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 
 | Mode | Behaviour |
 | :--- | :--- |
-| `warn` (default) | The write goes through, the agent is told why, and the violation is logged to `.ai/telemetry.json` |
-| `block` | The write is denied with the reason |
-| `off` | No checks |
+| `block` (default) | The write is denied with the reason |
+| `warn` | The write goes through, the agent is told why, and the violation is logged to `.ai/telemetry.json` |
+| `off` | Read as `warn`: the check cannot be switched off |
 
-Start in `warn`, look at the log, then switch to `block`. Limits: the scope rules watch file-editing tools, not shell commands (`sed -i` can still write a file), and the hook fails open, so a broken payload never stops your work.
+The `prototype` profile uses `warn`; the others use `block`. Limits: a worker's shell commands that edit tracked files, such as `sed -i`, are checked too, but a shell can write files in ways no check recognises, and the hook fails open, so a broken payload never stops your work.
 
 Two role rules hold in every mode, for Claude Code agents: a researcher's writes are denied (`role_scope`), and a documenter's writes outside doc paths are denied (`role_scope`). Only the architect may run `nativ plan edit` and `nativ escalation resolve`; the hook denies both to other agents. The hook sees a role only when the agent reports one, so this covers Claude Code agents only.
 

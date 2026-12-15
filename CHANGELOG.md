@@ -11,6 +11,7 @@
 
 - The Claude Code plugin installs over HTTPS. The 3.2.0 marketplace entry named the repository in its short form, which Claude Code clones over SSH, so installing or updating the plugin failed for anyone without SSH access to GitHub
 - `nativ doctor` recognises the Claude Code plugin's MCP server (`plugin:nativ:nativ`), so a plugin install no longer reports a missing nativ MCP server, and a folder Claude Code does not trust yet reads as a setup step instead of a failure
+- The README and reference now match how enforcement works: `block` is the default (`warn` in the `prototype` profile), a stored `off` reads as `warn` because the check cannot be switched off, and workers' shell edits of tracked files are checked too. They used to say `warn` was the default and that `off` turned the check off
 
 ### Changed
 
