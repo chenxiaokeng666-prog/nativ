@@ -94,7 +94,7 @@ assert.deepEqual(shared, ['/.nativ/*.local.json', '/.nativ/logs/', '/.nativ/*.lo
 // activity hooks: old two-event shape, five-event shape, async flag and changed matchers
 const hookKeys = (h) => Object.keys(h);
 assert.deepEqual(hookKeys(generated.hooks).sort(),
-  ['PostToolUse', 'PreToolUse', 'SessionStart', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit']);
+  ['PostToolUse', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit']);
 const oldShape = {
   ...generated,
   hooks: {

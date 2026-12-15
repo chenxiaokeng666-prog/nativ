@@ -4,7 +4,8 @@ import { resolveMainRoot } from '../core/root-resolver.js';
 import { refuseHeadless } from '../core/human-gate.js';
 import { resolvePerson } from '../core/identity.js';
 import { reviewProposals, readDigest } from '../modules/app/index.js';
-import { runReviews, type ReviewOutcome } from '../core/review/review-run.js';
+import { autoReviewEnabled, runAutoReview, runReviews, type ReviewOutcome } from '../core/review/review-run.js';
+import { queueOwnsLoop } from '../modules/execution/index.js';
 import { undoDigestEntry } from '../core/review/undo.js';
 import { markSeen, type DigestEntry } from '../core/review-digest.js';
 
@@ -41,6 +42,16 @@ export async function runReview(ids: string[], dir?: string, options: ReviewCliO
   }
   if (!outcomes.length) console.log(pc.dim('  Nothing to review.'));
   for (const o of outcomes) console.log(outcomeLine(o));
+}
+
+/**
+ * `nativ review --auto`: the background run a hooked proposal starts, as Studio does on its own. It prints
+ * nothing, and stays out when review.auto is false or the queue runs the loop (the queue reviews itself).
+ */
+export async function runReviewAuto(dir?: string): Promise<void> {
+  const r = root(dir);
+  if (!autoReviewEnabled(r) || queueOwnsLoop(r)) return;
+  await runAutoReview(r);
 }
 
 function entryLine(e: DigestEntry): string {

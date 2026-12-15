@@ -142,11 +142,14 @@ export const REVIEW_RECORDS: CommandRecord[] = [
       { flags: '--max <n>', help: 'Most proposals to review in one run' },
       { flags: '--dry-run', help: 'Show what would be reviewed' },
       { flags: '--json', help: 'Print outcomes as JSON' },
+      { flags: '--auto', help: 'The quiet background run a proposal starts: waits a moment and for a running review' },
       DIR,
     ],
     load: () => gatedLoad('review', async () => {
-      const { runReview } = await reviewMod();
-      return (ids, o) => runReview(ids as string[], (o as any).dir, o as object);
+      const { runReview, runReviewAuto } = await reviewMod();
+      return (ids, o) => ((o as any).auto
+        ? runReviewAuto((o as any).dir)
+        : runReview(ids as string[], (o as any).dir, o as object));
     }),
   }),
 ];

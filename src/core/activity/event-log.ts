@@ -199,3 +199,29 @@ export function readEvents(root: string, cursor?: string | null): ReadResult {
   });
   return { events, cursor: next };
 }
+
+/**
+ * The time of the latest hook event from each CLI, newest parts first. It stops as soon as every wanted CLI is
+ * found, so a doctor run reads only recent lines; events recorded before hooks named their CLI are skipped.
+ */
+export function lastHookRuns(root: string, wanted: readonly string[]): Record<string, string> {
+  const dir = eventsDir(root);
+  const found: Record<string, string> = {};
+  for (const name of listSegments(dir).reverse()) {
+    let text: string;
+    try {
+      text = fs.readFileSync(path.join(dir, name), 'utf8');
+    } catch {
+      continue;
+    }
+    const lines = text.split('\n');
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i].includes('"src":"hook"') || !lines[i].includes('"cli":"')) continue;
+      const ev = parseLine(lines[i]);
+      if (!ev || ev.src !== 'hook' || !ev.cli || found[ev.cli]) continue;
+      found[ev.cli] = ev.at;
+      if (wanted.every((cli) => found[cli])) return found;
+    }
+  }
+  return found;
+}

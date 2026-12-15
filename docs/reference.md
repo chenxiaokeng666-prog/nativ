@@ -247,7 +247,7 @@ nativ setup [targetDir] [options]
 | :--- | :--- |
 | `--project-files` | Write the Claude Code project files the plugin would otherwise deliver |
 | `--command <cli>` | How Claude Code should start nativ, e.g. `"npx -y @njeybe/nativ"` (default: `nativ` when installed globally). Used with `--project-files` |
-| `--enforcement <mode>` | `warn` (default), `block` or `off` |
+| `--enforcement <mode>` | `block` (default) or `warn`; a stored `off` reads as `warn` |
 | `--dry-run` | Show what would change without writing |
 | `-f, --force` | Also replace agent and directive files you edited |
 | `--json` | Output the result as JSON |
@@ -400,6 +400,7 @@ nativ hook check [--cli <name>]           # PreToolUse hook (reads the tool call
 nativ hook context [--cli <name>]         # SessionStart hook (prints orientation)
 nativ hook event [--cli <name>]           # activity hook (records agent activity, prints nothing)
 nativ hook inbox [--cli <name>]           # prints owner messages waiting for the agent
+nativ hook stop [--cli <name>]            # Stop and SubagentStop hook: sends an agent back once (Claude Code)
 ```
 
 `--cli` names the calling CLI: `claude`, `gemini`, `codex` or `antigravity`. Without it, the CLI is read from the payload. `init` and `update` wire these hooks into each CLI's settings, so you do not run them by hand. Claude Code's PostToolUse, SubagentStart and SubagentStop hooks call `event` in the background (`async`), so agents do not wait for them. PreToolUse also matches `Agent` and `Task` to record subagent spawns. Studio-dispatched runs are recorded by the Studio itself. The hooks call the `nativ` on your PATH: after upgrading, run `nativ update` (or `nativ setup`) in each project so its settings gain the new hooks.
@@ -412,7 +413,7 @@ nativ installs hooks for six agent CLIs. Claude Code gets them from the plugin, 
 
 | CLI | Settings file | Hooks nativ registers |
 | :--- | :--- | :--- |
-| Claude Code | `.claude/settings.json` | Scope check before tool calls; orientation at session start; inbox on prompt submit and after each tool call; activity after each tool call and on subagent start and stop |
+| Claude Code | `.claude/settings.json` | Scope check before tool calls; orientation at session start; inbox on prompt submit and after each tool call; activity after each tool call and on subagent start and stop; a stop check when the main session ends a turn and when a sub-agent ends |
 | Gemini CLI | `.gemini/settings.json` | Scope check before tool calls; orientation at session start; inbox before each agent turn and after each tool call; activity after each tool call and after each agent turn |
 | Codex CLI | `.codex/hooks.json` | Scope check before tool calls; orientation at session start; inbox on prompt submit and after each tool call; activity after each tool call and on stop |
 | Antigravity | `.agents/hooks.json` | Orientation at session start; scope check before tool calls; activity after each tool call; inbox before each model call; inbox and activity on stop |
@@ -423,7 +424,7 @@ nativ installs hooks for six agent CLIs. Claude Code gets them from the plugin, 
 
 The same rules run on every CLI, in the same order: the scope check (writes outside the active task's target files, and into `.ai/`, `.nativ/` and secret files), the stop flag, the web guard, the credential guard and the helper-model guard. A worker's spawn of a helper on another model is denied in `block` mode and only logged otherwise. A payload nativ cannot read fails open: the call is allowed and the reason goes to stderr.
 
-In Claude Code, when the project manager starts a nativ agent without a model, the hook sets the one its role is configured with (`roles.<role>.model`, as the Agent tool's `opus`, `sonnet`, `haiku` or `fable` alias), so the agent does not inherit the main session's model. A model the project manager does pass must match that role's, by id or by alias. Other CLIs and enforcement `off` are left as they are.
+In Claude Code, when the project manager starts a nativ agent without a model, the hook sets the one its role is configured with (`roles.<role>.model`, as the Agent tool's `opus`, `sonnet`, `haiku` or `fable` alias), so the agent does not inherit the main session's model. A model the project manager does pass must match that role's, by id or by alias. Other CLIs are left as they are.
 
 The permission deny list is different. nativ writes it only to Claude Code's settings. It blocks the human-only commands such as `task unlock`, `plan approve` and `db sync`, and secret-store reads. Other CLIs get the hook rules, not that list.
 
@@ -437,6 +438,8 @@ nativ changes only its own entries in each file, and other hooks and settings st
 - **Antigravity:** nativ writes its hooks switched on. `nativ doctor` lists no trust step for it.
 - **OpenCode:** no step. OpenCode has no hook config file, so nativ writes a small plugin that passes each tool call to `nativ hook check` and `nativ hook event`. It uses OpenCode's 1.x plugin API (`tool.execute.before`), which plugins built for OpenCode 2 do not share. OpenCode reads `AGENTS.md` itself, so it needs no orientation hook; it gets no owner inbox. A plugin file nativ did not write is never overwritten.
 - **Cursor:** no step. Cursor also runs the hooks in `.claude/settings.json` (its third-party imports setting, on by default). nativ recognises a Cursor payload whichever file called it and answers in Cursor's format, with exit code 2 on a deny. Activity is recorded only from Cursor's own hook file, so a project with both files logs each call once. Warp's agent reads the same hook file behind a feature flag (`warp agent run`); nativ has not tested it there.
+
+**Stop checks (Claude Code).** When an agent is about to stop with nativ work still open, the stop hook sends it back once with what to do. A sub-agent that started a task and leaves it in progress is told to complete, block or escalate it, or to ask the project manager, unless it is waiting on its own question. The main session, as project manager, is sent back when a worker waits for its answer, and once for each milestone finished in the last day that is not yet checked and archived. An agent is never sent back twice in a row. Sessions the queue or Studio started are left to their runner, and no milestone reminder comes while the queue holds its lock.
 
 **Owner inbox.** Messages from the owner to an agent are delivered between steps, so a running agent picks them up without a restart. Each message is delivered once.
 
@@ -897,7 +900,8 @@ nativ digest seen <id|all>     # you only, interactive terminal
 - **The digest.** Every applied decision lands in `.ai/review_digest.json`: what changed, who decided, the reason and a short note. Read it with `nativ digest`, or on the Studio Review page, where unread entries are marked. Entries older than 90 days are removed.
 - **Undo.** You can undo any entry for 30 days with `nativ digest undo <id>`. It restores the record to waiting, held for you, so no agent decides it again. An undo is refused with one sentence when the work has moved on, for example when a task is already in progress or done. Agents cannot undo or mark entries seen.
 - **Still yours.** Releasing a task blocked after three failed checks, dropping a task, a destructive database change, a credential, and anything an agent cannot classify. Also `learn approve` and `reject`, `plan approve` and `reject`, and `style decide` as owner overrides.
-- **Studio.** The Review page shows the queue and the digest. Reviews start on their own a few seconds after a proposal is filed, unless `review.auto` is `false` in `.nativ/config.json`. With it off, run `nativ review` yourself.
+- **Reviews start on their own.** A few seconds after an agent files a proposal through a hooked CLI (Claude Code, Codex, Gemini, Cursor, OpenCode or Antigravity), a background `nativ review --auto` reviews what is waiting, with or without Studio open. It waits for a review already running rather than skip, and stays out while the queue runs the loop, which reviews on its own. Studio also starts reviews when a proposal file changes. `review.auto: false` in `.nativ/config.json` turns both off; then run `nativ review` yourself.
+- **Studio.** The Review page shows the queue and the digest.
 - **Models.** Reviews use the model set in `roles.<role>` in `.nativ/config.json`. The old `review.models` key is ignored, and `nativ doctor` names its replacement.
 
 The limits, plainly: the separation is enforced in nativ's code: the decider is started by nativ, nothing accepts a verdict from a caller, and the rules run before any model. It is convention where a process on your own account can bypass nativ: it can import nativ or edit `.ai/` directly (the hook flags this for Claude Code agents), and a fake `claude` on your `PATH` could answer reviews. A proposal's text can also try to sway a decider; the rules and the digest with undo are the protection, not the model's judgement alone.
@@ -1392,7 +1396,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | :--- | :--- | :--- |
 | `profile` | `solo` | Active ceremony profile: `prototype`, `solo` or `enterprise`. See [`nativ profile`](#nativ-profile) |
 | `parts` | every part on | The optional parts that are on. A missing key means all are on. See [`nativ parts`](#nativ-parts) |
-| `enforcement` | `warn` | Role enforcement mode: `warn`, `block` or `off`. See [Guardrails](#guardrails) |
+| `enforcement` | `block` (`warn` in the `prototype` profile) | Role enforcement mode: `block` or `warn`. A stored `off` reads as `warn`: the check cannot be switched off. See [Guardrails](#guardrails) |
 | `verifyPhases` | none | Checks run before every task's own command. See [Verification](#verification) |
 | `codeStyle.mode` | `warn` | `warn`, `block` or `off` for the line-length and comment check |
 | `codeStyle.maxLineLength` | `120` | Longest allowed line |
@@ -1446,11 +1450,11 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 
 | Mode | Behaviour |
 | :--- | :--- |
-| `warn` (default) | The write goes through, the agent is told why, and the violation is logged to `.ai/telemetry.json` |
-| `block` | The write is denied with the reason |
-| `off` | No checks |
+| `block` (default) | The write is denied with the reason |
+| `warn` | The write goes through, the agent is told why, and the violation is logged to `.ai/telemetry.json` |
+| `off` | Read as `warn`: the check cannot be switched off |
 
-Start in `warn`, look at the log, then switch to `block`. Limits: the scope rules watch file-editing tools, not shell commands (`sed -i` can still write a file), and the hook fails open, so a broken payload never stops your work.
+The `prototype` profile uses `warn`; the others use `block`. Limits: a worker's shell commands that edit tracked files, such as `sed -i`, are checked too, but a shell can write files in ways no check recognises, and the hook fails open, so a broken payload never stops your work.
 
 Two role rules hold in every mode, for Claude Code agents: a researcher's writes are denied (`role_scope`), and a documenter's writes outside doc paths are denied (`role_scope`). Only the architect may run `nativ plan edit` and `nativ escalation resolve`; the hook denies both to other agents. The hook sees a role only when the agent reports one, so this covers Claude Code agents only.
 

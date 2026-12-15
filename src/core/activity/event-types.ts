@@ -195,6 +195,8 @@ interface EventBase {
   src: EventSource;
   lane: EventLane;
   task?: EventTaskRef;
+  /** The agent CLI whose hook recorded the event (claude, codex, ...); hook events only. */
+  cli?: string;
 }
 
 export type ActivityEvent =

@@ -27,7 +27,7 @@ const NODE_SUITES = [
   'answer-source', 'decide-pm', 'decide-fields', 'decide-gates','doctor-enforcement',
   'delegation-guard', 'hook-model-inject', 'contract-drift', 'evidence-pack', 'verifier-verdict', 'file-claims', 'cursor-hooks', 'opencode-hooks', 'instruction-drift', 'risk-ranking',
   'telemetry-engine', 'read-output-size', 'benchmark-suite', 'identity', 'activity-spawn-event',
-  'event-log', 'activity-normalize', 'hook-event', 'activity-hooks-setup', 'activity-gate-events',
+  'event-log', 'activity-normalize', 'hook-event', 'hook-inbox-fast-path', 'hook-heartbeat', 'stop-guard', 'hook-stop', 'auto-review', 'activity-hooks-setup', 'activity-gate-events',
   'activity-bridge', 'activity-lanes', 'activity-git-changes', 'watch-render', 'activity-feed',
   'providers', 'tier1-liaison', 'enforcement', 'enforcement-default', 'setup-doctor', 'update', 'validate', 'plugin-manifest', 'code-shape',
   'model-routing', 'notify', 'token-budget', 'transcript', 'v2-e2e',

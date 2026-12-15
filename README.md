@@ -29,7 +29,7 @@ You stay the product owner. Agents handle the routine work and the routine decis
 
 | | |
 | :--- | :--- |
-| **Agents stay in scope** | An agent may change only the files its task names. Anything else is flagged, or blocked if you choose. |
+| **Agents stay in scope** | An agent may change only the files its task names. Anything else is blocked, or only flagged in `warn` mode. |
 | **Code follows your design** | `nativ contract diff` finds routes and screens that drifted from the contracts. |
 | **"Done" means done** | A task completes only after nativ runs its checks itself. An agent cannot just say they passed. |
 | **A second opinion** | A separate verifier agent reviews the work against the contracts, and it cannot edit anything. |
@@ -144,7 +144,7 @@ Each role can run on a different model, or a different AI company. See [Models](
 2. **Design.** The architect writes the contracts and waits for your yes.
 3. **Plan.** The architect adds tasks, each with its files, its checks and a "done when" list.
 4. **Build.** The project manager gives each task to a worker, with only the context that task needs.
-5. **Check.** When a worker finishes, nativ runs the task's checks before it marks the task done.
+5. **Check.** When a worker finishes, nativ runs the task's checks before it marks the task done. A worker that tries to stop with its task unfinished is sent back to finish it or say why it cannot.
 6. **Review.** The verifier checks the finished milestone against the contracts.
 7. **Learn.** Agents propose lessons. Another agent reviews them, and you can undo any decision for 30 days.
 8. **Tidy up.** `nativ milestone archive` folds a finished milestone into one line, so the next session starts small and cheap.
@@ -155,7 +155,7 @@ nativ adds its checks to each AI tool it finds, and the same rules run in all of
 
 | Tool | How nativ connects |
 | :--- | :--- |
-| **Claude Code** | The plugin: checks before each change, the role agents, the MCP tools and the project manager's playbook |
+| **Claude Code** | The plugin: checks before each change, a check when an agent stops with work still open, the role agents, the MCP tools and the project manager's playbook |
 | **Codex CLI** | Hooks: checks before each change, a briefing at the start and your messages between steps |
 | **Gemini CLI** | The same hooks. Gemini documents no setting that turns hooks on, so nativ cannot confirm they run |
 | **Cursor** | Hooks: checks before each change and before each file read, a briefing and your messages |
@@ -182,7 +182,7 @@ Keep rule files for other tools too, such as Cursor rules or Copilot instruction
 ## Choose how strict
 
 - **Profiles** set the overall pace: `prototype` for spikes and hackathons, `solo` for everyday work (the default) and `enterprise` for strict review. Switch with `nativ profile solo`.
-- **Enforcement** decides what happens when an agent steps outside its task. `warn` (the default) lets the change through and tells the agent why, `block` stops it, and `off` turns the check off. Start with `warn`, look at what it reports, then move to `block`. The setting is `enforcement` in `.nativ/config.json`.
+- **Enforcement** decides what happens when an agent steps outside its task. `block` (the default) stops the change and tells the agent why. `warn` lets it through with the reason, as the `prototype` profile does. The check cannot be switched off: a stored `off` reads as `warn`. The setting is `enforcement` in `.nativ/config.json`.
 - **Parts** let you switch off what you do not use, such as the database tools or Studio: `nativ parts off db`.
 
 ## Models

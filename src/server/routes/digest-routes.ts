@@ -1,8 +1,8 @@
-import fs from 'node:fs';
-import { resolveState, statePath } from '../../modules/state/index.js';
 import path from 'node:path';
 import { listDigest, markSeen, type DigestKind, type DigestResult } from '../../core/review-digest.js';
-import { runReviews } from '../../core/review/review-run.js';
+import {
+  AUTO_REVIEW_DELAY_MS, autoReviewEnabled, reviewLocked, runReviews,
+} from '../../core/review/review-run.js';
 import { undoDigestEntry } from '../../core/review/undo.js';
 import type { ReviewKind } from '../../core/review/rubric.js';
 import { resolvePerson } from '../../core/identity.js';
@@ -11,8 +11,6 @@ import { HttpError } from '../http-utils.js';
 
 const DIGEST_KINDS = ['lesson', 'plan_change', 'style', 'escalation', 'task_add'];
 const REVIEW_KINDS = ['lesson', 'plan_change', 'style', 'escalation'];
-const LOCK_STALE_MS = 10 * 60 * 1000;
-const AUTO_REVIEW_DELAY_MS = 5000;
 const UNDO_CODES: Record<string, string> = { UNDO_DONE: 'ALREADY_UNDONE' };
 
 /** Unreadable files are a server fault; every other digest refusal is the caller's. */
@@ -58,11 +56,7 @@ export function handleDigestSeen(root: string, body: Record<string, unknown>) {
 
 /** True while a run holds the review lock (a lock older than the stale limit is ignored). */
 export function reviewBusy(root: string): boolean {
-  try {
-    return Date.now() - fs.statSync(statePath(resolveState(root), 'reviewLock')).mtimeMs < LOCK_STALE_MS;
-  } catch {
-    return false;
-  }
+  return reviewLocked(root);
 }
 
 /** POST /api/pipeline/review/run: starts one run in the background and answers at once. */
@@ -81,14 +75,7 @@ export function handleReviewRun(root: string, body: Record<string, unknown>) {
 }
 
 /** review.auto in the settings config; on unless it is false. */
-export function autoReviewEnabled(root: string): boolean {
-  try {
-    const cfg = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'config'), 'utf8'));
-    return cfg?.review?.auto !== false;
-  } catch {
-    return true;
-  }
-}
+export { autoReviewEnabled };
 
 /** Returns a scheduler that starts one review run 5 seconds after the last call. */
 export function createAutoReview(root: string): () => void {
