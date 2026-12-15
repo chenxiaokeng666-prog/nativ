@@ -45,8 +45,8 @@ export const reviewRiskScript = String.raw`
 
   function riskRow(f) {
     var task = f.tasks[0];
-    var diff = task ? '<button type="button" class="ui-btn ui-btn-outline" data-act="rk-diff" data-rk-task="' + esc(task) +
-      '" aria-label="Open the diff of ' + esc(task) + ' for ' + esc(f.path) + '">Diff</button>' : '';
+    var diff = task ? Studio.ui.button({ text: 'Diff', label: 'Open the diff of ' + task + ' for ' + f.path,
+      data: { name: 'rk-task', value: task } }).replace('<button ', '<button data-act="rk-diff" ') : '';
     return '<div class="rv-item rk-item" data-risk="' + esc(f.level) + '" data-path="' + esc(f.path) + '">' +
       '<div class="rv-row rk-row"><span class="rv-tag rk-tag rk-' + esc(f.level) + '" title="Score ' + f.score + '">' +
       RISK_LEVEL[f.level] + ' · ' + f.score + '</span>' +
@@ -62,8 +62,8 @@ export const reviewRiskScript = String.raw`
   }
 
   function riskHead(b, count) {
-    var refresh = '<button type="button" class="ui-btn ui-btn-outline" data-act="rk-refresh"' +
-      (risk.loading ? ' disabled' : '') + '>' + (risk.loading ? 'Ranking…' : 'Refresh') + '</button>';
+    var refresh = Studio.ui.button({ text: risk.loading ? 'Ranking…' : 'Refresh', disabled: risk.loading })
+      .replace('<button ', '<button data-act="rk-refresh" ');
     var counts = b ? ' · ' + b.summary.high + ' high, ' + b.summary.medium + ' medium' : '';
     return '<div class="rv-ghead"><div class="rv-gtext"><h2>Code to review' + (b ? ' · ' + count : '') + counts + '</h2>' +
       '<div class="rv-gsub">' + (b ? riskSub(b) : 'Changed files ranked by risk.') + '</div></div>' + refresh + '</div>';
