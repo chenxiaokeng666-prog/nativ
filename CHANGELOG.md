@@ -2,9 +2,14 @@
 
 ## Unreleased
 
+### Features
+
+- `nativ doctor` shows when each tool's nativ hooks last ran (Claude Code, Codex CLI, Gemini CLI, Cursor, OpenCode, Antigravity), read from the activity log, so you can see the hooks really run and not only that they are configured. Hooks that are in place but have not reported a run yet are listed with what to try, such as trusting them with /hooks in Codex. Hook events now record which tool sent them; events recorded by older versions do not
+
 ### Fixes
 
 - The Claude Code plugin installs over HTTPS. The 3.2.0 marketplace entry named the repository in its short form, which Claude Code clones over SSH, so installing or updating the plugin failed for anyone without SSH access to GitHub
+- `nativ doctor` recognises the Claude Code plugin's MCP server (`plugin:nativ:nativ`), so a plugin install no longer reports a missing nativ MCP server, and a folder Claude Code does not trust yet reads as a setup step instead of a failure
 
 ### Changed
 

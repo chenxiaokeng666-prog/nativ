@@ -16,7 +16,7 @@ import { createProviders, providerCooldownRemaining } from '../modules/execution
 import type { ProviderDeps } from '../modules/execution/index.js';
 import {
   safetyChecks, accessChecks, checkAntigravityHooks, claudePluginChecks, hasClaudeProjectFiles,
-  defaultMcpList, defaultRunVersion, analyzeMcpList, legacyKeyChecks,
+  defaultMcpList, defaultRunVersion, analyzeMcpList, legacyKeyChecks, heartbeatChecks, hookedClis,
 } from './doctor-checks.js';
 import type { DoctorCheck, SafetyOptions } from './doctor-checks.js';
 
@@ -160,6 +160,8 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
       `${stale.join(', ')}. Run \`nativ update\` to refresh them.`);
   }
   for (const f of checkAntigravityHooks(root, hasBinary)) add(f.id, f.status, f.message);
+  // Proof the hooks run, not only that they are configured: each hooked CLI's last reported run.
+  for (const c of heartbeatChecks(root, hookedClis(checks))) checks.push(c);
 
   // Other tools' rule files against AGENTS.md
   const drift = checkInstructionDrift(root);

@@ -124,6 +124,8 @@ async function record(targetDir?: string, cli?: string): Promise<void> {
   const dialect = cursor ? 'cursor' : cli ? cli : detectDialect(payload);
   const event = fromDialectPayload(dialect, payload, process.env);
   if (!event) return;
+  // Which CLI's hook fired, so doctor can show each tool's hooks really run.
+  event.cli = dialect;
   await withTranscript(event, payload);
   const cwd = payloadCwd(payload) ? payloadCwd(payload) : process.cwd();
   const main = resolveMainRoot(targetDir ?? cwd);

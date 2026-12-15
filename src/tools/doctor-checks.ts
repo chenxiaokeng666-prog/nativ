@@ -16,6 +16,7 @@ import {
 import type { CheckStatus } from '../modules/setup/index.js';
 import { loadSettings, loadProfile } from '../modules/settings/index.js';
 import { apiKeyVariable, checkAccess, PROVIDER_IDS, checkRoleModels } from '../modules/execution/index.js';
+import { lastHookRuns } from '../modules/insights/index.js';
 import type { AccessResult, AccessMap, ProviderDeps } from '../modules/execution/index.js';
 
 export type { CheckStatus };
@@ -66,10 +67,13 @@ export function defaultMcpList(cwd: string): string | null {
  */
 export function analyzeMcpList(text: string): DoctorCheck[] {
   const checks: DoctorCheck[] = [];
-  const line = text.split(/\r?\n/).find((l) => /^nativ:/.test(l.trim()));
+  const lines = text.split(/\r?\n/).map((l) => l.trim());
+  // The plugin's server is listed as plugin:nativ:<server>, a project or user one as nativ.
+  const line = lines.find((l) => /^nativ:/.test(l)) ?? lines.find((l) => /^plugin:nativ:[\w.-]+:/.test(l));
   if (!line) {
-    checks.push({ id: 'mcp-listed', status: 'warn', message: 'Claude Code does not list a "nativ" MCP server here. ' +
-      'Check that the project .mcp.json is approved (enabledMcpjsonServers) and the workspace is trusted.' });
+    checks.push({ id: 'mcp-listed', status: 'warn', message: 'Claude Code lists no nativ MCP server here, from the ' +
+      'plugin or the project. Check that the plugin is enabled (/plugin), or that the project .mcp.json is approved ' +
+      '(enabledMcpjsonServers) and the workspace is trusted.' });
   } else if (/Connected/.test(line)) {
     checks.push({ id: 'mcp-connected', status: 'ok', message: `Claude Code connects to the nativ MCP server ` +
       `(${line.replace(/\s+-\s+.*$/, '').trim()})` });
@@ -80,6 +84,10 @@ export function analyzeMcpList(text: string): DoctorCheck[] {
   } else if (/Needs authentication/i.test(line)) {
     checks.push({ id: 'mcp-auth', status: 'warn', message: `Claude Code says the nativ MCP server needs ` +
       `authentication: ${line.trim()}` });
+  } else if (/Not checked/i.test(line)) {
+    // Claude Code skips servers in a folder it does not trust yet; that is a setup step, not a failure.
+    checks.push({ id: 'mcp-untrusted', status: 'warn', message: 'Claude Code has not checked the nativ MCP ' +
+      'server because this folder is not trusted yet. Open `claude` here and accept the trust prompt.' });
   } else {
     checks.push({ id: 'mcp-connected', status: 'fail', message: `Claude Code lists the nativ MCP server but it is ` +
       `not connected: ${line.trim()}` });
@@ -96,6 +104,55 @@ export function analyzeMcpList(text: string): DoctorCheck[] {
     });
   }
   return checks;
+}
+
+const HOOK_CLI_LABELS: Record<string, string> = {
+  claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI', cursor: 'Cursor', opencode: 'OpenCode',
+  antigravity: 'Antigravity',
+};
+
+// What to try when a CLI's hooks are in place but have never reported a run.
+const SILENT_HINTS: Record<string, string> = {
+  claude: 'Start a Claude Code session in this project; if this stays, check the nativ plugin with /plugin.',
+  codex: 'Codex ignores them until you trust them: run codex, type /hooks and choose Trust.',
+  gemini: 'Gemini documents no switch for hooks; check that its hooks are on.',
+};
+
+function ago(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return 'less than a minute ago';
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  return `${Math.floor(hours / 24)} days ago`;
+}
+
+/** The CLIs whose nativ hooks are in place, read from the hook and plugin checks already made. */
+export function hookedClis(checks: DoctorCheck[]): string[] {
+  const clis = checks.flatMap((c) => {
+    if (c.status !== 'ok') return [];
+    if (c.id === 'claude-plugin') return ['claude'];
+    return /^hooks:([a-z]+)$/.exec(c.id)?.[1] ?? [];
+  });
+  return [...new Set(clis)];
+}
+
+/**
+ * When each hooked CLI last reported a hook run, from the activity log: proof that its hooks run, not only
+ * that their config is in place. A CLI that never reported is information, never a failure.
+ */
+export function heartbeatChecks(root: string, clis: string[], now = Date.now()): DoctorCheck[] {
+  if (!clis.length) return [];
+  const runs = lastHookRuns(root, clis);
+  return clis.map((cli) => {
+    const label = HOOK_CLI_LABELS[cli] ?? cli;
+    const id = `heartbeat:${cli}`;
+    const at = runs[cli];
+    if (at) return { id, status: 'ok', message: `${label} hooks ran ${ago(now - Date.parse(at))}` };
+    const update = `Use ${label} in this project once; if this stays, run \`nativ update --cli ${cli}\`.`;
+    const hint = SILENT_HINTS[cli] ?? update;
+    return { id, status: 'info', message: `${label} hooks are in place but have not reported a run yet. ${hint}` };
+  });
 }
 
 const AGY_EVENTS: Record<string, string> = {
