@@ -96,7 +96,8 @@ export interface RoleViolationRecord {
   at: string;
   rule: 'protected_path' | 'secret_path' | 'out_of_scope' | 'role_scope' | 'web_leak'
     | 'worktree_escape'
-    | 'helper_model';
+    | 'helper_model'
+    | 'claimed_file';
   /** `warn` was logged and allowed; `block` was denied. */
   mode: 'warn' | 'block';
   tool: string;

@@ -18,7 +18,9 @@ const PATH_CAP = 300;
 const PROGRAM_RE = /^[\w.-]{1,32}$/;
 const TASK_ID_RE = /^[A-Za-z][\w-]{0,63}$/;
 const TASK_ACTIONS = new Set(['start', 'complete', 'block']);
-const MCP_TASK_CALL = /^mcp__nativ__(?:nativ_)?task_(start|complete|block)$/;
+// nativ's MCP tools, as a project server (mcp__nativ__) or from the Claude Code plugin (mcp__plugin_nativ_nativ__).
+const NATIV_MCP = /^mcp__(?:plugin_nativ_)?nativ__/;
+const MCP_TASK_CALL = /^mcp__(?:plugin_nativ_)?nativ__(?:nativ_)?task_(start|complete|block)$/;
 
 type Json = Record<string, unknown>;
 
@@ -172,7 +174,7 @@ function toolData(
     commandTask = bash.commandTask;
     Object.assign(data, compact({ program: bash.program, nativ: bash.nativ, taskId: bash.taskId }));
   }
-  if (name.startsWith('mcp__nativ__')) {
+  if (NATIV_MCP.test(name)) {
     const id = clean(input.taskId);
     if (id) data.taskId = id;
     if (id && MCP_TASK_CALL.test(name)) commandTask = id;

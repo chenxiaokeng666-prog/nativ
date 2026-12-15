@@ -49,3 +49,40 @@ export function claimConflict(task: MasterPlanTask, agent: string | undefined, n
   return `Task [${task.id}] is already claimed by ${task.claimedBy} since ${task.claimedAt}. ` +
     'Pick another task with `nativ task next`.';
 }
+
+const normTarget = (t: string) => t.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+const fixedStart = (t: string) => {
+  const i = t.search(/[*?]/);
+  return i < 0 ? t : t.slice(0, i);
+};
+
+/**
+ * True when two target entries may name the same file: equal, one folder under the other, or a glob
+ * whose fixed start covers the other. Errs toward true for globs; it feeds a warning, not a refusal.
+ */
+export function targetsOverlap(a: string, b: string): boolean {
+  const x = normTarget(a);
+  const y = normTarget(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  if (!/[*?]/.test(x) && !/[*?]/.test(y)) {
+    const dir = (t: string) => `${t.replace(/\/+$/, '')}/`;
+    return x.startsWith(dir(y)) || y.startsWith(dir(x));
+  }
+  const sx = fixedStart(x);
+  const sy = fixedStart(y);
+  return sx.startsWith(sy) || sy.startsWith(sx);
+}
+
+export interface TargetOverlap { taskId: string; claimedBy?: string; targets: string[] }
+
+/** Other in-progress tasks whose target files overlap this task's, with the overlapping entries. */
+export function overlappingTasks(plan: MasterPlan, task: MasterPlanTask): TargetOverlap[] {
+  const out: TargetOverlap[] = [];
+  for (const other of plan.milestones.flatMap((m) => m.tasks)) {
+    if (other.id === task.id || other.status !== 'in_progress') continue;
+    const targets = (other.targetFiles ?? []).filter((o) => (task.targetFiles ?? []).some((t) => targetsOverlap(o, t)));
+    if (targets.length) out.push({ taskId: other.id, ...(other.claimedBy ? { claimedBy: other.claimedBy } : {}), targets });
+  }
+  return out;
+}

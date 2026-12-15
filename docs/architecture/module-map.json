@@ -164,6 +164,7 @@
         "src/core/shell-edit-guard.ts",
         "src/core/code-shape.ts",
         "src/core/hooks/conversation-map.ts",
+        "src/core/hooks/file-claims.ts",
         "src/core/hooks/helper-model.ts",
         "src/core/style/style-drift.ts",
         "src/core/style/aggregate.ts",

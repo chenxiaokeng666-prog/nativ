@@ -8,7 +8,12 @@
 - Contract drift gates at `task complete` (the task's target files), `worktree merge` (the branch's changed files) and the queue's milestone check (the whole project), set by `contractDrift.mode` and `contractDrift.missingRoutes` (both `warn` by default)
 - PR evidence pack: `nativ evidence <ids...>` and the `nativ_evidence` MCP tool print, for tasks or milestones, the acceptance criteria, gate runs, overrides, changed files against `targetFiles`, hook blocks, contract drift, verifier findings, escalations and cost as Markdown for a pull request description (`--json`, `--out`, and `--base <ref>` to flag branch files no task targets). Read-only; nativ still never pushes
 - Verifier verdict: `nativ verdict <taskId> --result pass|fail` and the `nativ_verdict` MCP tool record the verifier's verdict as a `verdict` event with the round's finding counts; a fail needs a finding filed since the task completed. The verifier agent records one as its last step, and the evidence pack shows it, marked stale when the task completed again afterwards
+- File claims across agent CLIs: a successful `nativ task start` from any hooked CLI records the session that started the task (`.nativ/claims.json`), and the write hook refuses another session's writes into that task's target files (`claimed_file`). `task start` warns when target files overlap another in-progress task
 - `task complete` records the task's changed files in its `complete` event before it clears the start commit, so later tools can tell what the task changed
+
+### Fixes
+
+- The Claude Code plugin's hook matchers now include its own MCP tool names (`mcp__plugin_nativ_nativ__*`), and the activity log links plugin MCP task calls to their task
 
 ## 3.1.0 - 2026-12-13
 

@@ -1449,6 +1449,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `protected_path` | Everyone but the architect | Anything under `.ai/` |
 | `protected_path` | Everyone, architect included | Anything under `.nativ/`: the settings decide what the gate runs and how strict the hook is |
 | `secret_path` | Everyone, architect included | `.env`, `.env.*` (not `.env.example`), `.nativ/*.local.json`, `*.pem`, `*.key` |
+| `claimed_file` | Workers and the project manager | The file belongs to an in-progress task another session started. See [File claims](#file-claims) |
 
 | Mode | Behaviour |
 | :--- | :--- |
@@ -1459,6 +1460,17 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 Start in `warn`, look at the log, then switch to `block`. Limits: the scope rules watch file-editing tools, not shell commands (`sed -i` can still write a file), and the hook fails open, so a broken payload never stops your work.
 
 Two role rules hold in every mode, for Claude Code agents: a researcher's writes are denied (`role_scope`), and a documenter's writes outside doc paths are denied (`role_scope`). Only the architect may run `nativ plan edit` and `nativ escalation resolve`; the hook denies both to other agents. The hook sees a role only when the agent reports one, so this covers Claude Code agents only.
+
+#### File claims
+
+Two agents in different tools can work in the same checkout: Claude Code on one task, Codex or Antigravity on another. When an agent runs `nativ task start` (as a shell command or the MCP tool) and the start succeeds, the post-tool hook records which session started the task, in `.nativ/claims.json`. After that, in the main checkout:
+
+- A session's writes are judged by its own tasks and by in-progress tasks nobody claimed.
+- A write into the target files of a task another session claimed is refused as `claimed_file` (`block`), or allowed with the reason (`warn`). The agent is told to escalate instead.
+- A claim stops holding when the task leaves `in_progress`, when another session starts the task again, or after 4 hours without a fresh start.
+- With no claims recorded, nothing changes: any in-progress task's files may be written, as before.
+
+`nativ task start` also warns when the task's target files overlap another in-progress task. Worktrees need none of this: a worktree is judged by its own task.
 
 ### Secret files
 

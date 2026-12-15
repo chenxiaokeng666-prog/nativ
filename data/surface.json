@@ -2481,6 +2481,7 @@
     "canaries": "settings:canaries.json",
     "cards": "state:cards.json",
     "checkProofs": "state:check_proofs.json",
+    "claims": "settings:claims.json",
     "codebaseMap": "state:codebase_map.md",
     "codeStyle": "state:code_style.json",
     "config": "settings:config.json",
