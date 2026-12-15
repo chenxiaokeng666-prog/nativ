@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { judgeSuite, SUITE_NAMES } from './run-all.mjs';
 
 const known = JSON.parse(readFileSync(new URL('./known-failures.json', import.meta.url), 'utf8'));
-assert.ok(Array.isArray(known) && known.length > 0, 'list is a non-empty array');
+assert.ok(Array.isArray(known), 'list is an array; empty once every frozen suite passes');
 for (const entry of known) {
   assert.ok(SUITE_NAMES.includes(entry.suite), `${entry.suite} is not a registered suite`);
   assert.ok(typeof entry.reason === 'string' && entry.reason.trim(), `${entry.suite} needs a reason`);

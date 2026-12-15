@@ -332,8 +332,9 @@ try {
       '/api/pipeline/worktrees',
       '/api/pipeline/worktrees/action',
       '/api/pipeline/benchmarks',
-      '/api/pipeline/benchmarks/run',
     ];
+    // Speed tests run from Ctrl K (`nativ bench`); the page only reads the cached report.
+    assert.ok(!code.includes('/api/pipeline/benchmarks/run'), 'the page does not start benchmark runs');
     for (const endpoint of pipelineEndpoints) {
       assert.match(code, new RegExp(`['"]${endpoint.replace(/\//g, '\\/')}['"?]`), `client never calls ${endpoint}`);
     }
