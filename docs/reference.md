@@ -430,10 +430,12 @@ The permission deny list is different. nativ writes it only to Claude Code's set
 
 nativ changes only its own entries in each file, and other hooks and settings stay as they are. In hidden git mode, the Codex, Antigravity and Cursor hook files and nativ's OpenCode plugin join the managed `.gitignore` block while they hold only nativ's entries.
 
+For Codex, setup also writes nativ's MCP server into `.codex/config.toml` as a `[mcp_servers.nativ]` table, under the same condition as `.codex/hooks.json`. Every other line in that file stays as it was. A `[mcp_servers.nativ]` table defined another way (dotted keys or an inline table) is left alone and setup prints why. `nativ unsetup` removes nativ's table and its sub-tables, and deletes the file when nothing else is in it. In hidden git mode the file joins the managed `.gitignore` block only while it holds nativ's table alone.
+
 **Trust and enable steps**
 
 - **Claude Code:** accept the workspace trust dialog (see [Quick start](../README.md#quick-start)).
-- **Codex CLI:** run /hooks in Codex and choose Trust. Rewriting the hooks changes their hash, so trust is needed again after each change nativ makes.
+- **Codex CLI:** run /hooks in Codex and choose Trust. Rewriting the hooks changes their hash, so trust is needed again after each change nativ makes. Codex also loads the MCP server from `.codex/config.toml` only after the project is trusted.
 - **Gemini CLI:** nativ cannot confirm that Gemini runs its hooks, because Gemini documents no switch for them. `nativ doctor` says so.
 - **Antigravity:** nativ writes its hooks switched on. `nativ doctor` lists no trust step for it.
 - **OpenCode:** no step. OpenCode has no hook config file, so nativ writes a small plugin that passes each tool call to `nativ hook check` and `nativ hook event`. It uses OpenCode's 1.x plugin API (`tool.execute.before`), which plugins built for OpenCode 2 do not share. OpenCode reads `AGENTS.md` itself, so it needs no orientation hook; it gets no owner inbox. A plugin file nativ did not write is never overwritten.
