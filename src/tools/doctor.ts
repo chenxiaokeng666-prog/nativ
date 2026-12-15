@@ -11,6 +11,7 @@ import {
 import type { SetupOptions, CheckStatus } from '../modules/setup/index.js';
 import { loadSettings, loadProfile, enabledParts, isPartEnabled, PART_IDS } from '../modules/settings/index.js';
 import { checkCodeStyle } from '../modules/contracts/index.js';
+import { checkInstructionDrift } from '../modules/gate/index.js';
 import { createProviders, providerCooldownRemaining } from '../modules/execution/index.js';
 import type { ProviderDeps } from '../modules/execution/index.js';
 import {
@@ -159,6 +160,16 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
       `${stale.join(', ')}. Run \`nativ update\` to refresh them.`);
   }
   for (const f of checkAntigravityHooks(root, hasBinary)) add(f.id, f.status, f.message);
+
+  // Other tools' rule files against AGENTS.md
+  const drift = checkInstructionDrift(root);
+  const warned = new Set(drift.findings.filter((f) => f.severity === 'warn').map((f) => f.file));
+  if (warned.size) {
+    add('instructions:drift', 'warn', `${warned.size} rule file${warned.size === 1 ? '' : 's'} contradict or drift from `
+      + `AGENTS.md (${[...warned].join(', ')}). Run \`nativ check instructions\` for the lines.`);
+  } else if (drift.files.length) {
+    add('instructions:drift', 'ok', `Other tools' rule files agree with AGENTS.md (${drift.files.length} checked)`);
+  }
 
   // Providers
   const providers = createProviders(options.providerDeps);

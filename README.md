@@ -181,6 +181,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`milestone archive` / `restore`](#nativ-milestone-archive--restore) | Move a finished milestone out of the plan, or bring it back | You, Agent (`restore` by CLI) |
 | [`milestone activate`](#nativ-milestone-activate) | Make an open milestone the one new tasks join | You, Architect |
 | [`verify`](#nativ-verify) | Run verification for a task, a milestone or all | You, Agent |
+| [`check instructions`](#nativ-check-instructions) | Other tools' rule files that contradict or copy `AGENTS.md` | You, Agent |
 | [`checks suggest` / `try`](#nativ-checks) | List the checks that match the project's check packs; run one and record a proof | You, Agent |
 | [`style scan` / `show` / `decide`](#nativ-style) | Learn the project's code style, show it, settle rule conflicts | You, Agent (`decide`: *You only*) |
 | [`learn propose`](#nativ-learn-propose) | Propose a lesson for later workers | Agent |
@@ -827,6 +828,35 @@ nativ check docs README.md CHANGELOG.md [--json]
 ```
 
 Skip a line with `<!-- nativ-check-ignore -->`, or wrap a block in `<!-- nativ-check-ignore-start -->` and `<!-- nativ-check-ignore-end -->`.
+
+#### `nativ check instructions`
+
+<!-- nativ-check-ignore-start -->
+
+Other tools keep their own rule files next to `AGENTS.md`. An agent in Cursor reads `.cursor/rules/`, and one in Copilot reads `.github/copilot-instructions.md`. When those files say something different, the agent follows them instead.
+
+<!-- nativ-check-ignore-end -->
+
+This check reads every rule file it finds and compares it with `AGENTS.md`. It reports; it never edits the files.
+
+```bash
+nativ check instructions [targetDir] [--json] [--exit-code]
+```
+
+| Finding | Level | Meaning |
+| :--- | :--- | :--- |
+| Contradiction | warn | A line tells agents to edit `.ai/` contracts, skip or weaken checks (`--no-verify`, "skip the tests"), read `.env` or handle secrets, run a command only a person may run, or change files outside the task |
+| Stale copy | warn | Most of the file is copied from `AGENTS.md`, but `AGENTS.md` has changed since |
+| Duplicate | info | An exact copy of `AGENTS.md`; a one-line pointer avoids future drift |
+| No pointer | info | The file never mentions `AGENTS.md` |
+
+<!-- nativ-check-ignore-start -->
+
+Files read: `CLAUDE.md`, `GEMINI.md`, `WARP.md`, `.cursorrules`, `.cursor/rules/`, `.github/copilot-instructions.md`, `.github/instructions/`, `.windsurfrules`, `.windsurf/rules/`, `.clinerules`, `.roorules`, `.roo/rules/`, `.kiro/steering/`, `.junie/guidelines.md`, `CONVENTIONS.md` and `.rules`.
+
+<!-- nativ-check-ignore-end -->
+
+A line that says not to do the thing ("never edit `.ai/`", "do not use `--no-verify`") is not a contradiction, and neither is a line copied from `AGENTS.md`. Files nativ manages are skipped. `--exit-code` exits 1 when there is a warning, for CI. `nativ doctor` summarises the result, and the `nativ_check_instructions` MCP tool returns the same report. The check matches text, so it can miss a contradiction worded another way.
 
 #### `nativ checks`
 
@@ -1605,6 +1635,7 @@ Files nativ wrote carry a marker, so `update` and `doctor` can tell untouched fi
 | `nativ_db_status`, `nativ_db_inspect`, `nativ_db_diff` | Masked, structure-only database checks |
 | `nativ_contract_diff` | Routes and UI components that drifted from the API and UI contracts |
 | `nativ_evidence` | The PR evidence pack for tasks or milestones, as Markdown or JSON |
+| `nativ_check_instructions` | Other tools' rule files that contradict or copy `AGENTS.md` |
 | `nativ_verdict` | Record the verifier's pass or fail on a task |
 | `nativ_init`, `nativ_doctor` | Scaffold, and a read-only health report |
 

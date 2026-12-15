@@ -39,6 +39,15 @@ export const CHECK_RECORDS: CommandRecord[] = [
     load: async () => (await import('../check.js')).runCheckDocs as Fn,
   }),
   record({
+    id: 'check.instructions', path: ['check', 'instructions'], usage: 'instructions [targetDir]',
+    description: 'Find other tools\' rule files (Cursor, Copilot, Windsurf, Cline, ...) that contradict or copy AGENTS.md',
+    options: [
+      { flags: '--exit-code', help: 'Exit with code 1 when a rule file contradicts or drifts from AGENTS.md (for CI)' },
+      JSON_OPT,
+    ],
+    load: async () => (await import('../check.js')).runCheckInstructions as Fn,
+  }),
+  record({
     id: 'check.quick', path: ['check', 'quick'], usage: 'quick [targetDir]',
     description: 'Run the per-file pack checks on changed files; never completes a task',
     options: [

@@ -48,6 +48,17 @@
       ]
     },
     {
+      "name": "check instructions",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--exit-code",
+        "--json"
+      ]
+    },
+    {
       "name": "check quick",
       "aliases": [],
       "arguments": [
@@ -1495,6 +1506,16 @@
             "telemetry",
             "e2e"
           ]
+        }
+      }
+    },
+    {
+      "name": "nativ_check_instructions",
+      "input": {
+        "json": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Return the report as JSON",
+          "type": "boolean"
         }
       }
     },
