@@ -49,11 +49,20 @@ export const HOOK_RECORDS: CommandRecord[] = [
     description: 'Hook entry: print pending owner messages in the calling CLI context format',
     options: [HOOK_CLI],
     load: async () => {
-      const { readHookPayload } = await hookMod();
-      const { runHookInbox } = await import('../hook-inbox.js');
+      const { runHookInboxCommand } = await import('../hook-inbox.js');
       return async (dir, o) => {
-        const payload = await readHookPayload();
-        runHookInbox(dir as string, { payload, cli: (o as Opts).cli });
+        await runHookInboxCommand(dir as string | undefined, (o as Opts).cli);
+      };
+    },
+  }),
+  record({
+    id: 'hook.stop', path: ['hook', 'stop'], usage: 'stop [targetDir]',
+    description: 'Hook entry: send an agent back once when it stops with nativ work still open (Claude Code)',
+    options: [HOOK_CLI],
+    load: async () => {
+      const { runHookStop } = await import('../hook-stop.js');
+      return async (dir, o) => {
+        await runHookStop(dir as string | undefined, (o as Opts).cli);
       };
     },
   }),

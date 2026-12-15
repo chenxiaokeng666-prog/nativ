@@ -3,6 +3,7 @@ import { markDelivered, pendingMessages, type InboxMessage } from '../core/inbox
 import { detectDialect, formatHookAnswer, isCursorPayload, normalizeHookInput } from '../core/hooks/dialect.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { inboxAgentKey } from '../modules/governance/index.js';
+import { readHookStdin } from './hook-payload.js';
 
 export interface HookInboxOptions {
   payload?: unknown;
@@ -35,6 +36,11 @@ function stepCount(root: string, lane: string): number {
 
 function frame(message: InboxMessage): string {
   return `Message from the owner (sent ${message.at}): ${message.text}`;
+}
+
+/** `nativ hook inbox`: reads the payload, then delivers. The CLI command and the bin fast path share it. */
+export async function runHookInboxCommand(targetDir: string | undefined, cli: string | undefined): Promise<void> {
+  runHookInbox(targetDir, { payload: await readHookStdin(), cli });
 }
 
 /** Prints pending owner messages in the CLI's context format and marks them delivered. */

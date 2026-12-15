@@ -11,7 +11,7 @@ import { evaluateHookPayload } from '../dist/core/enforcement.js';
 console.log('--- Starting Activity Hooks Setup Tests ---');
 
 const desired = buildDesiredConfig(resolveCliInvocation({ command: 'nativ' }));
-const EVENTS = ['PreToolUse', 'SessionStart', 'PostToolUse', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit'];
+const EVENTS = ['PreToolUse', 'SessionStart', 'PostToolUse', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit', 'Stop'];
 
 const groups = nativHookGroups(desired);
 assert.deepEqual(Object.keys(groups).sort(), [...EVENTS].sort());
@@ -19,6 +19,11 @@ assert.equal(groups.PostToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit|B
 assert.equal(groups.SubagentStart[0].matcher, '*');
 assert.equal(groups.SubagentStop[0].matcher, '*');
 assert.match(groups.PreToolUse[0].matcher, /Agent\|Task/);
+// The stop check runs in step with Stop and SubagentStop, so it can send an agent back.
+assert.equal(groups.Stop[0].command, 'nativ hook stop --cli claude');
+assert.equal(groups.Stop[0].async, undefined);
+assert.equal(groups.SubagentStop[1].command, 'nativ hook stop --cli claude');
+assert.equal(groups.SubagentStop[1].async, undefined);
 
 // Fresh project: all five events, activity ones async with timeout 10.
 const fresh = mergeClaudeSettings({}, desired).merged;
@@ -61,7 +66,8 @@ assert.match(upgraded.merged.hooks.PreToolUse[1].matcher, /Agent\|Task/);
 assert.deepEqual(upgraded.merged.hooks.PostToolUse[0], userGroup);
 assert.equal(upgraded.merged.hooks.PostToolUse.length, 3);
 assert.equal(upgraded.merged.hooks.SubagentStart.length, 1);
-assert.equal(upgraded.merged.hooks.SubagentStop.length, 1);
+assert.equal(upgraded.merged.hooks.SubagentStop.length, 2, 'activity and the stop check');
+assert.equal(upgraded.merged.hooks.Stop.length, 1, 'an older project gains the stop check');
 
 // The runner's settings keep only PreToolUse.
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-activity-hooks-'));

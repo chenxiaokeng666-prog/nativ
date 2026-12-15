@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { buildDesiredConfig, isObject, nativHookGroups, WantedHook } from './config-merger.js';
+import { HOOK_KIND_PATTERN, buildDesiredConfig, isObject, nativHookGroups, WantedHook } from './config-merger.js';
 import type { DesiredClaudeConfig, Json } from './config-merger.js';
 import { codexHookGroups } from './codex-hooks.js';
 import { CURSOR_HOOKS_FILE, onlyNativCursor } from './cursor-hooks.js';
@@ -157,7 +157,7 @@ function onlyNativSettings(root: string): boolean {
 /** CLI strings found in nativ's Codex hook commands; `nativ` is always a candidate. */
 function codexClis(hooks: unknown): string[] {
   const found = new Set<string>(['nativ']);
-  const re = /^(.+) hook (check|context|event|inbox) --cli codex$/;
+  const re = new RegExp(`^(.+) hook (${HOOK_KIND_PATTERN}) --cli codex$`);
   for (const groups of Object.values(isObject(hooks) ? hooks : {})) {
     for (const g of Array.isArray(groups) ? groups : []) {
       for (const h of isObject(g) && Array.isArray(g.hooks) ? g.hooks : []) {

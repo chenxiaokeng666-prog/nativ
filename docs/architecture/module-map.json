@@ -166,6 +166,7 @@
         "src/core/code-shape.ts",
         "src/core/hooks/conversation-map.ts",
         "src/core/hooks/helper-model.ts",
+        "src/core/hooks/stop-guard.ts",
         "src/core/style/style-drift.ts",
         "src/core/style/aggregate.ts",
         "src/core/style/measure-js.ts",
@@ -275,11 +276,11 @@
     "cli": {
       "kind": "interface",
       "owns": ["src/index.ts", "src/commands/**"],
-      "except": ["src/commands/hook.ts", "src/commands/hook-event.ts", "src/commands/hook-inbox.ts"]
+      "except": ["src/commands/hook.ts", "src/commands/hook-event.ts", "src/commands/hook-inbox.ts", "src/commands/hook-stop.ts", "src/commands/hook-payload.ts"]
     },
     "hooks": {
       "kind": "interface",
-      "owns": ["src/commands/hook.ts", "src/commands/hook-event.ts", "src/commands/hook-inbox.ts"]
+      "owns": ["src/commands/hook.ts", "src/commands/hook-event.ts", "src/commands/hook-inbox.ts", "src/commands/hook-stop.ts", "src/commands/hook-payload.ts"]
     },
     "mcp": {
       "kind": "interface",

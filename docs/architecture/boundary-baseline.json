@@ -572,6 +572,7 @@
     "forbidden: setup -> plan (src/core/setup/session-context.ts -> src/core/task-claims.ts)",
     "interface: cli -> hooks (src/commands/registry/hook.ts -> src/commands/hook-event.ts)",
     "interface: cli -> hooks (src/commands/registry/hook.ts -> src/commands/hook-inbox.ts)",
+    "interface: cli -> hooks (src/commands/registry/hook.ts -> src/commands/hook-stop.ts)",
     "interface: cli -> hooks (src/commands/registry/hook.ts -> src/commands/hook.ts)",
     "interface: cli -> mcp (src/commands/mcp.ts -> src/mcp/server.ts)",
     "interface: cli -> studio-routes (src/commands/db.ts -> src/server/studio-server.ts)",

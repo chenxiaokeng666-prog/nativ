@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildDesiredConfig, isObject } from './config-merger.js';
+import { HOOK_KIND_PATTERN, buildDesiredConfig, isObject } from './config-merger.js';
 import type { Json } from './config-merger.js';
 import { getTemplatesDir } from './setup-planner.js';
 import { AGENT_FILES, MCP_SERVER_NAME, managedState } from './types.js';
@@ -70,7 +70,7 @@ function planMcp(root: string, plan: UnsetupPlan): void {
 }
 
 const isNativHook = (h: unknown): boolean => isObject(h) && typeof h.command === 'string'
-  && /\bhook (check|context|event|inbox)\b/.test(h.command) && /nativ|cli\.js/.test(h.command);
+  && new RegExp(`\\bhook (${HOOK_KIND_PATTERN})\\b`).test(h.command) && /nativ|cli\.js/.test(h.command);
 
 /** The `<cli>` part of each nativ hook command; `nativ` is always a candidate. */
 function hookClis(hooks: unknown): string[] {
@@ -78,7 +78,7 @@ function hookClis(hooks: unknown): string[] {
   for (const groups of Object.values(isObject(hooks) ? hooks : {})) {
     for (const g of Array.isArray(groups) ? groups : []) {
       for (const h of isObject(g) && Array.isArray(g.hooks) ? g.hooks : []) {
-        const m = isNativHook(h) ? /^(.+) hook (check|context|event|inbox)/.exec(String(h.command)) : null;
+        const m = isNativHook(h) ? new RegExp(`^(.+) hook (${HOOK_KIND_PATTERN})`).exec(String(h.command)) : null;
         if (m) found.add(m[1]);
       }
     }

@@ -43,6 +43,7 @@ export interface DesiredClaudeConfig {
   sessionStart: { matcher: string; command: string; timeout: number };
   activityHooks: ActivityHook[];
   inbox: { matcher: string; command: string; timeout: number };
+  stop: { matcher: string; command: string; timeout: number };
 }
 
 export interface ActivityHook {
@@ -53,7 +54,11 @@ export interface ActivityHook {
   async?: boolean;
 }
 
-export type HookKind = 'check' | 'context' | 'event' | 'inbox';
+/** Every nativ hook command kind; unsetup, doctor and the ignore block recognise nativ's hooks by these. */
+export const HOOK_KINDS = ['check', 'context', 'event', 'inbox', 'stop'] as const;
+export type HookKind = typeof HOOK_KINDS[number];
+/** The kinds as a regex alternation, for matching a nativ hook command. */
+export const HOOK_KIND_PATTERN = HOOK_KINDS.join('|');
 export interface WantedHook {
   kind: HookKind;
   matcher: string;
@@ -72,6 +77,9 @@ export function nativHookGroups(desired: DesiredClaudeConfig): Record<string, Wa
   for (const { event, ...rest } of desired.activityHooks) groups[event] = [{ kind: 'event', ...rest }];
   // The tool events reach a headless worker between steps, so the inbox rides on them too.
   groups.PostToolUse.push({ kind: 'inbox', ...desired.inbox, matcher: POST_TOOL_USE_MATCHER });
+  // The stop check runs when the main session ends a turn and when a sub-agent ends; it may send either back once.
+  groups.Stop = [{ kind: 'stop', ...desired.stop }];
+  groups.SubagentStop.push({ kind: 'stop', ...desired.stop, matcher: SUBAGENT_MATCHER });
   return groups;
 }
 
@@ -92,6 +100,7 @@ export function buildDesiredConfig(invocation: CliInvocation): DesiredClaudeConf
     preToolUse: { matcher: PRE_TOOL_USE_MATCHER, command: `${cli} hook check --cli claude`, timeout: HOOK_TIMEOUT_SECONDS },
     sessionStart: { matcher: SESSION_START_MATCHER, command: `${cli} hook context --cli claude`, timeout: HOOK_TIMEOUT_SECONDS },
     inbox: { matcher: '*', command: `${cli} hook inbox --cli claude`, timeout: HOOK_TIMEOUT_SECONDS },
+    stop: { matcher: '*', command: `${cli} hook stop --cli claude`, timeout: HOOK_TIMEOUT_SECONDS },
     activityHooks: [
       { event: 'PostToolUse', matcher: POST_TOOL_USE_MATCHER },
       { event: 'SubagentStart', matcher: SUBAGENT_MATCHER },

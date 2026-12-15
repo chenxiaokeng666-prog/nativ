@@ -14,6 +14,7 @@ export * from '../../core/notify.js';
 export * from '../../core/grants.js';
 export * from '../../core/cards.js';
 export * from '../../core/hooks/delegation-guard.js';
+export * from '../../core/hooks/stop-guard.js';
 export * from '../../core/style/aggregate.js';
 export * from '../../core/style/measure-js.js';
 export { measurePython } from '../../core/style/measure-python.js';

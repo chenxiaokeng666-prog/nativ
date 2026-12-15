@@ -5490,6 +5490,19 @@
         "choices": null
       },
       {
+        "flags": "--auto",
+        "description": "The quiet background run a proposal starts: waits a moment and for a running review",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--dir <dir>",
         "description": "Project directory",
         "required": true,
@@ -5503,7 +5516,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ review [options] [ids...]\n\nRun agent reviews of pending proposals (the reviewer decides, not the caller)\n\nOptions:\n  --kind <kind>  lesson, plan_change, style or escalation\n  --max <n>      Most proposals to review in one run\n  --dry-run      Show what would be reviewed\n  --json         Print outcomes as JSON\n  --dir <dir>    Project directory\n  -h, --help     display help for command\n"
+    "help": "Usage: nativ review [options] [ids...]\n\nRun agent reviews of pending proposals (the reviewer decides, not the caller)\n\nOptions:\n  --kind <kind>  lesson, plan_change, style or escalation\n  --max <n>      Most proposals to review in one run\n  --dry-run      Show what would be reviewed\n  --json         Print outcomes as JSON\n  --auto         The quiet background run a proposal starts: waits a moment and\n                 for a running review\n  --dir <dir>    Project directory\n  -h, --help     display help for command\n"
   },
   {
     "name": "nativ digest",
@@ -5774,7 +5787,7 @@
     "description": "Claude Code hook entry points for role enforcement",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ hook [options] [command]\n\nClaude Code hook entry points for role enforcement\n\nOptions:\n  -h, --help                     display help for command\n\nCommands:\n  check [options] [targetDir]    PreToolUse hook: read the tool call from stdin\n                                 and warn or deny writes outside the active\n                                 task scope\n  context [options] [targetDir]  SessionStart hook: print a short orientation\n                                 for a new CLI session\n  event [options] [targetDir]    Hook entry: record one activity event from the\n                                 payload on stdin\n  inbox [options] [targetDir]    Hook entry: print pending owner messages in\n                                 the calling CLI context format\n  status [options] [targetDir]   Show the enforcement mode, role and active\n                                 task scope\n  help [command]                 display help for command\n"
+    "help": "Usage: nativ hook [options] [command]\n\nClaude Code hook entry points for role enforcement\n\nOptions:\n  -h, --help                     display help for command\n\nCommands:\n  check [options] [targetDir]    PreToolUse hook: read the tool call from stdin\n                                 and warn or deny writes outside the active\n                                 task scope\n  context [options] [targetDir]  SessionStart hook: print a short orientation\n                                 for a new CLI session\n  event [options] [targetDir]    Hook entry: record one activity event from the\n                                 payload on stdin\n  inbox [options] [targetDir]    Hook entry: print pending owner messages in\n                                 the calling CLI context format\n  stop [options] [targetDir]     Hook entry: send an agent back once when it\n                                 stops with nativ work still open (Claude Code)\n  status [options] [targetDir]   Show the enforcement mode, role and active\n                                 task scope\n  help [command]                 display help for command\n"
   },
   {
     "name": "nativ hook check",
@@ -5899,6 +5912,37 @@
       }
     ],
     "help": "Usage: nativ hook inbox [options] [targetDir]\n\nHook entry: print pending owner messages in the calling CLI context format\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex, antigravity, cursor or\n                opencode (default: detect from the payload)\n  -h, --help    display help for command\n"
+  },
+  {
+    "name": "nativ hook stop",
+    "aliases": [],
+    "description": "Hook entry: send an agent back once when it stops with nativ work still open (Claude Code)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--cli <name>",
+        "description": "Calling CLI: claude, gemini, codex, antigravity, cursor or opencode (default: detect from the payload)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ hook stop [options] [targetDir]\n\nHook entry: send an agent back once when it stops with nativ work still open\n(Claude Code)\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex, antigravity, cursor or\n                opencode (default: detect from the payload)\n  -h, --help    display help for command\n"
   },
   {
     "name": "nativ hook status",
