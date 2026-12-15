@@ -29,6 +29,10 @@
 - Role models now apply to agents the project manager starts in Claude Code. When it leaves the model out, the hook sets the role's configured model (as the Agent tool's family alias, so a full id such as `claude-sonnet-5-5` becomes `sonnet`) instead of letting the agent inherit the main session's. The delegation check also accepts that alias, where it used to demand a full model id the Agent tool cannot take
 - The Claude Code plugin now installs from the `plugin-release` branch, where the release job puts the built bundle. The marketplace used to install the plugin folder from the default branch, which has no `bin/nativ.mjs`, so a fresh install's hooks could not start and, being set to block on failure, blocked every tool call they guard. The install command is unchanged
 
+### Changed
+
+- The README is now a short, plain-language guide: what nativ does, who it is for, a quick start, how it works and how it fits each AI tool. The full reference for every command, setting and guardrail moved unchanged to `docs/reference.md`, together with the detailed role and workflow tables
+
 ## 3.1.0 - 2026-12-13
 
 ### Features
