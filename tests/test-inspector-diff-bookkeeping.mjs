@@ -99,7 +99,8 @@ try {
     assert.ok(body.diff.includes('src/a.ts') && body.diff.includes('src/new.ts'));
     assert.ok(!body.diff.includes('master_plan.json') && !body.diff.includes('events-x.jsonl'));
 
-    fs.writeFileSync(path.join(wt, 'src/a.ts'), 'export const a = 1;\n');
+    // Restore it the way git checks it out: on Windows, LF written over a CRLF checkout still reads as modified.
+    git(wt, 'checkout', '--', 'src/a.ts');
     fs.rmSync(path.join(wt, 'src/new.ts'));
     const only = await handleWorktreeDiff(dir, new URLSearchParams('taskId=t1'));
     assert.deepEqual(only.filesChanged, []);
