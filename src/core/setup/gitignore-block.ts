@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { HOOK_KIND_PATTERN, buildDesiredConfig, isObject, nativHookGroups, WantedHook } from './config-merger.js';
 import type { DesiredClaudeConfig, Json } from './config-merger.js';
 import { codexHookGroups } from './codex-hooks.js';
+import { CODEX_CONFIG_FILE, mergeCodexMcp } from './codex-mcp.js';
 import { CURSOR_HOOKS_FILE, onlyNativCursor } from './cursor-hooks.js';
 import { OPENCODE_PLUGIN_FILE, isNativOpencodePlugin } from './opencode-plugin.js';
 import { ANTIGRAVITY_HOOK_KEY, onlyNativAntigravity } from './antigravity-hooks.js';
@@ -180,6 +181,19 @@ function onlyNativCodexHooks(root: string): boolean {
     Array.isArray(groups) && groups.every((g) => owned(event, g)));
 }
 
+// Setup's layout of nativ's table; its values are JSON, which TOML reads the same way.
+const CODEX_TABLE = /^\[.*\]\ncommand = (".*")\nargs = (\[.*\])\n$/;
+
+/** True when .codex/config.toml holds nothing but the [mcp_servers.nativ] table setup writes. */
+function onlyNativCodexMcp(root: string): boolean {
+  const text = read(root, CODEX_CONFIG_FILE)?.replace(/\r\n/g, '\n') ?? '';
+  const values = CODEX_TABLE.exec(text);
+  const entry = values ? parseObject(`{"command":${values[1]},"args":${values[2]}}`) : null;
+  if (!entry || !ownedServer(entry)) return false;
+  const server = { command: String(entry.command), args: entry.args as string[] };
+  return mergeCodexMcp(null, server).text === text;
+}
+
 /** True when .agents/hooks.json holds only nativ's own hook entry. */
 function onlyNativAgentsHooks(root: string): boolean {
   const json = parseObject(read(root, '.agents/hooks.json'));
@@ -216,6 +230,7 @@ export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hi
   if (onlyNativMcp(root)) paths.push('/.mcp.json');
   if (onlyNativSettings(root)) paths.push('/.claude/settings.json');
   if (onlyNativCodexHooks(root)) paths.push('/.codex/hooks.json');
+  if (onlyNativCodexMcp(root)) paths.push(`/${CODEX_CONFIG_FILE}`);
   if (onlyNativAgentsHooks(root)) paths.push('/.agents/hooks.json');
   if (onlyNativCursorHooks(root)) paths.push(`/${CURSOR_HOOKS_FILE}`);
   if (isNativOpencodePlugin(read(root, OPENCODE_PLUGIN_FILE))) paths.push(`/${OPENCODE_PLUGIN_FILE}`);

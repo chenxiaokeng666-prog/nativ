@@ -9,7 +9,8 @@ const has = (root, rel) => fs.existsSync(path.join(root, rel));
 const claudeFiles = [
   '.mcp.json', '.claude/settings.json', '.claude/agents', 'CLAUDE.md', 'AGENTS.md', 'GEMINI.md',
 ];
-const opts = { command: 'nativ', hasBinary: () => true };
+// An empty home keeps the developer's own Claude settings out of the plugin check.
+const opts = { command: 'nativ', hasBinary: () => true, home: tmp() };
 
 // Claude only: no project files, and the plugin install step is printed.
 const root = tmp();

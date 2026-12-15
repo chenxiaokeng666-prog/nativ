@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -25,7 +26,8 @@ import { mergeGeminiSettings } from './gemini-hooks.js';
 import { CURSOR_HOOKS_FILE, mergeCursorHooks } from './cursor-hooks.js';
 import { OPENCODE_PLUGIN_FILE, isNativOpencodePlugin, renderOpencodePlugin } from './opencode-plugin.js';
 import { mergeAntigravityHooks } from './antigravity-hooks.js';
-import { CODEX_TRUST_NOTE, mergeCodexHooks } from './codex-hooks.js';
+import { CODEX_MCP_TRUST_NOTE, CODEX_TRUST_NOTE, mergeCodexHooks } from './codex-hooks.js';
+import { CODEX_CONFIG_FILE, mergeCodexMcp } from './codex-mcp.js';
 import { applyBlock, listGeneratedPaths, trackedNativPaths } from './gitignore-block.js';
 import type { GitVisibility } from './gitignore-block.js';
 import { loadEnforcementMode, parseJsonLoose } from '../enforcement.js';
@@ -34,10 +36,13 @@ import { settingsWrite } from '../../modules/settings/index.js';
 import { LEGACY_DIRS, STATE_NAMES, resolveState } from '../../modules/state/index.js';
 import { excludeFilePath } from './git-exclude.js';
 import { planAgentFiles, readManagedHistory } from './agent-files.js';
+import { pluginInstalled } from './claude-plugin.js';
 import type { SettingsRole } from '../settings/schema.js';
 
 // The user-level deny mirror is offered by `init`, through the setup module.
 export { applyUserDenyMirror, planUserDenyMirror } from './user-settings.js';
+// The doctor's plugin check reads the same user settings, through the setup module.
+export { pluginInstalled };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -87,7 +92,7 @@ function blockPaths(root: string, visibility: GitVisibility, changes: AssetChang
   const canonical = [
     '/.ai/', '/.nativ/', '/.worktrees/', '/AGENTS.md', '/CLAUDE.md', '/GEMINI.md', /* nativ-allow-state-literal */
     ...AGENT_FILES.map((f) => `/.claude/agents/${f}`), '/.mcp.json', '/.claude/settings.json', '/.codex/hooks.json',
-    '/.agents/hooks.json',
+    `/${CODEX_CONFIG_FILE}`, '/.agents/hooks.json',
   ];
   return canonical.filter((p) => disk.includes(p) || created.has(p));
 }
@@ -127,7 +132,7 @@ function hasNativState(root: string, changes: AssetChange[]): boolean {
   return made.some((c) => dirs.some((d) => c.path.startsWith(d + '/')));
 }
 
-/** Shown instead of writing Claude project files: the plugin delivers hooks, MCP, agents and the directive. */
+/** Shown instead of writing Claude project files while the plugin, which delivers them, is missing. */
 export const PLUGIN_INSTALL_STEP =
   'Claude Code: nativ writes no files into this project. Install the plugin once: ' +
   '/plugin marketplace add njeybe/nativ, then /plugin install nativ@nativ. ' +
@@ -196,7 +201,8 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
   const claudeFiles = options.projectFiles === true;
   const otherClis = (options.clis ?? []).some((c) => c !== 'claude');
   const wantsDirective = claudeFiles || otherClis;
-  if (!claudeFiles) warnings.push(PLUGIN_INSTALL_STEP);
+  const home = options.home ?? os.homedir();
+  if (!claudeFiles && !pluginInstalled(home)) warnings.push(PLUGIN_INSTALL_STEP);
 
   // .mcp.json
   const mcp = claudeFiles ? readJsonObject('.mcp.json') : null;
@@ -243,6 +249,13 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
       codexChanges.join('; ') || undefined,
     );
     if (codexChanges.length) warnings.push(CODEX_TRUST_NOTE);
+    // .codex/config.toml: nativ's MCP server, under the same rule; Codex loads it once the project is trusted
+    const tomlText = readText(path.join(root, CODEX_CONFIG_FILE));
+    const toml = mergeCodexMcp(tomlText, desired.mcpServer);
+    const tomlDetail = toml.changed ? `${MCP_SERVER_NAME} server -> ${desired.cli} mcp` : undefined;
+    if (toml.skipped) skip(CODEX_CONFIG_FILE, `${toml.skipped}; not modified.`);
+    else record(CODEX_CONFIG_FILE, tomlText, toml.text, tomlDetail);
+    if (toml.changed) warnings.push(CODEX_MCP_TRUST_NOTE);
   }
 
   // .agents/hooks.json: Antigravity, same rule as Gemini

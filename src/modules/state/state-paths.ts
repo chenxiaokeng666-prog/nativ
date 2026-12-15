@@ -21,8 +21,9 @@ export interface ResolveOptions {
   home?: string; // the nativ home; defaults to resolveStateHome()
 }
 
+// Only .ai/ counts, as in bootstrapState: setup and local bookkeeping can leave a stray .nativ/.
 function hasInTreeState(root: string): boolean {
-  return [LEGACY_DIRS.state, LEGACY_DIRS.settings].some((dir) => fs.existsSync(path.join(root, dir)));
+  return fs.existsSync(path.join(root, LEGACY_DIRS.state));
 }
 
 // External mode needs a registered id for this exact checkout; otherwise null.

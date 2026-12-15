@@ -12,6 +12,7 @@ import {
 } from '../modules/guards/index.js';
 import {
   SETUP_CLI_BINARIES, ANTIGRAVITY_HOOK_KEY, MCP_SERVER_NAME, AGENT_FILES, PLUGIN_INSTALL_STEP, firstToken,
+  pluginInstalled,
 } from '../modules/setup/index.js';
 import { HOOK_KIND_PATTERN, type CheckStatus } from '../modules/setup/index.js';
 import { loadSettings, loadProfile } from '../modules/settings/index.js';
@@ -296,14 +297,6 @@ export function hasClaudeProjectFiles(root: string): boolean {
   const mcp = readJsonFile(path.join(root, '.mcp.json'));
   if (mcp?.mcpServers?.[MCP_SERVER_NAME]) return true;
   return AGENT_FILES.some((f) => fs.existsSync(path.join(root, '.claude', 'agents', f)));
-}
-
-/** Reads the user's Claude settings (read-only) for an enabled nativ plugin. */
-function pluginInstalled(home: string): boolean {
-  const settings = readJsonFile(path.join(home, '.claude', 'settings.json'));
-  const plugins = settings?.enabledPlugins;
-  if (!plugins || typeof plugins !== 'object') return false;
-  return Object.entries(plugins).some(([name, on]) => name.startsWith('nativ@') && on !== false);
 }
 
 /** The Claude plugin step: a note on the opt-in layout, or the plugin check when the project has no files. */

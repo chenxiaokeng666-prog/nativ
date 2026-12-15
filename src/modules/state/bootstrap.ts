@@ -17,6 +17,10 @@ export interface BootstrapOptions {
 export interface BootstrapResult {
   status: 'new' | 'same' | 'moved' | 'copy' | 'in-tree';
   id: string | null;
+  /** Entry names moved from a stray <root>/.nativ/ into the external local/ folder. */
+  moved?: string[];
+  /** Entry names left in <root>/.nativ/: the name is taken in local/, or the rename failed. */
+  kept?: string[];
 }
 
 function requireGitRepo(root: string): void {
@@ -27,14 +31,42 @@ function requireGitRepo(root: string): void {
   }
 }
 
-function createFolders(home: string, id: string): void {
-  fs.mkdirSync(path.join(home, 'projects', id, 'local'), { recursive: true });
+function createFolders(home: string, id: string): string {
+  const local = path.join(home, 'projects', id, 'local');
+  fs.mkdirSync(local, { recursive: true });
+  return local;
+}
+
+// Renames only onto a free name. A taken name or a failed rename (e.g. across drives) returns
+// false, and the caller reports the entry as kept.
+function moveEntry(from: string, to: string): boolean {
+  if (fs.existsSync(to)) return false;
+  try {
+    fs.renameSync(from, to);
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+// Moves a stray .nativ/ by entry name only: *.local.json may hold credentials, so nothing is read.
+function adoptStraySettings(root: string, local: string): Pick<BootstrapResult, 'moved' | 'kept'> {
+  const stray = path.join(root, LEGACY_DIRS.settings);
+  if (!fs.existsSync(stray) || !fs.lstatSync(stray).isDirectory()) return {};
+  const moved: string[] = [];
+  const kept: string[] = [];
+  for (const name of fs.readdirSync(stray)) {
+    if (moveEntry(path.join(stray, name), path.join(local, name))) moved.push(name);
+    else kept.push(name);
+  }
+  if (fs.readdirSync(stray).length === 0) fs.rmdirSync(stray);
+  return { moved, kept };
 }
 
 function finish(home: string, root: string, id: string, status: BootstrapResult['status']) {
   registerProject(home, id, root);
-  createFolders(home, id);
-  return { status, id };
+  const local = createFolders(home, id);
+  return { status, id, ...adoptStraySettings(root, local) };
 }
 
 /** Creates the id, registry entry and state folders for a repo; handles moved and copied folders. */
