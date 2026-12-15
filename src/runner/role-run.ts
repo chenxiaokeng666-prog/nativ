@@ -7,6 +7,7 @@ import { agentEnv } from './agent-env.js';
 
 import { resolveRole } from '../modules/settings/index.js';
 import { readAnswers } from '../modules/plan/index.js';
+import { resolveAssetDir } from '../modules/state/index.js';
 
 export type HeadlessRole = 'verifier' | 'architect' | 'documenter' | 'pm';
 
@@ -32,13 +33,23 @@ export type RoleRunResult =
 
 const READ_ONLY: HeadlessRole[] = ['verifier', 'architect', 'pm'];
 const FALLBACK_BODY = (role: string) => `You are the nativ ${role}. Follow the task prompt exactly.`;
+const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/;
+
+// The project's own copy wins, then the guide nativ ships: a plugin install writes no .claude/agents.
+function agentFiles(cwd: string, role: HeadlessRole): string[] {
+  const name = `${role}.md`;
+  const shipped = path.join(resolveAssetDir(import.meta.url, 'templates'), 'claude-agents', name);
+  return [path.join(cwd, '.claude', 'agents', name), shipped];
+}
 
 /** The agent file body (frontmatter removed) is the appended system prompt. */
 export function roleSystemPrompt(cwd: string, role: HeadlessRole): string {
-  const file = path.join(cwd, '.claude', 'agents', `${role}.md`);
-  if (!fs.existsSync(file)) return FALLBACK_BODY(role);
-  const body = fs.readFileSync(file, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
-  return body || FALLBACK_BODY(role);
+  for (const file of agentFiles(cwd, role)) {
+    if (!fs.existsSync(file)) continue;
+    const body = fs.readFileSync(file, 'utf8').replace(FRONTMATTER, '').trim();
+    if (body) return body;
+  }
+  return FALLBACK_BODY(role);
 }
 
 /** Read-only roles may read and run commands, never edit. */

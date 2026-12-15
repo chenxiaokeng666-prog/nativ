@@ -3,6 +3,7 @@ import { tokensBaseCss } from '../dist/server/studio-ui/styles/tokens-base.js';
 import { shellCss } from '../dist/server/studio-ui/styles/shell.js';
 import { responsiveCss } from '../dist/server/studio-ui/styles/responsive.js';
 import { createStudio, run } from './helpers/studio-harness.mjs';
+import { sidebarItems } from '../src/server/studio-ui/pages/index.ts';
 
 // Run with `npx tsx tests/test-studio-bento-responsive.mjs`.
 console.log('--- Studio bento responsive check at every laptop width ---');
@@ -72,10 +73,12 @@ const html = run(ctx, 'Studio.sidebarHtml({ model: null, view: "home" })');
 const buttons = html.match(/<button[^>]*>/g);
 assert.ok(buttons.length >= 2, 'rail has buttons');
 for (const b of buttons) assert.match(b, /aria-label="[^"]+"/, b);
-const navPages = run(ctx,
-  'Studio.order.filter(function (p) { return p.nav !== false; }).map(function (p) { return p.label; })');
-for (const label of navPages) {
-  assert.ok(html.includes('aria-label="' + label.replace(/&/g, '&amp;') + '"'), 'aria-label ' + label);
+// The rail lists the sidebar entries from the page records, not every page.
+for (const item of sidebarItems) {
+  const button = buttons.find((b) => b.includes(`data-go="${item.id}"`));
+  assert.ok(button, 'rail button for ' + item.id);
+  const spoken = item.label.replace(/&/g, 'and');
+  assert.ok(button.includes(`aria-label="${spoken}`), `aria-label ${spoken}`);
 }
 console.log('ok every rail item keeps its aria-label');
 

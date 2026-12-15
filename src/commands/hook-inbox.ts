@@ -1,6 +1,6 @@
 import { readEvents } from '../core/activity/event-log.js';
 import { markDelivered, pendingMessages, type InboxMessage } from '../core/inbox.js';
-import { detectDialect, formatHookAnswer, normalizeHookInput } from '../core/hooks/dialect.js';
+import { detectDialect, formatHookAnswer, isCursorPayload, normalizeHookInput } from '../core/hooks/dialect.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { inboxAgentKey } from '../modules/governance/index.js';
 
@@ -47,7 +47,7 @@ export function runHookInbox(targetDir: string | undefined, options: HookInboxOp
 }
 
 function deliver(targetDir: string | undefined, options: HookInboxOptions): void {
-  const dialect = options.cli || detectDialect(options.payload);
+  const dialect = isCursorPayload(options.payload) ? 'cursor' : options.cli || detectDialect(options.payload);
   if (dialect === 'antigravity') return deliverAntigravity(targetDir, options);
   const input = normalizeHookInput(dialect, options.payload);
   if (!input || input.event === 'stop' || input.event === 'subagent-stop') return;

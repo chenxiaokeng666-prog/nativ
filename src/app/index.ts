@@ -17,3 +17,5 @@ export * from './state-where.js';
 export * from './migrate.js';
 export * from './migrate-cleanup.js';
 export * from './lesson-mining.js';
+export * from './evidence.js';
+export * from './risk.js';

@@ -346,6 +346,15 @@ export const FINDING_RECORDS: CommandRecord[] = [
   }),
 ];
 
+export const VERDICT_RECORDS: CommandRecord[] = [
+  record({
+    id: 'verdict', path: ['verdict'], usage: 'verdict <taskId> [targetDir]',
+    description: 'Record the verifier\'s verdict on a task; a fail needs a finding filed since the task completed',
+    options: [{ flags: '--result <result>', help: 'pass or fail', required: true }],
+    load: async () => (await findingMod()).runVerdict as Fn,
+  }),
+];
+
 export const ESCALATION_RECORDS: CommandRecord[] = [
   record({
     id: 'escalation.resolve', path: ['escalation', 'resolve'], usage: 'resolve <escId> [targetDir]',

@@ -11,6 +11,8 @@ import {
 } from './setup-assets.js';
 import { nativHookGroups } from './setup/config-merger.js';
 import { geminiHookGroups } from './setup/gemini-hooks.js';
+import { cursorHookGroups, CURSOR_HOOKS_FILE } from './setup/cursor-hooks.js';
+import { OPENCODE_PLUGIN_FILE, isNativOpencodePlugin, renderOpencodePlugin } from './setup/opencode-plugin.js';
 import { codexHookGroups } from './setup/codex-hooks.js';
 import { canonicalRole, listLearnings, loadLearnings } from './learnings.js';
 import { loadPlanChanges } from './plan-changes.js';
@@ -281,9 +283,10 @@ interface CliHookSpec {
   note?: string;
 }
 
+/** Hook commands under one event: matcher groups (Claude, Gemini, Codex) or flat entries (Cursor). */
 function commandsOf(groups: unknown): string[] {
   if (!Array.isArray(groups)) return [];
-  const list = groups.flatMap((g) => (g && Array.isArray(g.hooks) ? g.hooks : []));
+  const list = groups.flatMap((g) => (g && Array.isArray(g.hooks) ? g.hooks : [g]));
   return list.map((h) => (h && typeof h.command === 'string' ? h.command : ''));
 }
 
@@ -327,6 +330,7 @@ export function checkCliHooks(root: string, hasBinary: (name: string) => boolean
     { name: 'claude', label: 'Claude Code', file: '.claude/settings.json', wanted: nativHookGroups(desired) },
     { name: 'gemini', label: 'Gemini CLI', file: '.gemini/settings.json', wanted: geminiHookGroups(desired) },
     { name: 'codex', label: 'Codex CLI', file: '.codex/hooks.json', wanted: codexHookGroups(desired) },
+    { name: 'cursor', label: 'Cursor', file: CURSOR_HOOKS_FILE, wanted: cursorHookGroups(desired) },
   ];
   const findings: IntegrityFinding[] = [];
   for (const spec of specs) {
@@ -346,5 +350,31 @@ export function checkCliHooks(root: string, hasBinary: (name: string) => boolean
     const message = 'Gemini documents no hooks-on switch, so nativ cannot check that Gemini runs its hooks.';
     findings.push({ id: 'hooks:gemini-enabled', category: 'hooks', status: 'info', message });
   }
+  findings.push(opencodeFinding(root, desired, hasBinary));
   return findings;
+}
+
+/** OpenCode gets a generated plugin, not a hook config: present, nativ's, and written for this install. */
+function opencodeFinding(
+  root: string, desired: ReturnType<typeof buildDesiredConfig>, hasBinary: (name: string) => boolean,
+): IntegrityFinding {
+  const base = { id: 'hooks:opencode', category: 'hooks' as const };
+  if (!hasBinary(SETUP_CLI_BINARIES.opencode)) {
+    return { ...base, status: 'info', message: 'OpenCode is not installed, so its hooks were skipped' };
+  }
+  let text: string | null = null;
+  try {
+    text = fs.readFileSync(path.join(root, OPENCODE_PLUGIN_FILE), 'utf8');
+  } catch {
+    // Missing: reported below.
+  }
+  const fix = 'Run `nativ update --cli opencode`.';
+  if (!isNativOpencodePlugin(text)) {
+    const what = text === null ? 'is missing' : 'is not the plugin nativ generates';
+    return { ...base, status: 'warn', message: `OpenCode: ${OPENCODE_PLUGIN_FILE} ${what}. ${fix}` };
+  }
+  if (text !== renderOpencodePlugin(desired)) {
+    return { ...base, status: 'warn', message: `OpenCode: ${OPENCODE_PLUGIN_FILE} is from another nativ install. ${fix}` };
+  }
+  return { ...base, status: 'ok', message: 'OpenCode: nativ plugin present (check, event)' };
 }

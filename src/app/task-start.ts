@@ -2,7 +2,8 @@
 import { resolveMainRoot, resolveGitHead } from '../modules/state/index.js';
 import type { MasterPlanTask } from '../modules/state/index.js';
 import {
-  droppedRefusal, resolveAgentId, startRefusal, findArchivedMilestoneId, archivedTaskMessage,
+  droppedRefusal, resolveAgentId, startRefusal, findArchivedMilestoneId, archivedTaskMessage, overlappingTasks,
+  type TargetOverlap,
 } from '../modules/plan/index.js';
 import { CircuitBreaker, withArchivedAsDone } from '../modules/gate/index.js';
 import { recordTaskStart } from '../modules/insights/index.js';
@@ -12,7 +13,7 @@ import {
 } from './task-shared.js';
 
 export interface StartInput { taskId: string; root: string; agent?: string; force?: boolean; skipPlanCheck?: boolean }
-export type StartResult = { ok: true; taskId: string; agent?: string } | Refused;
+export type StartResult = { ok: true; taskId: string; agent?: string; overlaps: TargetOverlap[] } | Refused;
 
 export async function startTask(
   input: StartInput,
@@ -24,6 +25,7 @@ export async function startTask(
   }
   const agent = resolveAgentId(input.agent);
   let started: MasterPlanTask | null = null;
+  let overlaps: TargetOverlap[] = [];
   let result = null as StartResult | null;
 
   await editPlan(targetDir, (plan, ctx) => {
@@ -57,6 +59,7 @@ export async function startTask(
       result = refused('plan_check', planRefusal);
       return;
     }
+    overlaps = overlappingTasks(plan, task);
     const resumed = task.status === 'in_progress';
     task.status = 'in_progress';
     task.claimedAt = new Date().toISOString();
@@ -79,5 +82,5 @@ export async function startTask(
     // Non-fatal
   }
   emitTaskEvent(targetDir, taskId, 'start', agent);
-  return { ok: true, taskId, agent };
+  return { ok: true, taskId, agent, overlaps };
 }

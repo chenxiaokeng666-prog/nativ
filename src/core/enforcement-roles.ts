@@ -377,7 +377,8 @@ export function evaluateHookPayload(
   const agentType = typeof p.agent_type === 'string' && p.agent_type.trim() ? p.agent_type.trim() : undefined;
   const scoped = checkRoleScope((agentType ?? '').toLowerCase(), filePath, cwd, p.tool_name);
   const role = options.role ?? agentType;
-  const result = scoped ?? checkWrite({ filePath, toolName: p.tool_name, cwd, role, mode: options.mode });
+  const session = typeof p.session_id === 'string' && p.session_id ? p.session_id : undefined;
+  const result = scoped ?? checkWrite({ filePath, toolName: p.tool_name, cwd, role, mode: options.mode, session });
   if (result.decision === 'allow') return { output: null, result };
 
   const reason = `nativ role enforcement: ${result.reason}`;

@@ -70,7 +70,7 @@ export const transcriptScript = transcriptRowsScript + String.raw`
 
   function tailHtml() {
     if (!isLiveRun(tv.events)) return '';
-    return '<div class="live"><i class="live-dot"></i>Working… new steps appear here as they happen</div>';
+    return '<div class="tr-live"><i class="tr-live-dot"></i>Working… new steps appear here as they happen</div>';
   }
 
   function rowsHtml() {

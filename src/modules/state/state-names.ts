@@ -66,6 +66,7 @@ export const STATE_NAMES = {
   modelsCache: settings('record', 'models-cache.json'),
   stop: settings('record', 'stop.json'),
   conversations: settings('record', 'conversations.json'),
+  claims: settings('record', 'claims.json'),
   notifyState: settings('record', 'notify-state.json'),
   modelPrices: settings('settings', 'model-prices.json'),
   scorecardLock: settings('record', 'scorecard.lock'),

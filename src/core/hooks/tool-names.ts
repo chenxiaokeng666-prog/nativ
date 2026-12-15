@@ -54,11 +54,36 @@ const ANTIGRAVITY_TOOLS: Record<string, HookTool> = {
   read_url_content: 'web-fetch',
 };
 
+// Cursor (docs/provider-clis.md#cursor): Write covers creating and editing files, Delete removes one.
+const CURSOR_TOOLS: Record<string, HookTool> = {
+  Write: 'write',
+  Delete: 'write',
+  Read: 'read',
+  Shell: 'bash',
+  Task: 'spawn',
+  WebFetch: 'web-fetch',
+  WebSearch: 'web-search',
+};
+
+// OpenCode 1.19 built-in tool ids (docs/provider-clis.md#opencode); its shell keeps the id bash.
+const OPENCODE_TOOLS: Record<string, HookTool> = {
+  write: 'write',
+  edit: 'edit',
+  apply_patch: 'edit',
+  read: 'read',
+  bash: 'bash',
+  task: 'spawn',
+  webfetch: 'web-fetch',
+  websearch: 'web-search',
+};
+
 export const TOOL_MAPS: Record<string, Record<string, HookTool>> = {
   claude: CLAUDE_TOOLS,
   gemini: GEMINI_TOOLS,
   codex: CODEX_TOOLS,
   antigravity: ANTIGRAVITY_TOOLS,
+  cursor: CURSOR_TOOLS,
+  opencode: OPENCODE_TOOLS,
 };
 
 export function mapToolName(dialect: string, rawTool: string): HookTool {

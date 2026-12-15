@@ -4,6 +4,7 @@ import type { MasterPlanTask } from '../modules/state/index.js';
 import { resolveProjectRoot, resolveState, worktreeDirFor } from '../modules/state/index.js';
 import { CircuitBreaker } from '../modules/contracts/index.js';
 import { mergeAgentWorktree, WorktreeMergeError } from '../core/worktree-merge.js';
+import { formatDriftGate, mergeDriftGate, type DriftGate, type DriftIssue } from '../modules/guards/index.js';
 import { Out, isGitRepo, loadPlan, type WorktreeOutcome } from './worktree-actions.js';
 
 export interface WorktreeMergeOptions {
@@ -19,6 +20,16 @@ export interface WorktreeMergeResult {
   /** Uncommitted agent work was committed on the agent branch before merging. */
   committedPendingWork?: boolean;
   message: string;
+  /** Contract drift that warns but does not block, in the files the branch changed. */
+  contractDrift?: DriftIssue[];
+}
+
+function driftGateFor(rootDir: string, taskId: string, targetFiles?: string[]): DriftGate | null {
+  try {
+    return mergeDriftGate(rootDir, taskId, targetFiles);
+  } catch {
+    return null; // advisory: a check that cannot run never blocks a merge
+  }
 }
 
 export async function worktreeMerge(
@@ -41,11 +52,12 @@ export async function worktreeMerge(
   }
 
   // ─── Safe Merge Gatekeeper ─────────────────────────────────────────────────
+  let drift: DriftGate | null = null;
   if (!options.force) {
     // Check 1: Verify task status in master_plan.json
     const plan = loadPlan(rootDir);
+    let foundTask: MasterPlanTask | null = null;
     if (plan) {
-      let foundTask: MasterPlanTask | null = null;
       for (const m of plan.milestones) {
         const t = m.tasks.find((task) => task.id === taskId);
         if (t) {
@@ -81,6 +93,24 @@ export async function worktreeMerge(
       o.failed = true;
       return o.done(null);
     }
+
+    // Check 3: API and UI contract drift in the files the branch changed (contractDrift settings)
+    drift = driftGateFor(rootDir, taskId, foundTask?.targetFiles);
+    if (drift && drift.blocking.length > 0) {
+      const msg = `[GATEKEEPER REJECTED] Task '${taskId}' has ${drift.blocking.length} contract drift issue(s) `
+        + 'set to block. Fix the code or propose a contract change. (Use --force to override)';
+      if (options.json) {
+        o.log(JSON.stringify({ success: false, error: msg, contractDrift: drift.blocking }, null, 2));
+      } else {
+        o.err(pc.red(`\n✖ ${msg}`));
+        for (const line of formatDriftGate(drift)) o.err(line);
+      }
+      o.failed = true;
+      return o.done(null);
+    }
+    if (drift?.warnings.length && !options.json) {
+      for (const line of formatDriftGate(drift)) o.log(pc.yellow(line));
+    }
   } else if (!options.json) {
     o.log(pc.yellow(`⚠ Safe Merge Gatekeeper bypassed via --force.`));
   }
@@ -112,6 +142,7 @@ export async function worktreeMerge(
       branch: branchName,
       merged: true,
       committedPendingWork: outcome.committedPendingWork,
+      ...(drift?.warnings.length ? { contractDrift: drift.warnings } : {}),
       message: outcome.cleanedUp ? `Task [${taskId}] worktree cleanly merged` : outcome.message,
     };
 

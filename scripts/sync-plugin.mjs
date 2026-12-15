@@ -29,8 +29,18 @@ export const PLUGIN_DIR = 'plugin';
 // The CLI is bundled in the plugin, so nothing needs a global `nativ`. Quoted for paths with spaces.
 export const PLUGIN_BIN = '${CLAUDE_PLUGIN_ROOT}/bin/nativ.mjs';
 export const PLUGIN_CLI_COMMAND = `node "${PLUGIN_BIN}"`;
+// The bundle (bin/, templates/, data/) is git-ignored, so only the branch the release job pushes holds a
+// working plugin. The marketplace installs the plugin folder from there, never from the default branch.
+export const PLUGIN_RELEASE_BRANCH = 'plugin-release';
 
 const AGENT_FILES = ['architect.md', 'worker.md', 'verifier.md', 'explorer.md', 'researcher.md', 'documenter.md'];
+
+/** The marketplace entry's source: the plugin folder of the release branch, from package.json's repository. */
+export function pluginSource(pkg) {
+  const repo = /github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?$/.exec(pkg.repository?.url ?? '')?.[1];
+  if (!repo) throw new Error('package.json repository.url must name the GitHub repository');
+  return { source: 'git-subdir', url: repo, path: PLUGIN_DIR, ref: PLUGIN_RELEASE_BRANCH };
+}
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n';
 
@@ -159,7 +169,7 @@ export async function renderPlugin(root = repoRoot) {
       plugins: [
         {
           name: PLUGIN_NAME,
-          source: `./${PLUGIN_DIR}`,
+          source: pluginSource(pkg),
           description: 'Architect, worker, verifier, explorer, researcher and documenter agents, task-scope enforcement hooks, the nativ MCP server and the task-loop skill.',
           version: pkg.version,
         },

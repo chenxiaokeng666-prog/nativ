@@ -36,6 +36,11 @@ export function renderStart(
   const lines = [out(text)];
   const worktree = worktreeDirFor(resolveState(root), taskId);
   if (fs.existsSync(worktree)) lines.push(out(pc.dim(`  Worktree: ${worktree}`)));
+  for (const o of result.overlaps ?? []) {
+    const who = o.claimedBy ? ` (claimed by ${o.claimedBy})` : '';
+    lines.push(out(pc.yellow(`  ⚠ Overlaps in-progress task [${o.taskId}]${who} on ${o.targets.join(', ')}. `
+      + 'Writes into files another session\'s task holds are refused; finish one task first or split the files.')));
+  }
   lines.push(out(''));
   return { lines, failed: false };
 }

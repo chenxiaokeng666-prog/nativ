@@ -25,7 +25,7 @@ You are given one task id. Do that task and nothing else.
 
 - You never delegate. If you are blocked on a question only the project manager can answer, run `nativ task ask <taskId> "<question>"` and stop.
 - A hook flags writes outside `targetFiles` and safe peripheral files. If a change outside them seems necessary, that is a scope gap: run `nativ task escalate <taskId> --type architectural_ambiguity --details "..."` and stop.
-- Never edit anything under `.ai/` directly. If a contract is missing a minor additive column, endpoint, or index, run `nativ task propose-patch` first; only escalate if the change is destructive or ambiguous.
+- Never edit anything under `.ai/` directly. If a contract is missing a minor additive column, endpoint, or index, run `nativ task propose-patch` first; only escalate if the change is destructive or ambiguous. Check with `nativ contract diff --files <targetFiles>` before completing.
 - Never read or write `.env*` files or other secrets. Do not use `nativ task unlock`, `nativ db sync` or `--no-verify`.
 
 ## Directive

@@ -1,7 +1,1 @@
-[
-  { "suite": "studio-route-gaps", "reason": "Studio milestone postponed mid-way; frozen until it resumes" },
-  { "suite": "studio-light-ui", "reason": "Studio milestone postponed mid-way; frozen until it resumes" },
-  { "suite": "studio-topbar", "reason": "Studio milestone postponed mid-way; frozen until it resumes" },
-  { "suite": "studio-review-ui", "reason": "Studio milestone postponed mid-way; frozen until it resumes" },
-  { "suite": "studio-bento-responsive", "reason": "Studio milestone postponed mid-way; frozen until it resumes" }
-]
+[]

@@ -31,3 +31,15 @@ export async function runCheckDocs(files: string[], options: { json?: boolean })
   else for (const x of findings) console.log(`${x.file}:${x.line}  ${x.kind}  ${x.message}`);
   if (findings.length > 0) process.exitCode = 1;
 }
+
+export interface CheckInstructionsOptions { json?: boolean; exitCode?: boolean }
+
+/** `nativ check instructions`: other tools' rule files that contradict AGENTS.md, copy it, or skip it. */
+export async function runCheckInstructions(targetDir: string | undefined, options: CheckInstructionsOptions = {}) {
+  const { checkInstructionDrift, instructionReportLines } = await import('../modules/gate/index.js');
+  const root = resolveProjectRoot(path.resolve(targetDir || process.cwd()));
+  const report = checkInstructionDrift(root);
+  if (options.json) console.log(JSON.stringify(report, null, 2));
+  else for (const line of instructionReportLines(report)) console.log(line);
+  if (options.exitCode && report.findings.some((f) => f.severity === 'warn')) process.exitCode = 1;
+}

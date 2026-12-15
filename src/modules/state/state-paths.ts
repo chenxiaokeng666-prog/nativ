@@ -88,6 +88,18 @@ export function isStatePath(loc: StateLocation, absPath: string): StateKind | nu
   return best ? best.kind : null;
 }
 
+/**
+ * Drops nativ's own bookkeeping (plan, ledger, telemetry, event log) from a list of paths relative
+ * to root. Contracts, settings and secret files stay: a change to those is part of the work.
+ */
+export function withoutBookkeeping(root: string, files: string[]): string[] {
+  const loc = resolveState(root);
+  return files.filter((f) => {
+    const kind = isStatePath(loc, path.resolve(root, f));
+    return kind !== 'plan' && kind !== 'record';
+  });
+}
+
 // Worktree folder of a task; the same shape in both layouts.
 export function worktreeDirFor(loc: StateLocation, taskId: string): string {
   return path.join(loc.worktreesDir, `task-${taskId}`);

@@ -22,6 +22,19 @@ export function resolveProviderKey(
   return key && key.trim() ? key.trim() : null;
 }
 
+/**
+ * True when nativ holds a key for the provider. An unreadable store counts as no key, because this is a
+ * probe: doctor and the provider chain must go on, and access checks report the store itself.
+ */
+export function hasProviderKey(provider: ApiProvider, deps: KeyedProviderDeps = {}): boolean {
+  try {
+    return resolveProviderKey(provider, deps) !== null;
+  } catch (error) {
+    if ((error as { code?: string }).code === 'CREDENTIAL_STORE_UNAVAILABLE') return false;
+    throw error;
+  }
+}
+
 /** Kept for callers that only need the Claude key; the root is no longer read. */
 export function resolveAnthropicApiKey(_root: string, env: NodeJS.ProcessEnv = process.env): string | null {
   return resolveProviderKey('claude-api', {}, env);

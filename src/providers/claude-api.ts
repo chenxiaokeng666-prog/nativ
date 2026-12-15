@@ -1,5 +1,5 @@
 import { checkAccess, type AccessResult } from './access.js';
-import { noKeyMessage, resolveProviderKey, type KeyedProviderDeps } from './anthropic-key.js';
+import { hasProviderKey, noKeyMessage, resolveProviderKey, type KeyedProviderDeps } from './anthropic-key.js';
 import { ProviderError, stripJsonFence, type CompleteRequest, type Provider, type ProviderDeps } from './types.js';
 
 import Anthropic from '@anthropic-ai/sdk';
@@ -70,7 +70,7 @@ export function createClaudeApiProvider(deps: KeyedProviderDeps = {}): Provider 
     defaultModel: '',
 
     hasCredentials(root: string): boolean {
-      return resolveProviderKey('claude-api', deps) !== null;
+      return hasProviderKey('claude-api', deps);
     },
 
     async complete(request: CompleteRequest, root: string): Promise<string> {

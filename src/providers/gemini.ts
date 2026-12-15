@@ -1,4 +1,4 @@
-import { noKeyMessage, resolveProviderKey, type KeyedProviderDeps } from './anthropic-key.js';
+import { hasProviderKey, noKeyMessage, resolveProviderKey, type KeyedProviderDeps } from './anthropic-key.js';
 import { ProviderError, stripJsonFence, type CompleteRequest, type Provider } from './types.js';
 
 /** A stalled call aborts here and the caller falls through to the next provider. */
@@ -39,7 +39,7 @@ export function createGeminiApiProvider(deps: KeyedProviderDeps = {}, id: 'gemin
     defaultModel: '',
 
     hasCredentials(root: string): boolean {
-      return resolveProviderKey('gemini-api', deps) !== null;
+      return hasProviderKey('gemini-api', deps);
     },
 
     async complete(request: CompleteRequest, root: string): Promise<string> {

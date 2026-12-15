@@ -7,7 +7,7 @@ import { loadEscalationFile } from '../../governor/store.js';
 import { DEFAULT_STALE_HOURS, claimAgeHours, isStaleClaim } from '../task-claims.js';
 import { resolveRole } from '../model-routing.js';
 import type { SettingsRole } from '../settings/schema.js';
-import { detectDialect, formatHookAnswer } from '../hooks/dialect.js';
+import { detectDialect, formatHookAnswer, isCursorPayload } from '../hooks/dialect.js';
 import { normalizeHookInput } from '../hooks/dialect.js';
 import { recordConversation } from '../hooks/conversation-map.js';
 import { buildPlaybook } from './pm-playbook.js';
@@ -194,7 +194,7 @@ export function runSessionContext(
     if (options.fromPlugin && projectHasNativSessionHook(resolveProjectRoot(cwd))) return;
     const context = buildSessionContext(cwd);
     if (!context) return;
-    const dialect = options.dialect ?? detectDialect(options.payload);
+    const dialect = isCursorPayload(options.payload) ? 'cursor' : options.dialect ?? detectDialect(options.payload);
     if (dialect === 'antigravity') mapConversation(cwd, options.payload);
     const line = formatHookAnswer(dialect, { kind: 'context', text: context, event: 'session-start' });
     if (line) write(line);

@@ -17,8 +17,8 @@ export const MANAGED_PREFIX = '<!-- nativ:managed sha256=';
 export const MANAGED_PATTERN = /\n?<!-- nativ:managed sha256=([0-9a-f]{12}) -->\s*$/;
 
 // Agent|Task so hook check sees spawns: SubagentStart does not carry the model.
-export const PRE_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|Read|Grep|Glob|mcp__nativ__.*';
-export const POST_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|mcp__nativ__.*';
+export const PRE_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|Read|Grep|Glob|mcp__nativ__.*|mcp__plugin_nativ_nativ__.*';
+export const POST_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|mcp__nativ__.*|mcp__plugin_nativ_nativ__.*';
 export const SUBAGENT_MATCHER = '*';
 export const SESSION_START_MATCHER = 'startup|resume|clear|compact';
 export const HOOK_TIMEOUT_SECONDS = 10;
@@ -96,7 +96,9 @@ export function defaultHasBinary(name: string): boolean {
 }
 
 /** CLIs nativ can write hooks for, with the binary each one runs as. */
-export const SETUP_CLI_BINARIES: Record<string, string> = { gemini: 'gemini', codex: 'codex', antigravity: 'agy' };
+export const SETUP_CLI_BINARIES: Record<string, string> = {
+  gemini: 'gemini', codex: 'codex', antigravity: 'agy', cursor: 'cursor', opencode: 'opencode',
+};
 
 /** The CLIs named with --cli (validated) plus any whose binary the detector finds. */
 export function resolveSetupClis(named: string[] = [], detect?: (binary: string) => boolean): string[] {

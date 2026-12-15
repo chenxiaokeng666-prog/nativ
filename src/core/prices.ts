@@ -99,3 +99,30 @@ export function resolveModelEfforts(model: string, root?: string): string[] | nu
   if (!rule || rule.efforts.length === 0) return null;
   return rule.efforts;
 }
+
+export interface AgentAliasRule {
+  pattern: string;
+  /** The family alias Claude Code's Agent tool takes as its model. */
+  alias: string;
+}
+
+function readAliasRules(file: string): AgentAliasRule[] {
+  const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+  return parsed.agentAliasRules ?? [];
+}
+
+/** Project rules come first so they override and extend the shipped ones. */
+export function loadAgentAliasRules(root?: string): AgentAliasRule[] {
+  const shipped = readAliasRules(SHIPPED_FILE);
+  const override = root ? path.join(resolveState(root).settingsDir, 'model-prices.json') : '';
+  if (!override || !fs.existsSync(override)) return shipped;
+  return [...readAliasRules(override), ...shipped];
+}
+
+/** The Agent tool alias for a model id from the first matching rule, or null for a model it cannot run. */
+export function resolveAgentModelAlias(model: string | null | undefined, root?: string): string | null {
+  const id = (model ?? '').trim().toLowerCase();
+  if (!id) return null;
+  const rule = loadAgentAliasRules(root).find((r) => new RegExp(r.pattern).test(id));
+  return rule ? rule.alias : null;
+}

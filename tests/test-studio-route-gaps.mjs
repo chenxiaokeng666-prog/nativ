@@ -18,21 +18,22 @@ async function test(name, fn) {
   }
 }
 
-function makeRepo(withDev) {
+// The base is the main checkout's own branch, so a git failure needs a branch with no commit yet.
+function makeRepo({ commit }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-route-gaps-'));
   fs.mkdirSync(path.join(dir, '.ai'));
   const plan = { projectName: 'demo', overallStatus: 'in_progress', activeMilestoneId: null, milestones: [] };
   fs.writeFileSync(path.join(dir, '.ai', 'master_plan.json'), JSON.stringify(plan));
   const run = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
-  run('init', '-q', '-b', withDev ? 'dev' : 'main');
-  run('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'init');
+  run('init', '-q', '-b', 'main');
+  if (commit) run('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'init');
   return dir;
 }
 
 console.log('studio route gaps');
 
 await test('worktree reports a git failure instead of zero counts', async () => {
-  const dir = makeRepo(false);
+  const dir = makeRepo({ commit: false });
   try {
     const [wt] = await describeWorktrees(dir);
     assert.match(wt.gitError, /git failed/);
@@ -42,7 +43,7 @@ await test('worktree reports a git failure instead of zero counts', async () => 
 });
 
 await test('worktree has no error when git answers', async () => {
-  const dir = makeRepo(true);
+  const dir = makeRepo({ commit: true });
   try {
     const [wt] = await describeWorktrees(dir);
     assert.equal(wt.gitError, null);

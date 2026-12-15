@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { buildDesiredConfig, isObject, nativHookGroups, WantedHook } from './config-merger.js';
 import type { DesiredClaudeConfig, Json } from './config-merger.js';
 import { codexHookGroups } from './codex-hooks.js';
+import { CURSOR_HOOKS_FILE, onlyNativCursor } from './cursor-hooks.js';
+import { OPENCODE_PLUGIN_FILE, isNativOpencodePlugin } from './opencode-plugin.js';
 import { ANTIGRAVITY_HOOK_KEY, onlyNativAntigravity } from './antigravity-hooks.js';
 import { LEGACY_DIRS, legacyRelPath, resolveState } from '../../modules/state/index.js';
 import { AGENT_FILES, MCP_SERVER_NAME, managedState } from './types.js';
@@ -103,8 +105,13 @@ function desiredFor(cli: string): DesiredClaudeConfig {
 // Every matcher an earlier nativ release wrote, per event.
 const W = 'Write|Edit|MultiEdit|NotebookEdit';
 const OLD_MATCHERS: Record<string, string[]> = {
-  PreToolUse: [W, `${W}|Agent|Task`, `${W}|Bash|Agent|Task`],
-  PostToolUse: [`${W}|Bash|Agent|Task|mcp__nativ__.*`],
+  PreToolUse: [
+    W, `${W}|Agent|Task`, `${W}|Bash|Agent|Task`,
+    `${W}|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|Read|Grep|Glob|mcp__nativ__.*`,
+  ],
+  PostToolUse: [
+    `${W}|Bash|Agent|Task|mcp__nativ__.*`, `${W}|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|mcp__nativ__.*`,
+  ],
 };
 
 function ownedHooks(hooks: unknown, wants: DesiredClaudeConfig[]): boolean {
@@ -183,6 +190,15 @@ function onlyNativAgentsHooks(root: string): boolean {
   return m !== null && onlyNativAntigravity(json, desiredFor(m[1]));
 }
 
+/** True when .cursor/hooks.json holds only nativ's own entries; its commands carry this machine's paths. */
+function onlyNativCursorHooks(root: string): boolean {
+  const json = parseObject(read(root, CURSOR_HOOKS_FILE));
+  const hooks = isObject(json?.hooks) ? json.hooks : null;
+  const start = hooks && Array.isArray(hooks.sessionStart) ? hooks.sessionStart[0] : null;
+  const m = isObject(start) ? /^(.+) hook context --cli cursor$/.exec(String(start.command)) : null;
+  return m !== null && onlyNativCursor(json, desiredFor(m[1]));
+}
+
 /** Root-anchored paths nativ generated in this project, per the git-visibility choice. */
 export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hidden'): string[] {
   if (visibility === 'shared') return [...SHARED_PATHS];
@@ -201,6 +217,8 @@ export function listGeneratedPaths(root: string, visibility: GitVisibility = 'hi
   if (onlyNativSettings(root)) paths.push('/.claude/settings.json');
   if (onlyNativCodexHooks(root)) paths.push('/.codex/hooks.json');
   if (onlyNativAgentsHooks(root)) paths.push('/.agents/hooks.json');
+  if (onlyNativCursorHooks(root)) paths.push(`/${CURSOR_HOOKS_FILE}`);
+  if (isNativOpencodePlugin(read(root, OPENCODE_PLUGIN_FILE))) paths.push(`/${OPENCODE_PLUGIN_FILE}`);
   return paths;
 }
 

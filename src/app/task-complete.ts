@@ -10,9 +10,11 @@ import {
 } from '../modules/plan/index.js';
 import { CircuitBreaker } from '../modules/gate/index.js';
 import { closeEscalationsForTask } from '../modules/governance/index.js';
-import { recordTaskComplete } from '../modules/insights/index.js';
+import { MAX_TASK_CHANGE_BYTES, recordTaskComplete, taskChanges } from '../modules/insights/index.js';
+import type { TaskChangesFact } from '../modules/insights/index.js';
 import {
-  findTask, editPlan, emitTaskEvent, startCheckout, recordOverride, refused, CompleteInput, CompleteInfo, CompleteResult,
+  findTask, editPlan, emitTaskEvent, startCheckout, recordOverride, refused, withoutBookkeeping,
+  CompleteInput, CompleteInfo, CompleteResult,
 } from './task-shared.js';
 import { checkIntegrity, runGate } from './task-gate.js';
 import { checkTaskChange } from './task-change-check.js';
@@ -116,9 +118,11 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   if ('stop' in gate) return gate.stop;
   info.verification = gate.note;
 
+  // Read before the start commit is cleared below; afterwards git cannot say what this task changed.
+  const changes = await changesFact(targetDir, taskId);
   const done = await writeCompletion({ ...input, root: targetDir }, info, seen, agent);
   if (done.outcome) return done.outcome;
-  if (done.written) emitTaskEvent(targetDir, taskId, 'complete', agent);
+  if (done.written) emitTaskEvent(targetDir, taskId, 'complete', agent, undefined, changes);
   CircuitBreaker.recordSuccess(targetDir, taskId);
   CircuitBreaker.clearBaseline(targetDir, taskId);
   const closed = closeEscalationsForTask(targetDir, taskId, 'Closed automatically: the task was completed.');
@@ -128,6 +132,25 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
     // Non-fatal telemetry recording
   }
   return { ok: true, task, info, milestone: done.milestone, closed };
+}
+
+/** The task's changed paths for the complete event; null without git or a start commit. */
+async function changesFact(root: string, taskId: string): Promise<TaskChangesFact | undefined> {
+  try {
+    const c = await taskChanges(root, taskId);
+    const files = withoutBookkeeping(root, c.files.map((f) => f.path)).sort();
+    const kept: string[] = [];
+    let bytes = 0;
+    for (const f of files) {
+      bytes += Buffer.byteLength(JSON.stringify(f)) + 1;
+      if (bytes > MAX_TASK_CHANGE_BYTES) break;
+      kept.push(f);
+    }
+    const more = files.length - kept.length;
+    return { scope: c.scope, base: c.base, files: kept, ...(more > 0 ? { more } : {}) };
+  } catch {
+    return undefined;
+  }
 }
 
 function missingCheckRefusal(task: MasterPlanTask, targetDir: string): CompleteResult | null {

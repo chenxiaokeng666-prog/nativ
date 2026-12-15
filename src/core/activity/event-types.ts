@@ -74,6 +74,21 @@ export interface TaskData {
   by?: string;
   escalationType?: string;
   learningsDelivered?: string[];
+  /** On `complete`: the files the task changed, read before its start commit is cleared. */
+  changes?: TaskChangesFact;
+}
+
+/**
+ * Bytes of paths kept in the fact, so the whole event stays under the event log's line limit
+ * (a longer line would drop `changes` entirely); `more` counts the paths left out.
+ */
+export const MAX_TASK_CHANGE_BYTES = 1400;
+
+export interface TaskChangesFact {
+  scope: 'worktree' | 'main';
+  base: string | null;
+  files: string[];
+  more?: number;
 }
 
 export interface VerifyData {
@@ -110,6 +125,12 @@ export interface FindingData {
   kind: FindingKind;
   severity: 'high' | 'medium' | 'low';
   path?: string;
+}
+
+/** The verifier's verdict on a task; no free text. `findings` counts what it filed since the task last completed. */
+export interface VerdictData {
+  result: 'pass' | 'fail';
+  findings: { high: number; medium: number; low: number };
 }
 
 export interface DecisionData {
@@ -188,6 +209,7 @@ export type ActivityEvent =
   | (EventBase & { kind: 'queue'; data: QueueData })
   | (EventBase & { kind: 'limit'; data: LimitData })
   | (EventBase & { kind: 'finding'; data: FindingData })
+  | (EventBase & { kind: 'verdict'; data: VerdictData })
   | (EventBase & { kind: 'owner'; data: OwnerData })
   | (EventBase & { kind: 'attempt'; data: AttemptData })
   | (EventBase & { kind: 'wait'; data: WaitData });
