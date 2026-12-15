@@ -896,6 +896,20 @@
       ]
     },
     {
+      "name": "risk",
+      "aliases": [],
+      "arguments": [
+        "ids"
+      ],
+      "options": [
+        "--all",
+        "--base <ref>",
+        "--dir <dir>",
+        "--json",
+        "--limit <n>"
+      ]
+    },
+    {
       "name": "runs",
       "aliases": [],
       "arguments": [],
@@ -1934,6 +1948,36 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
+        }
+      }
+    },
+    {
+      "name": "nativ_risk",
+      "input": {
+        "all": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Also list low-risk files",
+          "type": "boolean"
+        },
+        "base": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Rank the whole branch diff against this ref, e.g. main",
+          "type": "string"
+        },
+        "ids": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Task ids or milestone ids"
+        },
+        "json": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Return the ranking as JSON",
+          "type": "boolean"
         }
       }
     },

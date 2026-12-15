@@ -171,7 +171,7 @@ try {
     const t = res.pack.tasks[0];
     assert.deepEqual({ runs: t.gate.runs, failed: t.gate.failed, pass: t.gate.last.pass }, { runs: 2, failed: 1, pass: true });
     assert.deepEqual(t.findings.map((f) => f.id), ['f-1', 'f-2'], 'only this task\'s findings');
-    assert.deepEqual(t.guardEvents, [{ rule: 'out_of_scope', mode: 'block', count: 2 }]);
+    assert.deepEqual(t.guardEvents, [{ rule: 'out_of_scope', mode: 'block', count: 2, paths: ['x.ts', 'y.ts'] }]);
     assert.equal(t.escalations[0].id, 'esc-01');
     assert.equal(t.cost.actualUsd, 0.42);
     assert.equal(t.cost.tokens, 1000);

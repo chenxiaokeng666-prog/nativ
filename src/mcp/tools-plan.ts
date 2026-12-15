@@ -7,7 +7,7 @@ import { resolveMainRoot } from '../modules/state/index.js';
 import { runReviews, runTriage } from '../modules/execution/index.js';
 import {
   proposeLesson, addFinding, reviewProposals, readDigest, renderRefused, FINDING_KINDS, FINDING_SEVERITIES,
-  buildEvidence, renderEvidenceMarkdown, addVerdict, VERDICT_RESULTS,
+  buildEvidence, renderEvidenceMarkdown, renderRiskText, addVerdict, VERDICT_RESULTS,
 } from '../modules/app/index.js';
 import type { Rendered } from '../modules/app/index.js';
 import { captureOutput } from './capture.js';
@@ -150,6 +150,27 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
         const res = await buildEvidence({ dir: targetDir, ids, base });
         if (!res.ok) printRendered(renderRefused(res));
         else console.log(json ? JSON.stringify(res.pack, null, 2) : renderEvidenceMarkdown(res.pack));
+      }),
+  );
+
+  registerNativTool(
+    'risk',
+    {
+      description: 'Rank the files of tasks or milestones by risk so review starts with the riskiest: each file gets a '
+        + 'score, a level (high, medium, low) and the reasons, all from facts nativ recorded (contract drift, verifier '
+        + 'findings, hook denials, out-of-scope changes, skipped or failed gates) and sensitive paths. Read-only.',
+      inputSchema: {
+        ids: z.array(z.string().min(1)).min(1).describe('Task ids or milestone ids'),
+        base: z.string().optional().describe('Rank the whole branch diff against this ref, e.g. main'),
+        all: z.boolean().optional().describe('Also list low-risk files'),
+        json: z.boolean().optional().describe('Return the ranking as JSON'),
+      },
+    },
+    ({ ids, base, all, json }) =>
+      captureOutput(async () => {
+        const res = await buildEvidence({ dir: targetDir, ids, base });
+        if (!res.ok) printRendered(renderRefused(res));
+        else console.log(json ? JSON.stringify(res.pack.risk, null, 2) : renderRiskText(res.pack.risk.files, { all }));
       }),
   );
 

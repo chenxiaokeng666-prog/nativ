@@ -60,6 +60,7 @@ export const MCP_TOOLS: Record<string, string> = {
   'test.gen': 'test_gen',
   'contract.diff': 'contract_diff',
   'evidence': 'evidence',
+  'risk': 'risk',
   'check.instructions': 'check_instructions',
   'triage': 'triage',
   'inbox': 'inbox',

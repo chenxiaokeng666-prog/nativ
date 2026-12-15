@@ -199,6 +199,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`db sync`](#nativ-db-sync) | Copy a live schema into `.ai/db_schema.json` | *You only* |
 | [`contract diff`](#nativ-contract-diff) | Routes and UI components that drifted from the API and UI contracts | You, Agent |
 | [`evidence`](#nativ-evidence) | The evidence for a pull request: criteria, gate runs, scope, drift, verdict and cost | You, Agent |
+| [`risk`](#nativ-risk) | The changed files ranked by risk, with the reasons, so review starts with the riskiest | You, Agent |
 | [`verdict`](#nativ-verdict) | Record the verifier's pass or fail on a task | Agent |
 | [`worktree create` / `list` / `merge` / `remove`](#nativ-worktree) | Isolated worktrees for parallel tasks | You, Agent |
 | [`queue start` / `stop` / `status`](#nativ-queue) | Run the plan in the background, merging into milestone branches | You, Agent |
@@ -1127,6 +1128,7 @@ For each task the pack shows:
 | Verifier | The verifier's latest [verdict](#nativ-verdict) with the findings it filed in that round, and every finding filed for the task. A verdict older than the task's latest completion is marked stale |
 | Escalations | The task's escalations and their status |
 | Cost | Spend reported by the API for native runs, else nativ's estimate, marked as one |
+| Risk | Every covered file ranked by [risk](#nativ-risk); the Markdown lists the top 10 under **Review these first** |
 
 #### `nativ verdict`
 
@@ -1135,6 +1137,39 @@ nativ verdict <taskId> [targetDir] --result pass|fail
 ```
 
 The verifier's last step: it files one finding per defect with `nativ finding add`, then records its verdict. A `fail` is refused until at least one finding was filed for the task since it last completed, so every fail points at defects. The verdict stores the result and the count of that round's findings by severity, never free text. A task that completes again after a verdict needs a new one.
+
+#### `nativ risk`
+
+```bash
+nativ risk <ids...> [--base <ref>] [--all] [--limit <n>] [--json] [--dir <dir>]
+```
+
+A diff lists files in path order, so a one-line change to a login check sits among test fixtures. `nativ risk` ranks the same files the evidence pack covers, riskiest first, and says why. Every point comes from something nativ recorded or a path rule; no model is asked, so the same work always gets the same score. The evidence pack's Markdown opens with the top 10 under **Review these first**, and its JSON carries the full ranking as `risk`.
+
+| Option | Description |
+| :--- | :--- |
+| `<ids...>` | Task ids or milestone ids, as for `nativ evidence` |
+| `--base <ref>` | Rank the whole branch diff against this ref, and flag the files no listed task targets |
+| `--all` | Also list low-risk files; by default only high and medium are listed |
+| `--limit <n>` | List at most this many files |
+| `--json` | The ranking as JSON: each file's score, level, tasks, line counts and reasons |
+
+| Signal | Points |
+| :--- | :--- |
+| Contract drift reported in the file | 5 |
+| Verifier finding filed on the file | 5 high, 3 medium, 1 low |
+| Secret or key file | 5 |
+| nativ contract file, or agent hook and permission config (`.claude/settings.json`, Cursor and OpenCode hooks, `.mcp.json`) | 4 |
+| A hook blocked or warned about a write to the file | 3 |
+| Outside the task's target files, or (with `--base`) targeted by no listed task | 3 |
+| Auth, sessions, tokens, secrets or permissions in the path; database migration or schema | 3 |
+| The task skipped its gate (`--no-verify`) or its last gate run failed | 3 |
+| The verifier failed the task | 2 |
+| CI, build or deploy config; dependency manifest; agent instruction file | 2 |
+| 300 or more changed lines (100 or more: 1) | 2 |
+| No gate run, no verdict, or a stale verdict on a completed task; no test file changed alongside a code file | 1 each |
+
+A file scoring 6 or more is **high**, 3 to 5 **medium**, and lower **low**. The task-level signals (gate, verdict) count only on code and config files, not on docs, tests or lockfiles. Path rules match words, so a file the rules do not recognise as sensitive can still need a close read.
 
 nativ's own records (plan, ledger, telemetry, the event log) are left out of the file lists; contract, settings and secret files stay in. Every line passes through secret redaction. A large task's file list is recorded up to the event log's line limit; the pack says how many were left out, and `--base` checks them. Tasks in archived milestones are not covered.
 
@@ -1635,6 +1670,7 @@ Files nativ wrote carry a marker, so `update` and `doctor` can tell untouched fi
 | `nativ_db_status`, `nativ_db_inspect`, `nativ_db_diff` | Masked, structure-only database checks |
 | `nativ_contract_diff` | Routes and UI components that drifted from the API and UI contracts |
 | `nativ_evidence` | The PR evidence pack for tasks or milestones, as Markdown or JSON |
+| `nativ_risk` | The changed files of tasks or milestones ranked by risk, with the reasons |
 | `nativ_check_instructions` | Other tools' rule files that contradict or copy `AGENTS.md` |
 | `nativ_verdict` | Record the verifier's pass or fail on a task |
 | `nativ_init`, `nativ_doctor` | Scaffold, and a read-only health report |

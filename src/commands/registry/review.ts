@@ -100,6 +100,22 @@ export const EVIDENCE_RECORDS: CommandRecord[] = [
       return (ids, o) => runEvidence(ids as string[], o as object);
     },
   }),
+  record({
+    id: 'risk', path: ['risk'], usage: 'risk <ids...>',
+    description: 'Rank the files of tasks or milestones by risk, riskiest first, with the reasons '
+      + '(contract drift, findings, hooks, scope, sensitive paths, skipped checks)',
+    options: [
+      { flags: '--base <ref>', help: 'Rank the whole branch diff against this ref and flag files no listed task targets' },
+      { flags: '--all', help: 'Also list low-risk files' },
+      { flags: '--limit <n>', help: 'Most files to list', parser: (v: string) => Number(v) },
+      { flags: '--json', help: 'Output the ranking as JSON' },
+      DIR,
+    ],
+    load: async () => {
+      const { runRisk } = await import('../risk.js');
+      return (ids, o) => runRisk(ids as string[], o as object);
+    },
+  }),
 ];
 
 export const REVIEW_RECORDS: CommandRecord[] = [

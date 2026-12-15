@@ -15,10 +15,14 @@ import { escalationStore } from '../modules/governance/index.js';
 import { checkContractDrift, loadContractDriftSettings, type DriftIssue } from '../modules/guards/index.js';
 import { findArchivedMilestoneId } from '../modules/plan/index.js';
 import { refused, withoutBookkeeping, type Refused } from './task-shared.js';
+import { loadLineStats, rankRisk, summarizeRisk, type RiskFile, type RiskSummary } from './risk.js';
 
 const run = promisify(execFile);
 
 export const EVIDENCE_FORMAT_VERSION = 1;
+
+/** Distinct paths kept per hook rule, so a noisy agent cannot bloat the pack. */
+const MAX_GUARD_PATHS = 20;
 
 export interface EvidenceGate {
   /** Gate runs recorded for the task, oldest first. */
@@ -67,7 +71,7 @@ export interface EvidenceTask {
   overrides: TaskOverride[];
   scope: EvidenceScope;
   /** Writes the hooks denied or warned about, counted by rule and mode. */
-  guardEvents: Array<{ rule: string; mode: string; count: number }>;
+  guardEvents: Array<{ rule: string; mode: string; count: number; paths?: string[] }>;
   escalations: Array<{ id: string; type: string; status: string; summary: string }>;
   findings: FindingData[];
   /**
@@ -86,6 +90,8 @@ export interface EvidencePack {
   /** Set with --base: the branch diff and the files in it no listed task targets. */
   branch?: { base: string; changed: string[]; outside: string[] };
   tasks: EvidenceTask[];
+  /** Every covered file, riskiest first; see risk.ts for how the score is made. */
+  risk: { summary: RiskSummary; files: RiskFile[] };
 }
 
 export interface EvidenceInput {
@@ -203,12 +209,16 @@ async function scopeOf(root: string, task: MasterPlanTask, events: ActivityEvent
 function guardEventsOf(
   telemetry: ReturnType<typeof loadTelemetry>, taskId: string,
 ): EvidenceTask['guardEvents'] {
-  const counts = new Map<string, { rule: string; mode: string; count: number }>();
+  const counts = new Map<string, { rule: string; mode: string; count: number; paths?: string[] }>();
   for (const v of telemetry.violations ?? []) {
     if (!v.taskIds?.includes(taskId)) continue;
     const key = `${v.rule}\0${v.mode}`;
     const entry = counts.get(key) ?? { rule: v.rule, mode: v.mode, count: 0 };
     entry.count++;
+    const file = v.path ? normalizeSlashes(v.path) : '';
+    if (file && !entry.paths?.includes(file) && (entry.paths?.length ?? 0) < MAX_GUARD_PATHS) {
+      (entry.paths ??= []).push(file);
+    }
     counts.set(key, entry);
   }
   return [...counts.values()].sort((a, b) => b.count - a.count);
@@ -324,16 +334,17 @@ export async function buildEvidence(input: EvidenceInput): Promise<EvidenceResul
     });
   }
 
-  return {
-    ok: true,
-    pack: {
-      version: EVIDENCE_FORMAT_VERSION,
-      generatedAt: new Date().toISOString(),
-      head: resolveGitHead(root),
-      ...(branch ? { branch } : {}),
-      tasks,
-    },
+  const pack: EvidencePack = {
+    version: EVIDENCE_FORMAT_VERSION,
+    generatedAt: new Date().toISOString(),
+    head: resolveGitHead(root),
+    ...(branch ? { branch } : {}),
+    tasks,
+    risk: { summary: { high: 0, medium: 0, low: 0 }, files: [] },
   };
+  const files = rankRisk(root, pack, await loadLineStats(root, pack));
+  pack.risk = { summary: summarizeRisk(files), files };
+  return { ok: true, pack };
 }
 
 // ─── Markdown ────────────────────────────────────────────────────────────────
@@ -472,6 +483,29 @@ function taskSection(t: EvidenceTask): string[] {
   return out;
 }
 
+/** Files listed under "Review these first"; the rest are counted. */
+export const MAX_RISK_ROWS = 10;
+const RISK_ICON = { high: '🔴 high', medium: '🟠 medium', low: '⚪ low' } as const;
+
+function riskSection(pack: EvidencePack): string[] {
+  const { summary, files } = pack.risk;
+  if (!files.length) return [];
+  const flagged = files.filter((f) => f.level !== 'low');
+  if (!flagged.length) return [`**Risk**: all ${files.length} changed file${files.length === 1 ? ' is' : 's are'} low risk.`, ''];
+  const shown = flagged.slice(0, MAX_RISK_ROWS);
+  const out = [
+    `**Review these first** (${summary.high} high, ${summary.medium} medium, ${summary.low} low risk):`,
+    '',
+    '| Risk | File | Why |',
+    '| :--- | :--- | :--- |',
+    ...shown.map((f) => `| ${RISK_ICON[f.level]} (${f.score}) | ${code(f.path)} | ${cell(f.reasons.slice(0, 3).map((r) => r.text).join(' · '))}`
+      + `${f.reasons.length > 3 ? ` · +${f.reasons.length - 3} more` : ''} |`),
+  ];
+  if (flagged.length > shown.length) out.push('', `${flagged.length - shown.length} more flagged file(s) are in \`nativ risk\`.`);
+  out.push('');
+  return out;
+}
+
 /** The pack as Markdown for a pull request description. Every line is passed through redaction. */
 export function renderEvidenceMarkdown(pack: EvidencePack): string {
   const out = [
@@ -492,6 +526,7 @@ export function renderEvidenceMarkdown(pack: EvidencePack): string {
       : ', all targeted by the listed tasks.';
     out.push(line, '');
   }
+  out.push(...riskSection(pack));
   const priced = pack.tasks.map((t) => t.cost?.actualUsd).filter((n): n is number => typeof n === 'number');
   if (priced.length) out.push(`Reported spend across ${priced.length} task${priced.length === 1 ? '' : 's'}: ${usd(priced.reduce((a, n) => a + n, 0))}.`, '');
   out.push('<details><summary>Per-task evidence</summary>', '');
