@@ -30,6 +30,7 @@ const OWNERS = {
   providerState: ['src/providers/access.ts'],
   eventsDir: ['src/core/activity/event-log.ts'],
   stop: ['src/core/stop-flag.ts'],
+  stopNudges: ['src/core/hooks/stop-guard.ts'],
   benchmarkReport: ['src/tools/bench.ts'],
   eventsPruneStamp: ['src/commands/hook-event.ts'],
   attention: ['src/core/attention.ts'],
