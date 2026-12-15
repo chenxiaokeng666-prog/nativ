@@ -400,6 +400,7 @@ nativ hook check [--cli <name>]           # PreToolUse hook (reads the tool call
 nativ hook context [--cli <name>]         # SessionStart hook (prints orientation)
 nativ hook event [--cli <name>]           # activity hook (records agent activity, prints nothing)
 nativ hook inbox [--cli <name>]           # prints owner messages waiting for the agent
+nativ hook stop [--cli <name>]            # Stop and SubagentStop hook: sends an agent back once (Claude Code)
 ```
 
 `--cli` names the calling CLI: `claude`, `gemini`, `codex` or `antigravity`. Without it, the CLI is read from the payload. `init` and `update` wire these hooks into each CLI's settings, so you do not run them by hand. Claude Code's PostToolUse, SubagentStart and SubagentStop hooks call `event` in the background (`async`), so agents do not wait for them. PreToolUse also matches `Agent` and `Task` to record subagent spawns. Studio-dispatched runs are recorded by the Studio itself. The hooks call the `nativ` on your PATH: after upgrading, run `nativ update` (or `nativ setup`) in each project so its settings gain the new hooks.
@@ -412,7 +413,7 @@ nativ installs hooks for six agent CLIs. Claude Code gets them from the plugin, 
 
 | CLI | Settings file | Hooks nativ registers |
 | :--- | :--- | :--- |
-| Claude Code | `.claude/settings.json` | Scope check before tool calls; orientation at session start; inbox on prompt submit and after each tool call; activity after each tool call and on subagent start and stop |
+| Claude Code | `.claude/settings.json` | Scope check before tool calls; orientation at session start; inbox on prompt submit and after each tool call; activity after each tool call and on subagent start and stop; a stop check when the main session ends a turn and when a sub-agent ends |
 | Gemini CLI | `.gemini/settings.json` | Scope check before tool calls; orientation at session start; inbox before each agent turn and after each tool call; activity after each tool call and after each agent turn |
 | Codex CLI | `.codex/hooks.json` | Scope check before tool calls; orientation at session start; inbox on prompt submit and after each tool call; activity after each tool call and on stop |
 | Antigravity | `.agents/hooks.json` | Orientation at session start; scope check before tool calls; activity after each tool call; inbox before each model call; inbox and activity on stop |
@@ -437,6 +438,8 @@ nativ changes only its own entries in each file, and other hooks and settings st
 - **Antigravity:** nativ writes its hooks switched on. `nativ doctor` lists no trust step for it.
 - **OpenCode:** no step. OpenCode has no hook config file, so nativ writes a small plugin that passes each tool call to `nativ hook check` and `nativ hook event`. It uses OpenCode's 1.x plugin API (`tool.execute.before`), which plugins built for OpenCode 2 do not share. OpenCode reads `AGENTS.md` itself, so it needs no orientation hook; it gets no owner inbox. A plugin file nativ did not write is never overwritten.
 - **Cursor:** no step. Cursor also runs the hooks in `.claude/settings.json` (its third-party imports setting, on by default). nativ recognises a Cursor payload whichever file called it and answers in Cursor's format, with exit code 2 on a deny. Activity is recorded only from Cursor's own hook file, so a project with both files logs each call once. Warp's agent reads the same hook file behind a feature flag (`warp agent run`); nativ has not tested it there.
+
+**Stop checks (Claude Code).** When an agent is about to stop with nativ work still open, the stop hook sends it back once with what to do. A sub-agent that started a task and leaves it in progress is told to complete, block or escalate it, or to ask the project manager, unless it is waiting on its own question. The main session, as project manager, is sent back when a worker waits for its answer, and once for each milestone finished in the last day that is not yet checked and archived. An agent is never sent back twice in a row. Sessions the queue or Studio started are left to their runner, and no milestone reminder comes while the queue holds its lock.
 
 **Owner inbox.** Messages from the owner to an agent are delivered between steps, so a running agent picks them up without a restart. Each message is delivered once.
 

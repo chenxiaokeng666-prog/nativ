@@ -144,7 +144,7 @@ Each role can run on a different model, or a different AI company. See [Models](
 2. **Design.** The architect writes the contracts and waits for your yes.
 3. **Plan.** The architect adds tasks, each with its files, its checks and a "done when" list.
 4. **Build.** The project manager gives each task to a worker, with only the context that task needs.
-5. **Check.** When a worker finishes, nativ runs the task's checks before it marks the task done.
+5. **Check.** When a worker finishes, nativ runs the task's checks before it marks the task done. A worker that tries to stop with its task unfinished is sent back to finish it or say why it cannot.
 6. **Review.** The verifier checks the finished milestone against the contracts.
 7. **Learn.** Agents propose lessons. Another agent reviews them, and you can undo any decision for 30 days.
 8. **Tidy up.** `nativ milestone archive` folds a finished milestone into one line, so the next session starts small and cheap.
@@ -155,7 +155,7 @@ nativ adds its checks to each AI tool it finds, and the same rules run in all of
 
 | Tool | How nativ connects |
 | :--- | :--- |
-| **Claude Code** | The plugin: checks before each change, the role agents, the MCP tools and the project manager's playbook |
+| **Claude Code** | The plugin: checks before each change, a check when an agent stops with work still open, the role agents, the MCP tools and the project manager's playbook |
 | **Codex CLI** | Hooks: checks before each change, a briefing at the start and your messages between steps |
 | **Gemini CLI** | The same hooks. Gemini documents no setting that turns hooks on, so nativ cannot confirm they run |
 | **Cursor** | Hooks: checks before each change and before each file read, a briefing and your messages |

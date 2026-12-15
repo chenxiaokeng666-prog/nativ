@@ -13,7 +13,7 @@ import {
 import {
   SETUP_CLI_BINARIES, ANTIGRAVITY_HOOK_KEY, MCP_SERVER_NAME, AGENT_FILES, PLUGIN_INSTALL_STEP, firstToken,
 } from '../modules/setup/index.js';
-import type { CheckStatus } from '../modules/setup/index.js';
+import { HOOK_KIND_PATTERN, type CheckStatus } from '../modules/setup/index.js';
 import { loadSettings, loadProfile } from '../modules/settings/index.js';
 import { apiKeyVariable, checkAccess, PROVIDER_IDS, checkRoleModels } from '../modules/execution/index.js';
 import { lastHookRuns } from '../modules/insights/index.js';
@@ -292,7 +292,7 @@ function readJsonFile(file: string): Record<string, any> | null {
 export function hasClaudeProjectFiles(root: string): boolean {
   const settingsFile = path.join(root, '.claude', 'settings.json');
   const settings = fs.existsSync(settingsFile) ? fs.readFileSync(settingsFile, 'utf8') : '';
-  if (/\bhook (check|context|event|inbox)\b/.test(settings)) return true;
+  if (new RegExp(`\\bhook (${HOOK_KIND_PATTERN})\\b`).test(settings)) return true;
   const mcp = readJsonFile(path.join(root, '.mcp.json'));
   if (mcp?.mcpServers?.[MCP_SERVER_NAME]) return true;
   return AGENT_FILES.some((f) => fs.existsSync(path.join(root, '.claude', 'agents', f)));

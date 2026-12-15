@@ -51,6 +51,16 @@ if (group === 'hook' && (subcommand === 'check' || subcommand === 'context')) {
     // Delivery is best effort; a message waits for the next step.
   }
   process.exitCode = 0;
+} else if (group === 'hook' && subcommand === 'stop') {
+  // Same fast path: the stop check runs at the end of every turn.
+  const { cli, targetDir } = hookArgs(rest);
+  try {
+    const { runHookStop } = await import('../dist/commands/hook-stop.js');
+    await runHookStop(targetDir, cli);
+  } catch {
+    // A stop hook that fails lets the agent stop.
+  }
+  process.exitCode = 0;
 } else {
   const { run } = await import('../dist/index.js');
   run().catch((err) => {

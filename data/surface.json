@@ -432,6 +432,16 @@
       ]
     },
     {
+      "name": "hook stop",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--cli <name>"
+      ]
+    },
+    {
       "name": "init",
       "aliases": [],
       "arguments": [
@@ -2587,6 +2597,7 @@
     "scorecardLock": "settings:scorecard.lock",
     "skillMap": "state:skill_map.json",
     "stop": "settings:stop.json",
+    "stopNudges": "settings:stop-nudges.json",
     "subagentsDir": "state:subagents",
     "tasteDir": "state:design/taste",
     "telemetry": "state:telemetry.json",

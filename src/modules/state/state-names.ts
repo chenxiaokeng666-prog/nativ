@@ -65,6 +65,7 @@ export const STATE_NAMES = {
   providerState: settings('record', 'provider-state.json'),
   modelsCache: settings('record', 'models-cache.json'),
   stop: settings('record', 'stop.json'),
+  stopNudges: settings('record', 'stop-nudges.json'),
   conversations: settings('record', 'conversations.json'),
   claims: settings('record', 'claims.json'),
   notifyState: settings('record', 'notify-state.json'),

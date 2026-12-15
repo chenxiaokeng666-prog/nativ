@@ -148,6 +148,7 @@ const doctorJson = async (root, options = {}) => {
     hooks: {
       PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo user-hook' }] }],
       Stop: [{ hooks: [{ type: 'command', command: 'echo done' }] }],
+      Notification: [{ hooks: [{ type: 'command', command: 'echo note' }] }],
     },
     enabledMcpjsonServers: ['github'],
   };
@@ -168,7 +169,9 @@ const doctorJson = async (root, options = {}) => {
   assert.ok(s.permissions.deny.includes('Bash(rm -rf *)') && s.permissions.deny.includes('Bash(nativ task unlock *)'));
   assert.equal(s.hooks.PreToolUse.length, 2, 'our group is added beside the user hook');
   assert.equal(s.hooks.PreToolUse[0].hooks[0].command, 'echo user-hook', 'the user hook is untouched and first');
-  assert.deepEqual(s.hooks.Stop, userSettings.hooks.Stop, 'other hook events are untouched');
+  assert.deepEqual(s.hooks.Notification, userSettings.hooks.Notification, 'other hook events are untouched');
+  assert.deepEqual(s.hooks.Stop[0], userSettings.hooks.Stop[0], 'the user stop hook is untouched and first');
+  assert.equal(s.hooks.Stop[1].hooks[0].command, 'nativ hook stop --cli claude', 'our stop check is added beside it');
   assert.deepEqual(s.enabledMcpjsonServers, ['github', 'nativ']);
 
   const mcp = readJson(root, '.mcp.json');

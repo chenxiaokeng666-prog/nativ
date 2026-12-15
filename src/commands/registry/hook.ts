@@ -56,6 +56,17 @@ export const HOOK_RECORDS: CommandRecord[] = [
     },
   }),
   record({
+    id: 'hook.stop', path: ['hook', 'stop'], usage: 'stop [targetDir]',
+    description: 'Hook entry: send an agent back once when it stops with nativ work still open (Claude Code)',
+    options: [HOOK_CLI],
+    load: async () => {
+      const { runHookStop } = await import('../hook-stop.js');
+      return async (dir, o) => {
+        await runHookStop(dir as string | undefined, (o as Opts).cli);
+      };
+    },
+  }),
+  record({
     id: 'hook.status', path: ['hook', 'status'], usage: 'status [targetDir]',
     description: 'Show the enforcement mode, role and active task scope',
     options: [{ flags: '--json', help: 'Output status as JSON' }, HOOK_CLI],
