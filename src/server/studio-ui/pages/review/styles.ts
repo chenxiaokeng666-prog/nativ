@@ -38,5 +38,20 @@ export const reviewCss = String.raw`#panel-review .rv-page { display: flex; flex
 #panel-review .rv-choices { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 14px; }
 #panel-review .rv-reason { flex: 1 1 240px; min-height: 40px; padding: 0 12px; font: inherit; color: var(--fg); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 8px; }
 #panel-review .rv-empty { padding: 14px 16px; font-size: 14px; color: var(--fg-2); }
+#panel-review .rk-row { align-items: flex-start; }
+#panel-review .rk-tag { min-width: 76px; text-align: center; }
+#panel-review .rk-high { background: var(--bad-soft); color: var(--bad); }
+#panel-review .rk-medium { background: var(--warn-soft); color: var(--warn); }
+#panel-review .rk-low { background: var(--surface-2); color: var(--fg-2); }
+#panel-review .rk-path { font-family: var(--mono); font-size: 13px; }
+#panel-review .rk-lines { margin-left: 6px; font-size: 12px; white-space: nowrap; }
+#panel-review .rk-add { color: var(--ok); }
+#panel-review .rk-del { color: var(--bad); }
+#panel-review .rk-why { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--fg-2); }
+#panel-review .rk-why li { margin-top: 2px; overflow-wrap: anywhere; }
+#panel-review .rk-pts { display: inline-block; min-width: 26px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+#panel-review .rk-more { margin-top: 4px; padding: 0; font: inherit; font-size: 12px; color: var(--run); background: none; border: 0; cursor: pointer; }
+#panel-review .rk-more:focus-visible { outline: 2px solid var(--run); outline-offset: 2px; }
+#panel-review .rk-foot { padding: 10px 16px; }
 #panel-review .skel { height: 12px; margin: 8px 0; border-radius: 4px; background: var(--line); }
 `;

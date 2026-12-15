@@ -113,7 +113,7 @@ const TSX_SUITES = [
   'studio-team', 'studio-e2e-shell', 'studio-e2e-tasks', 'studio-e2e-flow', 'studio-e2e-home', 'studio-e2e-agents',
   'studio-brand', 'studio-topbar', 'studio-frame', 'studio-inspector', 'studio-worktrees',
   'studio-activity-api', 'studio-activity-shell', 'studio-activity-inspector',
-  'studio-review-shell', 'studio-review-ui', 'studio-home-review', 'studio-review-sidebar',
+  'studio-review-shell', 'studio-review-ui', 'studio-review-risk', 'studio-home-review', 'studio-review-sidebar',
   'studio-db-bench', 'studio-status-words',
   'studio-queue-api', 'studio-queue-ui', 'studio-scorecard-ui', 'studio-team-scorecard',
   'studio-agents-api', 'studio-agents', 'studio-attention-api', 'studio-bento-benchmarks', 'studio-bento-layout',

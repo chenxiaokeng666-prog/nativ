@@ -1262,7 +1262,7 @@ nativ studio [targetDir] [-p, --port <port>] [--no-open]
 | **Home** | Mission Control: what needs you, the agents running, usage and spend, in tiles you can show or hide. Run queue and Pause all are here |
 | **Customize home** | Which Home tiles show, and comfortable or compact density, with a live preview |
 | **Activity** | One lane per agent seen recently, a live feed, and each run's console, transcript or task changes |
-| **Review** | Proposals waiting for a decision, and the digest of applied decisions |
+| **Review** | **Code to review**: the active milestone's changed files ranked by [risk](#nativ-risk), each with its reasons and a button that opens the task's diff. Then the proposals waiting for a decision, and the digest of applied decisions |
 | **Tasks** | One milestone at a time, newest completed first |
 | **Flow** | How the work connects and how the run actually happened |
 | **Agents** | Every agent with its role, provider and model |
