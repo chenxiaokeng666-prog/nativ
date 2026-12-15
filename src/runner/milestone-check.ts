@@ -125,12 +125,28 @@ export type CheckOutcome =
   | { status: 'hold'; reason: string; fixRounds: number }
   | { status: 'paused'; resumeAt: number | null; fixRounds: number };
 
+/**
+ * How to end the report, spelled from the lists parseVerdict enforces so the two cannot drift. nativ
+ * files the findings from this line, so the verifier must not file them again.
+ */
+export function verdictInstruction(): string {
+  const finding = `{"taskId":"<task id>","kind":"${KINDS.join('|')}",`
+    + `"severity":"${SEVERITIES.join('|')}","file":"<optional path>"}`;
+  return [
+    'Report as your guide says, but do not run nativ finding add or nativ verdict: '
+      + 'nativ files the findings from your verdict line.',
+    'Then print one last line, with the JSON on that one line:',
+    `VERDICT {"verdict":"pass|fail","summary":"<at most 120 characters>","findings":[${finding}]}`,
+    'A pass has an empty findings list. Use only the kind and severity values shown.',
+  ].join('\n');
+}
+
 function verifierPrompt(o: CheckOptions, drift: DriftLines): string {
   const seen = [...drift.blocking, ...drift.warnings];
   const note = seen.length ? `Contract drift found by nativ:\n${seen.slice(0, 20).join('\n')}\n` : '';
   return `Check milestone ${o.milestoneId}.\n${o.tasksSummary}\n`
     + `Use git diff ${o.baseRef}..${o.branch}.\n${note}`
-    + 'Report as your guide says. Then print one last line: VERDICT {json}';
+    + verdictInstruction();
 }
 
 /** Findings first (reason finding), then failed checks not already named (regression). */

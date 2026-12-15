@@ -24,6 +24,8 @@
 
 - The Claude Code plugin's hook matchers now include its own MCP tool names (`mcp__plugin_nativ_nativ__*`), and the activity log links plugin MCP task calls to their task
 - `nativ doctor` no longer stops with a stack trace when the system credential store cannot be reached (Linux without a Secret Service, such as WSL, containers or SSH sessions). Each API route reads `unreachable` with the reason and the `NATIV_*_API_KEY` variable to set instead, and the provider chain skips such a route instead of throwing
+- The queue's milestone check now shows the verifier the exact `VERDICT` line nativ reads, with the allowed finding kinds and severities, and tells it not to file findings itself. Before, no prompt or guide described that line, so a failing milestone read as "no readable verdict" and lost its findings
+- Headless verifier, architect and documenter runs get nativ's own role guide when the project has no `.claude/agents/` file, as in every plugin install, instead of a one-line prompt
 
 ## 3.1.0 - 2026-12-13
 
