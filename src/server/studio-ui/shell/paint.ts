@@ -120,10 +120,12 @@ export const paintScript = String.raw`  // ─── Painting ──────
     queueUiRefresh(['logs']);
   }
   var logAsked = {};
+  // Only tasks the runner ran have a log; one started by a chat agent would answer 400. Such a task is
+  // not marked as asked, so a run that starts later is still backfilled.
   function backfillLogs() {
-    if (!Studio.model) return;
+    if (!Studio.model || !pipe.loaded.runs) return;
     Studio.model.running.forEach(function (t) {
-      if (logAsked[t.id] || pipe.logTail[t.id] != null) return;
+      if (logAsked[t.id] || pipe.logTail[t.id] != null || !runFor(t.id)) return;
       logAsked[t.id] = true;
       api('/api/pipeline/tasks/logs?taskId=' + encodeURIComponent(t.id) + '&tailLines=20').then(function (body) {
         pipe.logTail[t.id] = body.log || '';
