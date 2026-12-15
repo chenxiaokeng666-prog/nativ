@@ -19,7 +19,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ [options] [command]\n\nRole-based multi-agent workflow harness: Claude Code by default, other AI\nagents pluggable\n\nOptions:\n  -V, --version                                        output the version number\n  -h, --help                                           display help for command\n\nCommands:\n  init [options] [targetDir]                           Scaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code configuration in the target directory\n  setup [options] [targetDir]                          Write the Claude Code configuration (.mcp.json, .claude/settings.json, agents, AGENTS.md), merging without overwriting your own settings\n  doctor [options] [targetDir]                         Check the Claude Code integration for drift (MCP server, hooks, permissions, agents, providers) and repair it with --fix\n  checks                                               Suggest verification checks from detected check packs\n  models [options] [targetDir]                         Show provider access, available models and the model for each role\n  update [options] [targetDir]                         Refresh directives, role guides and the Claude Code configuration to the latest templates. Files you edited are kept; contracts and the plan are never touched\n  status [options] [targetDir]                         Inspect current execution progress and telemetry from .ai/master_plan.json\n  job                                                  Background check jobs: run, status, wait and list\n  release                                              Plan the next version and changelog from completed tasks\n  skills                                               Skills found for this project and which files they match\n  parts [options] [action] [part] [targetDir]          List, turn on or turn off the optional parts (db, queue, studio, ...)\n  where [options] [targetDir]                          Show where the project state lives, its size and mode\n  migrate [options] [targetDir]                        Move project state outside the project in safe steps (dry-run, copy, verify, remove-old)\n  forget [targetDir]                                   Remove the state kept outside the project (human only, interactive)\n  unsetup [targetDir]                                  Remove the project files nativ wrote, after a typed yes (human only, interactive)\n  watch [options] [targetDir]                          Watch agent activity live: lanes, status and recent events\n  validate [options] [targetDir]                       Verify integrity of all .ai contracts, schemas, and agent profiles\n  tasks [options] [targetDir]                          List all project tasks with optional filters (--available, --status, --milestone, --json)\n  verify [options] [taskId] [targetDir]                Execute task verification commands to prevent regressions and validate build health\n  bench [options] [targetDir]                          Run synthetic evaluation benchmarks across concurrency, invariants, verifications, and telemetry\n  profile [options] [profile] [targetDir]              Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)\n  task                                                 Manage task lifecycle and JIT context slicing in .ai/master_plan.json\n  milestone                                            Move finished milestones out of .ai/master_plan.json and back\n  check                                                Checks on project files\n  design                                               Design profile tools\n  finding                                              File and list findings about completed work (no free text is stored)\n  scorecard [options] [targetDir]                      First try, scope, cost and quality per role and model\n  eval                                                 Human ratings that check how far the judge can be trusted\n  decide [options] <kind> <id> <decision> [targetDir]  PM only: approve or reject a lesson, plan-change, style or escalation proposal\n  stop [options] [targetDir]                           Ask chat-run agents to stop writing (runner children ignore it)\n  queue                                                Run the plan in the background: parallel workers, merges, milestone checks\n  learn                                                Project lessons the contracts do not capture: agents propose, a human approves\n  lessons                                              Mine recent work into lessons\n  plan                                                 Changes to the plan: agents propose, a human approves\n  escalation                                           Architect escalation verbs\n  style                                                The learned code style of this project\n  card                                                 Decision cards for the owner\n  review [options] [ids...]                            Run agent reviews of pending proposals (the reviewer decides, not the caller)\n  digest                                               What agent reviews decided, with undo\n  runs                                                 Recorded agent runs: list them and replay one step by step\n  hook                                                 Claude Code hook entry points for role enforcement\n  worktree                                             Manage isolated git worktrees for parallel agent execution\n  db                                                   Database telemetry, schema introspection, drift detection, and the local DB Studio (credentials never leave this process)\n  studio [options] [targetDir]                         Launch the local Nativ DB Studio web dashboard (alias for `db ui`)\n  test                                                 Generate contract and database integrity tests from .ai/ contracts\n  triage [options] [escalationId] [targetDir]          Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending escalations: auto-resolve safe contract fixes or present a decision card\n  notify                                               Human notifications (webhook or command) for decisions and circuit-breaker trips\n  mcp [targetDir]                                      Run the native MCP (Model Context Protocol) server over stdio, exposing nativ tools and .ai/ contract resources\n  help [command]                                       display help for command\n"
+    "help": "Usage: nativ [options] [command]\n\nRole-based multi-agent workflow harness: Claude Code by default, other AI\nagents pluggable\n\nOptions:\n  -V, --version                                        output the version number\n  -h, --help                                           display help for command\n\nCommands:\n  init [options] [targetDir]                           Scaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code configuration in the target directory\n  setup [options] [targetDir]                          Write the Claude Code configuration (.mcp.json, .claude/settings.json, agents, AGENTS.md), merging without overwriting your own settings\n  doctor [options] [targetDir]                         Check the Claude Code integration for drift (MCP server, hooks, permissions, agents, providers) and repair it with --fix\n  checks                                               Suggest verification checks from detected check packs\n  models [options] [targetDir]                         Show provider access, available models and the model for each role\n  update [options] [targetDir]                         Refresh directives, role guides and the Claude Code configuration to the latest templates. Files you edited are kept; contracts and the plan are never touched\n  status [options] [targetDir]                         Inspect current execution progress and telemetry from .ai/master_plan.json\n  job                                                  Background check jobs: run, status, wait and list\n  release                                              Plan the next version and changelog from completed tasks\n  skills                                               Skills found for this project and which files they match\n  parts [options] [action] [part] [targetDir]          List, turn on or turn off the optional parts (db, queue, studio, ...)\n  where [options] [targetDir]                          Show where the project state lives, its size and mode\n  migrate [options] [targetDir]                        Move project state outside the project in safe steps (dry-run, copy, verify, remove-old)\n  forget [targetDir]                                   Remove the state kept outside the project (human only, interactive)\n  unsetup [targetDir]                                  Remove the project files nativ wrote, after a typed yes (human only, interactive)\n  watch [options] [targetDir]                          Watch agent activity live: lanes, status and recent events\n  validate [options] [targetDir]                       Verify integrity of all .ai contracts, schemas, and agent profiles\n  tasks [options] [targetDir]                          List all project tasks with optional filters (--available, --status, --milestone, --json)\n  verify [options] [taskId] [targetDir]                Execute task verification commands to prevent regressions and validate build health\n  bench [options] [targetDir]                          Run synthetic evaluation benchmarks across concurrency, invariants, verifications, and telemetry\n  profile [options] [profile] [targetDir]              Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)\n  task                                                 Manage task lifecycle and JIT context slicing in .ai/master_plan.json\n  milestone                                            Move finished milestones out of .ai/master_plan.json and back\n  check                                                Checks on project files\n  design                                               Design profile tools\n  contract                                             Compare the code with the API and UI contracts\n  evidence [options] <ids...>                          Print the PR evidence pack for tasks or milestones: criteria, gate runs, scope, drift, verifier findings and cost (read-only; nativ never pushes)\n  finding                                              File and list findings about completed work (no free text is stored)\n  verdict [options] <taskId> [targetDir]               Record the verifier's verdict on a task; a fail needs a finding filed since the task completed\n  scorecard [options] [targetDir]                      First try, scope, cost and quality per role and model\n  eval                                                 Human ratings that check how far the judge can be trusted\n  decide [options] <kind> <id> <decision> [targetDir]  PM only: approve or reject a lesson, plan-change, style or escalation proposal\n  stop [options] [targetDir]                           Ask chat-run agents to stop writing (runner children ignore it)\n  queue                                                Run the plan in the background: parallel workers, merges, milestone checks\n  learn                                                Project lessons the contracts do not capture: agents propose, a human approves\n  lessons                                              Mine recent work into lessons\n  plan                                                 Changes to the plan: agents propose, a human approves\n  escalation                                           Architect escalation verbs\n  style                                                The learned code style of this project\n  card                                                 Decision cards for the owner\n  review [options] [ids...]                            Run agent reviews of pending proposals (the reviewer decides, not the caller)\n  digest                                               What agent reviews decided, with undo\n  runs                                                 Recorded agent runs: list them and replay one step by step\n  hook                                                 Claude Code hook entry points for role enforcement\n  worktree                                             Manage isolated git worktrees for parallel agent execution\n  db                                                   Database telemetry, schema introspection, drift detection, and the local DB Studio (credentials never leave this process)\n  studio [options] [targetDir]                         Launch the local Nativ DB Studio web dashboard (alias for `db ui`)\n  test                                                 Generate contract and database integrity tests from .ai/ contracts\n  triage [options] [escalationId] [targetDir]          Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending escalations: auto-resolve safe contract fixes or present a decision card\n  notify                                               Human notifications (webhook or command) for decisions and circuit-breaker trips\n  mcp [targetDir]                                      Run the native MCP (Model Context Protocol) server over stdio, exposing nativ tools and .ai/ contract resources\n  help [command]                                       display help for command\n"
   },
   {
     "name": "nativ init",
@@ -3180,6 +3180,154 @@
     "help": "Usage: nativ design check [options] [paths...]\n\nScan source files for design-rule violations (default path: src)\n\nOptions:\n  --profile <id>  Design profile: nativ, taste-v1 or taste-v2\n  --json          Output findings as JSON\n  -h, --help      display help for command\n"
   },
   {
+    "name": "nativ contract",
+    "aliases": [],
+    "description": "Compare the code with the API and UI contracts",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ contract [options] [command]\n\nCompare the code with the API and UI contracts\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  diff [options] [targetDir]  Find API routes and UI components that drifted\n                              from .ai/api_contracts.json and ui_specs.md\n  help [command]              display help for command\n"
+  },
+  {
+    "name": "nativ contract diff",
+    "aliases": [],
+    "description": "Find API routes and UI components that drifted from .ai/api_contracts.json and ui_specs.md",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--only <part>",
+        "description": "Check only api or ui",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--files <list>",
+        "description": "Comma-separated files: report drift only in these (skips missing routes)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--exit-code",
+        "description": "Exit with code 1 when drift is found (for CI)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output findings as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ contract diff [options] [targetDir]\n\nFind API routes and UI components that drifted from .ai/api_contracts.json and\nui_specs.md\n\nOptions:\n  --only <part>   Check only api or ui\n  --files <list>  Comma-separated files: report drift only in these (skips\n                  missing routes)\n  --exit-code     Exit with code 1 when drift is found (for CI)\n  --json          Output findings as JSON\n  -h, --help      display help for command\n"
+  },
+  {
+    "name": "nativ evidence",
+    "aliases": [],
+    "description": "Print the PR evidence pack for tasks or milestones: criteria, gate runs, scope, drift, verifier findings and cost (read-only; nativ never pushes)",
+    "arguments": [
+      {
+        "name": "ids",
+        "required": true,
+        "variadic": true,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--base <ref>",
+        "description": "Also compare the branch with this ref and flag files no listed task targets",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--out <file>",
+        "description": "Write the pack to this file instead of printing it",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the pack as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--dir <dir>",
+        "description": "Project directory",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ evidence [options] <ids...>\n\nPrint the PR evidence pack for tasks or milestones: criteria, gate runs, scope,\ndrift, verifier findings and cost (read-only; nativ never pushes)\n\nOptions:\n  --base <ref>  Also compare the branch with this ref and flag files no listed\n                task targets\n  --out <file>  Write the pack to this file instead of printing it\n  --json        Output the pack as JSON\n  --dir <dir>   Project directory\n  -h, --help    display help for command\n"
+  },
+  {
     "name": "nativ finding",
     "aliases": [],
     "description": "File and list findings about completed work (no free text is stored)",
@@ -3295,6 +3443,45 @@
       }
     ],
     "help": "Usage: nativ finding list [options] [targetDir]\n\nList filed findings\n\nOptions:\n  --task <id>  Only findings for this task\n  --json       Output as JSON\n  -h, --help   display help for command\n"
+  },
+  {
+    "name": "nativ verdict",
+    "aliases": [],
+    "description": "Record the verifier's verdict on a task; a fail needs a finding filed since the task completed",
+    "arguments": [
+      {
+        "name": "taskId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--result <result>",
+        "description": "pass or fail",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ verdict [options] <taskId> [targetDir]\n\nRecord the verifier's verdict on a task; a fail needs a finding filed since the\ntask completed\n\nOptions:\n  --result <result>  pass or fail\n  -h, --help         display help for command\n"
   },
   {
     "name": "nativ scorecard",

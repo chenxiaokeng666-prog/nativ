@@ -3,6 +3,7 @@ import path from 'node:path';
 import { MasterPlan, MasterPlanTask, MasterPlanMilestone } from '../../scanner/types.js';
 import { applyEncodingCheck } from './encoding-check.js';
 import { checkCodeShape, formatCodeShapeReport, modeForIssue } from '../code-shape.js';
+import { contractDriftGate, formatDriftGate } from '../../modules/guards/index.js';
 import { resolveActiveProfileSettings } from '../profiles.js';
 import { resolveMainRoot } from '../root-resolver.js';
 import { resolveState, statePath } from '../../modules/state/index.js';
@@ -58,6 +59,35 @@ export function applyCodeShape(
   return result;
 }
 
+/**
+ * API and UI contract drift in the task's target files. Warn mode prints it; block mode fails
+ * the check. Missing contract routes are left to the milestone check and `nativ contract diff`.
+ */
+export function applyContractDrift(
+  result: VerificationResult,
+  targetDir: string,
+  task: MasterPlanTask
+): VerificationResult {
+  const scope = task.targetFiles || [];
+  if (result.skipped || !result.success || scope.length === 0) return result;
+  let gate;
+  try {
+    gate = contractDriftGate(targetDir, { scope });
+  } catch (err: any) {
+    console.error(`Contract drift check could not run: ${err?.message ?? err}`);
+    return result;
+  }
+  if (!gate || (!gate.blocking.length && !gate.warnings.length)) return result;
+  result.contractDrift = { blocking: gate.blocking, warnings: gate.warnings };
+  for (const line of formatDriftGate(gate)) console.error(line);
+  if (gate.blocking.length > 0) {
+    result.success = false;
+    result.exitCode = 1;
+    result.error = `Contract drift check failed: ${gate.blocking.length} issue(s) set to block. `
+      + 'Update the code, or propose a contract change with nativ task propose-patch.';
+  }
+  return result;
+}
 
 /**
  * The one verification every path shares: the configured phases in order, stopping at the
@@ -86,7 +116,8 @@ export async function finishVerification(
   const result = ran.isolation === 'clean' && !ran.success
     ? await diagnose(task, options, ran, failure)
     : ran;
-  return applyEncodingCheck(applyCodeShape(result, options.cwd, task), options.cwd, task);
+  const shaped = applyCodeShape(result, options.cwd, task);
+  return applyEncodingCheck(applyContractDrift(shaped, options.cwd, task), options.cwd, task);
 }
 
 export async function runTaskVerification(

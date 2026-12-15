@@ -23,7 +23,7 @@ cd your-project && nativ init    # set up the project's state and print the Clau
 | [Everyday workflow](#everyday-workflow) | [Verification](#verification) | [MCP server](#mcp-server) |
 | | [Learnings](#learnings) | [Providers](#providers) |
 | | [Escalations and triage](#escalations-and-triage) | [Concurrency and telemetry](#concurrency-and-telemetry) |
-| | [Database](#database) | [Troubleshooting](#troubleshooting) |
+| | [Database](#database) · [Contract drift](#contract-drift) · [PR evidence](#pr-evidence) | [Troubleshooting](#troubleshooting) |
 | | [Worktrees](#worktrees) | [For maintainers](#for-maintainers) |
 | | [Studio, tests and benchmarks](#studio-tests-and-benchmarks) | |
 | | | [Design profiles](#design-profiles) |
@@ -32,7 +32,7 @@ cd your-project && nativ init    # set up the project's state and print the Clau
 
 ## Why nativ
 
-- **Contracts, not chat.** `.ai/db_schema.json`, `.ai/api_contracts.json` and `.ai/ui_specs.md` are the source of truth. Workers build against them and escalate gaps instead of improvising.
+- **Contracts, not chat.** `.ai/db_schema.json`, `.ai/api_contracts.json` and `.ai/ui_specs.md` are the source of truth. Workers build against them and escalate gaps instead of improvising, and `nativ contract diff` catches code that drifts from them.
 - **Boundaries enforced by code.** Hooks for Claude Code, Gemini CLI, Codex CLI and Antigravity check every file write against the active task, the protected contracts and your secret files. They do not rely on the model remembering a rule.
 - **Independent verification.** A gatekeeper re-runs each task's checks before it can complete, and a separate verifier agent reviews the result.
 - **Adaptive ceremony.** Shift seamlessly between `prototype` velocity, balanced `solo` defaults, and strict `enterprise` compliance (`nativ profile`).
@@ -196,6 +196,9 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`notify test`](#nativ-notify-test) | Check the webhook or command that tells you a decision is waiting | You |
 | [`db status` / `inspect` / `diff`](#nativ-db-status--inspect--diff) | Masked, structure-only database checks | You, Agent |
 | [`db sync`](#nativ-db-sync) | Copy a live schema into `.ai/db_schema.json` | *You only* |
+| [`contract diff`](#nativ-contract-diff) | Routes and UI components that drifted from the API and UI contracts | You, Agent |
+| [`evidence`](#nativ-evidence) | The evidence for a pull request: criteria, gate runs, scope, drift, verdict and cost | You, Agent |
+| [`verdict`](#nativ-verdict) | Record the verifier's pass or fail on a task | Agent |
 | [`worktree create` / `list` / `merge` / `remove`](#nativ-worktree) | Isolated worktrees for parallel tasks | You, Agent |
 | [`queue start` / `stop` / `status`](#nativ-queue) | Run the plan in the background, merging into milestone branches | You, Agent |
 | [`stop`](#nativ-queue) | Ask chat-run agents to stop writing | You, Agent |
@@ -1014,6 +1017,97 @@ nativ db sync --yes                  # write
 
 ---
 
+### Contract drift
+
+Agents add a route "while they are at it", and contracts get redesigned while the code stays behind. The contract drift check compares the code with `.ai/api_contracts.json` and the `## Component Map` table in `.ai/ui_specs.md`, and reports three kinds of drift:
+
+- **Served but not in the contract:** a route the code serves that the API contract does not list.
+- **In the contract but not served:** an API contract route no code serves.
+- **Component Map drift:** a Component Map row whose file does not exist, or whose file does not define the component.
+
+#### `nativ contract diff`
+
+```bash
+nativ contract diff [targetDir] [--only api|ui] [--files <list>] [--json] [--exit-code]
+```
+
+| Option | Description |
+| :--- | :--- |
+| `--only <part>` | Check only `api` or only `ui` |
+| `--files <list>` | Comma-separated files: report drift only in these. Skips contract routes that are not served |
+| `--json` | The report as JSON |
+| `--exit-code` | Exit 1 when any drift is found, for CI |
+
+Routes are read from the code without running it, for JavaScript and TypeScript:
+
+| Framework | What is read |
+| :--- | :--- |
+| Express, Koa router | `app.get('/path', handler)` and the other verbs, `router.route('/path').get(...)`, `app.use('/prefix', router)` across files, `new Router({ prefix })` |
+| Fastify | Verb shorthands, `fastify.route({ method, url })`, `register(plugin, { prefix })` |
+| Hono | Verb calls, `new Hono().basePath('/api')`, `app.route('/prefix', subApp)` |
+| NestJS | `@Controller('path')` with `@Get()`, `@Post()` and the other verb decorators, and `app.setGlobalPrefix()` |
+| Next.js | `app/**/route.ts` exports (`GET`, `POST`, ...) and `pages/api/**` files |
+
+Parameter styles match each other: `/users/:id`, `/users/{userId}` and `/users/[id]` are the same route. A contract path may leave out the contract's `baseUrl`. Calls on HTTP clients (axios, ky, fetch wrappers), test and spec files, comments and build folders are not read. A route whose mount prefix could not be traced matches a contract route that ends with it. The API side needs the `contracts` part and the UI side the `design` part.
+
+#### The gates
+
+| Gate | What it checks | In `block` mode |
+| :--- | :--- | :--- |
+| `nativ task complete` | Drift in the task's target files | The check fails with the reason |
+| `nativ worktree merge` (and Merge in the Studio) | Drift in the files the agent branch changed | The merge is refused; `--force` still bypasses the gatekeeper |
+| The queue's milestone check | The whole project, missing contract routes included | The check fails, and the fix round gets the drift as failures |
+
+`contractDrift.mode` (default `warn`) sets the gates for served routes and Component Map drift, and `contractDrift.missingRoutes` (default `warn`) sets the milestone check for contract routes that are not served. In `warn` mode the drift is printed and the gate passes. A check that cannot run never blocks. To keep drift that is intended, update the contract (`nativ task propose-patch`) or add the route to `contractDrift.ignore`.
+
+[Back to contents](#contents)
+
+---
+
+### PR evidence
+
+A pull request shows the diff. It does not show what the change was meant to do, whether the checks ran, or whether the agent stayed inside its files. `nativ evidence` collects what nativ recorded about the work into one Markdown block for the pull request description. It only reads: nativ never pushes or opens a pull request.
+
+#### `nativ evidence`
+
+```bash
+nativ evidence <ids...> [--base <ref>] [--out <file>] [--json] [--dir <dir>]
+```
+
+| Option | Description |
+| :--- | :--- |
+| `<ids...>` | Task ids or milestone ids. A milestone stands for its live tasks; dropped tasks are left out |
+| `--base <ref>` | Also compare the branch with this ref (for example `main`) and list the files no listed task targets |
+| `--out <file>` | Write the pack to a file instead of printing it |
+| `--json` | The pack as JSON |
+
+For each task the pack shows:
+
+| Part | Where it comes from |
+| :--- | :--- |
+| Acceptance criteria | The plan |
+| Gate | Every gate run for the task: the last result, the phase that failed and the number of runs. A task completed with `--no-verify` is flagged and never shown as passed |
+| Scope | The files the task changed against its `targetFiles`. `task complete` records the list before it clears the task's start commit; an unfinished task is read from git |
+| Hooks | Writes the hooks blocked or warned about for the task, by rule |
+| Contract drift | The [contract drift](#contract-drift) check in the changed files |
+| Verifier | The verifier's latest [verdict](#nativ-verdict) with the findings it filed in that round, and every finding filed for the task. A verdict older than the task's latest completion is marked stale |
+| Escalations | The task's escalations and their status |
+| Cost | Spend reported by the API for native runs, else nativ's estimate, marked as one |
+
+#### `nativ verdict`
+
+```bash
+nativ verdict <taskId> [targetDir] --result pass|fail
+```
+
+The verifier's last step: it files one finding per defect with `nativ finding add`, then records its verdict. A `fail` is refused until at least one finding was filed for the task since it last completed, so every fail points at defects. The verdict stores the result and the count of that round's findings by severity, never free text. A task that completes again after a verdict needs a new one.
+
+nativ's own records (plan, ledger, telemetry, the event log) are left out of the file lists; contract, settings and secret files stay in. Every line passes through secret redaction. A large task's file list is recorded up to the event log's line limit; the pack says how many were left out, and `--base` checks them. Tasks in archived milestones are not covered.
+
+[Back to contents](#contents)
+
+---
+
 ### Worktrees
 
 #### `nativ worktree`
@@ -1311,6 +1405,9 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `codeStyle.maxLineLength` | `120` | Longest allowed line |
 | `codeStyle.maxCommentLines` | `2` | Longest allowed comment block |
 | `codeStyle.styleDrift` | `warn` | `off`, `warn` or `block` for new code that departs from the learned style |
+| `contractDrift.mode` | `warn` | `warn`, `block` or `off` for routes served but not in the API contract, and Component Map entries that do not match the code. See [Contract drift](#contract-drift) |
+| `contractDrift.missingRoutes` | `warn` | `warn`, `block` or `off` for API contract routes no code serves. Checked at the milestone check only |
+| `contractDrift.ignore` | none | Route patterns to leave out, as `/path` or `METHOD /path`; `*` matches anything |
 | `codeStyle.configFallback` | `warn` | `off`, `warn` or `block` for reads of settings that silently fall back to empty. Opt out per line with `nativ-allow-fallback` |
 | `verifyIsolation` | `none` (`clean` in solo and enterprise) | Run checks in a clean copy of the repo. See [`nativ verify`](#verification) |
 | `verifyIsolationFailure` | `warn` | `warn` or `block` when a check fails in the clean copy but passes in place |
@@ -1490,6 +1587,9 @@ Files nativ wrote carry a marker, so `update` and `doctor` can tell untouched fi
 | `nativ_verify`, `nativ_status`, `nativ_bench`, `nativ_test_gen` | Verification, progress, benchmarks, test generation |
 | `nativ_worktree_create`, `_list`, `_merge`, `_remove` | Task worktrees |
 | `nativ_db_status`, `nativ_db_inspect`, `nativ_db_diff` | Masked, structure-only database checks |
+| `nativ_contract_diff` | Routes and UI components that drifted from the API and UI contracts |
+| `nativ_evidence` | The PR evidence pack for tasks or milestones, as Markdown or JSON |
+| `nativ_verdict` | Record the verifier's pass or fail on a task |
 | `nativ_init`, `nativ_doctor` | Scaffold, and a read-only health report |
 
 | Resources (read-only) |

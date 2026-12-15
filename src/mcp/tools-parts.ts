@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { dbStatusJson, dbInspectJson, dbDiffJson } from '../modules/db/index.js';
 import type { ReportText } from '../modules/db/index.js';
 import { readScorecard, renderScorecardJson } from '../modules/app/index.js';
+import { checkContractDrift, driftReportLines, loadContractDriftSettings } from '../modules/guards/index.js';
 import { resolveMainRoot } from '../modules/state/index.js';
 import { queueStatusLines, queueStopLines } from '../modules/execution/index.js';
 import { captureOutput } from './capture.js';
@@ -106,5 +107,26 @@ export function registerPartTools({ targetDir, registerNativTool }: ToolContext)
       },
     },
     ({ target }) => captureOutput(async () => printReport(await dbDiffJson(targetDir, target ?? 'contract'))),
+  );
+
+  registerNativTool(
+    'contract_diff',
+    {
+      description: 'Compare the code with .ai/api_contracts.json and the ui_specs.md Component Map: routes served but '
+        + 'not in the contract, contract routes not served, and Component Map entries missing from the code.',
+      inputSchema: {
+        only: z.enum(['api', 'ui']).optional().describe('Check only the API or only the UI'),
+        files: z.array(z.string()).optional().describe('Report drift only in these files (skips missing routes)'),
+        json: z.boolean().optional().describe('Return the report as JSON'),
+      },
+    },
+    ({ only, files, json }) => captureOutput(async () => {
+      const dir = path.resolve(targetDir);
+      const settings = loadContractDriftSettings(dir);
+      const report = checkContractDrift(dir, {
+        settings, scope: files?.length ? files : undefined, api: only !== 'ui', ui: only !== 'api',
+      });
+      printLines(json ? [JSON.stringify(report, null, 2)] : driftReportLines(report, settings));
+    }),
   );
 }

@@ -46,6 +46,7 @@ export function eventText(e: ActivityEvent): string | null {
     case 'queue': return queueText(e.data);
     case 'limit': return `limit ${e.data.from}`;
     case 'finding': return `finding ${e.data.severity} ${e.data.kind}`;
+    case 'verdict': return `verifier ${e.data.result === 'pass' ? 'passed' : 'failed'}`;
     case 'attempt': return `attempt ${e.data.phase}`;
     case 'wait': return `wait ${e.data.what} ${e.data.phase}`;
     default: return null;

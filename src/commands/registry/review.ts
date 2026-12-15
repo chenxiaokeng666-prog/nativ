@@ -10,6 +10,7 @@ const DRY_RUN: OptionSpec = { flags: '--dry-run', help: 'Show what would be gene
 export const REVIEW_GROUPS: GroupSpec[] = [
   { name: 'check', description: 'Checks on project files' },
   { name: 'design', description: 'Design profile tools' },
+  { name: 'contract', description: 'Compare the code with the API and UI contracts' },
   { name: 'card', description: 'Decision cards for the owner' },
   { name: 'digest', description: 'What agent reviews decided, with undo' },
   { name: 'test', description: 'Generate contract and database integrity tests from .ai/ contracts' },
@@ -57,6 +58,38 @@ export const DESIGN_RECORDS: CommandRecord[] = [
     description: 'Scan source files for design-rule violations (default path: src)',
     options: [{ flags: '--profile <id>', help: 'Design profile: nativ, taste-v1 or taste-v2' }, JSON_OPT],
     load: () => gatedLoad('design.check', async () => (await import('../design-check.js')).runDesignCheck as Fn),
+  }),
+];
+
+export const CONTRACT_RECORDS: CommandRecord[] = [
+  record({
+    id: 'contract.diff', path: ['contract', 'diff'], usage: 'diff [targetDir]',
+    description: 'Find API routes and UI components that drifted from .ai/api_contracts.json and ui_specs.md',
+    options: [
+      { flags: '--only <part>', help: 'Check only api or ui' },
+      { flags: '--files <list>', help: 'Comma-separated files: report drift only in these (skips missing routes)' },
+      { flags: '--exit-code', help: 'Exit with code 1 when drift is found (for CI)' },
+      JSON_OPT,
+    ],
+    load: () => gatedLoad('contract.diff', async () => (await import('../contract.js')).runContractDiff as Fn, 0),
+  }),
+];
+
+export const EVIDENCE_RECORDS: CommandRecord[] = [
+  record({
+    id: 'evidence', path: ['evidence'], usage: 'evidence <ids...>',
+    description: 'Print the PR evidence pack for tasks or milestones: criteria, gate runs, scope, drift, '
+      + 'verifier findings and cost (read-only; nativ never pushes)',
+    options: [
+      { flags: '--base <ref>', help: 'Also compare the branch with this ref and flag files no listed task targets' },
+      { flags: '--out <file>', help: 'Write the pack to this file instead of printing it' },
+      { flags: '--json', help: 'Output the pack as JSON' },
+      DIR,
+    ],
+    load: async () => {
+      const { runEvidence } = await import('../evidence.js');
+      return (ids, o) => runEvidence(ids as string[], o as object);
+    },
   }),
 ];
 

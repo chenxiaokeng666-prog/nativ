@@ -87,6 +87,25 @@
       ]
     },
     {
+      "name": "contract",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "contract diff",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--exit-code",
+        "--files <list>",
+        "--json",
+        "--only <part>"
+      ]
+    },
+    {
       "name": "db",
       "aliases": [],
       "arguments": [],
@@ -291,6 +310,19 @@
       ],
       "options": [
         "--note <text>"
+      ]
+    },
+    {
+      "name": "evidence",
+      "aliases": [],
+      "arguments": [
+        "ids"
+      ],
+      "options": [
+        "--base <ref>",
+        "--dir <dir>",
+        "--json",
+        "--out <file>"
       ]
     },
     {
@@ -1339,6 +1371,17 @@
       ]
     },
     {
+      "name": "verdict",
+      "aliases": [],
+      "arguments": [
+        "taskId",
+        "targetDir?"
+      ],
+      "options": [
+        "--result <result>"
+      ]
+    },
+    {
       "name": "verify",
       "aliases": [],
       "arguments": [
@@ -1456,6 +1499,33 @@
       }
     },
     {
+      "name": "nativ_contract_diff",
+      "input": {
+        "files": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Report drift only in these files (skips missing routes)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "json": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Return the report as JSON",
+          "type": "boolean"
+        },
+        "only": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Check only the API or only the UI",
+          "type": "string",
+          "enum": [
+            "api",
+            "ui"
+          ]
+        }
+      }
+    },
+    {
       "name": "nativ_db_diff",
       "input": {
         "target": {
@@ -1558,6 +1628,31 @@
     {
       "name": "nativ_doctor",
       "input": {}
+    },
+    {
+      "name": "nativ_evidence",
+      "input": {
+        "base": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Also compare the branch with this ref, e.g. main",
+          "type": "string"
+        },
+        "ids": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Task ids or milestone ids"
+        },
+        "json": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Return the pack as JSON",
+          "type": "boolean"
+        }
+      }
     },
     {
       "name": "nativ_finding_add",
@@ -2277,6 +2372,26 @@
     {
       "name": "nativ_validate",
       "input": {}
+    },
+    {
+      "name": "nativ_verdict",
+      "input": {
+        "result": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail"
+          ],
+          "description": "pass or fail"
+        },
+        "taskId": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "string",
+          "minLength": 1,
+          "description": "Task ID you verified"
+        }
+      }
     },
     {
       "name": "nativ_verify",

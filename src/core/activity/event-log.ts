@@ -26,6 +26,7 @@ const REQUIRED_DATA: Record<EventKind, string[]> = {
   queue: ['action'],
   limit: ['from', 'parsed'],
   finding: ['id', 'kind', 'severity'],
+  verdict: ['result', 'findings'],
   owner: ['messageId', 'via', 'step'],
   attempt: ['phase'],
   wait: ['what', 'phase', 'ref'],
