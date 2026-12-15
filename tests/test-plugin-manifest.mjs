@@ -154,7 +154,9 @@ const frontmatter = (text) => Object.fromEntries((/^---\n([\s\S]*?)\n---/.exec(t
   assert.equal(marketplace.plugins.length, 1);
   const entry = marketplace.plugins[0];
   // The default branch has no bin/ (it is git-ignored), so a relative source would install hooks that cannot start.
-  assert.deepEqual(entry.source, { source: 'git-subdir', url: 'njeybe/nativ', path: PLUGIN_DIR, ref: PLUGIN_RELEASE_BRANCH },
+  // The URL is full HTTPS: Claude Code clones an owner/repo shorthand over SSH, which fails for users without keys.
+  const httpsUrl = 'https://github.com/njeybe/nativ.git';
+  assert.deepEqual(entry.source, { source: 'git-subdir', url: httpsUrl, path: PLUGIN_DIR, ref: PLUGIN_RELEASE_BRANCH },
     'the plugin folder of the release branch, where the built bundle lives');
   assert.ok(exists(`${PLUGIN_DIR}/.claude-plugin/plugin.json`), 'the source directory holds the manifest');
   assert.equal(entry.name, readJson(`${PLUGIN_DIR}/.claude-plugin/plugin.json`).name, 'entry name equals manifest name, or installs by manifest name fail');
