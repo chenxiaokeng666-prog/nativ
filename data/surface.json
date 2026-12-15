@@ -898,6 +898,7 @@
         "ids?"
       ],
       "options": [
+        "--auto",
         "--dir <dir>",
         "--dry-run",
         "--json",

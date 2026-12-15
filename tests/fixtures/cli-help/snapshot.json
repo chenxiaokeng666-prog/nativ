@@ -5490,6 +5490,19 @@
         "choices": null
       },
       {
+        "flags": "--auto",
+        "description": "The quiet background run a proposal starts: waits a moment and for a running review",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--dir <dir>",
         "description": "Project directory",
         "required": true,
@@ -5503,7 +5516,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ review [options] [ids...]\n\nRun agent reviews of pending proposals (the reviewer decides, not the caller)\n\nOptions:\n  --kind <kind>  lesson, plan_change, style or escalation\n  --max <n>      Most proposals to review in one run\n  --dry-run      Show what would be reviewed\n  --json         Print outcomes as JSON\n  --dir <dir>    Project directory\n  -h, --help     display help for command\n"
+    "help": "Usage: nativ review [options] [ids...]\n\nRun agent reviews of pending proposals (the reviewer decides, not the caller)\n\nOptions:\n  --kind <kind>  lesson, plan_change, style or escalation\n  --max <n>      Most proposals to review in one run\n  --dry-run      Show what would be reviewed\n  --json         Print outcomes as JSON\n  --auto         The quiet background run a proposal starts: waits a moment and\n                 for a running review\n  --dir <dir>    Project directory\n  -h, --help     display help for command\n"
   },
   {
     "name": "nativ digest",

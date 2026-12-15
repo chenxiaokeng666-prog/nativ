@@ -4,6 +4,7 @@
 
 ### Features
 
+- Reviews start without Studio. When an agent files a lesson, a plan change or an escalation through a hooked CLI, the post-tool hook starts `nativ review --auto` in the background: it waits a few seconds so a burst is reviewed in one run, waits for a review already running instead of skipping, and stays out while the queue runs the loop. `review.auto: false` turns it off, as it already did for Studio. Before, proposals waited until someone opened Studio or ran `nativ review`
 - Stop checks for Claude Code: a new `nativ hook stop` runs on Stop and SubagentStop. A sub-agent that started a task and is about to stop with it still in progress is sent back once to complete, block or escalate it, or to ask the project manager. The project manager is sent back when a worker waits for its answer, and once for each milestone finished in the last day that is not yet checked and archived. Never twice in a row; sessions the queue or Studio started are left to their runner. Run `nativ update` in projects with Claude project files; the plugin brings it
 - `nativ doctor` shows when each tool's nativ hooks last ran (Claude Code, Codex CLI, Gemini CLI, Cursor, OpenCode, Antigravity), read from the activity log, so you can see the hooks really run and not only that they are configured. Hooks that are in place but have not reported a run yet are listed with what to try, such as trusting them with /hooks in Codex. Hook events now record which tool sent them; events recorded by older versions do not
 

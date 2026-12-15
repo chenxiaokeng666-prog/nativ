@@ -1,4 +1,5 @@
 import { resolveState } from '../../modules/state/index.js';
+import { settingsWrite } from '../../modules/settings/index.js';
 import { planStore } from '../../modules/plan/index.js';
 import { escalationStore } from '../../modules/governance/index.js';
 import fs from 'node:fs';
@@ -269,4 +270,42 @@ export async function runReviews(root: string, opts: ReviewOptions = {}): Promis
     fs.rmSync(lockDir(root), { recursive: true, force: true });
   }
   return ctx.out;
+}
+
+/** How long a run waits after a proposal, so a burst of proposals is reviewed in one run. */
+export const AUTO_REVIEW_DELAY_MS = 5000;
+const LOCK_POLL_MS = 2000;
+
+/** True while a review run holds the lock; a lock older than the stale limit does not count. */
+export function reviewLocked(root: string, now = Date.now()): boolean {
+  try {
+    return now - fs.statSync(lockDir(root)).mtimeMs < LOCK_STALE_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** review.auto in the project config: on unless it is false. */
+export function autoReviewEnabled(root: string): boolean {
+  const review = settingsWrite.readProjectConfig(root)?.review;
+  return !(review && typeof review === 'object' && (review as { auto?: unknown }).auto === false);
+}
+
+export interface AutoReviewDeps {
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+  run?: (root: string) => Promise<unknown>;
+}
+
+/**
+ * The review a filed proposal starts in the background. It waits so a burst is reviewed in one run, then waits
+ * out a review already running instead of skipping, so a proposal filed during that run is still seen.
+ */
+export async function runAutoReview(root: string, deps: AutoReviewDeps = {}): Promise<void> {
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const now = deps.now ?? Date.now;
+  await sleep(AUTO_REVIEW_DELAY_MS);
+  const giveUp = now() + LOCK_STALE_MS;
+  while (reviewLocked(root, now()) && now() < giveUp) await sleep(LOCK_POLL_MS);
+  await (deps.run ?? ((r: string) => runReviews(r)))(root);
 }

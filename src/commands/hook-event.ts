@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import { spawn } from 'node:child_process';
 import { appendEvent, pruneEvents } from '../core/activity/event-log.js';
 import type { ActivityEvent, TokenCounts } from '../core/activity/event-types.js';
 import { captureToolEvent } from '../core/activity/transcript-capture.js';
@@ -136,6 +137,35 @@ async function record(targetDir?: string, cli?: string): Promise<void> {
   // An event too large to append still gets its transcript line.
   if (appendEvent(main, event)) pruneDaily(main);
   captureToolEvent(main, event);
+  if (isProposalEvent(event)) startAutoReview(main);
+}
+
+const PROPOSAL_VERBS = ['learn propose', 'plan propose', 'task escalate'];
+const PROPOSAL_TOOL = /(?:^|_)(learn_propose|plan_propose|task_escalate)$/;
+
+/** A proposal an agent just filed, of a kind another agent reviews: a lesson, a plan change or an escalation. */
+export function isProposalEvent(event: ActivityEvent): boolean {
+  if (event.kind !== 'tool' || !event.data.ok) return false;
+  return PROPOSAL_VERBS.includes(event.data.nativ ?? '') || PROPOSAL_TOOL.test(event.data.name);
+}
+
+/**
+ * Starts `nativ review --auto` detached, so the agent never waits on the review: without Studio open, nothing
+ * else would review the proposal. The run itself honours review.auto and the queue. Never throws.
+ */
+export function startAutoReview(main: string, spawnFn: typeof spawn = spawn): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    const child = spawnFn(process.execPath, [entry, 'review', '--auto', '--dir', main], {
+      cwd: main, detached: true, stdio: 'ignore', windowsHide: true,
+    });
+    child.on('error', () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
