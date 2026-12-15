@@ -9,7 +9,6 @@ export * from '../../core/web-guard.js';
 export * from '../../core/shell-edit-guard.js';
 export * from '../../core/code-shape.js';
 export * from '../../core/hooks/conversation-map.js';
-export * from '../../core/hooks/file-claims.js';
 export * from '../../core/hooks/helper-model.js';
 export * from '../../core/notify.js';
 export * from '../../core/grants.js';

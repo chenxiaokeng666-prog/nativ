@@ -309,7 +309,7 @@ function asClaudePayload(input: NormalizedHookInput, original: Json): Json {
     hook_event_name: CLAUDE_EVENT_NAMES[input.event],
     tool_name: CLAUDE_NAMES[input.tool] ?? input.rawTool,
     tool_input: input.toolInput,
-    tool_response: original.tool_response,
+    tool_response: original.tool_response ?? original.tool_output,
     tool_use_id: original.tool_use_id,
     session_id: input.session,
     agent_id: input.agent,

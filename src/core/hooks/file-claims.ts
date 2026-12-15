@@ -2,7 +2,9 @@
 // files another agent's in-progress task holds. Written by the post-tool hook, read by the write guard.
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseJsonLoose, resolveState, statePath, withFileLockSync, writeJsonAtomicSync } from '../../modules/state/index.js';
+import { parseJsonLoose } from '../json-loose.js';
+import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
+import { resolveState, statePath } from '../../modules/state/state-paths.js';
 
 export interface TaskClaim {
   /** The hook payload's session id of the agent that ran `nativ task start`. */

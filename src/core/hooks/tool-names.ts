@@ -54,11 +54,23 @@ const ANTIGRAVITY_TOOLS: Record<string, HookTool> = {
   read_url_content: 'web-fetch',
 };
 
+// Cursor (docs/provider-clis.md#cursor): Write covers creating and editing files, Delete removes one.
+const CURSOR_TOOLS: Record<string, HookTool> = {
+  Write: 'write',
+  Delete: 'write',
+  Read: 'read',
+  Shell: 'bash',
+  Task: 'spawn',
+  WebFetch: 'web-fetch',
+  WebSearch: 'web-search',
+};
+
 export const TOOL_MAPS: Record<string, Record<string, HookTool>> = {
   claude: CLAUDE_TOOLS,
   gemini: GEMINI_TOOLS,
   codex: CODEX_TOOLS,
   antigravity: ANTIGRAVITY_TOOLS,
+  cursor: CURSOR_TOOLS,
 };
 
 export function mapToolName(dialect: string, rawTool: string): HookTool {

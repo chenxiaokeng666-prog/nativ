@@ -22,6 +22,7 @@ import {
   Json,
 } from './config-merger.js';
 import { mergeGeminiSettings } from './gemini-hooks.js';
+import { CURSOR_HOOKS_FILE, mergeCursorHooks } from './cursor-hooks.js';
 import { mergeAntigravityHooks } from './antigravity-hooks.js';
 import { CODEX_TRUST_NOTE, mergeCodexHooks } from './codex-hooks.js';
 import { applyBlock, listGeneratedPaths, trackedNativPaths } from './gitignore-block.js';
@@ -253,6 +254,19 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
       ag.text,
       agChanges.length || ag.text === null ? serializeJson(merged) : (ag.text ?? ''),
       agChanges.join('; ') || undefined,
+    );
+  }
+
+  // .cursor/hooks.json: Cursor's agent, and agents that read Cursor's hook file; same rule as Gemini
+  const wantsCursor = options.clis?.includes('cursor') === true;
+  const cursor = readJsonObject(CURSOR_HOOKS_FILE);
+  if (cursor && (wantsCursor || cursor.text !== null)) {
+    const { merged, changes: cursorChanges } = mergeCursorHooks(cursor.value, desired);
+    record(
+      CURSOR_HOOKS_FILE,
+      cursor.text,
+      cursorChanges.length || cursor.text === null ? serializeJson(merged) : (cursor.text ?? ''),
+      cursorChanges.join('; ') || undefined,
     );
   }
 

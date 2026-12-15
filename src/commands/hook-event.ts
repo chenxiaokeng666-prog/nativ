@@ -5,11 +5,10 @@ import { appendEvent, pruneEvents } from '../core/activity/event-log.js';
 import type { ActivityEvent, TokenCounts } from '../core/activity/event-types.js';
 import { captureToolEvent } from '../core/activity/transcript-capture.js';
 import { fromDialectPayload } from '../core/activity/normalize.js';
-import { detectDialect } from '../core/hooks/dialect.js';
+import { detectDialect, isCursorPayload } from '../core/hooks/dialect.js';
 import { readCoveredThrough } from '../core/scorecard/watermark.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
-import { resolveState, statePath } from '../modules/state/index.js';
-import { recordTaskClaim } from '../core/hooks/file-claims.js';
+import { recordTaskClaim, resolveState, statePath } from '../modules/state/index.js';
 
 export const STDIN_CAP = 1024 * 1024;
 export const TRANSCRIPT_CAP = 50 * 1024 * 1024;
@@ -119,17 +118,22 @@ async function record(targetDir?: string, cli?: string): Promise<void> {
   } catch {
     return;
   }
-  const event = fromDialectPayload(cli ? cli : detectDialect(payload), payload, process.env);
+  // Cursor also runs the Claude hooks in .claude/settings.json. Its payloads are recorded only by the
+  // hooks nativ writes for Cursor itself, so a project with both never logs a call twice.
+  const cursor = isCursorPayload(payload);
+  const dialect = cursor ? 'cursor' : cli ? cli : detectDialect(payload);
+  const event = fromDialectPayload(dialect, payload, process.env);
   if (!event) return;
   await withTranscript(event, payload);
   const cwd = payloadCwd(payload) ? payloadCwd(payload) : process.cwd();
   const main = resolveMainRoot(targetDir ?? cwd);
   // No state of either kind: record nothing and create nothing.
   if (!hasState(main)) return;
+  claimOnStart(main, event, dialect, payload);
+  if (cursor && cli !== 'cursor') return;
   // An event too large to append still gets its transcript line.
   if (appendEvent(main, event)) pruneDaily(main);
   captureToolEvent(main, event);
-  claimOnStart(main, event, cli ?? detectDialect(payload), payload);
 }
 
 /**
@@ -142,7 +146,7 @@ export function claimOnStart(main: string, event: ActivityEvent, cli: string, pa
   const started = event.data.nativ === 'task start' || /(?:^|_)task_start$/.test(event.data.name);
   if (!started) return false;
   // Colour codes may sit around the bold task id; JSON escapes them as \u001b.
-  const response = JSON.stringify(payload?.tool_response ?? payload?.toolResult ?? '').replace(/\\u001b\[[0-9;]*m/g, '');
+  const response = JSON.stringify(payload?.tool_response ?? payload?.tool_output ?? payload?.toolResult ?? '').replace(/\\u001b\[[0-9;]*m/g, '');
   if (!response.includes(`Task [${event.task.id}] marked as`)) return false;
   return recordTaskClaim(main, event.task.id, {
     session: event.lane.session, cli, ...(event.lane.agent ? { agent: event.lane.agent } : {}), at: event.at,

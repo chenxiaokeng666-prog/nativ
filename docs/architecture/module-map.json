@@ -32,6 +32,7 @@
         "src/core/identity.ts",
         "src/core/hooks/dialect.ts",
         "src/core/hooks/static-guard.ts",
+        "src/core/hooks/file-claims.ts",
         "src/core/hooks/tool-names.ts",
         "src/scanner/**",
         "src/modules/state/**"
@@ -164,7 +165,6 @@
         "src/core/shell-edit-guard.ts",
         "src/core/code-shape.ts",
         "src/core/hooks/conversation-map.ts",
-        "src/core/hooks/file-claims.ts",
         "src/core/hooks/helper-model.ts",
         "src/core/style/style-drift.ts",
         "src/core/style/aggregate.ts",

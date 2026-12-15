@@ -11,6 +11,7 @@ import {
 } from './setup-assets.js';
 import { nativHookGroups } from './setup/config-merger.js';
 import { geminiHookGroups } from './setup/gemini-hooks.js';
+import { cursorHookGroups, CURSOR_HOOKS_FILE } from './setup/cursor-hooks.js';
 import { codexHookGroups } from './setup/codex-hooks.js';
 import { canonicalRole, listLearnings, loadLearnings } from './learnings.js';
 import { loadPlanChanges } from './plan-changes.js';
@@ -281,9 +282,10 @@ interface CliHookSpec {
   note?: string;
 }
 
+/** Hook commands under one event: matcher groups (Claude, Gemini, Codex) or flat entries (Cursor). */
 function commandsOf(groups: unknown): string[] {
   if (!Array.isArray(groups)) return [];
-  const list = groups.flatMap((g) => (g && Array.isArray(g.hooks) ? g.hooks : []));
+  const list = groups.flatMap((g) => (g && Array.isArray(g.hooks) ? g.hooks : [g]));
   return list.map((h) => (h && typeof h.command === 'string' ? h.command : ''));
 }
 
@@ -327,6 +329,7 @@ export function checkCliHooks(root: string, hasBinary: (name: string) => boolean
     { name: 'claude', label: 'Claude Code', file: '.claude/settings.json', wanted: nativHookGroups(desired) },
     { name: 'gemini', label: 'Gemini CLI', file: '.gemini/settings.json', wanted: geminiHookGroups(desired) },
     { name: 'codex', label: 'Codex CLI', file: '.codex/hooks.json', wanted: codexHookGroups(desired) },
+    { name: 'cursor', label: 'Cursor', file: CURSOR_HOOKS_FILE, wanted: cursorHookGroups(desired) },
   ];
   const findings: IntegrityFinding[] = [];
   for (const spec of specs) {

@@ -31,7 +31,7 @@ const GIT_VIS: OptionSpec = {
 };
 const CLI_NAMES: OptionSpec = {
   flags: '--cli <name>', parser: collectCli, default: [],
-  help: 'Also install hooks for this CLI (gemini, codex or antigravity); repeatable',
+  help: 'Also install hooks for this CLI (gemini, codex, antigravity or cursor); repeatable',
 };
 const PROJECT_FILES: OptionSpec = {
   flags: '--project-files',

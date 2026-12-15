@@ -77,7 +77,7 @@
       },
       {
         "flags": "--cli <name>",
-        "description": "Also install hooks for this CLI (gemini, codex or antigravity); repeatable",
+        "description": "Also install hooks for this CLI (gemini, codex, antigravity or cursor); repeatable",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -167,7 +167,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ init [options] [targetDir]\n\nScaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code\nconfiguration in the target directory\n\nOptions:\n  -f, --force              Overwrite existing specification and directive files\n  --design <profile>       Design profile: nativ, taste-v1 or taste-v2\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex or\n                           antigravity); repeatable (default: [])\n  --project-files          Also write the Claude project files (.mcp.json,\n                           hooks, agents, CLAUDE.md) the plugin delivers\n  --lite                   Core only: empty plan, no contracts or guides (add\n                           with nativ parts on)\n  --new-id                 Give this project a fresh id instead of reusing a\n                           copied one\n  --adopt                  Adopt the state of a copied project (needs --confirm\n                           <id>)\n  --confirm <id>           Typed project id that confirms --adopt\n  --legacy-state           Keep state inside the project in .ai/ (old layout)\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ init [options] [targetDir]\n\nScaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code\nconfiguration in the target directory\n\nOptions:\n  -f, --force              Overwrite existing specification and directive files\n  --design <profile>       Design profile: nativ, taste-v1 or taste-v2\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex,\n                           antigravity or cursor); repeatable (default: [])\n  --project-files          Also write the Claude project files (.mcp.json,\n                           hooks, agents, CLAUDE.md) the plugin delivers\n  --lite                   Core only: empty plan, no contracts or guides (add\n                           with nativ parts on)\n  --new-id                 Give this project a fresh id instead of reusing a\n                           copied one\n  --adopt                  Adopt the state of a copied project (needs --confirm\n                           <id>)\n  --confirm <id>           Typed project id that confirms --adopt\n  --legacy-state           Keep state inside the project in .ai/ (old layout)\n  -h, --help               display help for command\n"
   },
   {
     "name": "nativ setup",
@@ -596,7 +596,7 @@
       },
       {
         "flags": "--cli <name>",
-        "description": "Also install hooks for this CLI (gemini, codex or antigravity); repeatable",
+        "description": "Also install hooks for this CLI (gemini, codex, antigravity or cursor); repeatable",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -608,7 +608,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ update [options] [targetDir]\n\nRefresh directives, role guides and the Claude Code configuration to the latest\ntemplates. Files you edited are kept; contracts and the plan are never touched\n\nOptions:\n  -f, --force              Also replace directive and role-guide files that\n                           were edited by hand\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex or\n                           antigravity); repeatable (default: [])\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ update [options] [targetDir]\n\nRefresh directives, role guides and the Claude Code configuration to the latest\ntemplates. Files you edited are kept; contracts and the plan are never touched\n\nOptions:\n  -f, --force              Also replace directive and role-guide files that\n                           were edited by hand\n  --git-visibility <mode>  Git visibility of generated files: hidden (default)\n                           or shared\n  --cli <name>             Also install hooks for this CLI (gemini, codex,\n                           antigravity or cursor); repeatable (default: [])\n  -h, --help               display help for command\n"
   },
   {
     "name": "nativ status",
@@ -5666,7 +5666,7 @@
     "options": [
       {
         "flags": "--cli <name>",
-        "description": "Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)",
+        "description": "Calling CLI: claude, gemini, codex, antigravity or cursor (default: detect from the payload)",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -5678,7 +5678,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ hook check [options] [targetDir]\n\nPreToolUse hook: read the tool call from stdin and warn or deny writes outside\nthe active task scope\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex or antigravity (default:\n                detect from the payload)\n  -h, --help    display help for command\n"
+    "help": "Usage: nativ hook check [options] [targetDir]\n\nPreToolUse hook: read the tool call from stdin and warn or deny writes outside\nthe active task scope\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex, antigravity or cursor\n                (default: detect from the payload)\n  -h, --help    display help for command\n"
   },
   {
     "name": "nativ hook context",
@@ -5697,7 +5697,7 @@
     "options": [
       {
         "flags": "--cli <name>",
-        "description": "Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)",
+        "description": "Calling CLI: claude, gemini, codex, antigravity or cursor (default: detect from the payload)",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -5709,7 +5709,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ hook context [options] [targetDir]\n\nSessionStart hook: print a short orientation for a new CLI session\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex or antigravity (default:\n                detect from the payload)\n  -h, --help    display help for command\n"
+    "help": "Usage: nativ hook context [options] [targetDir]\n\nSessionStart hook: print a short orientation for a new CLI session\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex, antigravity or cursor\n                (default: detect from the payload)\n  -h, --help    display help for command\n"
   },
   {
     "name": "nativ hook event",
@@ -5728,7 +5728,7 @@
     "options": [
       {
         "flags": "--cli <name>",
-        "description": "Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)",
+        "description": "Calling CLI: claude, gemini, codex, antigravity or cursor (default: detect from the payload)",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -5740,7 +5740,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ hook event [options] [targetDir]\n\nHook entry: record one activity event from the payload on stdin\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex or antigravity (default:\n                detect from the payload)\n  -h, --help    display help for command\n"
+    "help": "Usage: nativ hook event [options] [targetDir]\n\nHook entry: record one activity event from the payload on stdin\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex, antigravity or cursor\n                (default: detect from the payload)\n  -h, --help    display help for command\n"
   },
   {
     "name": "nativ hook inbox",
@@ -5759,7 +5759,7 @@
     "options": [
       {
         "flags": "--cli <name>",
-        "description": "Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)",
+        "description": "Calling CLI: claude, gemini, codex, antigravity or cursor (default: detect from the payload)",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -5771,7 +5771,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ hook inbox [options] [targetDir]\n\nHook entry: print pending owner messages in the calling CLI context format\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex or antigravity (default:\n                detect from the payload)\n  -h, --help    display help for command\n"
+    "help": "Usage: nativ hook inbox [options] [targetDir]\n\nHook entry: print pending owner messages in the calling CLI context format\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex, antigravity or cursor\n                (default: detect from the payload)\n  -h, --help    display help for command\n"
   },
   {
     "name": "nativ hook status",
@@ -5803,7 +5803,7 @@
       },
       {
         "flags": "--cli <name>",
-        "description": "Calling CLI: claude, gemini, codex or antigravity (default: detect from the payload)",
+        "description": "Calling CLI: claude, gemini, codex, antigravity or cursor (default: detect from the payload)",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -5815,7 +5815,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ hook status [options] [targetDir]\n\nShow the enforcement mode, role and active task scope\n\nOptions:\n  --json        Output status as JSON\n  --cli <name>  Calling CLI: claude, gemini, codex or antigravity (default:\n                detect from the payload)\n  -h, --help    display help for command\n"
+    "help": "Usage: nativ hook status [options] [targetDir]\n\nShow the enforcement mode, role and active task scope\n\nOptions:\n  --json        Output status as JSON\n  --cli <name>  Calling CLI: claude, gemini, codex, antigravity or cursor\n                (default: detect from the payload)\n  -h, --help    display help for command\n"
   },
   {
     "name": "nativ worktree",

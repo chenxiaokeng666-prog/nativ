@@ -34,6 +34,7 @@ const OWNERS = {
   eventsPruneStamp: ['src/commands/hook-event.ts'],
   attention: ['src/core/attention.ts'],
   conversations: ['src/core/hooks/conversation-map.ts'],
+  claims: ['src/core/hooks/file-claims.ts'],
   inboxDir: ['src/core/inbox.ts'],
   archiveDir: ['src/core/milestone-archive.ts'],
   notifyState: ['src/core/notify.ts'],

@@ -25,7 +25,7 @@ const NODE_SUITES = [
   'worktree-lifecycle', 'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',
   'task-claims', 'grants', 'task-questions', 'task-next-answers',
   'answer-source', 'decide-pm', 'decide-fields', 'decide-gates','doctor-enforcement',
-  'delegation-guard', 'contract-drift', 'evidence-pack', 'verifier-verdict', 'file-claims',
+  'delegation-guard', 'contract-drift', 'evidence-pack', 'verifier-verdict', 'file-claims', 'cursor-hooks',
   'telemetry-engine', 'read-output-size', 'benchmark-suite', 'identity', 'activity-spawn-event',
   'event-log', 'activity-normalize', 'hook-event', 'activity-hooks-setup', 'activity-gate-events',
   'activity-bridge', 'activity-lanes', 'activity-git-changes', 'watch-render', 'activity-feed',

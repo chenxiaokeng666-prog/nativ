@@ -33,7 +33,7 @@ import { credentialReadReason } from '../core/credential-read-guard.js';
 import { isWorkerRole, shellEditReason } from '../core/shell-edit-guard.js';
 import { recordRoleViolation }from '../core/telemetry.js';
 import {
-  detectDialect, formatHookAnswer, isDialect, isReadTool, normalizeHookInput, readTargets,
+  detectDialect, formatHookAnswer, hookExitCode, isCursorPayload, isDialect, isReadTool, normalizeHookInput, readTargets,
   type HookAnswer, type HookDialect, type NormalizedHookInput,
 } from '../core/hooks/dialect.js';
 import { rawDenyReason, staticGuard, type StaticVerdict } from '../modules/state/index.js';
@@ -102,8 +102,9 @@ function toClaudeShape(n: NormalizedHookInput, fallbackCwd: string): Raw {
 
 /**
  * `nativ hook check`: the PreToolUse hook entry point. Reads the CLI's JSON from stdin and prints the
- * hook decision in that CLI's format. It always exits 0 and fails open: a broken payload, unreadable state
- * or a bug here must never stop an agent's tool call. Only `block` mode denies, and only on a real violation.
+ * hook decision in that CLI's format. It exits 0, or 2 on a Cursor deny (Cursor reads 2 as "block"). It fails
+ * open: a broken payload, unreadable state or a bug here must never stop an agent's tool call. Only `block` mode
+ * denies, and only on a real violation.
  */
 export async function runHookCheck(targetDirArg?: string, options: HookCheckOptions = {}): Promise<void> {
   const write = options.output ?? ((text: string) => process.stdout.write(text));
@@ -118,7 +119,7 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
       process.stderr.write('nativ hook check: stdin was not JSON; allowing.\n');
       return;
     }
-    const dialect = options.cli && isDialect(options.cli) ? options.cli : detectDialect(parsed);
+    const dialect = pickDialect(options.cli, parsed);
     const normalized = normalizeHookInput(dialect, withEvent(dialect, parsed));
     if (!normalized || normalized.event === 'post-tool') return;
     const fallbackCwd = targetDirArg ? path.resolve(targetDirArg) : process.env.CLAUDE_PROJECT_DIR || process.cwd();
@@ -127,9 +128,23 @@ export async function runHookCheck(targetDirArg?: string, options: HookCheckOpti
       ?? await decide(shaped, dialect, fallbackCwd, options);
     const line = formatHookAnswer(dialect, answer);
     if (line) write(line);
+    const code = hookExitCode(dialect, answer);
+    if (code) {
+      if (answer.kind === 'deny' || answer.kind === 'ask') process.stderr.write(`${answer.reason}\n`);
+      process.exitCode = code;
+    }
   } catch (err) {
     process.stderr.write(`nativ hook check: ${err instanceof Error ? err.message : String(err)}; allowing.\n`);
   }
+}
+
+/**
+ * The payload's dialect. A Cursor payload is Cursor's whatever --cli says, because Cursor also runs
+ * the Claude hooks in .claude/settings.json (installed with --cli claude) and sends them its own shape.
+ */
+export function pickDialect(cli: string | undefined, payload: unknown): HookDialect {
+  if (isCursorPayload(payload)) return 'cursor';
+  return cli && isDialect(cli) ? cli : detectDialect(payload);
 }
 
 const COMPOUND_REFUSAL = 'A PM-only nativ command must run on its own, not chained with other commands; the PM should run it alone.';
