@@ -1,7 +1,6 @@
 // Shared types and plan helpers for the task use cases.
 import fs from 'node:fs';
-import path from 'node:path';
-import { isStatePath, resolvePerson, resolveState, worktreeDirFor } from '../modules/state/index.js';
+import { resolvePerson, resolveState, worktreeDirFor } from '../modules/state/index.js';
 import type { MasterPlan, MasterPlanTask, TaskOverride, TaskOverrideAction } from '../modules/state/index.js';
 import { resolveAgentId, planStore } from '../modules/plan/index.js';
 import { appendEvent, cleanText } from '../modules/insights/index.js';
@@ -181,14 +180,4 @@ export interface VerifyFailure {
   status: string;
 }
 
-/**
- * Drops nativ's own bookkeeping (plan, ledger, telemetry, event log) from a file list. Contracts,
- * settings and secret files stay: a change to those belongs in a pull request's evidence.
- */
-export function withoutBookkeeping(root: string, files: string[]): string[] {
-  const loc = resolveState(root);
-  return files.filter((f) => {
-    const kind = isStatePath(loc, path.resolve(root, f));
-    return kind !== 'plan' && kind !== 'record';
-  });
-}
+export { withoutBookkeeping } from '../modules/state/index.js';

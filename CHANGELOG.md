@@ -18,6 +18,7 @@
 
 ### Fixes
 
+- The Studio inspector's diff no longer lists nativ's own plan, ledger, telemetry and event-log files next to the task's work, for main-tree tasks and agent worktrees alike; it notes how many it left out. Contract, settings and secret files still show
 - The `nativ hook check` fast path no longer resets the exit code to 0, so a deny that Cursor and OpenCode read from exit code 2, and the fail-closed path, now take effect. It also reads `--cli <name>` instead of taking the name as the project folder, and `hook context` uses it for the answer format
 
 - The Claude Code plugin's hook matchers now include its own MCP tool names (`mcp__plugin_nativ_nativ__*`), and the activity log links plugin MCP task calls to their task

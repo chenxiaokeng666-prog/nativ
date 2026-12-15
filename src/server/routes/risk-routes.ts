@@ -1,8 +1,7 @@
 // GET /api/pipeline/risk: the files of tasks or milestones ranked by risk, for the Review page.
 // Read-only: the same ranking as `nativ risk`, built from the evidence pack.
 import { buildEvidence, RISK_FORMAT_VERSION, type RiskFile, type RiskSummary } from '../../modules/app/index.js';
-import { HttpError } from '../http-utils.js';
-import { readPlan } from '../plan-utils.js';
+import { HttpError, readPlan } from '../../modules/studio/index.js';
 
 const MAX_IDS = 50;
 const ID_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
