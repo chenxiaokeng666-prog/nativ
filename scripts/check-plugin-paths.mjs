@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // A hook that points at a missing file blocks every tool call, so fail the release early.
-// Usage: node scripts/check-plugin-paths.mjs [--plugin <dir>]
+// Usage: node scripts/check-plugin-paths.mjs [--plugin <dir>] [--bundled]
+// Without --bundled, files that bundle-plugin generates (see .gitignore) may be absent.
+// --bundled requires them, including the hook program, as in a built or installed plugin.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT_PATH = /\$\{CLAUDE_PLUGIN_ROOT\}\/([^\s"']+)/g;
+const GENERATED = ['bin/', 'templates/', 'data/', 'packs/'];
+const HOOK_PROGRAM = 'bin/nativ.mjs';
 const CONFIG_FILES = ['hooks/hooks.json', '.mcp.json'];
 
 function parsePlugin(argv) {
@@ -25,7 +29,7 @@ function collectStrings(value, out) {
   return out;
 }
 
-export function findMissingPaths(pluginDir) {
+export function findMissingPaths(pluginDir, bundled = false) {
   const missing = [];
   for (const file of CONFIG_FILES) {
     const full = path.join(pluginDir, file);
@@ -33,6 +37,7 @@ export function findMissingPaths(pluginDir) {
     const strings = collectStrings(JSON.parse(fs.readFileSync(full, 'utf8')), []);
     for (const text of strings) {
       for (const match of text.matchAll(ROOT_PATH)) {
+        if (!bundled && GENERATED.some((dir) => match[1].startsWith(dir))) continue;
         if (!fs.existsSync(path.join(pluginDir, match[1]))) missing.push(`${file}: ${match[1]}`);
       }
     }
@@ -40,8 +45,17 @@ export function findMissingPaths(pluginDir) {
   return missing;
 }
 
+export function findMissingHookProgram(pluginDir) {
+  const program = path.join(pluginDir, HOOK_PROGRAM);
+  return fs.existsSync(program) ? [] : [`${HOOK_PROGRAM} (the hook program)`];
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const missing = findMissingPaths(parsePlugin(process.argv.slice(2)));
+  const args = process.argv.slice(2);
+  const pluginDir = parsePlugin(args);
+  const bundled = args.includes('--bundled');
+  const missing = findMissingPaths(pluginDir, bundled);
+  if (bundled) missing.push(...findMissingHookProgram(pluginDir));
   for (const item of missing) console.error(`Missing plugin path: ${item}`);
   process.exit(missing.length ? 1 : 0);
 }
