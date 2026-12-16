@@ -3,8 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { LEGACY_DIRS, legacyRelPath } from '../modules/state/index.js';
+import { LEGACY_DIRS, legacyRelPath, resolveCliEntry } from '../modules/state/index.js';
 import { planStore } from '../modules/plan/index.js';
 
 export const SELFTEST_CLIS = ['claude', 'gemini', 'codex', 'antigravity', 'cursor', 'opencode'] as const;
@@ -37,7 +36,8 @@ const BUILDERS: Record<HookDialect, Build> = {
     tool_input: { command: `*** Begin Patch\n*** Update File: ${file}\n` }, cwd,
   }),
   antigravity: (cwd, file) => ({
-    hookEventName: 'PreToolUse', conversationId: 'c1', toolCall: { name: 'write_to_file', args: { TargetFile: file } }, cwd,
+    hookEventName: 'PreToolUse', conversationId: 'c1', cwd,
+    toolCall: { name: 'write_to_file', args: { TargetFile: file } },
   }),
   cursor: (cwd, file) => ({
     hook_event_name: 'preToolUse', conversation_id: 'c1', generation_id: 'g1', cursor_version: '3.1',
@@ -121,7 +121,7 @@ function eventResult(run: Run, recorded: boolean): SelftestResult {
   return result('event record', 'record', 'none', 'no activity file written');
 }
 
-const DEFAULT_BIN = fileURLToPath(new URL('../../bin/cli.js', import.meta.url));
+const DEFAULT_BIN = resolveCliEntry(import.meta.url);
 
 /** Runs every hook against `bin` (the CLI entry; default is this install) in a throwaway project. */
 export function runHookSelftest(cli: HookDialect, bin = DEFAULT_BIN): SelftestResult[] {
