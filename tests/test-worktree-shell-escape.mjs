@@ -17,7 +17,12 @@ try {
   fs.mkdirSync(path.join(wt, 'src'), { recursive: true });
 
   const run = (command, cwd, agent = 'worker') =>
-    hook.evaluateHookPayload({ tool_name: 'Bash', ...(agent ? { agent_type: agent } : {}), cwd, tool_input: { command } });
+    hook.evaluateHookPayload({
+      tool_name: 'Bash',
+      ...(agent ? { agent_type: agent } : {}),
+      cwd,
+      tool_input: { command },
+    });
   const denied = (command, cwd = root) => {
     const out = run(command, cwd);
     assert.equal(out.result?.rule, 'worktree_escape', command);
@@ -36,6 +41,18 @@ try {
   denied('cat a.txt > out.txt');
   denied('find . -name x -delete');
   denied('git commit -am x');
+  denied('git diff --output=/x');
+  denied('git log --output /x');
+  denied('git show --output-indicator-new=x --output=/x');
+  denied('find . -fls /x');
+  denied('find . -fprint /x');
+  denied('find . -fprint0 /x');
+  denied('find . -fprintf /x %p');
+  denied('find . -ok rm {} ;');
+  denied('find . -okdir rm {} ;');
+  denied('rg --pre cat foo');
+  denied('rg --pre=cat foo');
+  denied('rg --pre-glob *.x foo');
 
   allowed('python3 edit.py', wt);
   allowed(`cd ${wt} && python3 edit.py`);
@@ -45,6 +62,8 @@ try {
   allowed('ls; git status');
   allowed('git diff && rg foo src');
   allowed('find . -name "*.ts"');
+  allowed('find . -name x');
+  allowed('rg foo');
   allowed('python3 edit.py', root, null);
   allowed('python3 edit.py', root, 'architect');
 

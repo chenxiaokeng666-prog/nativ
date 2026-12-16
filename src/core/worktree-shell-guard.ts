@@ -10,7 +10,9 @@ import { loadOpenTasks, worktreeTaskFromPath, type WriteCheckResult } from './en
 
 const READ_ONLY_PROGRAMS = new Set(['cat', 'ls', 'head', 'tail', 'grep', 'rg', 'wc']);
 const READ_ONLY_GIT = new Set(['status', 'diff', 'log', 'show']);
-const FIND_WRITE_FLAGS = new Set(['-exec', '-execdir', '-ok', '-okdir', '-delete', '-fprint', '-fprintf']);
+const FIND_WRITE_FLAGS = new Set([
+  '-exec', '-execdir', '-ok', '-okdir', '-delete', '-fls', '-fprint', '-fprint0', '-fprintf',
+]);
 
 function splitSegments(command: string): string[] {
   return command.split(/&&|\|\||;|\||\n/).map((s) => s.trim()).filter(Boolean);
@@ -28,10 +30,12 @@ function isNativCall(segment: string): boolean {
 function isReadOnly(segment: string): boolean {
   if (/[<>`]|\$\(/.test(segment)) return false;
   const [program, sub, ...rest] = words(segment);
+  const args = [sub, ...rest];
+  if (program === 'rg') return !args.some((w) => w?.startsWith('--pre'));
   if (READ_ONLY_PROGRAMS.has(program)) return true;
-  if (program === 'git') return READ_ONLY_GIT.has(sub) && !rest.includes('--output');
+  if (program === 'git') return READ_ONLY_GIT.has(sub) && !rest.some((w) => w.startsWith('--output'));
   if (program !== 'find') return false;
-  return ![sub, ...rest].some((w) => FIND_WRITE_FLAGS.has(w));
+  return !args.some((w) => FIND_WRITE_FLAGS.has(w));
 }
 
 function leadingCd(segment: string): string | null {
