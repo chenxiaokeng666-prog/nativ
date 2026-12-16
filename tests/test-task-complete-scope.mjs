@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { resolveState, statePath } from '../dist/modules/state/index.js';
-import { checkTaskScope } from '../dist/app/task-change-check.js';
+import { checkTaskScope, snapshotDirtyFiles, gateOutput } from '../dist/app/task-change-check.js';
+import { recordGateLeftovers } from '../dist/core/task-ledger.js';
 import { CircuitBreaker } from '../dist/governor/circuit-breaker.js';
 
 console.log('--- Task complete scope ---');
@@ -38,6 +39,24 @@ assert.equal(res.code, 'out_of_scope');
 assert.match(res.reason, /b\.txt/);
 assert.match(res.reason, /plan edit task-1 --add-files/);
 console.log('  ok block refuses and names files');
+
+fs.writeFileSync(path.join(dir, 'b.txt'), 'v0\n');
+git(dir, 'checkout', 'b.txt');
+setMode('block');
+const before = await snapshotDirtyFiles(dir, dir);
+fs.writeFileSync(path.join(dir, 'runs.txt'), 'out\n');
+const after = await snapshotDirtyFiles(dir, dir);
+assert.equal((await checkTaskScope(dir, task, dir)).code, 'out_of_scope');
+recordGateLeftovers(dir, 'task-1', gateOutput(before, after));
+assert.equal(await checkTaskScope(dir, task, dir), null);
+console.log('  ok unchanged check output is ignored');
+
+fs.writeFileSync(path.join(dir, 'runs.txt'), 'edited\n');
+assert.match((await checkTaskScope(dir, task, dir)).reason, /runs\.txt/);
+fs.writeFileSync(path.join(dir, 'runs.txt'), 'out\n');
+fs.writeFileSync(statePath(resolveState(dir), 'plan'), '{}');
+assert.equal(await checkTaskScope(dir, task, dir), null);
+console.log('  ok edited leftover refuses, state files ignored');
 
 setMode('warn');
 assert.equal(await checkTaskScope(dir, task, dir), null);
