@@ -68,6 +68,10 @@ try {
   denied('cd ~/x && python3 x.py', wt);
   denied('cd && python3 x.py', wt);
   denied('cd - && python3 x.py', wt);
+  denied('cd $HOME && python3 x.py', wt);
+  denied('cd -P ~ && python3 x.py', wt);
+  denied('cd -- ~ && python3 x.py', wt);
+  denied('cd ~root && python3 x.py', wt);
   denied(`cd ${wt} && popd && python3 x.py`);
 
   allowed('python3 edit.py', wt);
@@ -76,6 +80,7 @@ try {
   allowed(`cd ${wt} && cat a.txt & python3 x.py`);
   allowed(`cd ${wt} && python3 edit.py`);
   allowed(`cd ${wt} && cd src && python3 x.py`);
+  allowed(`cd ${wt}/src && python3 x.py`);
   allowed(`cd ${wt} && python3 x.py`);
   allowed(`(cd ${wt} && npm test)`);
   allowed(`{ cd ${wt}; npm test; }`);

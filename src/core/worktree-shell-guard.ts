@@ -62,9 +62,10 @@ function afterCd(segment: string, workDir: string | null): string | null | undef
   const [program, target, ...rest] = words(segment);
   if (program === 'popd') return null;
   if (program !== 'cd' && program !== 'pushd') return undefined;
-  if (rest.length) return undefined;
+  if (rest.length) return null;
   if (!target || target === '~') return os.homedir();
-  if (target === '-') return null;
+  // Flags, variables, backticks, ~user and `-` are not resolved: the folder becomes unknown.
+  if (/^-|[$`]/.test(target) || (target.startsWith('~') && !target.startsWith('~/'))) return null;
   if (target.startsWith('~/')) return path.join(os.homedir(), target.slice(2));
   return workDir === null ? null : path.resolve(workDir, target);
 }
@@ -120,7 +121,10 @@ export function checkWorktreeShell(
     const segment = group.text;
     for (let i = 0; i < group.opens; i += 1) saved.push(workDir);
     const closeGroups = () => {
-      for (let i = 0; i < group.closes; i += 1) workDir = saved.length ? saved.pop() ?? null : workDir;
+      for (let i = 0; i < group.closes; i += 1) {
+        if (saved.length === 0) continue;
+        workDir = saved.pop() ?? null;
+      }
     };
     if (!segment) {
       closeGroups();
@@ -146,7 +150,8 @@ export function checkWorktreeShell(
   if (!escaped) return null;
 
   const cds = dirs.map((dir) => `cd ${dir}`).join(' or ');
-  const reason = `nativ role enforcement: this command would run in ${escapedDir ?? 'an unknown folder'}, outside the ` +
+  const where = escapedDir ?? 'an unknown folder';
+  const reason = `nativ role enforcement: this command would run in ${where}, outside the ` +
     `worktree of ${taskIds.join(', ')}. Start it with ${cds}.`;
   return { decision: 'deny', mode: 'block', rule: 'worktree_escape', reason, root: mainRoot, relPath: null, taskIds };
 }
