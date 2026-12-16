@@ -1,0 +1,56 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const hook = await import(pathToFileURL(path.join(repoRoot, 'dist', 'core', 'enforcement.js')).href);
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-shell-escape-'));
+
+try {
+  fs.mkdirSync(path.join(root, '.ai'), { recursive: true });
+  fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
+  const tasks = [{ id: 't1', status: 'in_progress', targetFiles: ['src/a.ts'] }];
+  fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), JSON.stringify({ milestones: [{ tasks }] }));
+  const wt = path.join(root, '.worktrees', 'task-t1');
+  fs.mkdirSync(path.join(wt, 'src'), { recursive: true });
+
+  const run = (command, cwd, agent = 'worker') =>
+    hook.evaluateHookPayload({ tool_name: 'Bash', ...(agent ? { agent_type: agent } : {}), cwd, tool_input: { command } });
+  const denied = (command, cwd = root) => {
+    const out = run(command, cwd);
+    assert.equal(out.result?.rule, 'worktree_escape', command);
+    assert.equal(out.output.hookSpecificOutput.permissionDecision, 'deny');
+    return out.result.reason;
+  };
+  const allowed = (command, cwd = root, agent = 'worker') =>
+    assert.equal(run(command, cwd, agent).output, null, command);
+
+  const reason = denied('python3 edit.py');
+  assert.ok(reason.includes(`cd ${wt}`), 'reason names the cd to use');
+  denied('sed -i s/a/b/ src/a.ts');
+  denied('cd .. && python3 x.py', wt);
+  denied(`cd ${root} && python3 x.py`, wt);
+  denied('cat a.txt && python3 x.py');
+  denied('cat a.txt > out.txt');
+  denied('find . -name x -delete');
+  denied('git commit -am x');
+
+  allowed('python3 edit.py', wt);
+  allowed(`cd ${wt} && python3 edit.py`);
+  allowed('nativ task complete t1');
+  allowed('cd /tmp && nativ status');
+  allowed('cat src/a.ts | grep x | wc -l');
+  allowed('ls; git status');
+  allowed('git diff && rg foo src');
+  allowed('find . -name "*.ts"');
+  allowed('python3 edit.py', root, null);
+  allowed('python3 edit.py', root, 'architect');
+
+  fs.rmSync(path.join(root, '.worktrees'), { recursive: true });
+  allowed('python3 edit.py');
+  console.log('worktree shell escape: ok');
+} finally {
+  fs.rmSync(root, { recursive: true, force: true });
+}

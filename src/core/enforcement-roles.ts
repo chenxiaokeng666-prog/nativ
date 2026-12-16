@@ -6,7 +6,8 @@
 import { resolveState, resolveStateHome, statePath, worktreeDirFor, ROLE_TABLE } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveProjectRoot } from './root-resolver.js';
+import { resolveMainRoot, resolveProjectRoot } from './root-resolver.js';
+import { checkWorktreeShell } from './worktree-shell-guard.js';
 import { isDocPath } from './doc-paths.js';
 import { mutateJsonFileSync } from './lock-manager.js';
 import {
@@ -316,6 +317,17 @@ function callerRole(p: Record<string, unknown>): string {
   return agentType || process.env[ROLE_ENV]?.trim() || '';
 }
 
+/** Denies a task agent's shell command that works outside its worktree. */
+function checkShellEscape(p: Record<string, unknown>, fallbackCwd?: string): WriteCheckResult | null {
+  const input = p.tool_input as { command?: unknown } | null;
+  const command = input && typeof input.command === 'string' ? input.command : '';
+  if (!command) return null;
+  const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : fallbackCwd ?? process.cwd();
+  const role = callerRole(p);
+  const writer = isTaskWriter(cwd, resolveMainRoot(cwd), role);
+  return checkWorktreeShell(command, cwd, writer);
+}
+
 /** Denies skills map and unmap from any role but the PM (empty role) or the architect. */
 function checkPmVerbs(p: Record<string, unknown>): Record<string, unknown> | null {
   const input = p.tool_input as { command?: unknown } | null;
@@ -367,7 +379,11 @@ export function evaluateHookPayload(
   if (!payload || typeof payload !== 'object') return { output: null, result: null };
   const p = payload as Record<string, unknown>;
   if (p.tool_name === 'Bash' || p.tool_name === 'PowerShell') {
-    return { output: checkArchitectVerbs(p) ?? checkPmVerbs(p), result: null };
+    const verbs = checkArchitectVerbs(p) ?? checkPmVerbs(p);
+    if (verbs) return { output: verbs, result: null };
+    const escape = checkShellEscape(p, options.fallbackCwd);
+    if (!escape?.reason) return { output: null, result: null };
+    return { output: denyOutput(escape.reason), result: escape };
   }
   if (typeof p.tool_name !== 'string' || !WRITE_TOOLS.has(p.tool_name)) return { output: null, result: null };
 
