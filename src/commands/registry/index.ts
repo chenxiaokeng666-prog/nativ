@@ -4,6 +4,7 @@ import {
   CORE_FIRST_RECORDS,
   CORE_GROUPS,
   CORE_MID_RECORDS,
+  DEV_RECORDS,
   MCP_ONLY_RECORDS,
   STUDIO_RECORDS,
 } from './core.js';
@@ -68,6 +69,7 @@ export const ALL_RECORDS: CommandRecord[] = [
   ...WORKTREE_RECORDS,
   ...DB_RECORDS,
   ...STUDIO_RECORDS,
+  ...DEV_RECORDS,
   ...TEST_RECORDS,
   ...TRIAGE_RECORDS,
   ...NOTIFY_RECORDS,
