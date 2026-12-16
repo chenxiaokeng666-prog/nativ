@@ -35,7 +35,8 @@ function freshRepo(name) {
 }
 
 // A polyrepo builds its command from folder names, so the folder name reaches the plan raw.
-const SERVICE = 'svc "q" \\b $& $\' $$';
+// Windows forbids the quote and backslash in file names, so drop them there.
+const SERVICE = process.platform === 'win32' ? "svc b $& $' $$" : 'svc "q" \\b $& $\' $$';
 
 function polyRepo(name) {
   const dir = path.join(tmp, name);

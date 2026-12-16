@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'no
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { SUITE_NAMES, formatNotesReport, notesLeftBehind, runSuiteWithHome } from './run-all.mjs';
 
 assert.deepEqual(STATE_DIRS, ['.ai', '.nativ']);
@@ -47,7 +48,7 @@ assert.deepEqual(notesLeftBehind(path.join(scratch, 'missing')), []);
 // Helper: own home while running, gone after exit.
 const helper = path.join(import.meta.dirname, 'helpers', 'test-home.mjs');
 const run = spawnSync(process.execPath, ['--input-type=module', '-e',
-  `import ${JSON.stringify(helper)}; console.log(process.env.NATIV_HOME);`],
+  `import ${JSON.stringify(pathToFileURL(helper).href)}; console.log(process.env.NATIV_HOME);`],
 { encoding: 'utf8', env: { ...process.env, NATIV_HOME: scratch } });
 const helperHome = run.stdout.trim();
 assert.notEqual(helperHome, scratch);
