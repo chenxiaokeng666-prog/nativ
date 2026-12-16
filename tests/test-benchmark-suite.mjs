@@ -5,7 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { runBenchmarks, formatBenchmarkReport } from '../dist/core/benchmark.js';
+import {
+  runBenchmarks,
+  formatBenchmarkReport,
+  createBenchmarkSandbox,
+  cleanupSandbox,
+} from '../dist/core/benchmark.js';
+import { resolveState } from '../dist/modules/state/index.js';
 import { createMcpServer } from '../dist/mcp/server.js';
 
 const execFileAsync = promisify(execFile);
@@ -17,6 +23,19 @@ async function runTests() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-bench-test-'));
 
   try {
+    // 0. A new sandbox is an in-tree project holding its plan in .ai/
+    {
+      const sandbox = createBenchmarkSandbox();
+      try {
+        const loc = resolveState(sandbox);
+        assert.equal(loc.mode, 'legacy');
+        assert.ok(fs.existsSync(path.join(sandbox, '.ai', 'master_plan.json')));
+      } finally {
+        cleanupSandbox(sandbox);
+      }
+      console.log('✔ Test 0: Benchmark sandbox resolves as an in-tree project');
+    }
+
     // 1. Run Telemetry Scenario directly
     {
       const report = await runBenchmarks({ scenario: 'telemetry' });
