@@ -56,11 +56,30 @@ export interface TriageRunResult {
   decision?: HumanDecision;
 }
 
+export interface SkippedEscalation {
+  escalationId: string;
+  stage: string;
+  reason: string;
+}
+
 function pendingEscalations(root: string): TriagedEscalationRecord[] {
   return loadEscalationFile(root, path.basename(root))
     .escalations
     .filter((e) => e && typeof e.id === 'string' && e.status === 'pending_review'
       && (e.stage ?? 'architect') === 'architect') as TriagedEscalationRecord[];
+}
+
+/** Pending escalations triage leaves alone on purpose, each with the reason. */
+export function skippedEscalations(root: string): SkippedEscalation[] {
+  return loadEscalationFile(root, path.basename(root))
+    .escalations
+    .filter((e) => e && typeof e.id === 'string' && e.status === 'pending_review'
+      && (e.stage ?? 'architect') !== 'architect')
+    .map((e) => ({
+      escalationId: e.id,
+      stage: String(e.stage),
+      reason: `stage ${e.stage}: the PM settles it first (settle step), not triage`,
+    }));
 }
 
 export async function runTriage(
@@ -110,6 +129,7 @@ export async function runTriage(
 
   try {
     const pending = pendingEscalations(root);
+    const skipped = options.all || !escalationId ? skippedEscalations(root) : [];
     let targets: string[];
     if (escalationId) {
       targets = [escalationId];
@@ -136,7 +156,7 @@ export async function runTriage(
       ));
     }
     if (!targets.length) {
-      if (options.json) print(JSON.stringify({ ok: true, evaluations: [] }));
+      if (options.json) print(JSON.stringify({ ok: true, evaluations: [], skipped }));
       else if (!pending.length) print(pc.green('\nNo pending escalations. Nothing to triage.\n'));
       return [];
     }
@@ -182,8 +202,10 @@ export async function runTriage(
     }
 
     if (options.json) {
-      print(JSON.stringify({ ok: results.every((r) => r.evaluation.ok), evaluations: results }));
+      const ok = results.every((r) => r.evaluation.ok);
+      print(JSON.stringify({ ok, evaluations: results, skipped }));
     } else {
+      skipped.forEach((s) => print(pc.yellow(`${s.escalationId}: skipped, ${s.reason}`)));
       const evaluated = results.filter((r) => r.evaluation.ok).map((r) => r.evaluation as TriageEvaluation);
       const safe = evaluated.filter((e) => e.classification === 'AUTO_RESOLVE').length;
       const applied = evaluated.filter((e) => e.autoPatchApplied).length;
