@@ -111,17 +111,27 @@ export const TASK_OVERRIDE_ACTIONS: readonly TaskOverrideAction[] = [
   'start --force', 'complete --no-verify', 'reclaim --force',
 ];
 
+/** What each override lifts; old entries without a `lifted` field show this default. */
+export const OVERRIDE_LIFTS: Record<TaskOverrideAction, string> = {
+  'start --force': 'the three-attempt block only',
+  'complete --no-verify': 'the check',
+  'reclaim --force': 'the claim hold',
+};
+
 export interface TaskOverride {
   action: TaskOverrideAction;
   at: string;
   by?: string;
+  /** What the override lifted; absent on entries written before it was recorded. */
+  lifted?: string;
 }
 
 function isTaskOverride(v: unknown): boolean {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
   const o = v as Record<string, unknown>;
   return (TASK_OVERRIDE_ACTIONS as readonly unknown[]).includes(o.action) && typeof o.at === 'string' &&
-    (o.by === undefined || typeof o.by === 'string');
+    (o.by === undefined || typeof o.by === 'string') &&
+    (o.lifted === undefined || typeof o.lifted === 'string');
 }
 
 export type TaskComplexity = 'simple' | 'standard' | 'complex';

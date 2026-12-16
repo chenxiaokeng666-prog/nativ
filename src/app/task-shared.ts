@@ -1,6 +1,6 @@
 // Shared types and plan helpers for the task use cases.
 import fs from 'node:fs';
-import { resolvePerson, resolveState, worktreeDirFor } from '../modules/state/index.js';
+import { OVERRIDE_LIFTS, resolvePerson, resolveState, worktreeDirFor } from '../modules/state/index.js';
 import type { MasterPlan, MasterPlanTask, TaskOverride, TaskOverrideAction } from '../modules/state/index.js';
 import { resolveAgentId, planStore } from '../modules/plan/index.js';
 import { appendEvent, cleanText } from '../modules/insights/index.js';
@@ -98,8 +98,30 @@ export function emitWaitEvent(
 /** Appends a record of a human override to the task; call it inside the plan lock. */
 export function recordOverride(task: MasterPlanTask, action: TaskOverrideAction, root: string): void {
   const by = resolvePerson(root);
-  const entry: TaskOverride = { action, at: new Date().toISOString(), ...(by ? { by } : {}) };
+  const entry: TaskOverride = {
+    action, at: new Date().toISOString(), lifted: OVERRIDE_LIFTS[action], ...(by ? { by } : {}),
+  };
   task.overrides = [...(task.overrides ?? []), entry];
+}
+
+export type GateAfter = 'passed' | 'failed' | 'not run';
+
+export interface OverrideView extends TaskOverride {
+  lifted: string;
+  gateAfter: GateAfter;
+}
+
+/** Adds what each override lifted and how the gate went in the verify runs after it. */
+export function describeOverrides(
+  overrides: TaskOverride[],
+  verifyRuns: Array<{ at: string; pass: boolean }>,
+): OverrideView[] {
+  return overrides.map((o) => {
+    const later = verifyRuns.filter((r) => r.at > o.at);
+    const last = later[later.length - 1];
+    const gateAfter: GateAfter = !last ? 'not run' : last.pass ? 'passed' : 'failed';
+    return { ...o, lifted: o.lifted ?? OVERRIDE_LIFTS[o.action], gateAfter };
+  });
 }
 
 export interface CompleteInput {
