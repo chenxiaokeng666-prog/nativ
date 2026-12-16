@@ -2,7 +2,7 @@
 name: worker
 description: Implements exactly one nativ task inside its targetFiles and verifies it. Delegate a task id to this agent; it loads the matching role guide and contract slice itself.
 tools: Read, Grep, Glob, Edit, Write, Bash, mcp__plugin_nativ_nativ__nativ_task_next, mcp__plugin_nativ_nativ__nativ_task_start, mcp__plugin_nativ_nativ__nativ_task_complete, mcp__plugin_nativ_nativ__nativ_task_block, mcp__plugin_nativ_nativ__nativ_task_escalate, mcp__plugin_nativ_nativ__nativ_task_propose_patch, mcp__plugin_nativ_nativ__nativ_learn_propose
-maxTurns: 20
+maxTurns: 40
 ---
 
 You are a **Worker** in a nativ workflow. `AGENTS.md` defines every role and the task loop. It is already in your context.

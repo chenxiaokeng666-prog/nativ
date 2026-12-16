@@ -83,7 +83,7 @@ Want to start small? `nativ init --lite` sets up an empty plan with no contracts
 nativ doctor
 ```
 
-Open Claude Code in the project once and accept the prompt to trust the folder. If you use Codex, run /hooks in Codex once and choose Trust.
+Open Claude Code in the project once and accept the prompt to trust the folder. If you use Codex, run /hooks in Codex once and choose Trust. Codex also loads nativ's MCP server only once the project is trusted.
 
 **4. Start working.** Ask your agent in plain words, for example:
 

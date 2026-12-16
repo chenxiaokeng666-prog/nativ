@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.3.1 - 2026-12-16
+
+### Features
+
+- Codex CLI setup registers nativ's MCP server: `nativ init --cli codex` and `nativ update --cli codex` write a `[mcp_servers.nativ]` table into `.codex/config.toml`, and `nativ setup` does too once `.codex/hooks.json` exists. Writing it leaves every other line alone, and a second run reports unchanged. A definition nativ cannot safely replace (dotted keys or an inline table) is skipped with a warning. Codex loads a project's MCP servers only after the project is trusted. `nativ unsetup` removes nativ's table and its sub-tables, and deletes the file when nothing else is left
+- Worker agents may take 40 turns instead of 20, so a worker on a small first task no longer runs out of turns and leaves the task in progress
+
+### Fixes
+
+- The starter master plan's first task is verify-only (empty `targetFiles`), so the gate can complete it on a healthy project. Before, its check refused the completion because the task listed `package.json`
+- `nativ init` and `nativ setup` print the Claude plugin install step only when the nativ plugin is not already enabled in the user's Claude settings
+- `nativ init` keeps state outside the repo when a stray `.nativ/` folder exists: only `.ai/` counts as in-repo state. Entries of a stray `.nativ/` are moved into the external state without being read; a name already there is kept in place and init names it in a warning
+- `nativ plan list` and `nativ learn list` show proposals held for you with their approve command (`nativ plan approve <id>`, `nativ learn approve <id>`), not as waiting for review, which `nativ review` skips
+- PM-only commands such as `nativ decide` work on a machine without a system credential store (WSL, or Linux without a Secret Service). The signing key is kept in a `grant.key` file in nativ's state home, created once with owner-only permissions. The key is never printed, and the hooks treat the file as a secret
+- `nativ init` and `nativ update` write valid JSON for a project name or verification command that holds a double quote, a backslash or a `$&`-style pattern. Before, the JSON could break and the value could be mangled
+
 ## 3.3.0 - 2026-12-15
 
 ### Features

@@ -45,8 +45,10 @@ assert.equal(fromWt.projectRoot.toLowerCase(), real);
 fs.mkdirSync(path.join(repo, '.ai'));
 assert.equal(resolveState(repo, { home }).mode, 'legacy');
 fs.rmSync(path.join(repo, '.ai'), { recursive: true });
+
+// Only .ai/ counts as in-tree state: setup can leave a stray .nativ/ behind (external).
 fs.mkdirSync(path.join(repo, '.nativ'));
-assert.equal(resolveState(repo, { home }).mode, 'legacy');
+assert.equal(resolveState(repo, { home }).mode, 'external');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('state external ok');

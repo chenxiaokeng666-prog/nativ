@@ -53,6 +53,8 @@ export interface SetupOptions {
   /** Whether nativ's files stay out of git (hidden, the default) or are shared with the team. */
   gitVisibility?: GitVisibility;
   hasBinary?: (name: string) => boolean;
+  /** Home folder holding the user's .claude settings; tests pass a temp folder. */
+  home?: string;
   /** Other CLIs (gemini, codex, antigravity) to install hooks for even when their file is missing. */
   clis?: string[];
   templatesDir?: string;

@@ -3,8 +3,9 @@ import path from 'node:path';
 import { resolveAssetDir } from '../modules/state/index.js';
 import pc from 'picocolors';
 import {
-  detectProject, buildContextContent, bootstrapState, resolveState,
+  detectProject, buildContextContent, bootstrapState, resolveState, LEGACY_DIRS,
 } from '../modules/state/index.js';
+import type { BootstrapResult } from '../modules/state/index.js';
 import {
   applySetup, resolveSetupClis, stampManaged, ensureSubagentsDir, installTasteBundle, readStateTemplate,
   seedContext, seedSubagentGuides, seedUiSpecs,
@@ -78,6 +79,15 @@ function getTemplatesDir(): string {
   return resolveAssetDir(import.meta.url, 'templates');
 }
 
+// Values are escaped for a JSON string and passed through a function,
+// so a quote, a backslash, $& or $' in a value stays exactly as written.
+export function fillJsonTemplate(template: string, values: Record<string, string>): string {
+  return template.replace(/\{\{([A-Z_]+)\}\}/g, (placeholder, name: string) => {
+    if (!Object.hasOwn(values, name)) return placeholder;
+    return JSON.stringify(values[name]).slice(1, -1);
+  });
+}
+
 // Scans an existing git codebase; returns the rules still pending. Never throws.
 function scanCodeStyle(say: Say, targetDir: string): string[] {
   try {
@@ -103,21 +113,30 @@ function scanCodeStyle(say: Say, targetDir: string): string[] {
   }
 }
 
+// Names only: a stray settings file may hold credentials, so no contents are shown.
+function reportStraySettings(say: Say, boot: BootstrapResult, settingsDir: string): void {
+  const stray = `${LEGACY_DIRS.settings}/`;
+  if (boot.moved?.length) {
+    say(pc.green(`✔ Moved from ${stray} to ${settingsDir}: ${boot.moved.join(', ')}`));
+  }
+  if (boot.kept?.length) {
+    const names = boot.kept.join(', ');
+    const reason = `already in ${settingsDir}, or the move failed`;
+    say(pc.yellow(`! Still in ${stray}: ${names} (${reason}). Move or merge them by hand.`));
+  }
+}
+
 interface LiteSeed {
   templatesDir: string;
   targetDir: string;
-  projectInfo: { projectName: string; verificationCommand: string };
-  timestamp: string;
+  values: Record<string, string>;
   force?: boolean;
 }
 
 // Lite: an empty plan and `parts: []`; contracts and guides come later with `nativ parts on`.
 function seedLite(say: Say, seed: LiteSeed): void {
-  const template = readStateTemplate(seed.templatesDir, seed.targetDir, 'plan')
-    .replace(/\{\{PROJECT_NAME\}\}/g, seed.projectInfo.projectName)
-    .replace(/\{\{TIMESTAMP\}\}/g, seed.timestamp)
-    .replace(/\{\{VERIFICATION_COMMAND\}\}/g, seed.projectInfo.verificationCommand);
-  const plan = { ...JSON.parse(template), milestones: [] };
+  const template = readStateTemplate(seed.templatesDir, seed.targetDir, 'plan');
+  const plan = { ...JSON.parse(fillJsonTemplate(template, seed.values)), milestones: [] };
   const content = JSON.stringify(plan, null, 2) + '\n';
   if (planStore.seedPlan(seed.targetDir, content, { overwrite: seed.force })) {
     say(pc.green('✔ Created an empty master plan'));
@@ -163,19 +182,29 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
   say('');
 
   // 2. Create the external state first, unless the user asks for the legacy layout
+  let boot: BootstrapResult | undefined;
   if (!options.legacyState) {
+    const { newId, adopt, confirm } = options;
     try {
-      bootstrapState({ root: targetDir, newId: options.newId, adopt: options.adopt, confirm: options.confirm });
+      boot = bootstrapState({ root: targetDir, newId, adopt, confirm });
     } catch (err) {
       const hint = 'Use --legacy-state to keep state in the project instead.';
       return { errors: [pc.red(`✖ ${(err as Error).message} ${hint}`)], lines, failed: true };
     }
   }
-  const where = resolveState(targetDir).stateDir;
+  const loc = resolveState(targetDir);
+  const where = loc.stateDir;
   say(pc.dim(`State directory: ${where}`));
+  if (boot) reportStraySettings(say, boot, loc.settingsDir);
   ensureSubagentsDir(targetDir);
 
-  const timestamp = new Date().toISOString();
+  const engine = projectInfo.databaseOrm !== 'None detected' ? projectInfo.databaseOrm : 'PostgreSQL';
+  const values = {
+    PROJECT_NAME: projectInfo.projectName,
+    TIMESTAMP: new Date().toISOString(),
+    VERIFICATION_COMMAND: projectInfo.verificationCommand,
+    DETECTED_DATABASE_ENGINE: engine,
+  };
 
   // 3. Write .ai/context.md
   const build = (template: string) => buildContextContent(template, projectInfo);
@@ -187,24 +216,20 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
 
   const full = !options.lite;
   if (options.lite) {
-    const seed = { templatesDir, targetDir, projectInfo, timestamp, force: options.force };
+    const seed = { templatesDir, targetDir, values, force: options.force };
     seedLite(say, seed);
   }
 
   // 4. Write .ai/db_schema.json
-  const engine = projectInfo.databaseOrm !== 'None detected' ? projectInfo.databaseOrm : 'PostgreSQL';
-  const dbContent = readStateTemplate(templatesDir, targetDir, 'dbSchema')
-    .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
-    .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
-    .replace(/\{\{DETECTED_DATABASE_ENGINE\}\}/g, engine);
+  const dbTemplate = readStateTemplate(templatesDir, targetDir, 'dbSchema');
+  const dbContent = fillJsonTemplate(dbTemplate, values);
   if (full && seedContract(targetDir, 'db_schema', dbContent, { overwrite: options.force })) {
     say(pc.green('✔ Created db_schema.json')); // nativ-allow-state-literal: display text
   }
 
   // 5. Write .ai/api_contracts.json
-  const apiContent = readStateTemplate(templatesDir, targetDir, 'apiContracts')
-    .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
-    .replace(/\{\{TIMESTAMP\}\}/g, timestamp);
+  const apiTemplate = readStateTemplate(templatesDir, targetDir, 'apiContracts');
+  const apiContent = fillJsonTemplate(apiTemplate, values);
   if (full && seedContract(targetDir, 'api_contracts', apiContent, { overwrite: options.force })) {
     say(pc.green('✔ Created api_contracts.json')); // nativ-allow-state-literal: display text
   }
@@ -219,10 +244,8 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
   }
 
   // 7. Write .ai/master_plan.json
-  const planContent = readStateTemplate(templatesDir, targetDir, 'plan')
-    .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
-    .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
-    .replace(/\{\{VERIFICATION_COMMAND\}\}/g, projectInfo.verificationCommand);
+  const planTemplate = readStateTemplate(templatesDir, targetDir, 'plan');
+  const planContent = fillJsonTemplate(planTemplate, values);
   if (full && planStore.seedPlan(targetDir, planContent, { overwrite: options.force })) {
     say(pc.green('✔ Created master_plan.json')); // nativ-allow-state-literal: display text
   }

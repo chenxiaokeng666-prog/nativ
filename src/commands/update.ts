@@ -6,6 +6,7 @@ import { applySetup, getTemplatesDir, planTemplateFile, type AssetChange } from 
 import { resolveSetupClis } from '../core/setup/types.js';
 import { printSetupResult } from './setup.js';
 import { hasClaudeProjectFiles } from '../tools/doctor-checks.js';
+import { fillJsonTemplate } from '../tools/init.js';
 import { runValidate } from './validate.js';
 import { resolveState, describeStatePath } from '../modules/state/index.js';
 import { codeStylePath, seedContract } from '../modules/contracts/index.js';
@@ -101,20 +102,22 @@ export async function runUpdate(targetDirArg?: string, options: UpdateOptions = 
 
   // 3. Backfill missing core contracts safely (NEVER overwrite existing project state)
   console.log(pc.bold('\nContracts'));
-  const apiContent = readStateTemplate(templatesDir, targetDir, 'apiContracts')
-    .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
-    .replace(/\{\{TIMESTAMP\}\}/g, timestamp);
+  const engine = projectInfo.databaseOrm !== 'None detected' ? projectInfo.databaseOrm : 'PostgreSQL';
+  const values = {
+    PROJECT_NAME: projectInfo.projectName,
+    TIMESTAMP: timestamp,
+    DETECTED_DATABASE_ENGINE: engine,
+  };
+  const apiTemplate = readStateTemplate(templatesDir, targetDir, 'apiContracts');
+  const apiContent = fillJsonTemplate(apiTemplate, values);
   if (seedContract(targetDir, 'api_contracts', apiContent)) {
     console.log(pc.green(`✔ Added missing contract: ${describeStatePath(loc, 'apiContracts')}`));
   } else {
     console.log(pc.dim(`  • Preserved existing ${describeStatePath(loc, 'apiContracts')}`));
   }
 
-  const engine = projectInfo.databaseOrm !== 'None detected' ? projectInfo.databaseOrm : 'PostgreSQL';
-  const dbContent = readStateTemplate(templatesDir, targetDir, 'dbSchema')
-    .replace(/\{\{PROJECT_NAME\}\}/g, projectInfo.projectName)
-    .replace(/\{\{TIMESTAMP\}\}/g, timestamp)
-    .replace(/\{\{DETECTED_DATABASE_ENGINE\}\}/g, engine);
+  const dbTemplate = readStateTemplate(templatesDir, targetDir, 'dbSchema');
+  const dbContent = fillJsonTemplate(dbTemplate, values);
   if (seedContract(targetDir, 'db_schema', dbContent)) {
     console.log(pc.green(`✔ Added missing contract: ${describeStatePath(loc, 'dbSchema')}`));
   } else {

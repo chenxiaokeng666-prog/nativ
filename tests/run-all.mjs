@@ -23,7 +23,7 @@ const NODE_SUITES = [
   'contract-generator', 'test-timings', 'suite-plan', 'suite-pool',
   'verify-gatekeeper', 'mcp-server', 'data-studio', 'fragmented-env', 'env-example-detection', 'contract-governor',
   'worktree-lifecycle', 'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',
-  'task-claims', 'grants', 'task-questions', 'task-next-answers',
+  'task-claims', 'grants', 'grant-key-fallback', 'task-questions', 'task-next-answers',
   'answer-source', 'decide-pm', 'decide-fields', 'decide-gates','doctor-enforcement',
   'delegation-guard', 'hook-model-inject', 'contract-drift', 'evidence-pack', 'verifier-verdict', 'file-claims', 'cursor-hooks', 'opencode-hooks', 'instruction-drift', 'risk-ranking',
   'telemetry-engine', 'read-output-size', 'benchmark-suite', 'identity', 'activity-spawn-event',
@@ -89,10 +89,12 @@ const NODE_SUITES = [
   'finding-harness-gap', 'gate-false-pass', 'golden-fixtures', 'grant-e2e', 'hook-unregistered',
   'local-agents-refresh', 'pack-proof', 'pack-schema', 'pipeline-tasks-model',
   'plan-verify-command', 'plugin-bundle', 'plugin-init-command', 'plugin-release',
-  'scorecard-time-view', 'setup-no-project-files', 'setup-user-deny-mirror',
+  'scorecard-time-view', 'setup-no-project-files', 'setup-plugin-step', 'setup-user-deny-mirror',
   'suite-registry', 'task-next-by-id', 'task-next-empty',
   'task-show-brief', 'test-integrity-merge', 'timing-events', 'user-deny-mirror',
   'verify-event-codes', 'worker-brief', 'suite-registry', 'suite-timing', 'run-all-state-guard',
+  'starter-plan', 'init-stray-settings', 'codex-mcp', 'codex-mcp-setup', 'init-template-values',
+  'update-template-values', 'held-proposals-list',
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [
