@@ -43,6 +43,11 @@ try {
   denied(`pushd ${root} && python3 x.py`, wt);
   denied(`git -C ${root} add x`);
   denied(`cd ${wt} && git -C ${root} add x`);
+  denied(`(cd ${root} && python3 x.py)`, wt);
+  denied(`(cd ${root} && python3 x.py)`);
+  denied(`{ cd ${root}; python3 x.py; }`, wt);
+  denied(`(cd ${wt}) && python3 x.py`);
+  denied(`(cd ${wt} && ls); python3 x.py`);
   denied('cat a.txt > out.txt');
   denied('find . -name x -delete');
   denied('git commit -am x');
@@ -63,6 +68,9 @@ try {
   allowed(`cd ${wt} && python3 edit.py`);
   allowed(`cd ${wt} && cd src && python3 x.py`);
   allowed(`cd ${wt} && python3 x.py`);
+  allowed(`(cd ${wt} && npm test)`);
+  allowed(`{ cd ${wt}; npm test; }`);
+  allowed(`(cd ${wt} && python3 x.py) && (cd ${wt} && npm test)`);
   allowed(`git -C ${wt} add x`);
   allowed(`git -C ${root} status`);
   allowed('nativ task complete t1');

@@ -18,6 +18,23 @@ function splitSegments(command: string): string[] {
   return command.split(/&&|\|\||;|\||\n/).map((s) => s.trim()).filter(Boolean);
 }
 
+/** Strips leading `(` and `{ ` and trailing `)` from a segment; counts how many groups it opens and closes. */
+function stripGrouping(segment: string, depth: number): { text: string; opens: number; closes: number } {
+  let text = segment;
+  let opens = 0;
+  let closes = 0;
+  while (/^(\(|\{\s)/.test(text)) {
+    if (text.startsWith('(')) opens += 1;
+    text = text.slice(1).trim();
+  }
+  const open = opens + depth;
+  while (text.endsWith(')') && closes < open && !text.includes('$(')) {
+    closes += 1;
+    text = text.slice(0, -1).trim();
+  }
+  return { text: text.replace(/^\}$/, ''), opens, closes };
+}
+
 function words(segment: string): string[] {
   return segment.split(/\s+/).map((w) => w.replace(/^['"]+|['"]+$/g, ''));
 }
@@ -88,16 +105,31 @@ export function checkWorktreeShell(
   const isOwn = (dir: string) => dirs.some((own) => isInside(path.resolve(own), dir));
   let workDir = path.resolve(cwd);
   let escapedDir: string | null = null;
-  for (const segment of splitSegments(command)) {
+  const saved: string[] = [];
+  for (const raw of splitSegments(command)) {
+    const group = stripGrouping(raw, saved.length);
+    const segment = group.text;
+    for (let i = 0; i < group.opens; i += 1) saved.push(workDir);
+    const closeGroups = () => {
+      for (let i = 0; i < group.closes; i += 1) workDir = saved.pop() ?? workDir;
+    };
+    if (!segment) {
+      closeGroups();
+      continue;
+    }
     const target = cdTarget(segment);
     if (target) {
       workDir = path.resolve(workDir, target);
+      closeGroups();
       continue;
     }
     const git = gitDirOption(segment);
     const runDir = git ? path.resolve(workDir, git.dir) : workDir;
     const effective = git ? git.segment : segment;
-    if (isOwn(runDir) || isNativCall(effective) || isReadOnly(effective)) continue;
+    if (isOwn(runDir) || isNativCall(effective) || isReadOnly(effective)) {
+      closeGroups();
+      continue;
+    }
     escapedDir = runDir;
     break;
   }
