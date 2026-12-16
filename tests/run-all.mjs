@@ -98,6 +98,9 @@ const NODE_SUITES = [
   'verify-event-codes', 'worker-brief', 'suite-registry', 'suite-timing', 'run-all-state-guard',
   'starter-plan', 'init-stray-settings', 'codex-mcp', 'codex-mcp-setup', 'init-template-values',
   'update-template-values', 'held-proposals-list',
+  'asset-dir-single-builder', 'finding-answer', 'gate-main-checkout', 'override-lifted',
+  'project-checks', 'triage-pending-stage', 'verify-skips-dropped', 'worker-brief-worktree',
+  'worktree-shell-escape',
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [
