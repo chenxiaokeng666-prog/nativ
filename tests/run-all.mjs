@@ -85,7 +85,7 @@ const NODE_SUITES = [
   'supervisor-launch', 'transcript-capture', 'providers-key-source',
   'attention-move-provider', 'studio-refresh-provider', 'studio-route-gaps', 'studio-log-backfill', 'studio-worktree-guard',
   'transcript-check-status', 'transcript-writers', 'verify-full-suite-timeout', 'module-map', 'module-entries',
-  'known-failures', 'command-records', 'command-registry', 'role-consumers',
+  'known-failures', 'dev-link', 'command-records', 'command-registry', 'role-consumers',
   'hook-read-matcher', 'public-surface', 'hook-selftest', 'cli-entry', 'task-change-snapshot',
   'task-complete-scope',
   'command-paths', 'config-safety-hooks', 'config-safety', 'directive-delivery',
