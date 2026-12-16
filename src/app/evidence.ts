@@ -5,7 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import {
   loadPlan, matchesTarget, normalizeSlashes, redactSecrets, resolveGitHead, resolveMainRoot, resolveState,
-  statePath, type MasterPlan, type MasterPlanTask, type TaskOverride,
+  statePath, type MasterPlan, type MasterPlanTask,
 } from '../modules/state/index.js';
 import {
   GitChangesError, loadTelemetry, readEvents, taskChanges, type ActivityEvent, type FindingData,
@@ -14,8 +14,10 @@ import {
 import { escalationStore } from '../modules/governance/index.js';
 import { checkContractDrift, loadContractDriftSettings, type DriftIssue } from '../modules/guards/index.js';
 import { findArchivedMilestoneId } from '../modules/plan/index.js';
-import { refused, withoutBookkeeping, type Refused } from './task-shared.js';
+import { describeOverrides, refused, withoutBookkeeping, type OverrideView, type Refused } from './task-shared.js';
 import { loadLineStats, rankRisk, summarizeRisk, type RiskFile, type RiskSummary } from './risk.js';
+
+export { describeOverrides };
 
 const run = promisify(execFile);
 
@@ -68,7 +70,7 @@ export interface EvidenceTask {
   targetFiles: string[];
   verificationCommand: string;
   gate: EvidenceGate;
-  overrides: TaskOverride[];
+  overrides: OverrideView[];
   scope: EvidenceScope;
   /** Writes the hooks denied or warned about, counted by rule and mode. */
   guardEvents: Array<{ rule: string; mode: string; count: number; paths?: string[] }>;
@@ -142,6 +144,10 @@ function pickTasks(plan: MasterPlan, ids: string[]): Picked[] | Refused {
   }
   if (!out.length) return refused('empty', 'No tasks to report: the milestones given have no live tasks.');
   return out;
+}
+
+export function verifyRunsOf(events: ActivityEvent[]): Array<{ at: string; pass: boolean }> {
+  return events.flatMap((e) => (e.kind === 'verify' ? [{ at: e.at, pass: Boolean(e.data.pass) }] : []));
 }
 
 function gateOf(events: ActivityEvent[]): EvidenceGate {
@@ -321,7 +327,7 @@ export async function buildEvidence(input: EvidenceInput): Promise<EvidenceResul
       targetFiles: task.targetFiles,
       verificationCommand: task.verificationCommand,
       gate: gateOf(mine),
-      overrides: task.overrides ?? [],
+      overrides: describeOverrides(task.overrides ?? [], verifyRunsOf(mine)),
       scope,
       guardEvents: guardEventsOf(telemetry, task.id),
       escalations: escalations.filter((e) => e.taskId === task.id).map((e) => ({
@@ -422,7 +428,8 @@ function taskSection(t: EvidenceTask): string[] {
   }
   out.push(gate);
   for (const o of t.overrides) {
-    out.push(`- ⚠️ Override: ${code(o.action)} at ${o.at}${o.by ? ` by ${o.by}` : ''}.`);
+    const by = o.by ? ` by ${o.by}` : '';
+    out.push(`- ⚠️ Override: ${code(o.action)} at ${o.at}${by}. Lifted: ${o.lifted}. Gate after: ${o.gateAfter}.`);
   }
   out.push('');
 

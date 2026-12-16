@@ -67,8 +67,8 @@ export async function runMilestoneArchive(
     console.log(pc.green(`
 ✔ Archived [${m.id}]: ${m.taskCount} tasks moved to ${m.file}`));
   }
-  console.log(pc.dim(`  Active milestone: ${out.activeMilestoneId}
-`));
+  const stillActive = !out.archived.some((m) => m.id === out.activeMilestoneId);
+  if (stillActive) console.log(pc.dim(`  Active milestone: ${out.activeMilestoneId}\n`));
   out.warnings.forEach((w) => console.log(pc.yellow(`⚠ ${w}`)));
 }
 

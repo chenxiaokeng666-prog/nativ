@@ -120,11 +120,23 @@ export type FindingKind =
   | 'security'
   | 'style';
 
+export const FINDING_OUTCOMES = ['accepted', 'declined'] as const;
+export const FINDING_REASON_KINDS = ['settled', 'mistaken', 'fixture-change', 'other'] as const;
+
 export interface FindingData {
   id: string;
   kind: FindingKind;
   severity: 'high' | 'medium' | 'low';
   path?: string;
+}
+
+/** Closes the finding with this id; its own kind so finding readers never count it as a finding. */
+export interface FindingAnswerData {
+  id: string;
+  kind: FindingKind;
+  severity: 'high' | 'medium' | 'low';
+  outcome: (typeof FINDING_OUTCOMES)[number];
+  reasonKind: (typeof FINDING_REASON_KINDS)[number];
 }
 
 /** The verifier's verdict on a task; no free text. `findings` counts what it filed since the task last completed. */
@@ -211,6 +223,7 @@ export type ActivityEvent =
   | (EventBase & { kind: 'queue'; data: QueueData })
   | (EventBase & { kind: 'limit'; data: LimitData })
   | (EventBase & { kind: 'finding'; data: FindingData })
+  | (EventBase & { kind: 'finding-answer'; data: FindingAnswerData })
   | (EventBase & { kind: 'verdict'; data: VerdictData })
   | (EventBase & { kind: 'owner'; data: OwnerData })
   | (EventBase & { kind: 'attempt'; data: AttemptData })

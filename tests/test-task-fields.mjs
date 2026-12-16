@@ -11,7 +11,8 @@ console.log('--- Starting Optional Task Fields Verification ---');
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = path.join(repoRoot, 'bin', 'cli.js');
 const { validateMasterPlanTask } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'scanner', 'types.js')).href);
-const { checkCannotCatchWarnings } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'app', 'task-add-checks.js')).href);
+const checksUrl = pathToFileURL(path.join(repoRoot, 'dist', 'app', 'task-add-checks.js')).href;
+const { checkCannotCatchWarnings } = await import(checksUrl);
 const execFileAsync = promisify(execFile);
 const tempDirs = [];
 
@@ -103,7 +104,8 @@ try {
   assert.equal(warn(['a.ts'], 'npx tsc --noEmit && node tests/x.ts').length, 1, 'loader missing only');
   assert.equal(warn(['a.js'], 'node tests/x.mjs').length, 0);
   assert.equal(warn(['a.ts'], '').length, 0, 'no check, no warning');
-  const tsAdd = await execFileAsync(process.execPath, [cliPath, 'task', 'add', 'Ts', createProject(), '--files', 'a.ts', '--verify', 'node t.test.ts'], { timeout: 60000 });
+  const tsArgs = [cliPath, 'task', 'add', 'Ts', createProject(), '--files', 'a.ts', '--verify', 'node t.test.ts'];
+  const tsAdd = await execFileAsync(process.execPath, tsArgs, { timeout: 60000 });
   assert.match(tsAdd.stderr, /plain node/);
   assert.match(tsAdd.stderr, /type-checks/);
   console.log('  ok check cannot catch warnings');

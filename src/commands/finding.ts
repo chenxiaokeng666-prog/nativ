@@ -2,7 +2,8 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { readEvents } from '../core/activity/event-log.js';
-import { addFinding, addVerdict, FINDING_KINDS, FINDING_SEVERITIES } from '../modules/app/index.js';
+import type { FindingAnswerData } from '../modules/insights/index.js';
+import { addFinding, addVerdict, answerFinding, FINDING_KINDS, FINDING_SEVERITIES } from '../modules/app/index.js';
 
 export { FINDING_KINDS, FINDING_SEVERITIES };
 
@@ -32,17 +33,43 @@ export function runFindingAdd(taskId: string, targetDirArg?: string, options: Fi
   console.log(res.id);
 }
 
+export interface FindingAnswerOptions {
+  as?: string;
+  reasonKind?: string;
+}
+
+export function runFindingAnswer(
+  findingId: string,
+  targetDirArg?: string,
+  options: FindingAnswerOptions = {},
+) {
+  const res = answerFinding({ dir: targetDirArg, findingId, ...options });
+  if (!res.ok) return fail(res.reason);
+  console.log(`Finding ${res.id} ${options.as} (${options.reasonKind})`);
+}
+
 export function runFindingList(targetDirArg?: string, options: FindingListOptions = {}) {
-  const found = readEvents(rootOf(targetDirArg)).events.flatMap((e) =>
+  const events = readEvents(rootOf(targetDirArg)).events;
+  const answers = new Map<string, FindingAnswerData>();
+  for (const e of events) {
+    if (e.kind === 'finding-answer') answers.set(e.data.id, e.data);
+  }
+  const found = events.flatMap((e) =>
     e.kind === 'finding' && (!options.task || e.task?.id === options.task) ? [e] : [],
   );
+  const stated = found.map((e) => {
+    const answer = answers.get(e.data.id);
+    return { ...e, state: answer?.outcome ?? 'open', reasonKind: answer?.reasonKind };
+  });
   if (options.json) {
-    console.log(JSON.stringify(found, null, 2));
+    console.log(JSON.stringify(stated, null, 2));
     return;
   }
-  for (const e of found) {
+  for (const e of stated) {
     const where = e.data.path ? ` ${e.data.path}` : '';
-    console.log(`${e.data.id} ${e.task?.id ?? '-'} ${e.data.severity} ${e.data.kind}${where}`);
+    const reason = e.reasonKind ? ` ${e.reasonKind}` : '';
+    const head = `${e.data.id} ${e.task?.id ?? '-'} ${e.data.severity} ${e.data.kind}`;
+    console.log(`${head} ${e.state}${reason}${where}`);
   }
 }
 

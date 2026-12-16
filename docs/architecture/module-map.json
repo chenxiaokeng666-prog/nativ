@@ -151,6 +151,7 @@
         "src/core/hooks/delegation-guard.ts",
         "src/core/enforcement.ts",
         "src/core/enforcement-roles.ts",
+        "src/core/worktree-shell-guard.ts",
         "src/core/credential-read-guard.ts",
         "src/core/config-safety.ts",
         "src/core/config-safety-hooks.ts",

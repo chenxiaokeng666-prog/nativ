@@ -338,18 +338,21 @@ export async function verifyBatch(
   // The phases check the whole project, so one run (and one clean tree) serves every task.
   const wanted = options.isolation
     ?? resolveActiveProfileSettings(resolveMainRoot(targetDir)).verifyIsolation;
-  const commands = candidates.map((c) => c.task.verificationCommand);
-  const isolation = candidates.length && needsRun(commands, targetDir, false)
+  const runnable = candidates.filter((c) => c.task.status !== 'dropped');
+  const commands = runnable.map((c) => c.task.verificationCommand);
+  const isolation = runnable.length && needsRun(commands, targetDir, false)
     ? await openIsolation(targetDir, targetDir, wanted)
     : NO_ISOLATION;
   try {
-    const phases = candidates.length
+    const phases = runnable.length
       ? await runPhasesIn(isolation.dir ?? targetDir, targetDir, options.timeout, isolation.env)
       : { reports: [] };
     totalDuration += phases.reports.reduce((sum, r) => sum + r.durationMs, 0);
     for (const { task, milestone } of candidates) {
       const runOpts = { cwd: targetDir, timeout: options.timeout, phases, plan: isolation, isolation: wanted };
-      const vResult = await runTaskVerification(task, runOpts);
+      const vResult = task.status === 'dropped'
+        ? droppedResult(task)
+        : await runTaskVerification(task, runOpts);
       totalDuration += vResult.durationMs;
       if (vResult.skipped) skipped++;
       else if (vResult.success) passed++;
@@ -375,6 +378,15 @@ export async function verifyBatch(
     skipped,
     durationMs: totalDuration,
     tasks: results,
+  };
+}
+
+/** A dropped task is never run: its notes may say its check is stale or too slow. */
+function droppedResult(task: MasterPlanTask): VerificationResult & { skipReason: 'dropped' } {
+  const command = task.verificationCommand;
+  return {
+    success: true, exitCode: 0, command, stdout: '', stderr: '', durationMs: 0,
+    skipped: true, skipReason: 'dropped',
   };
 }
 

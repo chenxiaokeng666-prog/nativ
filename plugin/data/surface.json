@@ -356,6 +356,18 @@
       ]
     },
     {
+      "name": "finding answer",
+      "aliases": [],
+      "arguments": [
+        "findingId",
+        "targetDir?"
+      ],
+      "options": [
+        "--as <outcome>",
+        "--reason-kind <kind>"
+      ]
+    },
+    {
       "name": "finding list",
       "aliases": [],
       "arguments": [

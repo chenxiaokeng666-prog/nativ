@@ -17,6 +17,7 @@ import {
   CompleteInput, CompleteInfo, CompleteResult,
 } from './task-shared.js';
 import { checkIntegrity, runGate } from './task-gate.js';
+import { runProjectChecks } from './project-checks.js';
 import { checkTaskChange, checkTaskScope, snapshotDirtyFiles, gateOutput } from './task-change-check.js';
 
 /** Why completion must not write: the task changed under us while verification ran. */
@@ -119,6 +120,8 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   // A joined run keeps the earlier base: the job started before this call.
   const beforeGate = loadLedger(targetDir)[taskId]?.gatePendingBase
     ?? await snapshotDirtyFiles(targetDir, workDir);
+  // The task's own passing check resets the failure count; project checks need the earlier one.
+  const priorFailures = loadLedger(targetDir)[taskId]?.verifyFailures ?? 0;
   const gate = await runGate(input, task, targetDir, workDir);
   const afterGate = await snapshotDirtyFiles(targetDir, workDir);
   const stillRunning = 'stop' in gate && 'pending' in gate.stop && gate.stop.pending === true;
@@ -126,6 +129,11 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   recordGateLeftovers(targetDir, taskId, gateOutput(beforeGate, afterGate), pendingBase);
   if ('stop' in gate) return gate.stop;
   info.verification = gate.note;
+  if (gate.note?.kind === 'passed') {
+    const project = await runProjectChecks(input, task, targetDir, workDir, priorFailures);
+    if ('stop' in project) return project.stop;
+    gate.note.warnings.push(...project.notes);
+  }
 
   // Read before the start commit is cleared below; afterwards git cannot say what this task changed.
   const changes = await changesFact(targetDir, taskId);
