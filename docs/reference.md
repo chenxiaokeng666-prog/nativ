@@ -405,7 +405,11 @@ nativ hook context [--cli <name>]         # SessionStart hook (prints orientatio
 nativ hook event [--cli <name>]           # activity hook (records agent activity, prints nothing)
 nativ hook inbox [--cli <name>]           # prints owner messages waiting for the agent
 nativ hook stop [--cli <name>]            # Stop and SubagentStop hook: sends an agent back once (Claude Code)
+nativ hook selftest --cli <name> [--bin <path>] [--json]
+                                          # runs each hook on a sample payload in that tool's format
 ```
+
+`hook selftest` builds a throwaway project and checks three things for the tool named by `--cli` (`claude`, `gemini`, `codex`, `antigravity`, `cursor` or `opencode`): a write to a protected path is denied, a write to a task's target file is allowed, and the activity hook records an event. `--bin` picks the CLI entry to test; by default it tests the copy running the command. Exit status is 1 when a check fails.
 
 `--cli` names the calling CLI: `claude`, `gemini`, `codex` or `antigravity`. Without it, the CLI is read from the payload. `init` and `update` wire these hooks into each CLI's settings, so you do not run them by hand. Claude Code's PostToolUse, SubagentStart and SubagentStop hooks call `event` in the background (`async`), so agents do not wait for them. PreToolUse also matches `Agent` and `Task` to record subagent spawns. Studio-dispatched runs are recorded by the Studio itself. The hooks call the `nativ` on your PATH: after upgrading, run `nativ update` (or `nativ setup`) in each project so its settings gain the new hooks.
 
@@ -1455,6 +1459,8 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `protected_path` | Everyone, architect included | Anything under `.nativ/`: the settings decide what the gate runs and how strict the hook is |
 | `secret_path` | Everyone, architect included | `.env`, `.env.*` (not `.env.example`), `.nativ/*.local.json`, `*.pem`, `*.key` |
 | `claimed_file` | Workers and the project manager | The file belongs to an in-progress task another session started. See [File claims](#file-claims) |
+
+The hook sees one tool call at a time. `task complete` also checks the task's own changes: since the task started, the files it changed outside its `targetFiles`. In `block` mode it refuses, names the files, and suggests `nativ plan edit <id> --add-files`; in `warn` mode it prints the list and completes. Files under nativ's state folders and files a check command left behind (logs, coverage output) are not counted. A file already dirty before the task started counts only if the task changed it.
 
 | Mode | Behaviour |
 | :--- | :--- |

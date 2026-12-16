@@ -13,3 +13,17 @@ export function resolveAssetDir(moduleUrl: string, asset: string): string {
   if (found) return found;
   throw new Error(`Asset folder "${asset}" not found; looked in: ${candidates.join(', ')}`);
 }
+
+/**
+ * Finds the CLI entry from the calling module's URL. Bundle layout: the bundle file itself
+ * (<out>/bin/nativ.mjs). Dist layout: <package>/bin/cli.js above dist/<sub>/x.js.
+ */
+export function resolveCliEntry(moduleUrl: string): string {
+  const file = fileURLToPath(moduleUrl);
+  if (path.basename(file) === 'nativ.mjs' && fs.existsSync(file)) return file;
+  const here = path.dirname(file);
+  const dist = [1, 2, 3].map((up) => path.resolve(here, ...Array(up).fill('..'), 'bin', 'cli.js'));
+  const found = dist.find((entry) => fs.existsSync(entry));
+  if (found) return found;
+  throw new Error(`CLI entry not found; looked for ${file} (bundle) and ${dist.join(', ')}`);
+}

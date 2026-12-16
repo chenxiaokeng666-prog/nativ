@@ -34,6 +34,17 @@ for (const entry of ['/plugin/bin/', '/plugin/templates/', '/plugin/data/', '/pl
   assert.ok(at !== -1, `${entry} is git-ignored`);
   assert.ok(at < managedStart || at > managedEnd, `${entry} is outside the managed block`);
 }
+// plugin/bin may already exist from bundle-plugin; only changes made by this test count
+const pluginBin = path.join(root, 'plugin', 'bin');
+const snapshotBin = () => {
+  if (!fs.existsSync(pluginBin)) return 'absent';
+  const entries = fs.readdirSync(pluginBin, { recursive: true }).sort();
+  return entries.map((rel) => {
+    const stat = fs.statSync(path.join(pluginBin, rel));
+    return `${rel}:${stat.size}:${stat.mtimeMs}`;
+  }).join('\n');
+};
+const binBefore = snapshotBin();
 // Real run into a temp dir; plugin/ stays untouched and the shipped data must come from the bundle
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-bundle-'));
 const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-elsewhere-'));
@@ -60,7 +71,7 @@ try {
   assert.equal(init.status, 0, `bundled init exits 0: ${init.stderr}`);
   const models = spawnSync(process.execPath, [bundle, 'models', target], opts);
   assert.ok(!/ENOENT/.test(models.stderr), `models finds model-prices.json: ${models.stderr}`);
-  assert.ok(!fs.existsSync(path.join(root, 'plugin', 'bin')), 'plugin/bin is untouched');
+  assert.equal(snapshotBin(), binBefore, 'plugin/bin is untouched');
 } finally {
   fs.rmSync(out, { recursive: true, force: true });
   fs.rmSync(elsewhere, { recursive: true, force: true });

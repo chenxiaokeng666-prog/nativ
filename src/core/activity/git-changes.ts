@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
-import { ledgerBaseline } from '../task-ledger.js';
+import crypto from 'node:crypto';
+import { ledgerBaseline, loadLedger } from '../task-ledger.js';
 import { resolveState, worktreeDirFor } from '../../modules/state/index.js';
 
 const DIFF_LIMIT = 1024 * 1024;
@@ -145,6 +146,42 @@ async function resolveBase(root: string, taskId: string) {
   return { scope: 'main' as const, cwd: root, base };
 }
 
+/** Content hash of a file, or 'deleted' when it is gone. */
+export function hashWorkFile(dir: string, file: string): string {
+  try {
+    return crypto.createHash('sha1').update(fs.readFileSync(path.join(dir, file))).digest('hex');
+  } catch {
+    return 'deleted';
+  }
+}
+
+/** Files already dirty at start and untouched since are not this task's change. */
+function untouchedSinceStart(root: string, taskId: string, files: ChangedFile[]): Set<string> {
+  const snapshot = loadLedger(root)[taskId]?.startSnapshot;
+  const untouched = new Set<string>();
+  if (!snapshot) return untouched;
+  for (const f of files) {
+    const atStart = snapshot[f.path];
+    if (atStart !== undefined && atStart === hashWorkFile(root, f.path)) untouched.add(f.path);
+  }
+  return untouched;
+}
+
+/**
+ * Files still equal to what a gate run left: check output, not the agent's work. Any task's
+ * record counts, since one check can leave files while another task is being completed.
+ */
+export function gateLeftoverFiles(root: string, workDir: string, files: string[]): Set<string> {
+  const records = Object.values(loadLedger(root)).map((entry) => entry.gateLeftovers ?? {});
+  const pending = Object.values(loadLedger(root)).map((entry) => entry.gatePendingBase);
+  const same = files.filter((f) => {
+    const hash = hashWorkFile(workDir, f);
+    if (records.some((record) => record[f] === hash)) return true;
+    return pending.some((base) => base !== undefined && (base[f] ?? 'deleted') !== hash);
+  });
+  return new Set(same);
+}
+
 export async function taskChanges(
   root: string,
   taskId: string,
@@ -166,10 +203,12 @@ export async function taskChanges(
     const file = slash(raw);
     files.push({ path: file, added: countLines(path.join(cwd, raw)), removed: 0, status: 'untracked' });
   }
-  const result: TaskChanges = { scope, base, files };
+  const skip = scope === 'main' ? untouchedSinceStart(root, taskId, files) : new Set<string>();
+  const kept = files.filter((f) => !skip.has(f.path));
+  const result: TaskChanges = { scope, base, files: kept };
   if (opts.full) {
     const diff = await gitDiff(cwd, ['diff', base, '--']);
-    result.diff = diff.text;
+    result.diff = diffWithoutFiles(diff.text, skip);
     if (diff.truncated) result.diffTruncated = true;
   }
   return result;

@@ -5787,7 +5787,7 @@
     "description": "Claude Code hook entry points for role enforcement",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ hook [options] [command]\n\nClaude Code hook entry points for role enforcement\n\nOptions:\n  -h, --help                     display help for command\n\nCommands:\n  check [options] [targetDir]    PreToolUse hook: read the tool call from stdin\n                                 and warn or deny writes outside the active\n                                 task scope\n  context [options] [targetDir]  SessionStart hook: print a short orientation\n                                 for a new CLI session\n  event [options] [targetDir]    Hook entry: record one activity event from the\n                                 payload on stdin\n  inbox [options] [targetDir]    Hook entry: print pending owner messages in\n                                 the calling CLI context format\n  stop [options] [targetDir]     Hook entry: send an agent back once when it\n                                 stops with nativ work still open (Claude Code)\n  status [options] [targetDir]   Show the enforcement mode, role and active\n                                 task scope\n  help [command]                 display help for command\n"
+    "help": "Usage: nativ hook [options] [command]\n\nClaude Code hook entry points for role enforcement\n\nOptions:\n  -h, --help                     display help for command\n\nCommands:\n  check [options] [targetDir]    PreToolUse hook: read the tool call from stdin\n                                 and warn or deny writes outside the active\n                                 task scope\n  context [options] [targetDir]  SessionStart hook: print a short orientation\n                                 for a new CLI session\n  event [options] [targetDir]    Hook entry: record one activity event from the\n                                 payload on stdin\n  inbox [options] [targetDir]    Hook entry: print pending owner messages in\n                                 the calling CLI context format\n  stop [options] [targetDir]     Hook entry: send an agent back once when it\n                                 stops with nativ work still open (Claude Code)\n  selftest [options]             Feed each hook a sample payload in one CLI\n                                 dialect and report allow, deny and record\n  status [options] [targetDir]   Show the enforcement mode, role and active\n                                 task scope\n  help [command]                 display help for command\n"
   },
   {
     "name": "nativ hook check",
@@ -5943,6 +5943,54 @@
       }
     ],
     "help": "Usage: nativ hook stop [options] [targetDir]\n\nHook entry: send an agent back once when it stops with nativ work still open\n(Claude Code)\n\nOptions:\n  --cli <name>  Calling CLI: claude, gemini, codex, antigravity, cursor or\n                opencode (default: detect from the payload)\n  -h, --help    display help for command\n"
+  },
+  {
+    "name": "nativ hook selftest",
+    "aliases": [],
+    "description": "Feed each hook a sample payload in one CLI dialect and report allow, deny and record",
+    "arguments": [],
+    "options": [
+      {
+        "flags": "--cli <name>",
+        "description": "Dialect to test: claude, gemini, codex, antigravity, cursor or opencode",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--bin <path>",
+        "description": "nativ entry file to test (default: this install), e.g. bin/nativ.mjs",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the results as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ hook selftest [options]\n\nFeed each hook a sample payload in one CLI dialect and report allow, deny and\nrecord\n\nOptions:\n  --cli <name>  Dialect to test: claude, gemini, codex, antigravity, cursor or\n                opencode\n  --bin <path>  nativ entry file to test (default: this install), e.g.\n                bin/nativ.mjs\n  --json        Output the results as JSON\n  -h, --help    display help for command\n"
   },
   {
     "name": "nativ hook status",

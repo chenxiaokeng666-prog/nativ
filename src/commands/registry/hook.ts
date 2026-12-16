@@ -67,6 +67,19 @@ export const HOOK_RECORDS: CommandRecord[] = [
     },
   }),
   record({
+    id: 'hook.selftest', path: ['hook', 'selftest'], usage: 'selftest',
+    description: 'Feed each hook a sample payload in one CLI dialect and report allow, deny and record',
+    options: [
+      { flags: '--cli <name>', help: 'Dialect to test: claude, gemini, codex, antigravity, cursor or opencode' },
+      { flags: '--bin <path>', help: 'nativ entry file to test (default: this install), e.g. bin/nativ.mjs' },
+      { flags: '--json', help: 'Output the results as JSON' },
+    ],
+    load: async () => {
+      const { runSelftestCommand } = await import('../hook-selftest.js');
+      return (o) => runSelftestCommand(o as Opts);
+    },
+  }),
+  record({
     id: 'hook.status', path: ['hook', 'status'], usage: 'status [targetDir]',
     description: 'Show the enforcement mode, role and active task scope',
     options: [{ flags: '--json', help: 'Output status as JSON' }, HOOK_CLI],
