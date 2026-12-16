@@ -76,4 +76,21 @@ assert.equal(Object.hasOwn(await snapshotDirtyFiles(dir, dir), 'node_modules'), 
 fs.writeFileSync(path.join(dir, 'other.txt'), 'x\n');
 assert.match((await checkTaskScope(dir, task2, dir)).reason, /other\.txt/);
 console.log('  ok node_modules link ignored, other files still refused');
+
+// A real untracked node_modules folder is the task's change; a .ai link is not.
+const task3 = { id: 'task-3', targetFiles: ['a.txt'] };
+fs.rmSync(path.join(dir, 'node_modules'), { recursive: true });
+fs.writeFileSync(path.join(dir, '.gitignore'), '');
+fs.rmSync(path.join(dir, 'other.txt'));
+git(dir, 'add', '-A');
+git(dir, 'commit', '-qm', 'unignore');
+CircuitBreaker.recordBaseline(dir, 'task-3', git(dir, 'rev-parse', 'HEAD'));
+fs.writeFileSync(path.join(dir, 'a.txt'), 'v3\n');
+fs.symlinkSync(linkTarget, path.join(dir, '.ai'), 'junction');
+assert.equal(await checkTaskScope(dir, task3, dir), null);
+assert.equal(Object.hasOwn(await snapshotDirtyFiles(dir, dir), '.ai'), false);
+fs.mkdirSync(path.join(dir, 'node_modules'));
+fs.writeFileSync(path.join(dir, 'node_modules', 'pkg.js'), 'x\n');
+assert.match((await checkTaskScope(dir, task3, dir)).reason, /node_modules/);
+console.log('  ok real node_modules refused, .ai link not counted');
 console.log('Task complete scope tests passed');

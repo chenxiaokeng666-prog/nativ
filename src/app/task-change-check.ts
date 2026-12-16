@@ -65,7 +65,7 @@ function withoutNativLinks(workDir: string, paths: string[]): string[] {
     try {
       return !fs.lstatSync(path.join(workDir, p)).isSymbolicLink();
     } catch {
-      return true;
+      return true; // nativ-allow-fallback: keep the path listed when it cannot be inspected
     }
   });
 }
