@@ -68,6 +68,28 @@ assert.equal(added.ok, true);
 assert.equal(added.result.task.id, 'task-02');
 assert.equal(statusOf(addDir, 'task-02'), 'pending');
 
+// A plan with no milestones gets a first one; a finished plan names --new-milestone.
+const emptyDir = makeProject([]);
+const emptyPlan = readPlan(emptyDir);
+emptyPlan.milestones = [];
+emptyPlan.activeMilestoneId = '';
+fs.writeFileSync(path.join(emptyDir, '.ai', 'master_plan.json'), JSON.stringify(emptyPlan));
+const first = await silent(() => addTask({ title: 'First', root: emptyDir }, { planCheck: noCheck }));
+assert.equal(first.ok, true);
+assert.equal(first.result.createdMilestone, true);
+assert.equal(readPlan(emptyDir).milestones[0].tasks.length, 1);
+assert.equal(readPlan(emptyDir).activeMilestoneId, first.result.milestoneId);
+
+const doneDir = makeProject([]);
+const donePlan = readPlan(doneDir);
+donePlan.milestones[0].status = 'completed';
+fs.writeFileSync(path.join(doneDir, '.ai', 'master_plan.json'), JSON.stringify(donePlan));
+const finished = await silent(() => addTask({ title: 'Late', root: doneDir }, { planCheck: noCheck }));
+assert.equal(finished.code, 'NO_OPEN_MILESTONE');
+for (const flag of ['--new-milestone <name>', '--milestone', '--fast-path']) {
+  assert.ok(finished.message.includes(flag), `refusal names ${flag}`);
+}
+
 const badAgent = await silent(() => addTask({ title: 'X', root: addDir, options: { agent: 'nope' } }, { planCheck: noCheck }));
 assert.deepEqual([badAgent.ok, badAgent.code], [false, 'INVALID_AGENT']);
 const badDep = await silent(() => addTask({ title: 'X', root: addDir, options: { deps: 'task-99' } }, { planCheck: noCheck }));

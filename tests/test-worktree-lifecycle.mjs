@@ -78,6 +78,61 @@ function createGitFixture() {
             verificationCommand: '',
             notes: '',
           },
+          {
+            id: 'task-wt-4',
+            title: 'Fixture task-wt-4',
+            description: 'Worktree test',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: [],
+            status: 'in_progress',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-zombie',
+            title: 'Fixture task-zombie',
+            description: 'Worktree test',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: [],
+            status: 'in_progress',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-keep',
+            title: 'Fixture task-keep',
+            description: 'Worktree test',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: [],
+            status: 'in_progress',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-abort',
+            title: 'Fixture task-abort',
+            description: 'Worktree test',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: [],
+            status: 'in_progress',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-mcp',
+            title: 'Fixture task-mcp',
+            description: 'Worktree test',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: [],
+            status: 'in_progress',
+            verificationCommand: '',
+            notes: '',
+          },
         ],
       },
     ],
@@ -192,6 +247,20 @@ try {
   assert.ok(!fs.existsSync(wt2Dir), 'Worktree directory should be cleaned up after merge');
   assert.ok(fs.existsSync(path.join(dir, 'feature.txt')), 'Feature file should be merged into base branch');
   console.log('✔ Completed task worktree cleanly merged and cleaned up.');
+
+  // Test 4c: empty and undeclared ids are refused
+  console.log('4c. Testing Create and Merge Refuse Empty or Undeclared Ids...');
+  const emptyRes = await cli(['worktree', 'create', '', dir, '--json']);
+  assert.notEqual(emptyRes.code, 0, 'empty id must fail');
+  const ghostRes = await cli(['worktree', 'create', 'task-ghost', dir, '--json']);
+  assert.notEqual(ghostRes.code, 0, 'undeclared id must fail');
+  const ghostMerge = await cli(['worktree', 'merge', 'task-ghost', dir, '--json']);
+  assert.notEqual(ghostMerge.code, 0, 'undeclared merge must fail');
+  assert.ok(!fs.existsSync(path.join(dir, '.worktrees', 'task-task-ghost')));
+  assert.ok(!fs.existsSync(path.join(dir, '.worktrees', 'task-')));
+  const branches = execSync('git branch --list "agent/*"', { cwd: dir, encoding: 'utf8' });
+  assert.ok(!branches.includes('task-ghost') && !/agent\/task-\s*$/m.test(branches));
+  console.log('✔ Empty and undeclared ids refused.');
 
   // Test 4b: Merge never discards work the agent left uncommitted
   console.log('4b. Testing Merge Preserves Uncommitted Agent Work...');

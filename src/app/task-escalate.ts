@@ -87,7 +87,9 @@ export async function escalateTask(
       { style: 'sequential', position: 'last', projectName: plan.projectName },
     );
     task.status = 'blocked';
-    task.notes = `Escalated [${escalationId}]: ${summary}`;
+    const escalationLine = `Escalated [${escalationId}]: ${summary}`;
+    const earlierNotes = task.notes?.trim();
+    task.notes = earlierNotes ? `${escalationLine}\n${earlierNotes}` : escalationLine;
     result = { ok: true, taskId, escalationId, type: escType, reportedBy, affected, summary };
   });
   if (!result) return refused('no_plan', 'The plan could not be edited.');

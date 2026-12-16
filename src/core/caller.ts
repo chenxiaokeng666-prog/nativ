@@ -6,6 +6,7 @@ export type Caller = 'subagent' | 'worker-run' | 'pm' | 'unknown';
 export const PM_ONLY_VERBS = [
   'decide', 'task answer', 'escalation settle', 'card open',
   'skills map', 'parts on', 'parts off', 'release prepare', 'finding answer',
+  'dev link', 'dev unlink',
 ] as const;
 
 // Dialects whose tool calls identify the main session; others must say NATIV_ROLE=pm.

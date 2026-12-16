@@ -213,6 +213,30 @@
       ]
     },
     {
+      "name": "dev",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "dev link",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "dev status",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "dev unlink",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
       "name": "digest",
       "aliases": [],
       "arguments": [],

@@ -31,11 +31,22 @@ assert.equal(slow.status, 'failed');
 assert.match(fs.readFileSync(jobLogPath(jobsDir, slow.id), 'utf8'), /timeout/);
 assert.ok(!fs.existsSync(jobLockPath(home)));
 
-const hb = mk(q('setTimeout(()=>{},600)'));
+// Poll a condition up to a deadline so slow machines do not flake the test.
+const waitFor = async (check, what, deadlineMs = 3000) => {
+  const end = Date.now() + deadlineMs;
+  while (Date.now() < end) {
+    const value = check();
+    if (value) return value;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.fail(`timed out waiting for ${what}`);
+};
+
+const hb = mk(q('setTimeout(()=>{},4000)'));
 const first = runJob(hb.id, deps);
-await new Promise((r) => setTimeout(r, 250));
-const t1 = readJob(jobsDir, hb.id).heartbeatAt;
-await new Promise((r) => setTimeout(r, 200));
+const t1 = await waitFor(() => readJob(jobsDir, hb.id).heartbeatAt, 'first heartbeat');
+await waitFor(() => readJob(jobsDir, hb.id).heartbeatAt > t1, 'heartbeat to advance');
+assert.equal(readJob(jobsDir, hb.id).status, 'running');
 assert.ok(readJob(jobsDir, hb.id).heartbeatAt > t1);
 await first;
 
@@ -45,12 +56,10 @@ fs.mkdirSync(home, { recursive: true });
 fs.writeFileSync(lockFile, JSON.stringify({ pid: 999999, jobId: 'jother' }));
 const qj = mk(q('0'));
 const waiting = runJob(qj.id, { ...deps, isAlive: () => true });
-await new Promise((r) => setTimeout(r, 250));
-const q1 = readJob(jobsDir, qj.id).heartbeatAt;
-await new Promise((r) => setTimeout(r, 200));
-const q2 = readJob(jobsDir, qj.id);
-assert.equal(q2.status, 'queued');
-assert.ok(q2.heartbeatAt > q1);
+const q1 = await waitFor(() => readJob(jobsDir, qj.id).heartbeatAt, 'queued heartbeat');
+await waitFor(() => readJob(jobsDir, qj.id).heartbeatAt > q1, 'queued heartbeat to advance');
+assert.ok(readJob(jobsDir, qj.id).heartbeatAt > q1);
+assert.equal(readJob(jobsDir, qj.id).status, 'queued');
 fs.rmSync(lockFile, { force: true });
 assert.equal((await waiting).status, 'passed');
 
@@ -66,12 +75,13 @@ await assert.rejects(runJob('../evil', deps), /Invalid job id/);
 
 // Detached: a parent script starts the worker, then is killed; the result still lands.
 const fakeEntry = path.join(tmp, 'entry.mjs');
-const jobFile = JSON.stringify(path.join(tmp, 'x'));
+const markerDir = JSON.stringify(tmp);
 fs.writeFileSync(fakeEntry, `
 import fs from 'node:fs';
+import path from 'node:path';
 const id = process.argv[4];
 await new Promise((r) => setTimeout(r, 500));
-fs.writeFileSync(${jobFile}.replace('x', id), 'done');
+fs.writeFileSync(path.join(${markerDir}, id), 'done');
 `);
 const det = mk('none');
 const parent = path.join(tmp, 'parent.mjs');

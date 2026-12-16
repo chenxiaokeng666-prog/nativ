@@ -20,7 +20,10 @@ function createProject() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-fields-'));
   tempDirs.push(dir);
   fs.mkdirSync(path.join(dir, '.ai'), { recursive: true });
-  const old = { id: 'task-01', title: 'Old', description: '', assignedSubagent: 'backend', dependencies: [], targetFiles: [], status: 'pending', verificationCommand: '', notes: '' };
+  const old = {
+    id: 'task-01', title: 'Old', description: '', assignedSubagent: 'backend', dependencies: [],
+    targetFiles: [], status: 'pending', verificationCommand: '', notes: '',
+  };
   const plan = {
     version: '1.0.0', projectName: 'fields', lastUpdated: new Date().toISOString(), overallStatus: 'in_progress',
     activeMilestoneId: 'm1', milestones: [{ id: 'm1', name: 'One', status: 'in_progress', tasks: [old] }],
@@ -34,7 +37,8 @@ const readPlan = (dir) => JSON.parse(fs.readFileSync(planFile(dir), 'utf8'));
 
 async function add(dir, title, flags = []) {
   try {
-    const { stdout } = await execFileAsync(process.execPath, [cliPath, 'task', 'add', title, dir, '--json', ...flags], { timeout: 60000 });
+    const args = [cliPath, 'task', 'add', title, dir, '--json', ...flags];
+    const { stdout } = await execFileAsync(process.execPath, args, { timeout: 60000 });
     return { code: 0, json: JSON.parse(stdout) };
   } catch (err) {
     return { code: err.code ?? 1, json: JSON.parse(String(err.stdout || '{}')) };
@@ -43,10 +47,12 @@ async function add(dir, title, flags = []) {
 
 try {
   const base = {
-    id: 't', title: 'T', description: '', assignedSubagent: 'backend', dependencies: [], targetFiles: [], status: 'pending', verificationCommand: '',
+    id: 't', title: 'T', description: '', assignedSubagent: 'backend', dependencies: [],
+    targetFiles: [], status: 'pending', verificationCommand: '',
   };
   assert.deepEqual(validateMasterPlanTask(base), [], 'fields are never required');
-  assert.deepEqual(validateMasterPlanTask({ ...base, specRefs: ['a.md#b'], complexity: 'complex', acceptanceCriteria: ['x'] }), []);
+  const withFields = { ...base, specRefs: ['a.md#b'], complexity: 'complex', acceptanceCriteria: ['x'] };
+  assert.deepEqual(validateMasterPlanTask(withFields), []);
   assert.ok(validateMasterPlanTask({ ...base, complexity: 'huge' }).length, 'unknown complexity rejected');
   assert.ok(validateMasterPlanTask({ ...base, specRefs: 'a' }).length, 'specRefs must be an array');
   assert.ok(validateMasterPlanTask({ ...base, acceptanceCriteria: [1] }).length, 'acceptanceCriteria must be strings');
@@ -59,7 +65,8 @@ try {
   for (const key of ['specRefs', 'complexity', 'acceptanceCriteria']) {
     assert.ok(!(key in plain.json.task), `no empty ${key} written`);
   }
-  assert.equal(JSON.stringify(readPlan(dir).milestones[0].tasks[0]), JSON.stringify(JSON.parse(before).milestones[0].tasks[0]), 'old task unchanged');
+  const oldTask = JSON.stringify(JSON.parse(before).milestones[0].tasks[0]);
+  assert.equal(JSON.stringify(readPlan(dir).milestones[0].tasks[0]), oldTask, 'old task unchanged');
   console.log('  ok add without fields');
 
   const rich = await add(dir, 'Rich task', [

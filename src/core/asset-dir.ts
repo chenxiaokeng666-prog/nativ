@@ -14,6 +14,11 @@ export function resolveAssetDir(moduleUrl: string, asset: string): string {
   throw new Error(`Asset folder "${asset}" not found; looked in: ${candidates.join(', ')}`);
 }
 
+/** The CLI entry of a clone at `root`, not the running nativ's own entry. */
+export function cliEntryIn(root: string): string {
+  return path.join(root, 'bin', 'cli.js');
+}
+
 /**
  * Finds the CLI entry from the calling module's URL. Bundle layout: the bundle file itself
  * (<out>/bin/nativ.mjs). Dist layout: <package>/bin/cli.js above dist/<sub>/x.js.

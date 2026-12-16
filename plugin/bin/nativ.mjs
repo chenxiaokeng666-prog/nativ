@@ -74,54 +74,54 @@ var require_polyfills = __commonJS({
     }
     var chdir;
     module.exports = patch;
-    function patch(fs189) {
+    function patch(fs190) {
       if (constants2.hasOwnProperty("O_SYMLINK") && process.version.match(/^v0\.6\.[0-2]|^v0\.5\./)) {
-        patchLchmod(fs189);
+        patchLchmod(fs190);
       }
-      if (!fs189.lutimes) {
-        patchLutimes(fs189);
+      if (!fs190.lutimes) {
+        patchLutimes(fs190);
       }
-      fs189.chown = chownFix(fs189.chown);
-      fs189.fchown = chownFix(fs189.fchown);
-      fs189.lchown = chownFix(fs189.lchown);
-      fs189.chmod = chmodFix(fs189.chmod);
-      fs189.fchmod = chmodFix(fs189.fchmod);
-      fs189.lchmod = chmodFix(fs189.lchmod);
-      fs189.chownSync = chownFixSync(fs189.chownSync);
-      fs189.fchownSync = chownFixSync(fs189.fchownSync);
-      fs189.lchownSync = chownFixSync(fs189.lchownSync);
-      fs189.chmodSync = chmodFixSync(fs189.chmodSync);
-      fs189.fchmodSync = chmodFixSync(fs189.fchmodSync);
-      fs189.lchmodSync = chmodFixSync(fs189.lchmodSync);
-      fs189.stat = statFix(fs189.stat);
-      fs189.fstat = statFix(fs189.fstat);
-      fs189.lstat = statFix(fs189.lstat);
-      fs189.statSync = statFixSync(fs189.statSync);
-      fs189.fstatSync = statFixSync(fs189.fstatSync);
-      fs189.lstatSync = statFixSync(fs189.lstatSync);
-      if (fs189.chmod && !fs189.lchmod) {
-        fs189.lchmod = function(path207, mode, cb) {
+      fs190.chown = chownFix(fs190.chown);
+      fs190.fchown = chownFix(fs190.fchown);
+      fs190.lchown = chownFix(fs190.lchown);
+      fs190.chmod = chmodFix(fs190.chmod);
+      fs190.fchmod = chmodFix(fs190.fchmod);
+      fs190.lchmod = chmodFix(fs190.lchmod);
+      fs190.chownSync = chownFixSync(fs190.chownSync);
+      fs190.fchownSync = chownFixSync(fs190.fchownSync);
+      fs190.lchownSync = chownFixSync(fs190.lchownSync);
+      fs190.chmodSync = chmodFixSync(fs190.chmodSync);
+      fs190.fchmodSync = chmodFixSync(fs190.fchmodSync);
+      fs190.lchmodSync = chmodFixSync(fs190.lchmodSync);
+      fs190.stat = statFix(fs190.stat);
+      fs190.fstat = statFix(fs190.fstat);
+      fs190.lstat = statFix(fs190.lstat);
+      fs190.statSync = statFixSync(fs190.statSync);
+      fs190.fstatSync = statFixSync(fs190.fstatSync);
+      fs190.lstatSync = statFixSync(fs190.lstatSync);
+      if (fs190.chmod && !fs190.lchmod) {
+        fs190.lchmod = function(path208, mode, cb) {
           if (cb) process.nextTick(cb);
         };
-        fs189.lchmodSync = function() {
+        fs190.lchmodSync = function() {
         };
       }
-      if (fs189.chown && !fs189.lchown) {
-        fs189.lchown = function(path207, uid, gid, cb) {
+      if (fs190.chown && !fs190.lchown) {
+        fs190.lchown = function(path208, uid, gid, cb) {
           if (cb) process.nextTick(cb);
         };
-        fs189.lchownSync = function() {
+        fs190.lchownSync = function() {
         };
       }
       if (platform === "win32") {
-        fs189.rename = typeof fs189.rename !== "function" ? fs189.rename : (function(fs$rename) {
+        fs190.rename = typeof fs190.rename !== "function" ? fs190.rename : (function(fs$rename) {
           function rename(from, to, cb) {
             var start = Date.now();
             var backoff3 = 0;
             fs$rename(from, to, function CB(er) {
               if (er && (er.code === "EACCES" || er.code === "EPERM" || er.code === "EBUSY") && Date.now() - start < 6e4) {
                 setTimeout(function() {
-                  fs189.stat(to, function(stater, st) {
+                  fs190.stat(to, function(stater, st) {
                     if (stater && stater.code === "ENOENT")
                       fs$rename(from, to, CB);
                     else
@@ -137,9 +137,9 @@ var require_polyfills = __commonJS({
           }
           if (Object.setPrototypeOf) Object.setPrototypeOf(rename, fs$rename);
           return rename;
-        })(fs189.rename);
+        })(fs190.rename);
       }
-      fs189.read = typeof fs189.read !== "function" ? fs189.read : (function(fs$read) {
+      fs190.read = typeof fs190.read !== "function" ? fs190.read : (function(fs$read) {
         function read3(fd, buffer, offset, length, position, callback_) {
           var callback;
           if (callback_ && typeof callback_ === "function") {
@@ -147,22 +147,22 @@ var require_polyfills = __commonJS({
             callback = function(er, _, __) {
               if (er && er.code === "EAGAIN" && eagCounter < 10) {
                 eagCounter++;
-                return fs$read.call(fs189, fd, buffer, offset, length, position, callback);
+                return fs$read.call(fs190, fd, buffer, offset, length, position, callback);
               }
               callback_.apply(this, arguments);
             };
           }
-          return fs$read.call(fs189, fd, buffer, offset, length, position, callback);
+          return fs$read.call(fs190, fd, buffer, offset, length, position, callback);
         }
         if (Object.setPrototypeOf) Object.setPrototypeOf(read3, fs$read);
         return read3;
-      })(fs189.read);
-      fs189.readSync = typeof fs189.readSync !== "function" ? fs189.readSync : /* @__PURE__ */ (function(fs$readSync) {
+      })(fs190.read);
+      fs190.readSync = typeof fs190.readSync !== "function" ? fs190.readSync : /* @__PURE__ */ (function(fs$readSync) {
         return function(fd, buffer, offset, length, position) {
           var eagCounter = 0;
           while (true) {
             try {
-              return fs$readSync.call(fs189, fd, buffer, offset, length, position);
+              return fs$readSync.call(fs190, fd, buffer, offset, length, position);
             } catch (er) {
               if (er.code === "EAGAIN" && eagCounter < 10) {
                 eagCounter++;
@@ -172,11 +172,11 @@ var require_polyfills = __commonJS({
             }
           }
         };
-      })(fs189.readSync);
-      function patchLchmod(fs190) {
-        fs190.lchmod = function(path207, mode, callback) {
-          fs190.open(
-            path207,
+      })(fs190.readSync);
+      function patchLchmod(fs191) {
+        fs191.lchmod = function(path208, mode, callback) {
+          fs191.open(
+            path208,
             constants2.O_WRONLY | constants2.O_SYMLINK,
             mode,
             function(err2, fd) {
@@ -184,80 +184,80 @@ var require_polyfills = __commonJS({
                 if (callback) callback(err2);
                 return;
               }
-              fs190.fchmod(fd, mode, function(err3) {
-                fs190.close(fd, function(err22) {
+              fs191.fchmod(fd, mode, function(err3) {
+                fs191.close(fd, function(err22) {
                   if (callback) callback(err3 || err22);
                 });
               });
             }
           );
         };
-        fs190.lchmodSync = function(path207, mode) {
-          var fd = fs190.openSync(path207, constants2.O_WRONLY | constants2.O_SYMLINK, mode);
+        fs191.lchmodSync = function(path208, mode) {
+          var fd = fs191.openSync(path208, constants2.O_WRONLY | constants2.O_SYMLINK, mode);
           var threw = true;
           var ret;
           try {
-            ret = fs190.fchmodSync(fd, mode);
+            ret = fs191.fchmodSync(fd, mode);
             threw = false;
           } finally {
             if (threw) {
               try {
-                fs190.closeSync(fd);
+                fs191.closeSync(fd);
               } catch (er) {
               }
             } else {
-              fs190.closeSync(fd);
+              fs191.closeSync(fd);
             }
           }
           return ret;
         };
       }
-      function patchLutimes(fs190) {
-        if (constants2.hasOwnProperty("O_SYMLINK") && fs190.futimes) {
-          fs190.lutimes = function(path207, at, mt, cb) {
-            fs190.open(path207, constants2.O_SYMLINK, function(er, fd) {
+      function patchLutimes(fs191) {
+        if (constants2.hasOwnProperty("O_SYMLINK") && fs191.futimes) {
+          fs191.lutimes = function(path208, at, mt, cb) {
+            fs191.open(path208, constants2.O_SYMLINK, function(er, fd) {
               if (er) {
                 if (cb) cb(er);
                 return;
               }
-              fs190.futimes(fd, at, mt, function(er2) {
-                fs190.close(fd, function(er22) {
+              fs191.futimes(fd, at, mt, function(er2) {
+                fs191.close(fd, function(er22) {
                   if (cb) cb(er2 || er22);
                 });
               });
             });
           };
-          fs190.lutimesSync = function(path207, at, mt) {
-            var fd = fs190.openSync(path207, constants2.O_SYMLINK);
+          fs191.lutimesSync = function(path208, at, mt) {
+            var fd = fs191.openSync(path208, constants2.O_SYMLINK);
             var ret;
             var threw = true;
             try {
-              ret = fs190.futimesSync(fd, at, mt);
+              ret = fs191.futimesSync(fd, at, mt);
               threw = false;
             } finally {
               if (threw) {
                 try {
-                  fs190.closeSync(fd);
+                  fs191.closeSync(fd);
                 } catch (er) {
                 }
               } else {
-                fs190.closeSync(fd);
+                fs191.closeSync(fd);
               }
             }
             return ret;
           };
-        } else if (fs190.futimes) {
-          fs190.lutimes = function(_a4, _b, _c, cb) {
+        } else if (fs191.futimes) {
+          fs191.lutimes = function(_a4, _b, _c, cb) {
             if (cb) process.nextTick(cb);
           };
-          fs190.lutimesSync = function() {
+          fs191.lutimesSync = function() {
           };
         }
       }
       function chmodFix(orig) {
         if (!orig) return orig;
         return function(target, mode, cb) {
-          return orig.call(fs189, target, mode, function(er) {
+          return orig.call(fs190, target, mode, function(er) {
             if (chownErOk(er)) er = null;
             if (cb) cb.apply(this, arguments);
           });
@@ -267,7 +267,7 @@ var require_polyfills = __commonJS({
         if (!orig) return orig;
         return function(target, mode) {
           try {
-            return orig.call(fs189, target, mode);
+            return orig.call(fs190, target, mode);
           } catch (er) {
             if (!chownErOk(er)) throw er;
           }
@@ -276,7 +276,7 @@ var require_polyfills = __commonJS({
       function chownFix(orig) {
         if (!orig) return orig;
         return function(target, uid, gid, cb) {
-          return orig.call(fs189, target, uid, gid, function(er) {
+          return orig.call(fs190, target, uid, gid, function(er) {
             if (chownErOk(er)) er = null;
             if (cb) cb.apply(this, arguments);
           });
@@ -286,7 +286,7 @@ var require_polyfills = __commonJS({
         if (!orig) return orig;
         return function(target, uid, gid) {
           try {
-            return orig.call(fs189, target, uid, gid);
+            return orig.call(fs190, target, uid, gid);
           } catch (er) {
             if (!chownErOk(er)) throw er;
           }
@@ -306,13 +306,13 @@ var require_polyfills = __commonJS({
             }
             if (cb) cb.apply(this, arguments);
           }
-          return options ? orig.call(fs189, target, options, callback) : orig.call(fs189, target, callback);
+          return options ? orig.call(fs190, target, options, callback) : orig.call(fs190, target, callback);
         };
       }
       function statFixSync(orig) {
         if (!orig) return orig;
         return function(target, options) {
-          var stats = options ? orig.call(fs189, target, options) : orig.call(fs189, target);
+          var stats = options ? orig.call(fs190, target, options) : orig.call(fs190, target);
           if (stats) {
             if (stats.uid < 0) stats.uid += 4294967296;
             if (stats.gid < 0) stats.gid += 4294967296;
@@ -341,16 +341,16 @@ var require_legacy_streams = __commonJS({
   "node_modules/graceful-fs/legacy-streams.js"(exports, module) {
     var Stream2 = __require("stream").Stream;
     module.exports = legacy;
-    function legacy(fs189) {
+    function legacy(fs190) {
       return {
         ReadStream,
         WriteStream
       };
-      function ReadStream(path207, options) {
-        if (!(this instanceof ReadStream)) return new ReadStream(path207, options);
+      function ReadStream(path208, options) {
+        if (!(this instanceof ReadStream)) return new ReadStream(path208, options);
         Stream2.call(this);
         var self = this;
-        this.path = path207;
+        this.path = path208;
         this.fd = null;
         this.readable = true;
         this.paused = false;
@@ -384,7 +384,7 @@ var require_legacy_streams = __commonJS({
           });
           return;
         }
-        fs189.open(this.path, this.flags, this.mode, function(err2, fd) {
+        fs190.open(this.path, this.flags, this.mode, function(err2, fd) {
           if (err2) {
             self.emit("error", err2);
             self.readable = false;
@@ -395,10 +395,10 @@ var require_legacy_streams = __commonJS({
           self._read();
         });
       }
-      function WriteStream(path207, options) {
-        if (!(this instanceof WriteStream)) return new WriteStream(path207, options);
+      function WriteStream(path208, options) {
+        if (!(this instanceof WriteStream)) return new WriteStream(path208, options);
         Stream2.call(this);
-        this.path = path207;
+        this.path = path208;
         this.fd = null;
         this.writable = true;
         this.flags = "w";
@@ -423,7 +423,7 @@ var require_legacy_streams = __commonJS({
         this.busy = false;
         this._queue = [];
         if (this.fd === null) {
-          this._open = fs189.open;
+          this._open = fs190.open;
           this._queue.push([this._open, this.path, this.flags, this.mode, void 0]);
           this.flush();
         }
@@ -458,7 +458,7 @@ var require_clone = __commonJS({
 // node_modules/graceful-fs/graceful-fs.js
 var require_graceful_fs = __commonJS({
   "node_modules/graceful-fs/graceful-fs.js"(exports, module) {
-    var fs189 = __require("fs");
+    var fs190 = __require("fs");
     var polyfills = require_polyfills();
     var legacy = require_legacy_streams();
     var clone2 = require_clone();
@@ -490,12 +490,12 @@ var require_graceful_fs = __commonJS({
         m = "GFS4: " + m.split(/\n/).join("\nGFS4: ");
         console.error(m);
       };
-    if (!fs189[gracefulQueue]) {
+    if (!fs190[gracefulQueue]) {
       queue = global[gracefulQueue] || [];
-      publishQueue(fs189, queue);
-      fs189.close = (function(fs$close) {
+      publishQueue(fs190, queue);
+      fs190.close = (function(fs$close) {
         function close(fd, cb) {
-          return fs$close.call(fs189, fd, function(err2) {
+          return fs$close.call(fs190, fd, function(err2) {
             if (!err2) {
               resetQueue();
             }
@@ -507,48 +507,48 @@ var require_graceful_fs = __commonJS({
           value: fs$close
         });
         return close;
-      })(fs189.close);
-      fs189.closeSync = (function(fs$closeSync) {
+      })(fs190.close);
+      fs190.closeSync = (function(fs$closeSync) {
         function closeSync(fd) {
-          fs$closeSync.apply(fs189, arguments);
+          fs$closeSync.apply(fs190, arguments);
           resetQueue();
         }
         Object.defineProperty(closeSync, previousSymbol, {
           value: fs$closeSync
         });
         return closeSync;
-      })(fs189.closeSync);
+      })(fs190.closeSync);
       if (/\bgfs4\b/i.test(process.env.NODE_DEBUG || "")) {
         process.on("exit", function() {
-          debug(fs189[gracefulQueue]);
-          __require("assert").equal(fs189[gracefulQueue].length, 0);
+          debug(fs190[gracefulQueue]);
+          __require("assert").equal(fs190[gracefulQueue].length, 0);
         });
       }
     }
     var queue;
     if (!global[gracefulQueue]) {
-      publishQueue(global, fs189[gracefulQueue]);
+      publishQueue(global, fs190[gracefulQueue]);
     }
-    module.exports = patch(clone2(fs189));
-    if (process.env.TEST_GRACEFUL_FS_GLOBAL_PATCH && !fs189.__patched) {
-      module.exports = patch(fs189);
-      fs189.__patched = true;
+    module.exports = patch(clone2(fs190));
+    if (process.env.TEST_GRACEFUL_FS_GLOBAL_PATCH && !fs190.__patched) {
+      module.exports = patch(fs190);
+      fs190.__patched = true;
     }
-    function patch(fs190) {
-      polyfills(fs190);
-      fs190.gracefulify = patch;
-      fs190.createReadStream = createReadStream2;
-      fs190.createWriteStream = createWriteStream;
-      var fs$readFile = fs190.readFile;
-      fs190.readFile = readFile4;
-      function readFile4(path207, options, cb) {
+    function patch(fs191) {
+      polyfills(fs191);
+      fs191.gracefulify = patch;
+      fs191.createReadStream = createReadStream2;
+      fs191.createWriteStream = createWriteStream;
+      var fs$readFile = fs191.readFile;
+      fs191.readFile = readFile4;
+      function readFile4(path208, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$readFile(path207, options, cb);
-        function go$readFile(path208, options2, cb2, startTime) {
-          return fs$readFile(path208, options2, function(err2) {
+        return go$readFile(path208, options, cb);
+        function go$readFile(path209, options2, cb2, startTime) {
+          return fs$readFile(path209, options2, function(err2) {
             if (err2 && (err2.code === "EMFILE" || err2.code === "ENFILE"))
-              enqueue([go$readFile, [path208, options2, cb2], err2, startTime || Date.now(), Date.now()]);
+              enqueue([go$readFile, [path209, options2, cb2], err2, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -556,16 +556,16 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$writeFile = fs190.writeFile;
-      fs190.writeFile = writeFile2;
-      function writeFile2(path207, data, options, cb) {
+      var fs$writeFile = fs191.writeFile;
+      fs191.writeFile = writeFile2;
+      function writeFile2(path208, data, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$writeFile(path207, data, options, cb);
-        function go$writeFile(path208, data2, options2, cb2, startTime) {
-          return fs$writeFile(path208, data2, options2, function(err2) {
+        return go$writeFile(path208, data, options, cb);
+        function go$writeFile(path209, data2, options2, cb2, startTime) {
+          return fs$writeFile(path209, data2, options2, function(err2) {
             if (err2 && (err2.code === "EMFILE" || err2.code === "ENFILE"))
-              enqueue([go$writeFile, [path208, data2, options2, cb2], err2, startTime || Date.now(), Date.now()]);
+              enqueue([go$writeFile, [path209, data2, options2, cb2], err2, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -573,17 +573,17 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$appendFile = fs190.appendFile;
+      var fs$appendFile = fs191.appendFile;
       if (fs$appendFile)
-        fs190.appendFile = appendFile;
-      function appendFile(path207, data, options, cb) {
+        fs191.appendFile = appendFile;
+      function appendFile(path208, data, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$appendFile(path207, data, options, cb);
-        function go$appendFile(path208, data2, options2, cb2, startTime) {
-          return fs$appendFile(path208, data2, options2, function(err2) {
+        return go$appendFile(path208, data, options, cb);
+        function go$appendFile(path209, data2, options2, cb2, startTime) {
+          return fs$appendFile(path209, data2, options2, function(err2) {
             if (err2 && (err2.code === "EMFILE" || err2.code === "ENFILE"))
-              enqueue([go$appendFile, [path208, data2, options2, cb2], err2, startTime || Date.now(), Date.now()]);
+              enqueue([go$appendFile, [path209, data2, options2, cb2], err2, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -591,9 +591,9 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$copyFile = fs190.copyFile;
+      var fs$copyFile = fs191.copyFile;
       if (fs$copyFile)
-        fs190.copyFile = copyFile;
+        fs191.copyFile = copyFile;
       function copyFile(src, dest, flags, cb) {
         if (typeof flags === "function") {
           cb = flags;
@@ -611,34 +611,34 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$readdir = fs190.readdir;
-      fs190.readdir = readdir2;
+      var fs$readdir = fs191.readdir;
+      fs191.readdir = readdir2;
       var noReaddirOptionVersions = /^v[0-5]\./;
-      function readdir2(path207, options, cb) {
+      function readdir2(path208, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        var go$readdir = noReaddirOptionVersions.test(process.version) ? function go$readdir2(path208, options2, cb2, startTime) {
-          return fs$readdir(path208, fs$readdirCallback(
-            path208,
+        var go$readdir = noReaddirOptionVersions.test(process.version) ? function go$readdir2(path209, options2, cb2, startTime) {
+          return fs$readdir(path209, fs$readdirCallback(
+            path209,
             options2,
             cb2,
             startTime
           ));
-        } : function go$readdir2(path208, options2, cb2, startTime) {
-          return fs$readdir(path208, options2, fs$readdirCallback(
-            path208,
+        } : function go$readdir2(path209, options2, cb2, startTime) {
+          return fs$readdir(path209, options2, fs$readdirCallback(
+            path209,
             options2,
             cb2,
             startTime
           ));
         };
-        return go$readdir(path207, options, cb);
-        function fs$readdirCallback(path208, options2, cb2, startTime) {
+        return go$readdir(path208, options, cb);
+        function fs$readdirCallback(path209, options2, cb2, startTime) {
           return function(err2, files) {
             if (err2 && (err2.code === "EMFILE" || err2.code === "ENFILE"))
               enqueue([
                 go$readdir,
-                [path208, options2, cb2],
+                [path209, options2, cb2],
                 err2,
                 startTime || Date.now(),
                 Date.now()
@@ -653,21 +653,21 @@ var require_graceful_fs = __commonJS({
         }
       }
       if (process.version.substr(0, 4) === "v0.8") {
-        var legStreams = legacy(fs190);
+        var legStreams = legacy(fs191);
         ReadStream = legStreams.ReadStream;
         WriteStream = legStreams.WriteStream;
       }
-      var fs$ReadStream = fs190.ReadStream;
+      var fs$ReadStream = fs191.ReadStream;
       if (fs$ReadStream) {
         ReadStream.prototype = Object.create(fs$ReadStream.prototype);
         ReadStream.prototype.open = ReadStream$open;
       }
-      var fs$WriteStream = fs190.WriteStream;
+      var fs$WriteStream = fs191.WriteStream;
       if (fs$WriteStream) {
         WriteStream.prototype = Object.create(fs$WriteStream.prototype);
         WriteStream.prototype.open = WriteStream$open;
       }
-      Object.defineProperty(fs190, "ReadStream", {
+      Object.defineProperty(fs191, "ReadStream", {
         get: function() {
           return ReadStream;
         },
@@ -677,7 +677,7 @@ var require_graceful_fs = __commonJS({
         enumerable: true,
         configurable: true
       });
-      Object.defineProperty(fs190, "WriteStream", {
+      Object.defineProperty(fs191, "WriteStream", {
         get: function() {
           return WriteStream;
         },
@@ -688,7 +688,7 @@ var require_graceful_fs = __commonJS({
         configurable: true
       });
       var FileReadStream = ReadStream;
-      Object.defineProperty(fs190, "FileReadStream", {
+      Object.defineProperty(fs191, "FileReadStream", {
         get: function() {
           return FileReadStream;
         },
@@ -699,7 +699,7 @@ var require_graceful_fs = __commonJS({
         configurable: true
       });
       var FileWriteStream = WriteStream;
-      Object.defineProperty(fs190, "FileWriteStream", {
+      Object.defineProperty(fs191, "FileWriteStream", {
         get: function() {
           return FileWriteStream;
         },
@@ -709,7 +709,7 @@ var require_graceful_fs = __commonJS({
         enumerable: true,
         configurable: true
       });
-      function ReadStream(path207, options) {
+      function ReadStream(path208, options) {
         if (this instanceof ReadStream)
           return fs$ReadStream.apply(this, arguments), this;
         else
@@ -729,7 +729,7 @@ var require_graceful_fs = __commonJS({
           }
         });
       }
-      function WriteStream(path207, options) {
+      function WriteStream(path208, options) {
         if (this instanceof WriteStream)
           return fs$WriteStream.apply(this, arguments), this;
         else
@@ -747,22 +747,22 @@ var require_graceful_fs = __commonJS({
           }
         });
       }
-      function createReadStream2(path207, options) {
-        return new fs190.ReadStream(path207, options);
+      function createReadStream2(path208, options) {
+        return new fs191.ReadStream(path208, options);
       }
-      function createWriteStream(path207, options) {
-        return new fs190.WriteStream(path207, options);
+      function createWriteStream(path208, options) {
+        return new fs191.WriteStream(path208, options);
       }
-      var fs$open = fs190.open;
-      fs190.open = open2;
-      function open2(path207, flags, mode, cb) {
+      var fs$open = fs191.open;
+      fs191.open = open2;
+      function open2(path208, flags, mode, cb) {
         if (typeof mode === "function")
           cb = mode, mode = null;
-        return go$open(path207, flags, mode, cb);
-        function go$open(path208, flags2, mode2, cb2, startTime) {
-          return fs$open(path208, flags2, mode2, function(err2, fd) {
+        return go$open(path208, flags, mode, cb);
+        function go$open(path209, flags2, mode2, cb2, startTime) {
+          return fs$open(path209, flags2, mode2, function(err2, fd) {
             if (err2 && (err2.code === "EMFILE" || err2.code === "ENFILE"))
-              enqueue([go$open, [path208, flags2, mode2, cb2], err2, startTime || Date.now(), Date.now()]);
+              enqueue([go$open, [path209, flags2, mode2, cb2], err2, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -770,20 +770,20 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      return fs190;
+      return fs191;
     }
     function enqueue(elem) {
       debug("ENQUEUE", elem[0].name, elem[1]);
-      fs189[gracefulQueue].push(elem);
+      fs190[gracefulQueue].push(elem);
       retry();
     }
     var retryTimer;
     function resetQueue() {
       var now = Date.now();
-      for (var i = 0; i < fs189[gracefulQueue].length; ++i) {
-        if (fs189[gracefulQueue][i].length > 2) {
-          fs189[gracefulQueue][i][3] = now;
-          fs189[gracefulQueue][i][4] = now;
+      for (var i = 0; i < fs190[gracefulQueue].length; ++i) {
+        if (fs190[gracefulQueue][i].length > 2) {
+          fs190[gracefulQueue][i][3] = now;
+          fs190[gracefulQueue][i][4] = now;
         }
       }
       retry();
@@ -791,9 +791,9 @@ var require_graceful_fs = __commonJS({
     function retry() {
       clearTimeout(retryTimer);
       retryTimer = void 0;
-      if (fs189[gracefulQueue].length === 0)
+      if (fs190[gracefulQueue].length === 0)
         return;
-      var elem = fs189[gracefulQueue].shift();
+      var elem = fs190[gracefulQueue].shift();
       var fn = elem[0];
       var args = elem[1];
       var err2 = elem[2];
@@ -815,7 +815,7 @@ var require_graceful_fs = __commonJS({
           debug("RETRY", fn.name, args);
           fn.apply(null, args.concat([startTime]));
         } else {
-          fs189[gracefulQueue].push(elem);
+          fs190[gracefulQueue].push(elem);
         }
       }
       if (retryTimer === void 0) {
@@ -1250,10 +1250,10 @@ var require_mtime_precision = __commonJS({
   "node_modules/proper-lockfile/lib/mtime-precision.js"(exports, module) {
     "use strict";
     var cacheSymbol = /* @__PURE__ */ Symbol();
-    function probe2(file2, fs189, callback) {
-      const cachedPrecision = fs189[cacheSymbol];
+    function probe2(file2, fs190, callback) {
+      const cachedPrecision = fs190[cacheSymbol];
       if (cachedPrecision) {
-        return fs189.stat(file2, (err2, stat3) => {
+        return fs190.stat(file2, (err2, stat3) => {
           if (err2) {
             return callback(err2);
           }
@@ -1261,16 +1261,16 @@ var require_mtime_precision = __commonJS({
         });
       }
       const mtime = new Date(Math.ceil(Date.now() / 1e3) * 1e3 + 5);
-      fs189.utimes(file2, mtime, mtime, (err2) => {
+      fs190.utimes(file2, mtime, mtime, (err2) => {
         if (err2) {
           return callback(err2);
         }
-        fs189.stat(file2, (err3, stat3) => {
+        fs190.stat(file2, (err3, stat3) => {
           if (err3) {
             return callback(err3);
           }
           const precision = stat3.mtime.getTime() % 1e3 === 0 ? "s" : "ms";
-          Object.defineProperty(fs189, cacheSymbol, { value: precision });
+          Object.defineProperty(fs190, cacheSymbol, { value: precision });
           callback(null, stat3.mtime, precision);
         });
       });
@@ -1291,8 +1291,8 @@ var require_mtime_precision = __commonJS({
 var require_lockfile = __commonJS({
   "node_modules/proper-lockfile/lib/lockfile.js"(exports, module) {
     "use strict";
-    var path207 = __require("path");
-    var fs189 = require_graceful_fs();
+    var path208 = __require("path");
+    var fs190 = require_graceful_fs();
     var retry = require_retry2();
     var onExit = require_signal_exit();
     var mtimePrecision = require_mtime_precision();
@@ -1302,7 +1302,7 @@ var require_lockfile = __commonJS({
     }
     function resolveCanonicalPath(file2, options, callback) {
       if (!options.realpath) {
-        return callback(null, path207.resolve(file2));
+        return callback(null, path208.resolve(file2));
       }
       options.fs.realpath(file2, callback);
     }
@@ -1423,7 +1423,7 @@ var require_lockfile = __commonJS({
         update: null,
         realpath: true,
         retries: 0,
-        fs: fs189,
+        fs: fs190,
         onCompromised: (err2) => {
           throw err2;
         },
@@ -1467,7 +1467,7 @@ var require_lockfile = __commonJS({
     }
     function unlock(file2, options, callback) {
       options = {
-        fs: fs189,
+        fs: fs190,
         realpath: true,
         ...options
       };
@@ -1489,7 +1489,7 @@ var require_lockfile = __commonJS({
       options = {
         stale: 1e4,
         realpath: true,
-        fs: fs189,
+        fs: fs190,
         ...options
       };
       options.stale = Math.max(options.stale || 0, 2e3);
@@ -1528,16 +1528,16 @@ var require_lockfile = __commonJS({
 var require_adapter = __commonJS({
   "node_modules/proper-lockfile/lib/adapter.js"(exports, module) {
     "use strict";
-    var fs189 = require_graceful_fs();
-    function createSyncFs(fs190) {
+    var fs190 = require_graceful_fs();
+    function createSyncFs(fs191) {
       const methods = ["mkdir", "realpath", "stat", "rmdir", "utimes"];
-      const newFs = { ...fs190 };
+      const newFs = { ...fs191 };
       methods.forEach((method) => {
         newFs[method] = (...args) => {
           const callback = args.pop();
           let ret;
           try {
-            ret = fs190[`${method}Sync`](...args);
+            ret = fs191[`${method}Sync`](...args);
           } catch (err2) {
             return callback(err2);
           }
@@ -1575,7 +1575,7 @@ var require_adapter = __commonJS({
     }
     function toSyncOptions(options) {
       options = { ...options };
-      options.fs = createSyncFs(options.fs || fs189);
+      options.fs = createSyncFs(options.fs || fs190);
       if (typeof options.retries === "number" && options.retries > 0 || options.retries && typeof options.retries.retries === "number" && options.retries.retries > 0) {
         throw Object.assign(new Error("Cannot use retries with the sync api"), { code: "ESYNC" });
       }
@@ -1935,6 +1935,9 @@ function resolveAssetDir(moduleUrl, asset) {
   if (found)
     return found;
   throw new Error(`Asset folder "${asset}" not found; looked in: ${candidates2.join(", ")}`);
+}
+function cliEntryIn(root3) {
+  return path2.join(root3, "bin", "cli.js");
 }
 function resolveCliEntry(moduleUrl) {
   const file2 = fileURLToPath(moduleUrl);
@@ -2448,7 +2451,9 @@ var init_roles = __esm({
       "parts on",
       "parts off",
       "release prepare",
-      "finding answer"
+      "finding answer",
+      "dev link",
+      "dev unlink"
     ];
     harness = HARNESS_IDS.map((id2) => makeEntry(id2, "harness"));
     tasks = TASK_IDS.filter((id2) => !HARNESS_IDS.includes(id2)).map((id2) => makeEntry(id2, "task"));
@@ -2704,7 +2709,9 @@ var init_caller = __esm({
       "parts on",
       "parts off",
       "release prepare",
-      "finding answer"
+      "finding answer",
+      "dev link",
+      "dev unlink"
     ];
     AGENT_IDENTITY = ["claude"];
   }
@@ -4386,9 +4393,9 @@ function readToolInput(dialect, rawTool, raw) {
 }
 function readAntigravityInput(raw) {
   const input2 = isRecord(raw) ? { ...raw } : {};
-  const path207 = text(input2.Path) || text(input2.TargetFile);
-  if (path207)
-    input2.file_path = path207;
+  const path208 = text(input2.Path) || text(input2.TargetFile);
+  if (path208)
+    input2.file_path = path208;
   if (text(input2.CommandLine))
     input2.command = input2.CommandLine;
   return input2;
@@ -14573,9 +14580,9 @@ var init_codex_mcp = __esm({
     BOUNDARY = /^[ \t]*\[/;
     EMPTY = /^[ \t]*(#.*)?\r?\n?$/;
     BLANK = /^[ \t]*\r?\n$/;
-    startsWith = (path207, prefix) => prefix.length <= path207.length && prefix.every((part, i) => path207[i] === part);
-    isServerPath = (path207) => path207.length === SERVER_PATH.length && startsWith(path207, SERVER_PATH);
-    isInServer = (path207) => startsWith(path207, SERVER_PATH);
+    startsWith = (path208, prefix) => prefix.length <= path208.length && prefix.every((part, i) => path208[i] === part);
+    isServerPath = (path208) => path208.length === SERVER_PATH.length && startsWith(path208, SERVER_PATH);
+    isInServer = (path208) => startsWith(path208, SERVER_PATH);
     isBlank = (line2) => line2 !== void 0 && BLANK.test(line2);
     splitLines = (text7) => text7.split(/(?<=\n)/);
   }
@@ -17572,8 +17579,8 @@ function scopeTask(g, active2) {
   for (const e of g.events) {
     if (e.kind !== "tool" || !e.data.path || e.data.outside)
       continue;
-    const path207 = e.data.path;
-    const hits = active2.filter((t) => t.targetFiles.some((tf) => matchesTarget(path207, tf)));
+    const path208 = e.data.path;
+    const hits = active2.filter((t) => t.targetFiles.some((tf) => matchesTarget(path208, tf)));
     if (hits.length === 1)
       found.add(hits[0].id);
     else if (hits.length > 1)
@@ -17881,8 +17888,8 @@ function doerLane(events, task, before) {
     }
     if (e.kind !== "tool" || !e.data.path || e.data.outside)
       continue;
-    const path207 = e.data.path;
-    if (task.targetFiles.some((t) => matchesTarget(path207, t)))
+    const path208 = e.data.path;
+    if (task.targetFiles.some((t) => matchesTarget(path208, t)))
       writer = e.lane.id;
   }
   return writer ?? holder ?? mainHolder;
@@ -23410,8 +23417,8 @@ var require_command = __commonJS({
   "node_modules/commander/lib/command.js"(exports) {
     var EventEmitter2 = __require("node:events").EventEmitter;
     var childProcess = __require("node:child_process");
-    var path207 = __require("node:path");
-    var fs189 = __require("node:fs");
+    var path208 = __require("node:path");
+    var fs190 = __require("node:fs");
     var process3 = __require("node:process");
     var { Argument: Argument2, humanReadableArgName } = require_argument();
     var { CommanderError: CommanderError2 } = require_error();
@@ -24343,11 +24350,11 @@ Expecting one of '${allowedValues.join("', '")}'`);
         let launchWithNode = false;
         const sourceExt = [".js", ".ts", ".tsx", ".mjs", ".cjs"];
         function findFile2(baseDir, baseName3) {
-          const localBin = path207.resolve(baseDir, baseName3);
-          if (fs189.existsSync(localBin)) return localBin;
-          if (sourceExt.includes(path207.extname(baseName3))) return void 0;
+          const localBin = path208.resolve(baseDir, baseName3);
+          if (fs190.existsSync(localBin)) return localBin;
+          if (sourceExt.includes(path208.extname(baseName3))) return void 0;
           const foundExt = sourceExt.find(
-            (ext) => fs189.existsSync(`${localBin}${ext}`)
+            (ext) => fs190.existsSync(`${localBin}${ext}`)
           );
           if (foundExt) return `${localBin}${foundExt}`;
           return void 0;
@@ -24359,21 +24366,21 @@ Expecting one of '${allowedValues.join("', '")}'`);
         if (this._scriptPath) {
           let resolvedScriptPath;
           try {
-            resolvedScriptPath = fs189.realpathSync(this._scriptPath);
+            resolvedScriptPath = fs190.realpathSync(this._scriptPath);
           } catch (err2) {
             resolvedScriptPath = this._scriptPath;
           }
-          executableDir = path207.resolve(
-            path207.dirname(resolvedScriptPath),
+          executableDir = path208.resolve(
+            path208.dirname(resolvedScriptPath),
             executableDir
           );
         }
         if (executableDir) {
           let localFile = findFile2(executableDir, executableFile);
           if (!localFile && !subcommand2._executableFile && this._scriptPath) {
-            const legacyName = path207.basename(
+            const legacyName = path208.basename(
               this._scriptPath,
-              path207.extname(this._scriptPath)
+              path208.extname(this._scriptPath)
             );
             if (legacyName !== this._name) {
               localFile = findFile2(
@@ -24384,7 +24391,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
           }
           executableFile = localFile || executableFile;
         }
-        launchWithNode = sourceExt.includes(path207.extname(executableFile));
+        launchWithNode = sourceExt.includes(path208.extname(executableFile));
         let proc;
         if (process3.platform !== "win32") {
           if (launchWithNode) {
@@ -25224,7 +25231,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @return {Command}
        */
       nameFromFilename(filename) {
-        this._name = path207.basename(filename, path207.extname(filename));
+        this._name = path208.basename(filename, path208.extname(filename));
         return this;
       }
       /**
@@ -25238,9 +25245,9 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @param {string} [path]
        * @return {(string|null|Command)}
        */
-      executableDir(path208) {
-        if (path208 === void 0) return this._executableDir;
-        this._executableDir = path208;
+      executableDir(path209) {
+        if (path209 === void 0) return this._executableDir;
+        this._executableDir = path209;
         return this;
       }
       /**
@@ -25537,10 +25544,10 @@ function addRecord(parent, record6) {
 }
 function buildCli(program2, records, groups) {
   for (const record6 of records) {
-    const path207 = record6.cli?.path;
-    if (!path207)
+    const path208 = record6.cli?.path;
+    if (!path208)
       continue;
-    const parent = path207.length > 1 ? findOrAddGroup(program2, groups, path207[0]) : program2;
+    const parent = path208.length > 1 ? findOrAddGroup(program2, groups, path208[0]) : program2;
     addRecord(parent, record6);
   }
 }
@@ -27857,10 +27864,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path207) {
-  if (!path207)
+function getElementAtPath(obj, path208) {
+  if (!path208)
     return obj;
-  return path207.reduce((acc, key2) => acc?.[key2], obj);
+  return path208.reduce((acc, key2) => acc?.[key2], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -28119,11 +28126,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path207, issues) {
+function prefixIssues(path208, issues) {
   return issues.map((iss) => {
     var _a4;
     (_a4 = iss).path ?? (_a4.path = []);
-    iss.path.unshift(path207);
+    iss.path.unshift(path208);
     return iss;
   });
 }
@@ -28644,16 +28651,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path207 = []) => {
+  const processError = (error63, path208 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path207, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path208, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path207, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path208, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path207, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path208, ...issue2.path]);
       } else {
-        const fullpath = [...path207, ...issue2.path];
+        const fullpath = [...path208, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -28692,17 +28699,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result2 = { errors: [] };
-  const processError = (error63, path207 = []) => {
+  const processError = (error63, path208 = []) => {
     var _a4;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path207, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path208, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path207, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path208, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path207, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path208, ...issue2.path]);
       } else {
-        const fullpath = [...path207, ...issue2.path];
+        const fullpath = [...path208, ...issue2.path];
         if (fullpath.length === 0) {
           result2.errors.push(mapper(issue2));
           continue;
@@ -28741,8 +28748,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path207 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path207) {
+  const path208 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path208) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -46738,13 +46745,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path207 = ref.slice(1).split("/").filter(Boolean);
-  if (path207.length === 0) {
+  const path208 = ref.slice(1).split("/").filter(Boolean);
+  if (path208.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path207[0] === defsKey) {
-    const key2 = path207[1] === void 0 ? void 0 : decodeJSONPointerSegment(path207[1]);
+  if (path208[0] === defsKey) {
+    const key2 = path208[1] === void 0 ? void 0 : decodeJSONPointerSegment(path208[1]);
     if (!key2 || !ctx.defs[key2]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -51330,11 +51337,13 @@ function pickMilestone(plan, o) {
     plan.milestones.push(milestone2);
     return { milestone: milestone2, created: true };
   }
+  if (!plan.milestones.length)
+    return pickMilestone(plan, { ...o, newMilestone: FIRST_MILESTONE_NAME });
   const active2 = plan.milestones.find((m) => m.id === plan.activeMilestoneId);
   const open2 = plan.milestones.find((m) => m.status !== "completed");
   const milestone = active2 && active2.status !== "completed" ? active2 : open2;
   if (!milestone) {
-    const how = "Pass --milestone <id> to reopen one, or --fast-path";
+    const how = "Pass --new-milestone <name> to start a new one (the usual way), --milestone <id> to reopen one, or --fast-path";
     return failAdd("NO_OPEN_MILESTONE", `Every milestone is completed. ${how}`);
   }
   return { milestone, created: false };
@@ -51448,7 +51457,7 @@ function buildTask(plan, o, agent, title, links) {
     console.error(`Warning: ${warning}`);
   return { task, retiresTests };
 }
-var BLOCKED_NOTE, FAST_PATH_MILESTONE_NAME, isVerifyTimeout2, failAdd, TS_FILE, NODE_RUNS_TS, TS_LOADER, BUILDS_OR_TYPECHECKS;
+var BLOCKED_NOTE, FAST_PATH_MILESTONE_NAME, FIRST_MILESTONE_NAME, isVerifyTimeout2, failAdd, TS_FILE, NODE_RUNS_TS, TS_LOADER, BUILDS_OR_TYPECHECKS;
 var init_task_add_checks = __esm({
   "dist/app/task-add-checks.js"() {
     "use strict";
@@ -51458,6 +51467,7 @@ var init_task_add_checks = __esm({
     init_governance();
     BLOCKED_NOTE = "Deleting those tests stays blocked until the proposal is approved.";
     FAST_PATH_MILESTONE_NAME = "Fast-Path Tasks";
+    FIRST_MILESTONE_NAME = "First milestone";
     isVerifyTimeout2 = (ms3) => Number.isInteger(ms3) && ms3 >= 1e3 && ms3 <= 36e5;
     failAdd = (code2, message) => ({ ok: false, code: code2, message });
     TS_FILE = /\.(?:ts|tsx|mts|cts)$/i;
@@ -52090,7 +52100,10 @@ async function escalateTask(input2, deps) {
       status: "pending_review"
     }), { style: "sequential", position: "last", projectName: plan.projectName });
     task.status = "blocked";
-    task.notes = `Escalated [${escalationId}]: ${summary3}`;
+    const escalationLine = `Escalated [${escalationId}]: ${summary3}`;
+    const earlierNotes = task.notes?.trim();
+    task.notes = earlierNotes ? `${escalationLine}
+${earlierNotes}` : escalationLine;
     result2 = { ok: true, taskId, escalationId, type: escType, reportedBy, affected, summary: summary3 };
   });
   if (!result2)
@@ -56774,8 +56787,8 @@ var init_db = __esm({
 // dist/governor/rules/db-rules.js
 function evaluateDbPatch(patch, currentSchema) {
   const violations = [];
-  const { operation, path: path207, value } = patch;
-  const normalizedPath = path207.trim().toLowerCase();
+  const { operation, path: path208, value } = patch;
+  const normalizedPath = path208.trim().toLowerCase();
   const tables = currentSchema?.tables || [];
   const segments2 = normalizedPath.split(".").filter(Boolean);
   const tableName = segments2[0] === "tables" ? segments2[1] : segments2[0];
@@ -56928,7 +56941,7 @@ function evaluateDbPatch(patch, currentSchema) {
     approved: true,
     blastRadius: "LOW_ADDITIVE",
     ruleId: "DB_DEFAULT_ADDITIVE",
-    message: `Operation '${operation}' on '${path207}' approved as safe.`,
+    message: `Operation '${operation}' on '${path208}' approved as safe.`,
     violations: []
   };
 }
@@ -56941,8 +56954,8 @@ var init_db_rules = __esm({
 // dist/governor/rules/api-rules.js
 function evaluateApiPatch(patch, currentContracts) {
   const violations = [];
-  const { operation, path: path207, value } = patch;
-  const normalizedPath = path207.trim().toLowerCase();
+  const { operation, path: path208, value } = patch;
+  const normalizedPath = path208.trim().toLowerCase();
   const endpoints = currentContracts?.endpoints || [];
   const segments2 = normalizedPath.split(".").filter(Boolean);
   const endpointIdOrPath = segments2[0] === "endpoints" ? segments2[1] : segments2[0];
@@ -56968,7 +56981,7 @@ function evaluateApiPatch(patch, currentContracts) {
   }
   if (operation === "DROP") {
     const isDroppingEndpoint = segments2.length <= 2;
-    const msg = isDroppingEndpoint ? `CANNOT_DROP_ENDPOINT: Dropping endpoint '${existingEndpoint?.method || ""} ${existingEndpoint?.path || endpointIdOrPath}' causes immediate 404 client breakage.` : `CANNOT_DROP_RESPONSE_FIELD: Dropping field on '${path207}' causes client runtime deserialization failures.`;
+    const msg = isDroppingEndpoint ? `CANNOT_DROP_ENDPOINT: Dropping endpoint '${existingEndpoint?.method || ""} ${existingEndpoint?.path || endpointIdOrPath}' causes immediate 404 client breakage.` : `CANNOT_DROP_RESPONSE_FIELD: Dropping field on '${path208}' causes client runtime deserialization failures.`;
     violations.push(msg);
     return {
       approved: false,
@@ -57023,7 +57036,7 @@ function evaluateApiPatch(patch, currentContracts) {
     if (isRequestMutation) {
       const isRequired = value?.required === true || typeof value === "string" && value.toLowerCase().includes("required") || value?.nullable === false && value?.default === void 0;
       if (isRequired) {
-        const msg = `CANNOT_ADD_REQUIRED_REQUEST_FIELD: Adding a required parameter or field to '${path207}' causes existing client requests to fail with 400 Bad Request.`;
+        const msg = `CANNOT_ADD_REQUIRED_REQUEST_FIELD: Adding a required parameter or field to '${path208}' causes existing client requests to fail with 400 Bad Request.`;
         violations.push(msg);
         return {
           approved: false,
@@ -57037,7 +57050,7 @@ function evaluateApiPatch(patch, currentContracts) {
         approved: true,
         blastRadius: "LOW_ADDITIVE",
         ruleId: "API_ADD_OPTIONAL_REQUEST_FIELD_APPROVED",
-        message: `Approved: Adding optional request field to '${path207}'.`,
+        message: `Approved: Adding optional request field to '${path208}'.`,
         violations: []
       };
     }
@@ -57047,7 +57060,7 @@ function evaluateApiPatch(patch, currentContracts) {
         approved: true,
         blastRadius: "LOW_ADDITIVE",
         ruleId: "API_ADD_RESPONSE_FIELD_APPROVED",
-        message: `Approved: Adding response property or status code to '${path207}' (conforms to Postel's Law).`,
+        message: `Approved: Adding response property or status code to '${path208}' (conforms to Postel's Law).`,
         violations: []
       };
     }
@@ -57056,7 +57069,7 @@ function evaluateApiPatch(patch, currentContracts) {
     approved: true,
     blastRadius: "LOW_ADDITIVE",
     ruleId: "API_DEFAULT_ADDITIVE",
-    message: `API operation '${operation}' on '${path207}' approved as safe.`,
+    message: `API operation '${operation}' on '${path208}' approved as safe.`,
     violations: []
   };
 }
@@ -59492,15 +59505,15 @@ function redactSensitive(body) {
   }
   return null;
 }
-async function checkCredentialsFileSafety(path207, onWarn = (m) => console.warn(`anthropic-sdk: ${m}`)) {
+async function checkCredentialsFileSafety(path208, onWarn = (m) => console.warn(`anthropic-sdk: ${m}`)) {
   if (typeof process === "undefined" || process.platform === "win32")
     return;
-  const { fs: fs189 } = await Promise.resolve().then(() => (init_node(), node_exports));
-  let resolved = path207;
+  const { fs: fs190 } = await Promise.resolve().then(() => (init_node(), node_exports));
+  let resolved = path208;
   let st;
   try {
-    resolved = await fs189.promises.realpath(path207);
-    st = await fs189.promises.stat(resolved);
+    resolved = await fs190.promises.realpath(path208);
+    st = await fs190.promises.stat(resolved);
   } catch {
     return;
   }
@@ -59516,26 +59529,26 @@ async function checkCredentialsFileSafety(path207, onWarn = (m) => console.warn(
   }
 }
 async function writeCredentialsFileAtomic(targetPath, data) {
-  const { fs: fs189, path: path207 } = await Promise.resolve().then(() => (init_node(), node_exports));
-  const dir = path207.dirname(targetPath);
-  await fs189.promises.mkdir(dir, { recursive: true, mode: 448 });
+  const { fs: fs190, path: path208 } = await Promise.resolve().then(() => (init_node(), node_exports));
+  const dir = path208.dirname(targetPath);
+  await fs190.promises.mkdir(dir, { recursive: true, mode: 448 });
   const tmpPath = `${targetPath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   try {
-    const fh = await fs189.promises.open(tmpPath, "w", 384);
+    const fh = await fs190.promises.open(tmpPath, "w", 384);
     try {
       await fh.writeFile(JSON.stringify(data, null, 2));
       await fh.sync();
     } finally {
       await fh.close();
     }
-    await fs189.promises.rename(tmpPath, targetPath);
+    await fs190.promises.rename(tmpPath, targetPath);
   } catch (err2) {
-    await fs189.promises.unlink(tmpPath).catch(() => {
+    await fs190.promises.unlink(tmpPath).catch(() => {
     });
     throw err2;
   }
   try {
-    const dirFh = await fs189.promises.open(dir, "r");
+    const dirFh = await fs190.promises.open(dir, "r");
     try {
       await dirFh.sync();
     } finally {
@@ -59937,11 +59950,11 @@ var init_credentials = __esm({
         return null;
       }
       validateProfileName(profileName);
-      const { fs: fs189, path: path207 } = await Promise.resolve().then(() => (init_node(), node_exports));
-      const configPath3 = path207.join(rootConfigPath, "configs", `${profileName}.json`);
+      const { fs: fs190, path: path208 } = await Promise.resolve().then(() => (init_node(), node_exports));
+      const configPath3 = path208.join(rootConfigPath, "configs", `${profileName}.json`);
       let configRaw;
       try {
-        configRaw = await fs189.promises.readFile(configPath3, "utf-8");
+        configRaw = await fs190.promises.readFile(configPath3, "utf-8");
       } catch (err2) {
         if (err2?.code !== "ENOENT") {
           throw new Error(`failed to read config file ${configPath3}: ${err2}`);
@@ -60022,37 +60035,37 @@ var init_credentials = __esm({
         return null;
       }
       validateProfileName(profileName);
-      const { path: path207 } = await Promise.resolve().then(() => (init_node(), node_exports));
-      return path207.join(rootConfigPath, "credentials", `${profileName}.json`);
+      const { path: path208 } = await Promise.resolve().then(() => (init_node(), node_exports));
+      return path208.join(rootConfigPath, "credentials", `${profileName}.json`);
     };
     getRootConfigPath = async () => {
       if (!supportsLocalConfigFiles()) {
         return null;
       }
-      const { path: path207 } = await Promise.resolve().then(() => (init_node(), node_exports));
+      const { path: path208 } = await Promise.resolve().then(() => (init_node(), node_exports));
       const configDir = readEnv("ANTHROPIC_CONFIG_DIR");
       if (configDir) {
         return configDir;
       }
-      const os22 = getPlatformHeaders()["X-Stainless-OS"];
-      if (os22 === "Windows") {
+      const os23 = getPlatformHeaders()["X-Stainless-OS"];
+      if (os23 === "Windows") {
         const appData = readEnv("APPDATA");
         if (appData) {
-          return path207.join(appData, "Anthropic");
+          return path208.join(appData, "Anthropic");
         }
         const userProfile = readEnv("USERPROFILE");
         if (userProfile) {
-          return path207.join(userProfile, "AppData", "Roaming", "Anthropic");
+          return path208.join(userProfile, "AppData", "Roaming", "Anthropic");
         }
         return null;
       }
       const xdgConfigHome = readEnv("XDG_CONFIG_HOME");
       if (xdgConfigHome) {
-        return path207.join(xdgConfigHome, "anthropic");
+        return path208.join(xdgConfigHome, "anthropic");
       }
       const home = readEnv("HOME");
       if (home) {
-        return path207.join(home, ".config", "anthropic");
+        return path208.join(home, ".config", "anthropic");
       }
       return null;
     };
@@ -60069,10 +60082,10 @@ var init_credentials = __esm({
       if (profileName) {
         return profileName;
       }
-      const { fs: fs189, path: path207 } = await Promise.resolve().then(() => (init_node(), node_exports));
-      const filePath = path207.join(rootConfigPath, "active_config");
+      const { fs: fs190, path: path208 } = await Promise.resolve().then(() => (init_node(), node_exports));
+      const filePath = path208.join(rootConfigPath, "active_config");
       try {
-        return (await fs189.promises.readFile(filePath, "utf-8")).trim() || "default";
+        return (await fs190.promises.readFile(filePath, "utf-8")).trim() || "default";
       } catch (err2) {
         if (err2?.code !== "ENOENT") {
           throw new Error(`failed to read ${filePath}: ${err2}`);
@@ -60084,21 +60097,21 @@ var init_credentials = __esm({
 });
 
 // node_modules/@anthropic-ai/sdk/lib/credentials/identity-token.mjs
-function identityTokenFromFile(path207) {
-  if (!path207) {
+function identityTokenFromFile(path208) {
+  if (!path208) {
     throw new AnthropicError("Identity token file path is empty");
   }
   return async () => {
-    const { fs: fs189 } = await Promise.resolve().then(() => (init_node(), node_exports));
+    const { fs: fs190 } = await Promise.resolve().then(() => (init_node(), node_exports));
     let content;
     try {
-      content = await fs189.promises.readFile(path207, "utf-8");
+      content = await fs190.promises.readFile(path208, "utf-8");
     } catch (err2) {
-      throw new AnthropicError(`Failed to read identity token file at ${path207}: ${err2}`);
+      throw new AnthropicError(`Failed to read identity token file at ${path208}: ${err2}`);
     }
     const token = content.trim();
     if (!token) {
-      throw new AnthropicError(`Identity token file at ${path207} is empty`);
+      throw new AnthropicError(`Identity token file at ${path208} is empty`);
     }
     return token;
   };
@@ -60183,11 +60196,11 @@ var init_oidc_federation = __esm({
 // node_modules/@anthropic-ai/sdk/lib/credentials/user-oauth.mjs
 function userOAuthProvider(config2) {
   return async (opts) => {
-    const { fs: fs189 } = await Promise.resolve().then(() => (init_node(), node_exports));
+    const { fs: fs190 } = await Promise.resolve().then(() => (init_node(), node_exports));
     await checkCredentialsFileSafety(config2.credentialsPath, config2.onSafetyWarning);
     let raw;
     try {
-      raw = await fs189.promises.readFile(config2.credentialsPath, "utf-8");
+      raw = await fs190.promises.readFile(config2.credentialsPath, "utf-8");
     } catch (err2) {
       throw new WorkloadIdentityError(`Credentials file not found at ${config2.credentialsPath}: ${err2}`);
     }
@@ -60359,11 +60372,11 @@ function resolveIdentityTokenProvider(auth) {
 }
 function cachedExchangeProvider(exchange, credentialsPath, onCacheWriteError, onSafetyWarning) {
   return async (opts) => {
-    const { fs: fs189 } = await Promise.resolve().then(() => (init_node(), node_exports));
+    const { fs: fs190 } = await Promise.resolve().then(() => (init_node(), node_exports));
     await checkCredentialsFileSafety(credentialsPath, onSafetyWarning);
     let existing;
     try {
-      const raw = await fs189.promises.readFile(credentialsPath, "utf-8");
+      const raw = await fs190.promises.readFile(credentialsPath, "utf-8");
       existing = JSON.parse(raw);
       const token = existing?.["access_token"];
       if (token && !opts?.forceRefresh) {
@@ -61454,12 +61467,12 @@ var init_path = __esm({
   "node_modules/@anthropic-ai/sdk/internal/utils/path.mjs"() {
     init_error();
     EMPTY2 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.create(null));
-    createPathTagFunction = (pathEncoder = encodeURIPath) => function path207(statics, ...params2) {
+    createPathTagFunction = (pathEncoder = encodeURIPath) => function path208(statics, ...params2) {
       if (statics.length === 1)
         return statics[0];
       let postPath = false;
       const invalidSegments = [];
-      const path208 = statics.reduce((previousValue, currentValue, index) => {
+      const path209 = statics.reduce((previousValue, currentValue, index) => {
         if (/[?#]/.test(currentValue)) {
           postPath = true;
         }
@@ -61476,7 +61489,7 @@ var init_path = __esm({
         }
         return previousValue + currentValue + (index === params2.length ? "" : encoded);
       }, "");
-      const pathOnly = path208.split(/[?#]/, 1)[0];
+      const pathOnly = path209.split(/[?#]/, 1)[0];
       const invalidSegmentPattern = /(?<=^|\/)(?:\.|%2e){1,2}(?=\/|$)/gi;
       let match;
       while ((match = invalidSegmentPattern.exec(pathOnly)) !== null) {
@@ -61497,10 +61510,10 @@ var init_path = __esm({
         }, "");
         throw new AnthropicError(`Path parameters result in path with invalid segments:
 ${invalidSegments.map((e) => e.error).join("\n")}
-${path208}
+${path209}
 ${underline}`);
       }
-      return path208;
+      return path209;
     };
     path119 = /* @__PURE__ */ createPathTagFunction(encodeURIPath);
   }
@@ -75040,9 +75053,9 @@ var init_client = __esm({
         makeStatusError(status, error62, message, headers2) {
           return APIError.generate(status, error62, message, headers2);
         }
-        buildURL(path207, query, defaultBaseURL) {
+        buildURL(path208, query, defaultBaseURL) {
           const baseURL = !__classPrivateFieldGet(this, _BaseAnthropic_instances, "m", _BaseAnthropic_baseURLOverridden).call(this) && defaultBaseURL || this.baseURL;
-          const url2 = isAbsoluteURL(path207) ? new URL(path207) : new URL(baseURL + (baseURL.endsWith("/") && path207.startsWith("/") ? path207.slice(1) : path207));
+          const url2 = isAbsoluteURL(path208) ? new URL(path208) : new URL(baseURL + (baseURL.endsWith("/") && path208.startsWith("/") ? path208.slice(1) : path208));
           const defaultQuery = this.defaultQuery();
           const pathQuery = Object.fromEntries(url2.searchParams);
           if (!isEmptyObj(defaultQuery) || !isEmptyObj(pathQuery)) {
@@ -75114,24 +75127,24 @@ var init_client = __esm({
         backendMiddleware() {
           return [];
         }
-        get(path207, opts) {
-          return this.methodRequest("get", path207, opts);
+        get(path208, opts) {
+          return this.methodRequest("get", path208, opts);
         }
-        post(path207, opts) {
-          return this.methodRequest("post", path207, opts);
+        post(path208, opts) {
+          return this.methodRequest("post", path208, opts);
         }
-        patch(path207, opts) {
-          return this.methodRequest("patch", path207, opts);
+        patch(path208, opts) {
+          return this.methodRequest("patch", path208, opts);
         }
-        put(path207, opts) {
-          return this.methodRequest("put", path207, opts);
+        put(path208, opts) {
+          return this.methodRequest("put", path208, opts);
         }
-        delete(path207, opts) {
-          return this.methodRequest("delete", path207, opts);
+        delete(path208, opts) {
+          return this.methodRequest("delete", path208, opts);
         }
-        methodRequest(method, path207, opts) {
+        methodRequest(method, path208, opts) {
           return this.request(Promise.resolve(opts).then((opts2) => {
-            return { method, path: path207, ...opts2 };
+            return { method, path: path208, ...opts2 };
           }));
         }
         request(options, remainingRetries = null) {
@@ -75252,8 +75265,8 @@ var init_client = __esm({
           armAbandonmentBackstop(response.body ?? response, controller);
           return { response, options, controller, requestLogID, retryOfRequestLogID, startTime };
         }
-        getAPIList(path207, Page2, opts) {
-          return this.requestAPIList(Page2, opts && "then" in opts ? opts.then((opts2) => ({ method: "get", path: path207, ...opts2 })) : { method: "get", path: path207, ...opts });
+        getAPIList(path208, Page2, opts) {
+          return this.requestAPIList(Page2, opts && "then" in opts ? opts.then((opts2) => ({ method: "get", path: path208, ...opts2 })) : { method: "get", path: path208, ...opts });
         }
         requestAPIList(Page2, options) {
           const request = this.makeRequest(options, null, void 0);
@@ -75371,14 +75384,14 @@ var init_client = __esm({
         }
         async buildRequest(inputOptions, { retryCount = 0 } = {}) {
           const options = { ...inputOptions };
-          const { method, path: path207, query, defaultBaseURL } = options;
+          const { method, path: path208, query, defaultBaseURL } = options;
           if (this._authState.resolution) {
             await this._authState.resolution;
           }
           if (!this._baseURLIsExplicit && this._authState.baseURL && this.baseURL !== this._authState.baseURL) {
             this.baseURL = this._authState.baseURL;
           }
-          const url2 = this.buildURL(path207, query, defaultBaseURL);
+          const url2 = this.buildURL(path208, query, defaultBaseURL);
           if ("timeout" in options)
             validatePositiveInteger("timeout", options.timeout);
           options.timeout = options.timeout ?? this.timeout;
@@ -79045,12 +79058,12 @@ var init_claude_api2 = __esm({
 // dist/runner/launchers/codex-cli.js
 import { spawn as nodeSpawn } from "node:child_process";
 function editFields(item, change) {
-  const path207 = String(change?.path ?? "");
+  const path208 = String(change?.path ?? "");
   const diff = typeof change?.diff === "string" ? change.diff : "";
   const lines = diff.split("\n");
   const added = lines.filter((l) => l.startsWith("+") && !l.startsWith("+++")).length;
   const removed = lines.filter((l) => l.startsWith("-") && !l.startsWith("---")).length;
-  return { id: item.id, tool: "file_change", path: path207, target: path207, kind: change?.kind, added, removed, diff };
+  return { id: item.id, tool: "file_change", path: path208, target: path208, kind: change?.kind, added, removed, diff };
 }
 function itemEvent(item) {
   switch (item?.type) {
@@ -79483,8 +79496,8 @@ function toolParts(event) {
   const input2 = event.parameters ?? {};
   if (!EDIT_TOOLS.has(name))
     return [["tool_call", { id: event.tool_id, name, input: input2 }]];
-  const path207 = String(input2.file_path ?? input2.path ?? "");
-  return [["edit", { id: event.tool_id, tool: name, path: path207, target: path207, ...editFields2(input2) }]];
+  const path208 = String(input2.file_path ?? input2.path ?? "");
+  return [["edit", { id: event.tool_id, tool: name, path: path208, target: path208, ...editFields2(input2) }]];
 }
 function resultOf(event) {
   const stats = event.stats ?? {};
@@ -87584,6 +87597,23 @@ function runGit(o, cmd, cwd, json3) {
   if (res.status !== 0)
     throw new Error(`Command failed: ${cmd}`);
 }
+function checkTaskId(o, rootDir, taskId, json3) {
+  const plan = loadPlan2(rootDir);
+  const empty2 = !taskId || taskId.trim() === "";
+  const undeclared = !empty2 && plan !== null && !plan.milestones.some((m) => m.tasks.some((t) => t.id === taskId));
+  if (!empty2 && !undeclared)
+    return true;
+  const msg = empty2 ? "Task id is empty. Pass a task id declared in the plan." : `Task [${taskId}] is not declared in the master plan.`;
+  if (json3) {
+    o.log(JSON.stringify({ success: false, error: msg }, null, 2));
+  } else {
+    o.err(import_picocolors13.default.red(`
+\u2716 ${msg}
+`));
+  }
+  o.failed = true;
+  return false;
+}
 async function worktreeCreate(taskId, targetDirArg, options = {}) {
   const o = new Out();
   const rootDir = resolveProjectRoot(targetDirArg);
@@ -87599,19 +87629,8 @@ async function worktreeCreate(taskId, targetDirArg, options = {}) {
     o.failed = true;
     return o.done(null);
   }
-  const plan = loadPlan2(rootDir);
-  if (plan) {
-    let taskExists2 = false;
-    for (const m of plan.milestones) {
-      if (m.tasks.some((t) => t.id === taskId)) {
-        taskExists2 = true;
-        break;
-      }
-    }
-    if (!taskExists2 && !options.json) {
-      o.log(import_picocolors13.default.yellow(`\u26A0 Warning: Task [${taskId}] is not declared in .ai/master_plan.json.`));
-    }
-  }
+  if (!checkTaskId(o, rootDir, taskId, options.json))
+    return o.done(null);
   const loc = resolveState(rootDir);
   const external = loc.mode === "external";
   const worktreeDir = worktreeDirFor(loc, taskId);
@@ -87841,6 +87860,12 @@ async function worktreeMerge(taskId, targetDirArg, options = {}) {
     o.failed = true;
     return o.done(null);
   }
+  if (!taskId.trim()) {
+    checkTaskId(o, rootDir, taskId, options.json);
+    return o.done(null);
+  }
+  if (!options.force && !checkTaskId(o, rootDir, taskId, options.json))
+    return o.done(null);
   let drift = null;
   if (!options.force) {
     const plan = loadPlan2(rootDir);
@@ -91703,6 +91728,7 @@ __export(triage_exports, {
   checkMilestone: () => checkMilestone,
   checkNativeBashCommand: () => checkNativeBashCommand,
   checkRoleModels: () => checkRoleModels,
+  checkTaskId: () => checkTaskId,
   chooseLauncher: () => chooseLauncher,
   claudeApiAccess: () => claudeApiAccess,
   claudeApiLauncher: () => claudeApiLauncher,
@@ -106339,8 +106365,8 @@ var init_parseUtil = __esm({
     init_errors4();
     init_en2();
     makeIssue = (params2) => {
-      const { data, path: path207, errorMaps, issueData } = params2;
-      const fullPath = [...path207, ...issueData.path || []];
+      const { data, path: path208, errorMaps, issueData } = params2;
+      const fullPath = [...path208, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -106624,11 +106650,11 @@ var init_types13 = __esm({
     init_parseUtil();
     init_util2();
     ParseInputLazyPath = class {
-      constructor(parent, value, path207, key2) {
+      constructor(parent, value, path208, key2) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path207;
+        this._path = path208;
         this._key = key2;
       }
       get path() {
@@ -110084,11 +110110,11 @@ function normalizeObjectSchema(schema) {
   }
   return void 0;
 }
-function getDotPath(path207) {
-  if (path207.length === 0) {
+function getDotPath(path208) {
+  if (path208.length === 0) {
     return "object root";
   }
-  return path207.reduce((acc, seg, index) => {
+  return path208.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -117539,8 +117565,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path207) {
-      let input2 = path207;
+    function removeDotSegments(path208) {
+      let input2 = path208;
       const output2 = [];
       let nextSlash = -1;
       let len = 0;
@@ -117949,8 +117975,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path207 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path207 && path207 !== "/" ? path207 : void 0;
+        const path208 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path208 && path208 !== "/" ? path208 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -121463,12 +121489,12 @@ var require_dist2 = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs189, exportName) {
+    function addFormats(ajv, list, fs190, exportName) {
       var _a4;
       var _b;
       (_a4 = (_b = ajv.opts.code).formats) !== null && _a4 !== void 0 ? _a4 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs189[f]);
+        ajv.addFormat(f, fs190[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -125261,9 +125287,9 @@ __export(registry_exports, {
   runStudio: () => runStudio
 });
 async function gate(id2, dir) {
-  const path207 = await import("node:path");
+  const path208 = await import("node:path");
   const { loadSettings: loadSettings2, requirePart: requirePart2 } = await Promise.resolve().then(() => (init_settings(), settings_exports));
-  requirePart2(loadSettings2(path207.resolve(dir || process.cwd())).parts, id2);
+  requirePart2(loadSettings2(path208.resolve(dir || process.cwd())).parts, id2);
 }
 function gated(command, load, dirIndex) {
   return async (...a) => {
@@ -128381,6 +128407,121 @@ var init_stop = __esm({
   }
 });
 
+// dist/commands/dev.js
+var dev_exports = {};
+__export(dev_exports, {
+  DevError: () => DevError,
+  devLink: () => devLink,
+  devStatus: () => devStatus,
+  devUnlink: () => devUnlink,
+  runDevLink: () => runDevLink,
+  runDevStatus: () => runDevStatus,
+  runDevUnlink: () => runDevUnlink
+});
+import fs185 from "node:fs";
+import os21 from "node:os";
+import path198 from "node:path";
+import { execFileSync as execFileSync13 } from "node:child_process";
+import { pathToFileURL } from "node:url";
+function realRun(command, args, cwd) {
+  return execFileSync13(command, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+}
+function realDeps() {
+  return { home: os21.homedir(), cwd: process.cwd(), run: realRun, log: console.log };
+}
+function cloneCli(deps) {
+  const cli = cliEntryIn(deps.cwd);
+  const pkgFile = path198.join(deps.cwd, "package.json");
+  const isClone = fs185.existsSync(pkgFile) && JSON.parse(fs185.readFileSync(pkgFile, "utf8")).name === PACKAGE_NAME && fs185.existsSync(cli);
+  if (!isClone)
+    throw new DevError(`Run this from a ${PACKAGE_NAME} clone (package.json and bin/cli.js).`);
+  return cli;
+}
+function pluginBin(deps) {
+  const file2 = path198.join(deps.home, ".claude", "plugins", "installed_plugins.json");
+  if (!fs185.existsSync(file2))
+    throw new DevError(`No Claude plugin list at ${file2}.`);
+  const plugins = JSON.parse(fs185.readFileSync(file2, "utf8")).plugins ?? {};
+  const key2 = Object.keys(plugins).find((k) => k.startsWith("nativ@"));
+  const installs = key2 ? plugins[key2] : [];
+  const installPath = installs.at(-1)?.installPath;
+  if (!installPath)
+    throw new DevError("The nativ plugin is not installed in Claude.");
+  return path198.join(installPath, "bin", "nativ.mjs");
+}
+function devLink(deps) {
+  const cli = cloneCli(deps);
+  const bin = pluginBin(deps);
+  if (!fs185.existsSync(bin))
+    throw new DevError(`The plugin has no ${bin}.`);
+  const release2 = `${bin}.release`;
+  const current = fs185.readFileSync(bin, "utf8");
+  const isShim = current.includes(SHIM_MARK);
+  if (!isShim)
+    fs185.copyFileSync(bin, release2);
+  if (isShim && !fs185.existsSync(release2))
+    throw new DevError(`${bin} is a shim and ${release2} is missing.`);
+  deps.run("npm", ["link"], deps.cwd);
+  fs185.writeFileSync(bin, `${SHIM_MARK}
+import ${JSON.stringify(pathToFileURL(cli).href)};
+`);
+  deps.log(`Linked: nativ command and plugin hooks and MCP now run ${cli}`);
+}
+function devUnlink(deps) {
+  cloneCli(deps);
+  const bin = pluginBin(deps);
+  const release2 = `${bin}.release`;
+  if (fs185.existsSync(release2)) {
+    fs185.copyFileSync(release2, bin);
+    fs185.rmSync(release2);
+  }
+  deps.run("npm", ["unlink", "-g", PACKAGE_NAME], deps.cwd);
+  deps.log("Unlinked: the published package and the plugin bundle are used again");
+}
+function commandSource(deps, cli) {
+  const root3 = deps.run("npm", ["root", "-g"], deps.cwd).trim();
+  const installed = path198.join(root3, PACKAGE_NAME);
+  if (!fs185.existsSync(installed))
+    return "not installed globally";
+  const target = fs185.realpathSync(installed);
+  return target === fs185.realpathSync(path198.dirname(path198.dirname(cli))) ? "clone" : "published";
+}
+function devStatus(deps) {
+  const cli = cloneCli(deps);
+  const bin = pluginBin(deps);
+  const shimmed = fs185.existsSync(bin) && fs185.readFileSync(bin, "utf8").includes(SHIM_MARK);
+  const plugin = shimmed ? "clone" : "bundle (published)";
+  deps.log(`nativ command:   ${commandSource(deps, cli)}`);
+  deps.log(`hooks:           ${plugin}`);
+  deps.log(`MCP server:      ${plugin}`);
+  deps.log(`plugin file:     ${bin}`);
+}
+function runWith(action) {
+  try {
+    action(realDeps());
+  } catch (err2) {
+    if (!(err2 instanceof DevError))
+      throw err2;
+    console.error(import_picocolors43.default.red(`\u2716 ${err2.message}`));
+    process.exitCode = 1;
+  }
+}
+var import_picocolors43, PACKAGE_NAME, SHIM_MARK, DevError, runDevLink, runDevUnlink, runDevStatus;
+var init_dev = __esm({
+  "dist/commands/dev.js"() {
+    "use strict";
+    import_picocolors43 = __toESM(require_picocolors(), 1);
+    init_state();
+    PACKAGE_NAME = "@njeybe/nativ";
+    SHIM_MARK = "// nativ dev link: imports the clone, undo with nativ dev unlink";
+    DevError = class extends Error {
+    };
+    runDevLink = () => runWith(devLink);
+    runDevUnlink = () => runWith(devUnlink);
+    runDevStatus = () => runWith(devStatus);
+  }
+});
+
 // dist/commands/registry/core.js
 function parseGitVisibility(value) {
   if (value !== "hidden" && value !== "shared") {
@@ -128393,7 +128534,7 @@ function collectCli(value, previous) {
     return previous;
   return [...previous, value];
 }
-var FORCE, GIT_VIS, CLI_NAMES, PROJECT_FILES, JSON_RESULT, CORE_GROUPS, SKILLS_FILES, SKILLS_ROLE, planEditRoles, hasBinary, CORE_FIRST_RECORDS, CORE_MID_RECORDS, STUDIO_RECORDS, MCP_ONLY_RECORDS;
+var FORCE, GIT_VIS, CLI_NAMES, PROJECT_FILES, JSON_RESULT, CORE_GROUPS, SKILLS_FILES, SKILLS_ROLE, planEditRoles, hasBinary, CORE_FIRST_RECORDS, CORE_MID_RECORDS, DEV_RECORDS, STUDIO_RECORDS, MCP_ONLY_RECORDS;
 var init_core4 = __esm({
   "dist/commands/registry/core.js"() {
     "use strict";
@@ -128426,6 +128567,7 @@ var init_core4 = __esm({
       { name: "eval", description: "Human ratings that check how far the judge can be trusted" },
       { name: "skills", description: "Skills found for this project and which files they match" },
       { name: "job", description: "Background check jobs: run, status, wait and list" },
+      { name: "dev", description: "Contributors: link this clone into the nativ command and plugin" },
       { name: "release", description: "Plan the next version and changelog from completed tasks" }
     ];
     SKILLS_FILES = { flags: "--files <globs>", help: "Comma-separated file globs", required: true };
@@ -128898,6 +129040,29 @@ var init_core4 = __esm({
         load: () => gatedLoad("stop", async () => (await Promise.resolve().then(() => (init_stop(), stop_exports))).runStop, 0)
       })
     ];
+    DEV_RECORDS = [
+      record3({
+        id: "dev.link",
+        path: ["dev", "link"],
+        usage: "link",
+        description: "Run this clone as the nativ command, hooks and MCP server (run again after a plugin update)",
+        load: async () => (await Promise.resolve().then(() => (init_dev(), dev_exports))).runDevLink
+      }),
+      record3({
+        id: "dev.unlink",
+        path: ["dev", "unlink"],
+        usage: "unlink",
+        description: "Go back to the published package and the plugin bundle",
+        load: async () => (await Promise.resolve().then(() => (init_dev(), dev_exports))).runDevUnlink
+      }),
+      record3({
+        id: "dev.status",
+        path: ["dev", "status"],
+        usage: "status",
+        description: "Show whether the command, hooks and MCP server run this clone or the published build",
+        load: async () => (await Promise.resolve().then(() => (init_dev(), dev_exports))).runDevStatus
+      })
+    ];
     STUDIO_RECORDS = [
       record3({
         id: "studio",
@@ -128933,24 +129098,24 @@ __export(hook_selftest_exports, {
   runSelftestCommand: () => runSelftestCommand
 });
 import { spawnSync as spawnSync29 } from "node:child_process";
-import fs185 from "node:fs";
-import os21 from "node:os";
-import path198 from "node:path";
+import fs186 from "node:fs";
+import os22 from "node:os";
+import path199 from "node:path";
 function toPostTool(payload) {
   const key2 = "hookEventName" in payload ? "hookEventName" : "hook_event_name";
   return { ...payload, [key2]: POST_EVENTS[String(payload[key2])] };
 }
 function makeProject() {
-  const dir = fs185.mkdtempSync(path198.join(os21.tmpdir(), "nativ-selftest-"));
-  fs185.mkdirSync(path198.join(dir, LEGACY_DIRS.settings));
-  fs185.mkdirSync(path198.join(dir, LEGACY_DIRS.state));
+  const dir = fs186.mkdtempSync(path199.join(os22.tmpdir(), "nativ-selftest-"));
+  fs186.mkdirSync(path199.join(dir, LEGACY_DIRS.settings));
+  fs186.mkdirSync(path199.join(dir, LEGACY_DIRS.state));
   const task = { id: "task-1", status: "in_progress", targetFiles: [ALLOWED2] };
   const plan = { milestones: [{ id: "m1", tasks: [task] }] };
   plan_store_exports.seedPlan(dir, JSON.stringify(plan));
   return dir;
 }
 function listFiles2(dir) {
-  return fs185.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path198.join(e.parentPath, e.name));
+  return fs186.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path199.join(e.parentPath, e.name));
 }
 function runHook(bin, args, dir, payload, home) {
   const env = { ...process.env, NATIV_HOME: home, NATIV_PROVIDER_CHILD: "1" };
@@ -128989,7 +129154,7 @@ function eventResult(run6, recorded) {
 function runHookSelftest(cli, bin = DEFAULT_BIN) {
   const build = BUILDERS[cli];
   const dir = makeProject();
-  const home = fs185.mkdtempSync(path198.join(os21.tmpdir(), "nativ-selftest-home-"));
+  const home = fs186.mkdtempSync(path199.join(os22.tmpdir(), "nativ-selftest-home-"));
   try {
     const base2 = ["--cli", cli, dir];
     const deny3 = runHook(bin, ["check", ...base2], dir, build(dir, PROTECTED), home);
@@ -129003,8 +129168,8 @@ function runHookSelftest(cli, bin = DEFAULT_BIN) {
       eventResult(event, recorded)
     ];
   } finally {
-    fs185.rmSync(dir, { recursive: true, force: true });
-    fs185.rmSync(home, { recursive: true, force: true });
+    fs186.rmSync(dir, { recursive: true, force: true });
+    fs186.rmSync(home, { recursive: true, force: true });
   }
 }
 function runSelftestCommand(options) {
@@ -129012,8 +129177,8 @@ function runSelftestCommand(options) {
   if (!cli || !SELFTEST_CLIS.includes(cli)) {
     throw new Error(`hook selftest needs --cli <${SELFTEST_CLIS.join("|")}>`);
   }
-  const bin = options.bin ? path198.resolve(options.bin) : void 0;
-  if (bin && !fs185.existsSync(bin))
+  const bin = options.bin ? path199.resolve(options.bin) : void 0;
+  if (bin && !fs186.existsSync(bin))
     throw new Error(`hook selftest: --bin ${bin} does not exist`);
   const results = runHookSelftest(cli, bin);
   if (options.json) {
@@ -129076,7 +129241,7 @@ var init_hook_selftest = __esm({
         workspace_roots: [cwd],
         cwd,
         tool_name: "Write",
-        tool_input: { file_path: path198.join(cwd, file2) }
+        tool_input: { file_path: path199.join(cwd, file2) }
       }),
       opencode: (cwd, file2) => ({
         hook_event_name: "tool.execute.before",
@@ -129214,7 +129379,7 @@ async function runTestGen(targetDirArg, options = {}) {
     if (options.json)
       console.log(testGenJson(outcome7).text);
     else
-      console.error(import_picocolors43.default.red(`
+      console.error(import_picocolors44.default.red(`
 \u2716 ${outcome7.message}
 `));
     process.exitCode = 1;
@@ -129225,29 +129390,29 @@ async function runTestGen(targetDirArg, options = {}) {
     console.log(JSON.stringify(result2, null, 2));
     return result2;
   }
-  const mode = options.dryRun ? import_picocolors43.default.yellow(" (dry run, nothing written)") : "";
-  console.log(import_picocolors43.default.bold(import_picocolors43.default.cyan(`
+  const mode = options.dryRun ? import_picocolors44.default.yellow(" (dry run, nothing written)") : "";
+  console.log(import_picocolors44.default.bold(import_picocolors44.default.cyan(`
 Contract Test Generator: ${result2.projectName}`)) + mode);
-  console.log(import_picocolors43.default.dim(`Framework: ${result2.framework} \xB7 Output: ${result2.outputDir}
+  console.log(import_picocolors44.default.dim(`Framework: ${result2.framework} \xB7 Output: ${result2.outputDir}
 `));
   if (!result2.files.length) {
-    console.log(import_picocolors43.default.yellow("No endpoints or tables in .ai/ contracts produced tests.\n"));
+    console.log(import_picocolors44.default.yellow("No endpoints or tables in .ai/ contracts produced tests.\n"));
     return result2;
   }
   for (const file2 of result2.files) {
     const label = SUITE_LABEL[file2.suiteType] ?? file2.suiteType;
-    console.log(`  ${options.dryRun ? import_picocolors43.default.dim("\u25CB") : import_picocolors43.default.green("\u2714")} ${file2.relativePath} ${import_picocolors43.default.dim(`[${label}]`)}`);
+    console.log(`  ${options.dryRun ? import_picocolors44.default.dim("\u25CB") : import_picocolors44.default.green("\u2714")} ${file2.relativePath} ${import_picocolors44.default.dim(`[${label}]`)}`);
   }
   console.log(`
-${import_picocolors43.default.bold(String(result2.endpointsCovered))} endpoints and ${import_picocolors43.default.bold(String(result2.tablesCovered))} tables covered` + import_picocolors43.default.dim(` in ${result2.durationMs}ms`));
-  console.log(import_picocolors43.default.dim("Set NATIV_TEST_BASE_URL to point the API suites at another server; DB suites skip when the database is unreachable.\n"));
+${import_picocolors44.default.bold(String(result2.endpointsCovered))} endpoints and ${import_picocolors44.default.bold(String(result2.tablesCovered))} tables covered` + import_picocolors44.default.dim(` in ${result2.durationMs}ms`));
+  console.log(import_picocolors44.default.dim("Set NATIV_TEST_BASE_URL to point the API suites at another server; DB suites skip when the database is unreachable.\n"));
   return result2;
 }
-var import_picocolors43, SUITE_LABEL, TEST_GEN_FRAMEWORK_HELP;
+var import_picocolors44, SUITE_LABEL, TEST_GEN_FRAMEWORK_HELP;
 var init_test_gen = __esm({
   "dist/commands/test-gen.js"() {
     "use strict";
-    import_picocolors43 = __toESM(require_picocolors(), 1);
+    import_picocolors44 = __toESM(require_picocolors(), 1);
     init_contracts();
     SUITE_LABEL = {
       "api-contract": "API contract",
@@ -129268,12 +129433,12 @@ __export(review_exports, {
   runReview: () => runReview,
   runReviewAuto: () => runReviewAuto
 });
-import path199 from "node:path";
+import path200 from "node:path";
 function root2(dir) {
-  return resolveMainRoot(path199.resolve(dir || process.cwd()));
+  return resolveMainRoot(path200.resolve(dir || process.cwd()));
 }
 function fail16(message) {
-  console.error(import_picocolors44.default.red(`\u2716 ${message}`));
+  console.error(import_picocolors45.default.red(`\u2716 ${message}`));
   process.exitCode = 1;
 }
 function outcomeLine(o) {
@@ -129282,7 +129447,7 @@ function outcomeLine(o) {
   return `  ${o.result.padEnd(9)} ${o.kind} ${o.ref}${why}`;
 }
 async function runReview(ids2, dir, options = {}) {
-  const log = (m) => console.error(import_picocolors44.default.dim(`  ${m}`));
+  const log = (m) => console.error(import_picocolors45.default.dim(`  ${m}`));
   const res = await reviewProposals({
     root: root2(dir),
     ids: ids2,
@@ -129301,7 +129466,7 @@ async function runReview(ids2, dir, options = {}) {
     return;
   }
   if (!outcomes.length)
-    console.log(import_picocolors44.default.dim("  Nothing to review."));
+    console.log(import_picocolors45.default.dim("  Nothing to review."));
   for (const o of outcomes)
     console.log(outcomeLine(o));
 }
@@ -129326,10 +129491,10 @@ function runDigestList(dir, options = {}) {
     return;
   }
   if (!res.entries.length)
-    console.log(import_picocolors44.default.dim("  The digest is empty."));
+    console.log(import_picocolors45.default.dim("  The digest is empty."));
   for (const e of res.entries)
     console.log(entryLine(e));
-  console.log(import_picocolors44.default.dim(`  ${res.unread} unread`));
+  console.log(import_picocolors45.default.dim(`  ${res.unread} unread`));
 }
 function runDigestSeen(ids2, dir, options = {}) {
   if (refuseHeadless("nativ digest seen"))
@@ -129357,11 +129522,11 @@ function runDigestUndo(id2, dir) {
   }
   console.log(`  Undid ${res.value.kind} ${res.value.ref}.`);
 }
-var import_picocolors44, SKIP_WORDS;
+var import_picocolors45, SKIP_WORDS;
 var init_review3 = __esm({
   "dist/commands/review.js"() {
     "use strict";
-    import_picocolors44 = __toESM(require_picocolors(), 1);
+    import_picocolors45 = __toESM(require_picocolors(), 1);
     init_root_resolver();
     init_human_gate();
     init_identity();
@@ -129383,9 +129548,9 @@ var profile_exports = {};
 __export(profile_exports, {
   runProfileCommand: () => runProfileCommand
 });
-import path200 from "node:path";
+import path201 from "node:path";
 async function runProfileCommand(profileArg, targetDirArg, options = {}) {
-  const root3 = path200.resolve(targetDirArg || process.cwd());
+  const root3 = path201.resolve(targetDirArg || process.cwd());
   if (!profileArg) {
     const current = loadProfile(root3);
     const details = PROFILE_DEFAULTS[current];
@@ -129393,20 +129558,20 @@ async function runProfileCommand(profileArg, targetDirArg, options = {}) {
       console.log(JSON.stringify(details, null, 2));
       return;
     }
-    console.log(import_picocolors45.default.bold(import_picocolors45.default.cyan(`
-Current nativ Profile: `)) + import_picocolors45.default.yellow(current.toUpperCase()));
-    console.log(import_picocolors45.default.dim(`  ${details.description}
+    console.log(import_picocolors46.default.bold(import_picocolors46.default.cyan(`
+Current nativ Profile: `)) + import_picocolors46.default.yellow(current.toUpperCase()));
+    console.log(import_picocolors46.default.dim(`  ${details.description}
 `));
-    console.log(import_picocolors45.default.dim("  \u2022 Enforcement:      ") + import_picocolors45.default.white(details.enforcement));
-    console.log(import_picocolors45.default.dim("  \u2022 Governor:         ") + import_picocolors45.default.white(details.governorMode));
-    console.log(import_picocolors45.default.dim("  \u2022 Test Integrity:   ") + import_picocolors45.default.white(details.testIntegrity));
-    console.log(import_picocolors45.default.dim("  \u2022 Headless CI/CD:   ") + import_picocolors45.default.white(details.allowHeadlessBypass ? "enabled" : "restricted"));
-    console.log(import_picocolors45.default.dim("\nTo switch profile: ") + import_picocolors45.default.white("nativ profile [prototype | solo | enterprise]\n"));
+    console.log(import_picocolors46.default.dim("  \u2022 Enforcement:      ") + import_picocolors46.default.white(details.enforcement));
+    console.log(import_picocolors46.default.dim("  \u2022 Governor:         ") + import_picocolors46.default.white(details.governorMode));
+    console.log(import_picocolors46.default.dim("  \u2022 Test Integrity:   ") + import_picocolors46.default.white(details.testIntegrity));
+    console.log(import_picocolors46.default.dim("  \u2022 Headless CI/CD:   ") + import_picocolors46.default.white(details.allowHeadlessBypass ? "enabled" : "restricted"));
+    console.log(import_picocolors46.default.dim("\nTo switch profile: ") + import_picocolors46.default.white("nativ profile [prototype | solo | enterprise]\n"));
     return;
   }
   const p = profileArg.toLowerCase();
   if (p !== "prototype" && p !== "solo" && p !== "enterprise") {
-    console.error(import_picocolors45.default.red(`
+    console.error(import_picocolors46.default.red(`
 \u2716 Invalid profile "${profileArg}". Choose prototype, solo, or enterprise.
 `));
     process.exitCode = 1;
@@ -129417,20 +129582,20 @@ Current nativ Profile: `)) + import_picocolors45.default.yellow(current.toUpperC
     console.log(JSON.stringify(updated, null, 2));
     return;
   }
-  console.log(import_picocolors45.default.green(`
-\u2714 Switched active profile to `) + import_picocolors45.default.bold(import_picocolors45.default.cyan(p.toUpperCase())));
-  console.log(import_picocolors45.default.dim(`  ${updated.description}
+  console.log(import_picocolors46.default.green(`
+\u2714 Switched active profile to `) + import_picocolors46.default.bold(import_picocolors46.default.cyan(p.toUpperCase())));
+  console.log(import_picocolors46.default.dim(`  ${updated.description}
 `));
-  console.log(import_picocolors45.default.dim("  \u2022 Enforcement:      ") + import_picocolors45.default.white(updated.enforcement));
-  console.log(import_picocolors45.default.dim("  \u2022 Governor:         ") + import_picocolors45.default.white(updated.governorMode));
-  console.log(import_picocolors45.default.dim("  \u2022 Test Integrity:   ") + import_picocolors45.default.white(updated.testIntegrity));
+  console.log(import_picocolors46.default.dim("  \u2022 Enforcement:      ") + import_picocolors46.default.white(updated.enforcement));
+  console.log(import_picocolors46.default.dim("  \u2022 Governor:         ") + import_picocolors46.default.white(updated.governorMode));
+  console.log(import_picocolors46.default.dim("  \u2022 Test Integrity:   ") + import_picocolors46.default.white(updated.testIntegrity));
   console.log("");
 }
-var import_picocolors45;
+var import_picocolors46;
 var init_profile = __esm({
   "dist/commands/profile.js"() {
     "use strict";
-    import_picocolors45 = __toESM(require_picocolors(), 1);
+    import_picocolors46 = __toESM(require_picocolors(), 1);
     init_profiles();
   }
 });
@@ -129441,8 +129606,8 @@ __export(check_exports, {
   runCheckDocs: () => runCheckDocs,
   runCheckInstructions: () => runCheckInstructions
 });
-import fs186 from "node:fs";
-import path201 from "node:path";
+import fs187 from "node:fs";
+import path202 from "node:path";
 function specOf(cmd) {
   const flags = cmd.options.flatMap((o) => [o.long, o.short].filter((f) => !!f));
   const subs = {};
@@ -129456,13 +129621,13 @@ async function runCheckDocs(files, options) {
   const ctx = { root: root3, envNames: new Set(listProjectEnvNames(root3)), program: specOf(createProgram2()) };
   const findings = [];
   for (const f of files) {
-    const full = path201.resolve(process.cwd(), f);
-    if (!fs186.existsSync(full)) {
+    const full = path202.resolve(process.cwd(), f);
+    if (!fs187.existsSync(full)) {
       console.error(`Cannot read ${f}`);
       process.exitCode = 1;
       return;
     }
-    findings.push(...checkDocText(fs186.readFileSync(full, "utf8"), path201.relative(root3, full), ctx));
+    findings.push(...checkDocText(fs187.readFileSync(full, "utf8"), path202.relative(root3, full), ctx));
   }
   if (options.json)
     console.log(JSON.stringify({ ok: findings.length === 0, findings }, null, 2));
@@ -129476,7 +129641,7 @@ async function runCheckDocs(files, options) {
 }
 async function runCheckInstructions(targetDir, options = {}) {
   const { checkInstructionDrift: checkInstructionDrift2, instructionReportLines: instructionReportLines2 } = await Promise.resolve().then(() => (init_gate(), gate_exports));
-  const root3 = resolveProjectRoot(path201.resolve(targetDir || process.cwd()));
+  const root3 = resolveProjectRoot(path202.resolve(targetDir || process.cwd()));
   const report2 = checkInstructionDrift2(root3);
   if (options.json)
     console.log(JSON.stringify(report2, null, 2));
@@ -129500,8 +129665,8 @@ var design_check_exports = {};
 __export(design_check_exports, {
   runDesignCheck: () => runDesignCheck
 });
-import fs187 from "fs";
-import path202 from "path";
+import fs188 from "fs";
+import path203 from "path";
 function fail17(msg) {
   if (jsonMode)
     console.log(JSON.stringify({ error: msg }));
@@ -129512,19 +129677,19 @@ function fail17(msg) {
 function isScannable(name) {
   if (/\.(test|spec)\./.test(name))
     return false;
-  return SCAN_EXTENSIONS.includes(path202.extname(name));
+  return SCAN_EXTENSIONS.includes(path203.extname(name));
 }
 function collect2(target, out2) {
-  const stat3 = fs187.statSync(target);
+  const stat3 = fs188.statSync(target);
   if (stat3.isFile()) {
-    if (isScannable(path202.basename(target)))
+    if (isScannable(path203.basename(target)))
       out2.push(target);
     return;
   }
-  for (const entry3 of fs187.readdirSync(target, { withFileTypes: true })) {
+  for (const entry3 of fs188.readdirSync(target, { withFileTypes: true })) {
     if (entry3.isDirectory() && SKIP_DIRS4.has(entry3.name))
       continue;
-    collect2(path202.join(target, entry3.name), out2);
+    collect2(path203.join(target, entry3.name), out2);
   }
 }
 function resolveProfile(opt, cwd) {
@@ -129535,7 +129700,7 @@ function resolveProfile(opt, cwd) {
     return opt;
   }
   const specs = statePath(resolveState(cwd), "uiSpecs");
-  const found = fs187.existsSync(specs) ? readProfile(fs187.readFileSync(specs, "utf8")) : null;
+  const found = fs188.existsSync(specs) ? readProfile(fs188.readFileSync(specs, "utf8")) : null;
   if (found)
     return found;
   return fail17("No design profile is set. Pass --profile taste-v1|taste-v2, or ask the architect to fill the Design Profile in .ai/ui_specs.md.");
@@ -129546,16 +129711,16 @@ function runDesignCheck(paths, options) {
   const profile = resolveProfile(options.profile, cwd);
   const files = [];
   for (const p of paths && paths.length ? paths : ["src"]) {
-    const abs = path202.resolve(cwd, p);
-    if (!fs187.existsSync(abs))
+    const abs = path203.resolve(cwd, p);
+    if (!fs188.existsSync(abs))
       fail17(`Path not found: ${p}`);
     collect2(abs, files);
   }
   const findings = [];
   for (const abs of files) {
-    const file2 = path202.relative(cwd, abs).split(path202.sep).join("/");
-    const text7 = fs187.readFileSync(abs, "utf8");
-    for (const f of checkText(text7, path202.extname(abs), profile))
+    const file2 = path203.relative(cwd, abs).split(path203.sep).join("/");
+    const text7 = fs188.readFileSync(abs, "utf8");
+    for (const f of checkText(text7, path203.extname(abs), profile))
       findings.push({ file: file2, ...f });
   }
   const errors = findings.filter((f) => f.severity === "error").length;
@@ -129577,7 +129742,7 @@ var init_design_check = __esm({
     "use strict";
     init_state();
     init_design_rules();
-    SKIP_DIRS4 = /* @__PURE__ */ new Set(["node_modules", "dist", "build", ".next", path202.basename(resolveState().stateDir)]);
+    SKIP_DIRS4 = /* @__PURE__ */ new Set(["node_modules", "dist", "build", ".next", path203.basename(resolveState().stateDir)]);
     jsonMode = false;
   }
 });
@@ -129587,11 +129752,11 @@ var contract_exports = {};
 __export(contract_exports, {
   runContractDiff: () => runContractDiff
 });
-import path203 from "node:path";
+import path204 from "node:path";
 async function runContractDiff(targetDir, options = {}) {
-  const root3 = path203.resolve(targetDir || process.cwd());
+  const root3 = path204.resolve(targetDir || process.cwd());
   if (options.only && options.only !== "api" && options.only !== "ui") {
-    console.error(import_picocolors46.default.red("--only must be api or ui"));
+    console.error(import_picocolors47.default.red("--only must be api or ui"));
     process.exitCode = 1;
     return;
   }
@@ -129607,18 +129772,18 @@ async function runContractDiff(targetDir, options = {}) {
     console.log(JSON.stringify(report2, null, 2));
   } else {
     for (const line2 of driftReportLines(report2, settings2)) {
-      const color = /^(?:Served|In the API|Component Map)/.test(line2) ? import_picocolors46.default.yellow : /^No contract drift/.test(line2) ? import_picocolors46.default.green : (s) => s;
+      const color = /^(?:Served|In the API|Component Map)/.test(line2) ? import_picocolors47.default.yellow : /^No contract drift/.test(line2) ? import_picocolors47.default.green : (s) => s;
       console.log(color(line2));
     }
   }
   if (options.exitCode && report2.issues.length > 0)
     process.exitCode = 1;
 }
-var import_picocolors46;
+var import_picocolors47;
 var init_contract = __esm({
   "dist/commands/contract.js"() {
     "use strict";
-    import_picocolors46 = __toESM(require_picocolors(), 1);
+    import_picocolors47 = __toESM(require_picocolors(), 1);
     init_guards();
   }
 });
@@ -129628,12 +129793,12 @@ var evidence_exports = {};
 __export(evidence_exports, {
   runEvidence: () => runEvidence
 });
-import fs188 from "node:fs";
-import path204 from "node:path";
+import fs189 from "node:fs";
+import path205 from "node:path";
 async function runEvidence(ids2, options = {}) {
   const res = await buildEvidence({ dir: options.dir, ids: ids2, base: options.base });
   if (!res.ok) {
-    console.error(import_picocolors47.default.red(`\u2716 ${res.reason}`));
+    console.error(import_picocolors48.default.red(`\u2716 ${res.reason}`));
     process.exitCode = 1;
     return;
   }
@@ -129642,16 +129807,16 @@ async function runEvidence(ids2, options = {}) {
     console.log(text7);
     return;
   }
-  const file2 = path204.resolve(options.out);
-  fs188.writeFileSync(file2, `${text7}
+  const file2 = path205.resolve(options.out);
+  fs189.writeFileSync(file2, `${text7}
 `);
-  console.error(import_picocolors47.default.green(`\u2714 Wrote the evidence for ${res.pack.tasks.length} task(s) to ${file2}`));
+  console.error(import_picocolors48.default.green(`\u2714 Wrote the evidence for ${res.pack.tasks.length} task(s) to ${file2}`));
 }
-var import_picocolors47;
+var import_picocolors48;
 var init_evidence2 = __esm({
   "dist/commands/evidence.js"() {
     "use strict";
-    import_picocolors47 = __toESM(require_picocolors(), 1);
+    import_picocolors48 = __toESM(require_picocolors(), 1);
     init_app2();
   }
 });
@@ -129664,7 +129829,7 @@ __export(risk_exports, {
 async function runRisk(ids2, options = {}) {
   const res = await buildEvidence({ dir: options.dir, ids: ids2, base: options.base });
   if (!res.ok) {
-    console.error(import_picocolors48.default.red(`\u2716 ${res.reason}`));
+    console.error(import_picocolors49.default.red(`\u2716 ${res.reason}`));
     process.exitCode = 1;
     return;
   }
@@ -129683,11 +129848,11 @@ async function runRisk(ids2, options = {}) {
   }
   console.log(redactSecrets(renderRiskText(files, { all: options.all, limit: options.limit })));
 }
-var import_picocolors48;
+var import_picocolors49;
 var init_risk3 = __esm({
   "dist/commands/risk.js"() {
     "use strict";
-    import_picocolors48 = __toESM(require_picocolors(), 1);
+    import_picocolors49 = __toESM(require_picocolors(), 1);
     init_app2();
     init_state();
   }
@@ -129703,7 +129868,7 @@ function argsAfterOpen() {
   return argv.slice(argv.indexOf("open") + 1).join(" ");
 }
 function fail18(message) {
-  console.error(import_picocolors49.default.red(`
+  console.error(import_picocolors50.default.red(`
 \u2716 ${message}
 `));
   return null;
@@ -129738,16 +129903,16 @@ async function runCardOpen(options, deps = {}) {
     taskId: `card-${card.id}`,
     summary: `${itemText}: ${reason}`
   });
-  console.log(import_picocolors49.default.green(`
+  console.log(import_picocolors50.default.green(`
 \u2714 Decision card opened for critical item ${card.item}.
 `));
   return card;
 }
-var import_picocolors49, MAX_REASON2;
+var import_picocolors50, MAX_REASON2;
 var init_card = __esm({
   "dist/commands/card.js"() {
     "use strict";
-    import_picocolors49 = __toESM(require_picocolors(), 1);
+    import_picocolors50 = __toESM(require_picocolors(), 1);
     init_state();
     init_guards();
     init_app2();
@@ -129781,7 +129946,7 @@ function runTestTimings(targetDirArg, options = {}) {
     console.log(JSON.stringify({ ...file2, suites }, null, 2));
     return;
   }
-  console.log(import_picocolors50.default.bold(`Last full run: ${file2.at} on commit ${file2.commit}`));
+  console.log(import_picocolors51.default.bold(`Last full run: ${file2.at} on commit ${file2.commit}`));
   console.log(`Mode ${file2.mode}, ${file2.jobs} job(s), total ${file2.totalMs} ms, start-up about ${file2.startupMs} ms`);
   if (file2.serialTotalMs !== void 0) {
     console.log(`Last serial run: total ${file2.serialTotalMs} ms`);
@@ -129790,11 +129955,11 @@ function runTestTimings(targetDirArg, options = {}) {
   for (const s of suites)
     console.log(`  ${String(s.ms).padStart(7)} ms  ${s.name}${s.code ? " (failed)" : ""}`);
 }
-var import_picocolors50, DEFAULT_TOP;
+var import_picocolors51, DEFAULT_TOP;
 var init_test_timings2 = __esm({
   "dist/commands/test-timings.js"() {
     "use strict";
-    import_picocolors50 = __toESM(require_picocolors(), 1);
+    import_picocolors51 = __toESM(require_picocolors(), 1);
     init_state();
     init_gate();
     DEFAULT_TOP = 15;
@@ -129810,29 +129975,29 @@ async function runNotifyTest(targetDirArg) {
   const root3 = resolveProjectRoot(targetDirArg);
   const config2 = loadNotifyConfig(root3);
   if (!config2) {
-    console.log(import_picocolors51.default.yellow("\nNotifications are off. Add to .nativ/config.json:"));
-    console.log(import_picocolors51.default.white('  { "notify": { "webhook": "https://hooks.slack.com/services/..." } }'));
-    console.log(import_picocolors51.default.dim('  or "command": "notify-send nativ \\"$(jq -r .text)\\"", or set NATIV_NOTIFY_WEBHOOK / NATIV_NOTIFY_COMMAND.\n'));
+    console.log(import_picocolors52.default.yellow("\nNotifications are off. Add to .nativ/config.json:"));
+    console.log(import_picocolors52.default.white('  { "notify": { "webhook": "https://hooks.slack.com/services/..." } }'));
+    console.log(import_picocolors52.default.dim('  or "command": "notify-send nativ \\"$(jq -r .text)\\"", or set NATIV_NOTIFY_WEBHOOK / NATIV_NOTIFY_COMMAND.\n'));
     process.exitCode = 1;
     return;
   }
   const result2 = await notifyHuman(root3, { event: config2.events[0], taskId: "task-test", summary: "This is a test notification from `nativ notify test`", question: "Did it arrive?", options: ["Yes", "No"] }, { force: true });
   for (const e of result2.errors)
-    console.error(import_picocolors51.default.red(`\u2716 ${e}`));
+    console.error(import_picocolors52.default.red(`\u2716 ${e}`));
   if (result2.sent) {
     const via = [config2.webhook && "webhook", config2.command && "command"].filter(Boolean).join(" and ");
-    console.log(import_picocolors51.default.green(`
+    console.log(import_picocolors52.default.green(`
 \u2714 Test notification sent via ${via}. Events: ${config2.events.join(", ")}.
 `));
   } else {
     process.exitCode = 1;
   }
 }
-var import_picocolors51;
+var import_picocolors52;
 var init_notify2 = __esm({
   "dist/commands/notify.js"() {
     "use strict";
-    import_picocolors51 = __toESM(require_picocolors(), 1);
+    import_picocolors52 = __toESM(require_picocolors(), 1);
     init_root_resolver();
     init_notify();
   }
@@ -130301,13 +130466,13 @@ __export(finding_exports, {
   runFindingList: () => runFindingList,
   runVerdict: () => runVerdict
 });
-import path205 from "node:path";
+import path206 from "node:path";
 function fail19(message) {
-  console.error(import_picocolors52.default.red(`\u2716 ${message}`));
+  console.error(import_picocolors53.default.red(`\u2716 ${message}`));
   process.exitCode = 1;
 }
 function rootOf6(targetDirArg) {
-  return resolveMainRoot(path205.resolve(targetDirArg || process.cwd()));
+  return resolveMainRoot(path206.resolve(targetDirArg || process.cwd()));
 }
 function runFindingAdd(taskId, targetDirArg, options = {}) {
   const res = addFinding({ dir: targetDirArg, taskId, ...options });
@@ -130349,13 +130514,14 @@ function runVerdict(taskId, targetDirArg, options = {}) {
   if (!res.ok)
     return fail19(res.reason);
   const { high, medium, low } = res.data.findings;
-  console.log(`Verdict ${res.data.result} recorded for [${taskId}] (findings: ${high} high, ${medium} medium, ${low} low)`);
+  const counts = `${high} high, ${medium} medium, ${low} low`;
+  console.log(`Verdict ${res.data.result} recorded for [${taskId}] (findings: ${counts})`);
 }
-var import_picocolors52;
+var import_picocolors53;
 var init_finding2 = __esm({
   "dist/commands/finding.js"() {
     "use strict";
-    import_picocolors52 = __toESM(require_picocolors(), 1);
+    import_picocolors53 = __toESM(require_picocolors(), 1);
     init_root_resolver();
     init_event_log();
     init_app2();
@@ -130434,7 +130600,7 @@ async function runTaskShow(taskId, targetDirArg, options = {}) {
     return;
   }
   if (!found.ok) {
-    console.error(import_picocolors53.default.red(`
+    console.error(import_picocolors54.default.red(`
 \u2716 ${found.reason}
 `));
     process.exitCode = 1;
@@ -130450,8 +130616,8 @@ async function runTaskShow(taskId, targetDirArg, options = {}) {
     return;
   }
   const where = found.archived ? `${found.milestoneId}, archived` : found.milestoneId;
-  console.log(import_picocolors53.default.bold(import_picocolors53.default.cyan(`
-[${task.id}] ${task.title}`)) + import_picocolors53.default.dim(` (${where})`));
+  console.log(import_picocolors54.default.bold(import_picocolors54.default.cyan(`
+[${task.id}] ${task.title}`)) + import_picocolors54.default.dim(` (${where})`));
   console.log(`  Status: ${task.status} | Agent: ${task.assignedSubagent}`);
   console.log(`  Verify: \`${task.verificationCommand || "none"}\``);
   if (task.drop) {
@@ -130459,7 +130625,7 @@ async function runTaskShow(taskId, targetDirArg, options = {}) {
     console.log(`  Dropped: ${task.drop.reason}${by} | Change: ${task.drop.changeId}`);
   }
   for (const o of overrides) {
-    console.log(import_picocolors53.default.yellow(`  Override: ${o.action} at ${o.at} lifted ${o.lifted}; gate after: ${o.gateAfter}`));
+    console.log(import_picocolors54.default.yellow(`  Override: ${o.action} at ${o.at} lifted ${o.lifted}; gate after: ${o.gateAfter}`));
   }
   if (task.dependencies?.length)
     console.log(`  Depends on: ${task.dependencies.join(", ")}`);
@@ -130469,19 +130635,19 @@ async function runTaskShow(taskId, targetDirArg, options = {}) {
     console.log(`
 ${task.description}`);
   if (task.notes)
-    console.log(import_picocolors53.default.dim(`
+    console.log(import_picocolors54.default.dim(`
 Notes: ${task.notes}`));
   if (brief.worktree)
-    console.log(import_picocolors53.default.bold("\n  Worktree: ") + import_picocolors53.default.cyan(brief.worktree));
+    console.log(import_picocolors54.default.bold("\n  Worktree: ") + import_picocolors54.default.cyan(brief.worktree));
   for (const rule of brief.rules)
-    console.log(import_picocolors53.default.bold("  Rule: ") + rule);
+    console.log(import_picocolors54.default.bold("  Rule: ") + rule);
   console.log("");
 }
-var import_picocolors53;
+var import_picocolors54;
 var init_task_show = __esm({
   "dist/commands/task/task-show.js"() {
     "use strict";
-    import_picocolors53 = __toESM(require_picocolors(), 1);
+    import_picocolors54 = __toESM(require_picocolors(), 1);
     init_lock_manager();
     init_app2();
     init_app2();
@@ -130515,13 +130681,13 @@ async function runTaskAsk(taskId, question, targetDirArg) {
   const askedBy = process.env.NATIV_AGENT_ID?.trim() || "worker";
   const out2 = await askQuestion(targetDir, taskId, question, askedBy);
   if (!out2.ok) {
-    console.error(import_picocolors54.default.red(`
+    console.error(import_picocolors55.default.red(`
 \u2716 ${out2.reason}
 `));
     return null;
   }
   emitWaitEvent(targetDir, taskId, "question", "open", out2.value.id);
-  console.log(import_picocolors54.default.green(`
+  console.log(import_picocolors55.default.green(`
 \u2714 Question recorded on [${taskId}]; wait for the answer.
 `));
   return out2.value;
@@ -130530,7 +130696,7 @@ async function runTaskAnswer(taskId, answer, targetDirArg, options = {}) {
   const { targetDir } = getPlanPath(targetDirArg);
   const refusal2 = sourceRefusal(targetDir, options.source);
   if (refusal2) {
-    console.error(import_picocolors54.default.red(`
+    console.error(import_picocolors55.default.red(`
 \u2716 ${refusal2}
 `));
     return null;
@@ -130543,29 +130709,29 @@ async function runTaskAnswer(taskId, answer, targetDirArg, options = {}) {
     keyProvider: options.keyProvider ?? credentialStoreKey
   });
   if (!verdict2.ok) {
-    console.error(import_picocolors54.default.red(`
+    console.error(import_picocolors55.default.red(`
 \u2716 ${verdict2.reason}
 `));
     return null;
   }
   const out2 = await answerQuestion(targetDir, taskId, answer, options.source, "pm");
   if (!out2.ok) {
-    console.error(import_picocolors54.default.red(`
+    console.error(import_picocolors55.default.red(`
 \u2716 ${out2.reason}
 `));
     return null;
   }
   emitWaitEvent(targetDir, taskId, "question", "close", out2.value.id);
-  console.log(import_picocolors54.default.green(`
+  console.log(import_picocolors55.default.green(`
 \u2714 Answered the question on [${taskId}].
 `));
   return out2.value;
 }
-var import_picocolors54;
+var import_picocolors55;
 var init_task_ask = __esm({
   "dist/commands/task/task-ask.js"() {
     "use strict";
-    import_picocolors54 = __toESM(require_picocolors(), 1);
+    import_picocolors55 = __toESM(require_picocolors(), 1);
     init_plan();
     init_guards();
     init_state();
@@ -130581,15 +130747,15 @@ __export(escalation_exports, {
   runEscalationResolve: () => runEscalationResolve,
   runEscalationSettle: () => runEscalationSettle
 });
-import path206 from "node:path";
+import path207 from "node:path";
 function argsAfterSettle() {
   const argv = process.argv.slice(2);
   return argv.slice(argv.indexOf("settle") + 1).join(" ");
 }
 async function runEscalationSettle(escalationId, targetDirArg, options = {}) {
-  const root3 = resolveMainRoot(path206.resolve(targetDirArg || process.cwd()));
+  const root3 = resolveMainRoot(path207.resolve(targetDirArg || process.cwd()));
   const fail20 = (message) => {
-    console.error(import_picocolors55.default.red(`\u2716 ${message}`));
+    console.error(import_picocolors56.default.red(`\u2716 ${message}`));
     process.exitCode = 1;
   };
   if (options.to !== void 0 && options.to !== "architect")
@@ -130612,15 +130778,15 @@ async function runEscalationSettle(escalationId, targetDirArg, options = {}) {
   if (options.json)
     return console.log(JSON.stringify(result2, null, 2));
   const what = options.to ? `Passed ${escalationId} to the architect` : `Settled ${escalationId}`;
-  console.log(import_picocolors55.default.green(`
+  console.log(import_picocolors56.default.green(`
 \u2714 ${what}
 `));
 }
 async function runEscalationResolve(escalationId, targetDirArg, options = {}) {
-  const root3 = resolveMainRoot(path206.resolve(targetDirArg || process.cwd()));
+  const root3 = resolveMainRoot(path207.resolve(targetDirArg || process.cwd()));
   const result2 = resolveEscalation(root3, { escalationId, notes: options.notes, release: options.release });
   if (!result2.ok) {
-    console.error(import_picocolors55.default.red(`\u2716 ${result2.message}`));
+    console.error(import_picocolors56.default.red(`\u2716 ${result2.message}`));
     process.exitCode = 1;
     return;
   }
@@ -130629,15 +130795,15 @@ async function runEscalationResolve(escalationId, targetDirArg, options = {}) {
     return;
   }
   const extra = result2.released ? ` and released ${result2.escalation.taskId}` : "";
-  console.log(import_picocolors55.default.green(`
+  console.log(import_picocolors56.default.green(`
 \u2714 Resolved ${escalationId}${extra}`));
-  console.log(import_picocolors55.default.dim("  Recorded in the review digest; the owner can undo it.\n"));
+  console.log(import_picocolors56.default.dim("  Recorded in the review digest; the owner can undo it.\n"));
 }
-var import_picocolors55;
+var import_picocolors56;
 var init_escalation2 = __esm({
   "dist/commands/escalation.js"() {
     "use strict";
-    import_picocolors55 = __toESM(require_picocolors(), 1);
+    import_picocolors56 = __toESM(require_picocolors(), 1);
     init_root_resolver();
     init_governance();
     init_guards();
@@ -131153,6 +131319,7 @@ var init_registry3 = __esm({
       ...WORKTREE_RECORDS,
       ...DB_RECORDS,
       ...STUDIO_RECORDS,
+      ...DEV_RECORDS,
       ...TEST_RECORDS,
       ...TRIAGE_RECORDS,
       ...NOTIFY_RECORDS,

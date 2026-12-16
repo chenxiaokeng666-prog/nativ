@@ -77,5 +77,6 @@ export function runVerdict(taskId: string, targetDirArg?: string, options: { res
   const res = addVerdict({ dir: targetDirArg, taskId, result: options.result });
   if (!res.ok) return fail(res.reason);
   const { high, medium, low } = res.data.findings;
-  console.log(`Verdict ${res.data.result} recorded for [${taskId}] (findings: ${high} high, ${medium} medium, ${low} low)`);
+  const counts = `${high} high, ${medium} medium, ${low} low`;
+  console.log(`Verdict ${res.data.result} recorded for [${taskId}] (findings: ${counts})`);
 }

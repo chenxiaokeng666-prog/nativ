@@ -45,6 +45,7 @@ export const CORE_GROUPS: GroupSpec[] = [
   { name: 'eval', description: 'Human ratings that check how far the judge can be trusted' },
   { name: 'skills', description: 'Skills found for this project and which files they match' },
   { name: 'job', description: 'Background check jobs: run, status, wait and list' },
+  { name: 'dev', description: 'Contributors: link this clone into the nativ command and plugin' },
   { name: 'release', description: 'Plan the next version and changelog from completed tasks' },
 ];
 
@@ -452,6 +453,24 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
       { flags: '--clear', help: 'Remove the stop flag' },
     ],
     load: () => gatedLoad('stop', async () => (await import('../stop.js')).runStop as Fn, 0),
+  }),
+];
+
+export const DEV_RECORDS: CommandRecord[] = [
+  record({
+    id: 'dev.link', path: ['dev', 'link'], usage: 'link',
+    description: 'Run this clone as the nativ command, hooks and MCP server (run again after a plugin update)',
+    load: async () => (await import('../dev.js')).runDevLink as Fn,
+  }),
+  record({
+    id: 'dev.unlink', path: ['dev', 'unlink'], usage: 'unlink',
+    description: 'Go back to the published package and the plugin bundle',
+    load: async () => (await import('../dev.js')).runDevUnlink as Fn,
+  }),
+  record({
+    id: 'dev.status', path: ['dev', 'status'], usage: 'status',
+    description: 'Show whether the command, hooks and MCP server run this clone or the published build',
+    load: async () => (await import('../dev.js')).runDevStatus as Fn,
   }),
 ];
 

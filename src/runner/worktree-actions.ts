@@ -61,6 +61,25 @@ export function runGit(o: Out, cmd: string, cwd: string, json?: boolean): void {
   if (res.status !== 0) throw new Error(`Command failed: ${cmd}`);
 }
 
+/** Refuses an empty id, and an id missing from the plan when there is one. Fills o on refusal. */
+export function checkTaskId(o: Out, rootDir: string, taskId: string, json?: boolean): boolean {
+  const plan = loadPlan(rootDir);
+  const empty = !taskId || taskId.trim() === '';
+  const undeclared = !empty && plan !== null
+    && !plan.milestones.some((m) => m.tasks.some((t) => t.id === taskId));
+  if (!empty && !undeclared) return true;
+  const msg = empty
+    ? 'Task id is empty. Pass a task id declared in the plan.'
+    : `Task [${taskId}] is not declared in the master plan.`;
+  if (json) {
+    o.log(JSON.stringify({ success: false, error: msg }, null, 2));
+  } else {
+    o.err(pc.red(`\n✖ ${msg}\n`));
+  }
+  o.failed = true;
+  return false;
+}
+
 export interface WorktreeRemoveResult {
   success: boolean;
   taskId: string;
@@ -102,19 +121,7 @@ export async function worktreeCreate(
     return o.done(null);
   }
 
-  const plan = loadPlan(rootDir);
-  if (plan) {
-    let taskExists = false;
-    for (const m of plan.milestones) {
-      if (m.tasks.some((t) => t.id === taskId)) {
-        taskExists = true;
-        break;
-      }
-    }
-    if (!taskExists && !options.json) {
-      o.log(pc.yellow(`⚠ Warning: Task [${taskId}] is not declared in .ai/master_plan.json.`));
-    }
-  }
+  if (!checkTaskId(o, rootDir, taskId, options.json)) return o.done(null);
 
   const loc = resolveState(rootDir);
   const external = loc.mode === 'external';

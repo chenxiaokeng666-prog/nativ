@@ -18,6 +18,7 @@ const plan = {
   milestones: [{ id: 'm1', name: 'One', status: 'in_progress', tasks: [
     task('t1', { status: 'in_progress', claimedAt: '2000-01-01T00:00:00.000Z', claimedBy: 'a' }),
     task('t2'),
+    task('t3', { notes: 'Done when: (1) x' }),
   ] }],
 };
 fs.writeFileSync(path.join(dir, '.ai', 'master_plan.json'), JSON.stringify(plan));
@@ -45,6 +46,14 @@ assert.deepEqual(esc.affected, ['a', 'b']);
 assert.match(renderEscalate(esc).lines[0].text, /Escalated to the Architect/);
 const saved = JSON.parse(fs.readFileSync(path.join(dir, '.ai', 'master_plan.json'), 'utf8'));
 assert.equal(saved.milestones[0].tasks[1].status, 'blocked');
+assert.equal(saved.milestones[0].tasks[1].notes, `Escalated [${esc.escalationId}]: gap`);
+
+const keep = await escalateTask({ taskId: 't3', root: dir, details: 'gap' }, { contractsBase: dir });
+const kept = JSON.parse(fs.readFileSync(path.join(dir, '.ai', 'master_plan.json'), 'utf8'));
+assert.equal(
+  kept.milestones[0].tasks[2].notes,
+  `Escalated [${keep.escalationId}]: gap\nDone when: (1) x`,
+);
 
 const missing = await escalateTask({ taskId: 'nope', root: dir }, { contractsBase: dir });
 assert.equal(missing.code, 'not_found');
