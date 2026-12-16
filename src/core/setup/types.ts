@@ -1,12 +1,10 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { ROLE_TABLE } from '../../modules/state/index.js';
+import { ROLE_TABLE, resolveCliEntry } from '../../modules/state/index.js';
 import type { EnforcementMode } from '../enforcement.js';
 import type { GitVisibility } from './gitignore-block.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const MCP_SERVER_NAME = 'nativ';
 export const AGENT_FILES: readonly string[] = ROLE_TABLE
@@ -125,7 +123,7 @@ export function resolveCliInvocation(options: { command?: string; hasBinary?: (n
   }
   if ((options.hasBinary ?? defaultHasBinary)('nativ')) return { command: 'nativ', prefixArgs: [], portable: true };
   // Not installed globally: fall back to this very build, which only works on this machine.
-  const self = path.resolve(__dirname, '..', '..', '..', 'bin', 'cli.js').replace(/\\/g, '/');
+  const self = resolveCliEntry(import.meta.url).replace(/\\/g, '/');
   return { command: 'node', prefixArgs: [self], portable: false };
 }
 

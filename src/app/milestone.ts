@@ -106,7 +106,8 @@ export function renderArchive(out: ArchiveOutcome): Rendered {
   if (!out.ok) return { lines: [line(`✖ ${out.reason}`, true)], failed: true };
   if (out.timedOut) return { lines: [line(timeoutText(out.timedOut))], failed: false };
   const lines = out.archived.map((m) => line(`✔ Archived [${m.id}]: ${m.taskCount} tasks moved to ${m.file}`));
-  lines.push(line(`  Active milestone: ${out.activeMilestoneId}`));
+  const stillActive = !out.archived.some((m) => m.id === out.activeMilestoneId);
+  if (stillActive) lines.push(line(`  Active milestone: ${out.activeMilestoneId}`));
   out.warnings.forEach((w) => lines.push(line(`⚠ ${w}`)));
   return { lines, failed: false };
 }
