@@ -5,7 +5,7 @@ import { resolveProjectRoot, resolveState, worktreeDirFor } from '../modules/sta
 import { CircuitBreaker } from '../modules/contracts/index.js';
 import { mergeAgentWorktree, WorktreeMergeError } from '../core/worktree-merge.js';
 import { formatDriftGate, mergeDriftGate, type DriftGate, type DriftIssue } from '../modules/guards/index.js';
-import { Out, isGitRepo, loadPlan, type WorktreeOutcome } from './worktree-actions.js';
+import { Out, checkTaskId, isGitRepo, loadPlan, type WorktreeOutcome } from './worktree-actions.js';
 
 export interface WorktreeMergeOptions {
   force?: boolean;
@@ -50,6 +50,12 @@ export async function worktreeMerge(
     o.failed = true;
     return o.done(null);
   }
+
+  if (!taskId.trim()) {
+    checkTaskId(o, rootDir, taskId, options.json);
+    return o.done(null);
+  }
+  if (!options.force && !checkTaskId(o, rootDir, taskId, options.json)) return o.done(null);
 
   // ─── Safe Merge Gatekeeper ─────────────────────────────────────────────────
   let drift: DriftGate | null = null;
