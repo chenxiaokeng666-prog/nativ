@@ -156,8 +156,6 @@
 - remove-old hides provider files through .git/info/exclude and leaves .gitignore untouched
 - remove-old: always move to nativ's trash first, hand off to the OS trash after success; boundary import; tail sync copies a missing log
 
-## Unreleased
-
 ### Features
 
 - `nativ init` keeps a new project's state outside the repository by default, under the nativ home
@@ -549,8 +547,6 @@
 - Job-run full-suite checks keep isolation, diagnosis, code-shape and encoding checks
 - Release plan counts tasks by completion time or archive time, with no per-task git
 - A queued check job keeps its heartbeat while it waits for its turn
-
-## Unreleased
 
 ### Added
 

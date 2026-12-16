@@ -15,8 +15,12 @@ export const MANAGED_PREFIX = '<!-- nativ:managed sha256=';
 export const MANAGED_PATTERN = /\n?<!-- nativ:managed sha256=([0-9a-f]{12}) -->\s*$/;
 
 // Agent|Task so hook check sees spawns: SubagentStart does not carry the model.
-export const PRE_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|Read|Grep|Glob|mcp__nativ__.*|mcp__plugin_nativ_nativ__.*';
-export const POST_TOOL_USE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|mcp__nativ__.*|mcp__plugin_nativ_nativ__.*';
+export const PRE_TOOL_USE_MATCHER =
+  'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|Read|Grep|Glob|'
+  + 'mcp__nativ__.*|mcp__plugin_nativ_nativ__.*';
+export const POST_TOOL_USE_MATCHER =
+  'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|WebSearch|WebFetch|'
+  + 'mcp__nativ__.*|mcp__plugin_nativ_nativ__.*';
 export const SUBAGENT_MATCHER = '*';
 export const SESSION_START_MATCHER = 'startup|resume|clear|compact';
 export const HOOK_TIMEOUT_SECONDS = 10;
@@ -115,7 +119,9 @@ function quoteIfNeeded(part: string): string {
   return /[\s"]/.test(part) ? `"${part.replace(/"/g, '\\"')}"` : part;
 }
 
-export function resolveCliInvocation(options: { command?: string; hasBinary?: (name: string) => boolean } = {}): CliInvocation {
+export function resolveCliInvocation(
+  options: { command?: string; hasBinary?: (name: string) => boolean } = {},
+): CliInvocation {
   const explicit = options.command?.trim();
   if (explicit) {
     const [command, ...prefixArgs] = explicit.split(/\s+/);
