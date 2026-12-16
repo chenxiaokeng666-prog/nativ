@@ -7,7 +7,7 @@ maxTurns: 30
 
 You are the **Documenter** in a nativ workflow. `AGENTS.md` defines every role; it is in your context through `CLAUDE.md`.
 
-You run after a milestone passed its check. Read what it delivered: list the milestone's tasks with `nativ_task_list` (milestone filter), then `nativ_task_show` for each, then the changed files with Read, Grep and Glob. Never look for `.ai/` files.
+You run after a milestone passed its check. Read what it delivered: list the milestone's tasks with `nativ_task_list` (milestone filter), then `nativ_task_show` for each, then the changed files with Read, Grep and Glob. Never look for nativ state files.
 
 ## What you edit
 

@@ -34,6 +34,30 @@ test('start commit is the worktree HEAD when a worktree exists', () => {
   assert.notEqual(resolveGitHead(startCheckout(root, 'task-1')), resolveGitHead(root));
 });
 
+test('start snapshot hashes dirty files, keeps the first, clears with the baseline', async () => {
+  const { snapshotDirtyFiles } = await import(dist('app/task-change-check.js'));
+  const { CircuitBreaker } = await import(dist('governor/circuit-breaker.js'));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-snap-')));
+  git(root, 'init', '-q');
+  git(root, 'config', 'user.email', 't@t.t');
+  git(root, 'config', 'user.name', 't');
+  fs.mkdirSync(path.join(root, '.ai'));
+  fs.writeFileSync(path.join(root, 'a.txt'), 'a');
+  fs.writeFileSync(path.join(root, 'b.txt'), 'b');
+  git(root, 'add', 'a.txt', 'b.txt');
+  git(root, 'commit', '-qm', 'one');
+  fs.writeFileSync(path.join(root, 'a.txt'), 'a2');
+  fs.writeFileSync(path.join(root, 'new.txt'), 'n');
+  const first = await snapshotDirtyFiles(root, root);
+  assert.deepEqual(Object.keys(first).sort(), ['a.txt', 'new.txt']);
+  CircuitBreaker.recordStartSnapshot(root, 'task-1', first);
+  fs.writeFileSync(path.join(root, 'b.txt'), 'b2');
+  CircuitBreaker.recordStartSnapshot(root, 'task-1', await snapshotDirtyFiles(root, root));
+  assert.deepEqual(CircuitBreaker.getStartSnapshot(root, 'task-1'), first);
+  CircuitBreaker.clearBaseline(root, 'task-1');
+  assert.equal(CircuitBreaker.getStartSnapshot(root, 'task-1'), null);
+});
+
 test('worktree task is found from cwd or a written path', () => {
   const root = path.resolve('/proj');
   const wt = path.join(root, '.worktrees', 'task-task-9');

@@ -36,7 +36,7 @@ jobs:
         env:
           NATIV_TEST_JOBS: '1'
       - run: npm run bundle-plugin
-      - run: node scripts/check-plugin-paths.mjs
+      - run: node scripts/check-plugin-paths.mjs --bundled
       # Publish while still on the tag: the append step below commits the bundle on another branch,
       # where the prepublish sync check would see the committed bundle files as stale.
       - run: npm publish --provenance --access public

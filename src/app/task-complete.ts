@@ -9,7 +9,7 @@ import {
   claimConflict, droppedRefusal, resolveAgentId, isSettled, settleMilestone, planStore,
 } from '../modules/plan/index.js';
 import { CircuitBreaker } from '../modules/gate/index.js';
-import { closeEscalationsForTask } from '../modules/governance/index.js';
+import { closeEscalationsForTask, loadLedger, recordGateLeftovers } from '../modules/governance/index.js';
 import { MAX_TASK_CHANGE_BYTES, recordTaskComplete, taskChanges } from '../modules/insights/index.js';
 import type { TaskChangesFact } from '../modules/insights/index.js';
 import {
@@ -17,7 +17,7 @@ import {
   CompleteInput, CompleteInfo, CompleteResult,
 } from './task-shared.js';
 import { checkIntegrity, runGate } from './task-gate.js';
-import { checkTaskChange } from './task-change-check.js';
+import { checkTaskChange, checkTaskScope, snapshotDirtyFiles, gateOutput } from './task-change-check.js';
 
 /** Why completion must not write: the task changed under us while verification ran. */
 function changedDuringVerification(
@@ -113,8 +113,17 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
     if (noCheck) return noCheck;
     const unchanged = await checkTaskChange(targetDir, task, workDir);
     if (unchanged) return unchanged as CompleteResult;
+    const outside = await checkTaskScope(targetDir, task, workDir);
+    if (outside) return outside as CompleteResult;
   }
+  // A joined run keeps the earlier base: the job started before this call.
+  const beforeGate = loadLedger(targetDir)[taskId]?.gatePendingBase
+    ?? await snapshotDirtyFiles(targetDir, workDir);
   const gate = await runGate(input, task, targetDir, workDir);
+  const afterGate = await snapshotDirtyFiles(targetDir, workDir);
+  const stillRunning = 'stop' in gate && 'pending' in gate.stop && gate.stop.pending === true;
+  const pendingBase = stillRunning ? beforeGate : undefined;
+  recordGateLeftovers(targetDir, taskId, gateOutput(beforeGate, afterGate), pendingBase);
   if ('stop' in gate) return gate.stop;
   info.verification = gate.note;
 

@@ -7,6 +7,7 @@ import { execSync } from 'node:child_process';
 import { addVerdict, buildEvidence, renderEvidenceMarkdown } from '../dist/modules/app/index.js';
 import { runTaskStart, runTaskComplete } from '../dist/commands/task.js';
 import { appendEvent, readEvents } from '../dist/modules/insights/index.js';
+import { resolveState, statePath } from '../dist/modules/state/index.js';
 
 console.log('--- Evidence pack ---');
 
@@ -91,6 +92,11 @@ try {
       id: 'm1', name: 'One', status: 'in_progress',
       tasks: [task('t1', { targetFiles: ['src/b.ts'], acceptanceCriteria: ['b exports 2'] })],
     }]);
+    // Warn mode lets the out-of-scope edit complete so the pack can report it; written before
+    // start so the start snapshot keeps it out of the task's changes
+    const config = statePath(resolveState(dir), 'config');
+    fs.mkdirSync(path.dirname(config), { recursive: true });
+    fs.writeFileSync(config, JSON.stringify({ enforcement: 'warn' }));
     await quiet(() => runTaskStart('t1', dir));
     write(dir, 'src/b.ts', 'export const b = 2;\n');
     write(dir, 'src/a.ts', 'export const a = 3;\n');
@@ -101,6 +107,7 @@ try {
     assert.deepEqual(done.data.changes.files, ['src/a.ts', 'src/b.ts']);
     assert.equal(done.data.changes.scope, 'main');
 
+    fs.rmSync(config);
     sh(dir, 'git add -A && git commit -qm work');
     write(dir, 'later.txt', 'not this task\n');
     sh(dir, 'git add -A && git commit -qm later');

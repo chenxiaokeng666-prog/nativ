@@ -421,6 +421,16 @@
       ]
     },
     {
+      "name": "hook selftest",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        "--bin <path>",
+        "--cli <name>",
+        "--json"
+      ]
+    },
+    {
       "name": "hook status",
       "aliases": [],
       "arguments": [

@@ -2,8 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
+import { resolveCliEntry, resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
 import type { MasterPlanTask } from '../modules/state/index.js';
 import { resolveActiveProfileSettings } from '../modules/settings/index.js';
 import { resolveAgentId } from '../modules/plan/index.js';
@@ -208,7 +207,7 @@ export async function runGate(
 
 type Ran = { vResult: VerificationResult } | { stop: CompleteResult };
 
-const CLI_ENTRY = fileURLToPath(new URL('../../bin/cli.js', import.meta.url));
+const CLI_ENTRY = resolveCliEntry(import.meta.url);
 const POLL_MS = 1000;
 const WAIT_SLACK_MS = 120_000;
 

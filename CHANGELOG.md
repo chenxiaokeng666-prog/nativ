@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.5.0 - 2026-12-16
+
+### Features
+
+- `task complete` refuses when the task's own changes fall outside its `targetFiles` in `block` mode, and names the files. `warn` mode prints them and completes. The check covers tools without hooks, and it judges only what the task changed since it started. It ignores nativ's own state files and files a previous check run left behind.
+- `task start` records the files already changed when a task starts, so leftovers from earlier work do not count as this task's change. A task started before this release falls back to its start commit
+- `nativ hook selftest --cli <name>` runs each hook on a sample payload in that tool's format and reports whether it denied a protected write, allowed a target write and recorded an event. Covers Claude Code, Gemini CLI, Codex CLI, Antigravity, Cursor and OpenCode
+- `task add` warns when a check cannot catch the change: a TypeScript test file run with plain `node` and no loader, or a task that changes TypeScript while its check neither builds nor type-checks. Warnings only
+- CI runs the hook selftest against the bundled plugin and installs the plugin the way users do, and fails when the hook program is missing
+- The release guard: `scripts/check-plugin-paths.mjs --bundled` runs in `prepublishOnly` and the release workflow, so a release whose bundle lacks the hook program fails. A plain run still works on a source checkout
+
+### Fixes
+
+- The bundled plugin finds its own CLI for check jobs, the milestone archive and the hook selftest. Before, these paths pointed one folder above the plugin and failed with "Check job stopped without a result"
+- Completing a task in a repo with no commits no longer throws; staged and untracked files count as the change
+- The plugin bundle test checks only its own writes to `plugin/bin`, so it passes after `npm run bundle-plugin`
+
 ## 3.4.0 - 2026-12-16
 
 ### Features

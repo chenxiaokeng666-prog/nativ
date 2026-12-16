@@ -46,4 +46,14 @@ jobs:
         run: node scripts/sync-plugin.mjs --check
       - run: npm test
       - run: npm run bundle-plugin
-      - run: node scripts/check-plugin-paths.mjs
+      - run: node scripts/check-plugin-paths.mjs --bundled
+      - name: Install the plugin like a user and run the hook selftest
+        shell: bash
+        run: |
+          install_dir="$RUNNER_TEMP/installed-plugin"
+          rm -rf "$install_dir"
+          cp -R plugin "$install_dir"
+          node scripts/check-plugin-paths.mjs --plugin "$install_dir" --bundled
+          for cli in claude gemini codex antigravity cursor opencode; do
+            node "$install_dir/bin/nativ.mjs" hook selftest --cli "$cli" --bin "$install_dir/bin/nativ.mjs"
+          done

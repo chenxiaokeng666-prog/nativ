@@ -219,15 +219,31 @@ export class CircuitBreaker {
     });
   }
 
+  /** Keeps the first snapshot, like the baseline, so a restart cannot absorb earlier edits. */
+  static recordStartSnapshot(targetDir: string, taskId: string, files: Record<string, string>): void {
+    tryMutateLedger(targetDir, (ledger) => {
+      const entry = ledger[taskId] ?? newEntry();
+      if (entry.startSnapshot) return;
+      entry.startSnapshot = files;
+      ledger[taskId] = entry;
+    });
+  }
+
+  static getStartSnapshot(targetDir: string, taskId: string): Record<string, string> | null {
+    return loadLedger(targetDir)[taskId]?.startSnapshot ?? null;
+  }
+
   static getBaseline(targetDir: string, taskId: string): string | null {
     return loadLedger(targetDir)[taskId]?.baselineRef ?? null;
   }
 
   static clearBaseline(targetDir: string, taskId: string): void {
     tryMutateLedger(targetDir, (ledger) => {
-      if (!ledger[taskId]?.baselineRef) return;
-      delete ledger[taskId].baselineRef;
-      delete ledger[taskId].baselineRecordedAt;
+      const entry = ledger[taskId];
+      if (!entry) return;
+      delete entry.baselineRef;
+      delete entry.baselineRecordedAt;
+      delete entry.startSnapshot;
     });
   }
 

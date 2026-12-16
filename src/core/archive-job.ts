@@ -1,8 +1,7 @@
 // Runs the archive regression suite as a reusable background job and waits for its result.
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { digestOutput } from './verifier/output-digest.js';
-import { resolveGitHead, resolveState, statePath } from '../modules/state/index.js';
+import { resolveCliEntry, resolveGitHead, resolveState, statePath } from '../modules/state/index.js';
 import { submitJob } from './jobs/job-submit.js';
 import { startDetached } from './jobs/job-detach.js';
 import { pidAlive } from './jobs/job-lock.js';
@@ -10,7 +9,7 @@ import { readJob, effectiveStatus, jobLogPath, treeFingerprint } from './jobs/jo
 import type { VerifyTimeout } from './verify-timeout.js';
 import { ArchiveRefusal, type ArchiveDeps } from './milestone-archive.js';
 
-const CLI_ENTRY = fileURLToPath(new URL('../../bin/cli.js', import.meta.url));
+const CLI_ENTRY = resolveCliEntry(import.meta.url);
 const WAIT_SLACK_MS = 120_000;
 
 /** Same commit, same whole-tree change and same command reuse a passed job. */

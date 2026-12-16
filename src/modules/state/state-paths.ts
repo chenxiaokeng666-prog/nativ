@@ -125,6 +125,12 @@ export function withoutBookkeeping(root: string, files: string[]): string[] {
   });
 }
 
+/** Drops every nativ state path (contracts, settings, plan, records) from paths relative to root. */
+export function withoutStateFiles(root: string, files: string[]): string[] {
+  const loc = resolveState(root);
+  return files.filter((f) => isStatePath(loc, path.resolve(root, f)) === null);
+}
+
 // Worktree folder of a task; the same shape in both layouts.
 export function worktreeDirFor(loc: StateLocation, taskId: string): string {
   return path.join(loc.worktreesDir, `task-${taskId}`);
