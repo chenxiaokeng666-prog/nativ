@@ -21,6 +21,8 @@ export interface LedgerEntry {
   /** Commit recorded at `nativ task start`; the test-integrity guard diffs against it. */
   baselineRef?: string;
   baselineRecordedAt?: string;
+  /** Content hash of each file already differing from HEAD at task start (main checkout only). */
+  startSnapshot?: Record<string, string>;
 }
 
 export type TaskFailureLedger = Record<string, LedgerEntry>;

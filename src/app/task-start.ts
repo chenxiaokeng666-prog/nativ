@@ -6,6 +6,7 @@ import {
   type TargetOverlap,
 } from '../modules/plan/index.js';
 import { CircuitBreaker, withArchivedAsDone } from '../modules/gate/index.js';
+import { snapshotDirtyFiles } from './task-change-check.js';
 import { recordTaskStart } from '../modules/insights/index.js';
 import {
   PlanCheck, QueueOwnsLoop, QUEUE_REFUSAL, Refused, refused, findTask, editPlan, startCheckout,
@@ -81,6 +82,15 @@ export async function startTask(
   } catch {
     // Non-fatal
   }
+  await recordStartSnapshot(targetDir, taskId);
   emitTaskEvent(targetDir, taskId, 'start', agent);
   return { ok: true, taskId, agent, overlaps };
+}
+
+/** Main checkout only: a worktree starts clean, so it needs no snapshot. */
+async function recordStartSnapshot(targetDir: string, taskId: string): Promise<void> {
+  const checkout = startCheckout(targetDir, taskId);
+  if (checkout !== targetDir) return;
+  const files = await snapshotDirtyFiles(targetDir, checkout);
+  CircuitBreaker.recordStartSnapshot(targetDir, taskId, files);
 }

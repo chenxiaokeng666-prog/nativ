@@ -1,9 +1,12 @@
 // Refuses completion when none of the task's target files changed.
 import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import type { MasterPlanTask } from '../modules/state/index.js';
 import { taskChanges, GitChangesError } from '../modules/insights/index.js';
-import { refused } from './task-shared.js';
+import { refused, withoutBookkeeping } from './task-shared.js';
 import type { Refused } from './task-shared.js';
 
 const run = promisify(execFile);
@@ -40,6 +43,26 @@ async function changedPaths(root: string, taskId: string, workDir: string): Prom
   const tracked = await git(workDir, ['diff', '--name-only', '-z', 'HEAD', '--']);
   const others = await git(workDir, ['ls-files', '--others', '--exclude-standard', '-z']);
   return `${tracked}\0${others}`.split('\0').filter(Boolean).map(slash);
+}
+
+/** Content hash of a file, or 'deleted' when it is gone. */
+function hashFile(workDir: string, file: string): string {
+  try {
+    return crypto.createHash('sha1').update(fs.readFileSync(path.join(workDir, file))).digest('hex');
+  } catch {
+    return 'deleted';
+  }
+}
+
+/** Hashes every file that already differs from HEAD (dirty or untracked), minus nativ bookkeeping. */
+export async function snapshotDirtyFiles(root: string, workDir: string): Promise<Record<string, string>> {
+  if (!(await isGitRepo(workDir))) return {};
+  const tracked = await git(workDir, ['diff', '--name-only', '-z', 'HEAD', '--']);
+  const others = await git(workDir, ['ls-files', '--others', '--exclude-standard', '-z']);
+  const names = `${tracked}\0${others}`.split('\0').filter(Boolean).map(slash);
+  const files: Record<string, string> = {};
+  for (const file of withoutBookkeeping(root, names)) files[file] = hashFile(workDir, file);
+  return files;
 }
 
 export async function checkTaskChange(
