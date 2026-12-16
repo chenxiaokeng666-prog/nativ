@@ -56,6 +56,7 @@ export type AddResult =
 const BLOCKED_NOTE = 'Deleting those tests stays blocked until the proposal is approved.';
 
 export const FAST_PATH_MILESTONE_NAME = 'Fast-Path Tasks';
+const FIRST_MILESTONE_NAME = 'First milestone';
 
 /** Next `<prefix><n>` after the highest existing number, keeping that ID's zero-padding. */
 function nextNumberedId(ids: string[], prefix: string, defaultWidth: number): string {
@@ -176,11 +177,13 @@ export function pickMilestone(plan: MasterPlan, o: AddTaskOptions): Picked {
     plan.milestones.push(milestone);
     return { milestone, created: true };
   }
+  if (!plan.milestones.length) return pickMilestone(plan, { ...o, newMilestone: FIRST_MILESTONE_NAME });
   const active = plan.milestones.find((m) => m.id === plan.activeMilestoneId);
   const open = plan.milestones.find((m) => m.status !== 'completed');
   const milestone = active && active.status !== 'completed' ? active : open;
   if (!milestone) {
-    const how = 'Pass --milestone <id> to reopen one, or --fast-path';
+    const how = 'Pass --new-milestone <name> to start a new one (the usual way), '
+      + '--milestone <id> to reopen one, or --fast-path';
     return failAdd('NO_OPEN_MILESTONE', `Every milestone is completed. ${how}`);
   }
   return { milestone, created: false };

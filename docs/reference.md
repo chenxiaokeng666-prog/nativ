@@ -134,6 +134,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`test gen`](#nativ-test-gen) | Generate contract and database tests | You, Agent |
 | [`bench`](#nativ-bench) | Synthetic benchmarks | You, Agent |
 | [`mcp`](#nativ-mcp) | Run the MCP server over stdio | Claude Code |
+| [`dev link` / `unlink` / `status`](#nativ-dev) | Contributors, in a nativ clone: run this clone as the `nativ` command and plugin | `link` / `unlink`: PM only; `status`: You, Agent |
 | `hook check`, `context`, `event` / `inbox` | Hook entry points: PreToolUse, SessionStart, activity and owner inbox | Hook |
 
 [Back to contents](#contents)
@@ -1786,6 +1787,18 @@ npm install && npm run build
 npm test
 npm run sync-plugin      # after changing a template or the setup generator; a test fails if plugin/ is stale
 ```
+
+#### `nativ dev`
+
+Run from a clone of `@njeybe/nativ` (a folder whose `package.json` has that name and that has `bin/cli.js`). Anywhere else it refuses and changes nothing.
+
+```bash
+nativ dev link     # npm link, then point the active Claude plugin's bin/nativ.mjs at this clone
+nativ dev unlink   # restore the plugin bundle from nativ.mjs.release, npm unlink -g
+nativ dev status   # where the nativ command, the hooks and the MCP server run: clone, published or bundle
+```
+
+`link` keeps the plugin's original nativ program once, as a release copy beside it, and never overwrites that copy with the shim. A plugin update replaces the shim, so run `link` again. Only the project manager may run `link` and `unlink`, since they change the machine's global npm link and the Claude plugin. `status` is open to every role.
 
 A `v*` tag publishes from `.github/workflows/release.yml` with `npm publish --provenance`. The workflow uses npm trusted publishing (OIDC), so no npm token is stored in the repository.
 
