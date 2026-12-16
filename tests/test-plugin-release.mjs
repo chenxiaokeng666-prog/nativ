@@ -29,12 +29,18 @@ function order(text, needles, label) {
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-plugin-'));
 fs.cpSync(path.join(root, 'plugin'), tmp, { recursive: true });
 fs.rmSync(path.join(tmp, 'bin'), { recursive: true, force: true });
-const failed = run('scripts/check-plugin-paths.mjs', ['--plugin', tmp]);
-assert.notEqual(failed.status, 0, 'check fails without bin/nativ.mjs');
+const plain = run('scripts/check-plugin-paths.mjs', ['--plugin', tmp]);
+assert.equal(plain.status, 0, plain.stderr);
+const failed = run('scripts/check-plugin-paths.mjs', ['--plugin', tmp, '--bundled']);
+assert.notEqual(failed.status, 0, '--bundled check fails without bin/nativ.mjs');
 assert.ok(failed.stderr.includes('bin/nativ.mjs'), 'check names the missing path');
-const built = run('scripts/bundle-plugin.mjs', ['--out', tmp]);
-assert.equal(built.status, 0, built.stderr);
-const passed = run('scripts/check-plugin-paths.mjs', ['--plugin', tmp]);
+// Stand in for bundle-plugin, which needs a built dist/ that a clean checkout lacks
+fs.mkdirSync(path.join(tmp, 'bin'), { recursive: true });
+fs.writeFileSync(path.join(tmp, 'bin', 'nativ.mjs'), '// stub hook program\n');
+for (const dir of ['templates', 'data', 'packs']) {
+  fs.mkdirSync(path.join(tmp, dir), { recursive: true });
+}
+const passed = run('scripts/check-plugin-paths.mjs', ['--plugin', tmp, '--bundled']);
 assert.equal(passed.status, 0, passed.stderr);
 fs.rmSync(tmp, { recursive: true, force: true });
 
@@ -42,7 +48,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
 assert.equal(
   pkg.scripts.prepublishOnly,
   'npm run build && node scripts/sync-plugin.mjs --check && npm run bundle-plugin'
-    + ' && node scripts/check-plugin-paths.mjs',
+    + ' && node scripts/check-plugin-paths.mjs --bundled',
 );
 
 // ci.yml
@@ -50,7 +56,7 @@ order(ci, ['run: npm test', 'bundle-plugin', 'check-plugin-paths'], 'ci.yml');
 
 // release.yml: publish while still on the tag, before the append step commits the bundle elsewhere
 order(release, [
-  'npm test', 'bundle-plugin', 'check-plugin-paths', 'npm publish', 'plugin-release', 'git push',
+  'npm test', 'bundle-plugin', 'check-plugin-paths.mjs --bundled', 'npm publish', 'plugin-release', 'git push',
 ], 'release.yml');
 assert.match(release, /contents: write/, 'release job can push');
 assert.match(release, /id-token: write/, 'release job can use trusted publishing');
