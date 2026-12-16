@@ -133,7 +133,16 @@ export async function runLearnList(
   }
   console.log('');
   for (const item of items) for (const line of fullText(item)) console.log(`  ${line}`);
-  const waiting = items.filter((i) => i.status === 'proposed').length;
-  if (waiting) console.log(pc.yellow(`\n  ${waiting} waiting for review: nativ review`));
+  printWaiting(items);
   console.log('');
+}
+
+/** Unreviewed lessons wait for nativ review; held ones skip it, so only the owner can decide them. */
+function printWaiting(items: Learning[]): void {
+  const proposed = items.filter((i) => i.status === 'proposed');
+  const waiting = proposed.filter((i) => !i.review).length;
+  const held = proposed.filter((i) => i.review?.held).map((i) => `nativ learn approve ${i.id}`);
+  if (waiting || held.length) console.log('');
+  if (waiting) console.log(pc.yellow(`  ${waiting} waiting for review: nativ review`));
+  if (held.length) console.log(pc.yellow(`  ${held.length} held for you: ${held.join('; ')}`));
 }

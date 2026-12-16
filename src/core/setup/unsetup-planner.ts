@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { CODEX_CONFIG_FILE, removeCodexMcp } from './codex-mcp.js';
 import { HOOK_KIND_PATTERN, buildDesiredConfig, isObject } from './config-merger.js';
 import type { Json } from './config-merger.js';
 import { getTemplatesDir } from './setup-planner.js';
@@ -67,6 +68,19 @@ function planMcp(root: string, plan: UnsetupPlan): void {
   }
   const next = Object.keys(servers).length ? { ...json, mcpServers: servers } : rest;
   plan.actions.push({ path: '.mcp.json', kind: 'rewrite', detail, content: serialize(next) });
+}
+
+function planCodexMcp(root: string, plan: UnsetupPlan): void {
+  const text = read(root, CODEX_CONFIG_FILE);
+  if (text === null) return;
+  const edit = removeCodexMcp(text);
+  if (!edit.changed) return;
+  const detail = `remove the [mcp_servers.${MCP_SERVER_NAME}] table`;
+  if (edit.text.trim() === '') {
+    plan.actions.push({ path: CODEX_CONFIG_FILE, kind: 'delete', detail: `${detail}; nothing else is left` });
+    return;
+  }
+  plan.actions.push({ path: CODEX_CONFIG_FILE, kind: 'rewrite', detail, content: edit.text });
 }
 
 const isNativHook = (h: unknown): boolean => isObject(h) && typeof h.command === 'string'
@@ -148,6 +162,7 @@ export function planUnsetup(rootArg: string, templatesDir: string = getTemplates
   const history = readHistory(templatesDir);
   const plan: UnsetupPlan = { root, actions: [], kept: [] };
   planMcp(root, plan);
+  planCodexMcp(root, plan);
   planSettings(root, plan);
   for (const file of AGENT_FILES) {
     planTemplateFile(root, `.claude/agents/${file}`, history[`claude-agents/${file}`] ?? [], plan);

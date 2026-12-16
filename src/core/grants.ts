@@ -1,16 +1,24 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PM_ONLY_VERBS } from '../modules/state/index.js';
-import { readApiKey, saveApiKey } from './credential-store.js';
+import { PM_ONLY_VERBS, resolveStateHome } from '../modules/state/index.js';
+import { readApiKey, saveApiKey, type CredentialDeps } from './credential-store.js';
 
 // Signed single-use grants: the hook mints one for a PM-only verb, the command consumes it.
 export const GRANT_TTL_MS = 60_000;
 const KEY_PROVIDER_NAME = 'nativ-grant-key';
+const KEY_FILE_NAME = 'grant.key';
+const KEY_RE = /^[0-9a-f]{64}$/;
 export const REFUSAL = 'Only the PM may run this; propose it instead.';
 
 /** Returns the HMAC key, or null when none is available. Never log the value. */
 export type KeyProvider = () => string | null;
+
+/** The store calls and the nativ home, injectable so a test can simulate a missing store. */
+export interface GrantKeyDeps {
+  credentials?: CredentialDeps;
+  home?: string;
+}
 
 export interface Grant {
   nonce: string;
@@ -37,18 +45,47 @@ export interface MintRequest extends GrantRequest {
 
 export type ConsumeResult = { ok: true } | { ok: false; reason: string };
 
-/** Production key: kept in the OS credential store, created on first use. */
-export const credentialStoreKey: KeyProvider = () => {
+const newKey = (): string => randomBytes(32).toString('hex');
+
+// The key in the OS credential store, created on first use.
+function storeKey(credentials?: CredentialDeps): string | null {
   try {
-    const existing = readApiKey(KEY_PROVIDER_NAME);
+    const existing = readApiKey(KEY_PROVIDER_NAME, credentials);
     if (existing) return existing;
-    const fresh = randomBytes(32).toString('hex');
-    saveApiKey(KEY_PROVIDER_NAME, fresh);
+    const fresh = newKey();
+    saveApiKey(KEY_PROVIDER_NAME, fresh, credentials);
     return fresh;
   } catch {
-    return null; // no usable store: no grants, so nothing is approved
+    return null; // no usable store, as on WSL: the key file takes over
   }
-};
+}
+
+// Flag wx: when two processes race, one creates the file and the other reads its key.
+function createKeyFile(file: string): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  try {
+    fs.writeFileSync(file, newKey(), { mode: 0o600, flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+  }
+}
+
+// An empty or partly written file is no key: a signature made with it would prove nothing.
+function fileKey(home: string): string | null {
+  const file = path.join(home, KEY_FILE_NAME);
+  try {
+    if (!fs.existsSync(file)) createKeyFile(file);
+    const key = fs.readFileSync(file, 'utf8').trim();
+    return KEY_RE.test(key) ? key : null;
+  } catch {
+    return null; // an unusable nativ home: no grants, so nothing is approved
+  }
+}
+
+/** Production key: the OS credential store first, else grant.key in the nativ home. */
+export function credentialStoreKey(deps: GrantKeyDeps = {}): string | null {
+  return storeKey(deps.credentials) ?? fileKey(deps.home ?? resolveStateHome());
+}
 
 const hashArgs = (verb: string, args: string): string =>
   createHash('sha256').update(`${verb}\0${args}`).digest('hex');

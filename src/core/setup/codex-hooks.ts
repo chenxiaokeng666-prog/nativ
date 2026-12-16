@@ -49,3 +49,8 @@ export const CODEX_TRUST_NOTE =
   '.codex/hooks.json: Codex does not run these hooks until you trust them. ' +
   'Open Codex and run /hooks to review and trust them. ' +
   'Rewriting the hooks changes their hash, so trust is needed again after each change.';
+
+/** What to tell the owner after nativ's MCP server was written: Codex skips an untrusted project's config. */
+export const CODEX_MCP_TRUST_NOTE =
+  '.codex/config.toml: Codex loads this project\'s MCP servers only after you trust the project. ' +
+  'Open Codex in this folder and trust it when asked, or mark it trusted in ~/.codex/config.toml.';

@@ -17,7 +17,7 @@
           "description": "Ensure package manager and required dependencies install and build cleanly.",
           "assignedSubagent": "qa-agent",
           "dependencies": [],
-          "targetFiles": ["package.json"],
+          "targetFiles": [],
           "status": "pending",
           "verificationCommand": "{{VERIFICATION_COMMAND}}",
           "notes": ""
