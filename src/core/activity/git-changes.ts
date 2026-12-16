@@ -167,6 +167,21 @@ function untouchedSinceStart(root: string, taskId: string, files: ChangedFile[])
   return untouched;
 }
 
+/**
+ * Files still equal to what a gate run left: check output, not the agent's work. Any task's
+ * record counts, since one check can leave files while another task is being completed.
+ */
+export function gateLeftoverFiles(root: string, workDir: string, files: string[]): Set<string> {
+  const records = Object.values(loadLedger(root)).map((entry) => entry.gateLeftovers ?? {});
+  const pending = Object.values(loadLedger(root)).map((entry) => entry.gatePendingBase);
+  const same = files.filter((f) => {
+    const hash = hashWorkFile(workDir, f);
+    if (records.some((record) => record[f] === hash)) return true;
+    return pending.some((base) => base !== undefined && (base[f] ?? 'deleted') !== hash);
+  });
+  return new Set(same);
+}
+
 export async function taskChanges(
   root: string,
   taskId: string,

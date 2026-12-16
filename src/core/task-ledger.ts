@@ -23,6 +23,10 @@ export interface LedgerEntry {
   baselineRecordedAt?: string;
   /** Content hash of each file already differing from HEAD at task start (main checkout only). */
   startSnapshot?: Record<string, string>;
+  /** Hash of each file the last gate run left dirty; that output is not the agent's write. */
+  gateLeftovers?: Record<string, string>;
+  /** Dirty files before a gate run that is still going; a change since then may be its output. */
+  gatePendingBase?: Record<string, string>;
 }
 
 export type TaskFailureLedger = Record<string, LedgerEntry>;
@@ -61,6 +65,23 @@ export function recordLedgerSuccess(targetDir: string, taskId: string): void {
   try {
     mutateLedger(targetDir, (ledger) => {
       if (ledger[taskId]) ledger[taskId].consecutiveFailures = 0;
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
+/** Adds the files a gate run left behind to the task's record; a ledger write error must not fail the task. */
+export function recordGateLeftovers(
+  targetDir: string, taskId: string, files: Record<string, string>,
+  pendingBase?: Record<string, string>,
+): void {
+  try {
+    mutateLedger(targetDir, (ledger) => {
+      const entry = ledger[taskId] ?? { consecutiveFailures: 0, lastFailureTime: '', patchCount: 0 };
+      entry.gateLeftovers = { ...entry.gateLeftovers, ...files };
+      entry.gatePendingBase = pendingBase;
+      ledger[taskId] = entry;
     });
   } catch {
     // Non-fatal

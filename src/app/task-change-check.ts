@@ -4,7 +4,8 @@ import { promisify } from 'node:util';
 import type { MasterPlanTask } from '../modules/state/index.js';
 import { taskChanges, GitChangesError } from '../modules/insights/index.js';
 import { loadEnforcementMode } from '../core/enforcement.js';
-import { hashWorkFile } from '../core/activity/git-changes.js';
+import { hashWorkFile, gateLeftoverFiles } from '../core/activity/git-changes.js';
+import { withoutStateFiles } from '../modules/state/index.js';
 import { refused, withoutBookkeeping } from './task-shared.js';
 import type { Refused } from './task-shared.js';
 
@@ -55,6 +56,17 @@ export async function snapshotDirtyFiles(root: string, workDir: string): Promise
   return files;
 }
 
+/** Files a gate run wrote or changed: dirty after it, and new or different from before it. */
+export function gateOutput(
+  before: Record<string, string>, after: Record<string, string>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [file, hash] of Object.entries(after)) {
+    if (before[file] !== hash) out[file] = hash;
+  }
+  return out;
+}
+
 export async function checkTaskChange(
   root: string, task: MasterPlanTask, workDir: string,
 ): Promise<Refused | null> {
@@ -75,8 +87,9 @@ export async function checkTaskScope(
   const targets = task.targetFiles ?? [];
   if (targets.length === 0) return null;
   if (!(await isGitRepo(workDir))) return null;
-  const changed = withoutBookkeeping(root, await changedPaths(root, task.id, workDir));
-  const outside = changed.filter((file) => !targets.some((t) => matches(file, t))).sort();
+  const changed = withoutStateFiles(root, await changedPaths(root, task.id, workDir));
+  const leftovers = gateLeftoverFiles(root, workDir, changed);
+  const outside = changed.filter((file) => !leftovers.has(file)).filter((file) => !targets.some((t) => matches(file, t))).sort();
   if (outside.length === 0) return null;
   const list = outside.join(', ');
   if (loadEnforcementMode(root) !== 'block') {
