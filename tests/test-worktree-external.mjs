@@ -25,6 +25,16 @@ try {
   const loc = resolveState(proj.repo);
   assert.equal(loc.mode, 'external');
 
+  // Worktree create needs the ids in the plan; t1 owns a.js so the guard has a task to protect.
+  const plan = {
+    milestones: [{ tasks: [
+      { id: 't1', status: 'in_progress', targetFiles: ['a.js'] },
+      { id: 't2', status: 'pending', targetFiles: ['b.js'] },
+    ] }],
+  };
+  fs.mkdirSync(path.dirname(statePath(loc, 'plan')), { recursive: true });
+  fs.writeFileSync(statePath(loc, 'plan'), JSON.stringify(plan));
+
   const created = await worktreeCreate('t1', proj.repo, { json: true });
   assert.ok(created.result?.success, 'worktree create succeeds');
   const wt = created.result.worktreeDir;
@@ -45,10 +55,6 @@ try {
   assert.equal(worktreeTaskFromPath(path.join(wt, 'src', 'a.js'), proj.repo), 't1');
   assert.equal(worktreeTaskFromPath(path.join(proj.repo, 'a.js'), proj.repo), null);
 
-  // Plan with t1 owning a.js, so the guard has a task to protect.
-  const plan = { milestones: [{ tasks: [{ id: 't1', status: 'in_progress', targetFiles: ['a.js'] }] }] };
-  fs.mkdirSync(path.dirname(statePath(loc, 'plan')), { recursive: true });
-  fs.writeFileSync(statePath(loc, 'plan'), JSON.stringify(plan));
   const escape = checkWrite({ cwd: wt, filePath: path.join(proj.repo, 'a.js'), mode: 'block' });
   assert.equal(escape.decision, 'deny', 'write into the main checkout is blocked');
   assert.equal(escape.rule, 'worktree_escape');
