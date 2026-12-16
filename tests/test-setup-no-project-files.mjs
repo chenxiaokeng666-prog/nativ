@@ -1,7 +1,9 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { applySetup, planSetup } from '../dist/core/setup/setup-planner.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-noproj-'));
@@ -48,5 +50,28 @@ for (const rel of ['.mcp.json', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md
   assert.ok(has(legacy, rel), `${rel} written with projectFiles`);
 }
 assert.equal(planSetup(legacy, { ...opts, projectFiles: true }).warnings.some((w) => /\/plugin install/.test(w)), false);
+
+// An unmanaged git repo: settings go to the notes folder, git is kept quiet through the exclude file.
+const repo = tmp();
+assert.equal(spawnSync('git', ['init', '-q'], { cwd: repo }).status, 0);
+applySetup(repo, { ...opts, clis: ['codex'] });
+assert.equal(has(repo, '.gitignore'), false, 'no nativ block in .gitignore');
+assert.equal(has(repo, '.nativ'), false, 'no .nativ/ in an unmanaged repo');
+const exclude = fs.readFileSync(path.join(repo, '.git', 'info', 'exclude'), 'utf8');
+assert.ok(exclude.includes('/.codex/hooks.json'), 'exclude lists the generated file');
+assert.equal(planSetup(repo, { ...opts, clis: ['codex'] }).writes.size, 0, 'replan plans nothing');
+
+// A folder with .ai/ keeps the old in-tree setup.
+const ai = tmp();
+fs.mkdirSync(path.join(ai, '.ai'));
+applySetup(ai, { ...opts, clis: ['codex'] });
+assert.ok(has(ai, '.nativ/config.json'), 'legacy keeps .nativ/config.json');
+assert.ok(fs.readFileSync(path.join(ai, '.gitignore'), 'utf8').includes('nativ'), 'legacy keeps the block');
+
+// No git: no ignore block and no .git folder.
+const bare = tmp();
+applySetup(bare, { ...opts, clis: ['codex'] });
+assert.equal(has(bare, '.gitignore'), false);
+assert.equal(has(bare, '.git'), false);
 
 console.log('setup no project files: ok');

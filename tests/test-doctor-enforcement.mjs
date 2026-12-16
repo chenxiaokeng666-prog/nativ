@@ -10,6 +10,7 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-enf-home-'));
 
 function project(config) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-enf-'));
+  fs.mkdirSync(path.join(dir, '.ai'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.nativ'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.nativ', 'config.json'), JSON.stringify(config), 'utf8');
   return dir;

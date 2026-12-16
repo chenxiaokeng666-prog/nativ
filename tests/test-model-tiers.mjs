@@ -32,6 +32,7 @@ for (const id of ['claude-haiku-4-5', 'claude-sonnet-4-5', 'claude-opus-4-1', 'c
 assert.equal(resolveModelEfforts('gpt-6-luna'), null);
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-eff-'));
+fs.mkdirSync(path.join(root, '.ai'));
 fs.mkdirSync(path.join(root, '.nativ'));
 fs.writeFileSync(
   path.join(root, '.nativ', 'model-prices.json'),

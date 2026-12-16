@@ -1,5 +1,6 @@
 // Setup for Codex registers nativ's MCP server in .codex/config.toml and unsetup removes it;
 // other content stays as it was.
+import './helpers/test-home.mjs';
 import './helpers/block-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -38,7 +39,8 @@ function gitRepo(files = {}) {
 const read = (root, rel = FILE) => fs.readFileSync(path.join(root, rel), 'utf8');
 const change = (result) => result.changes.find((c) => c.path === FILE);
 const removal = (plan) => plan.actions.find((a) => a.path === FILE);
-const ignored = (root) => read(root, '.gitignore').split('\n').includes(`/${FILE}`);
+const excludeText = (root) => fs.readFileSync(path.join(root, '.git', 'info', 'exclude'), 'utf8');
+const ignored = (root) => excludeText(root).split('\n').includes(`/${FILE}`);
 
 // Codex neither named nor set up: no config is written.
 const none = gitRepo();
@@ -58,7 +60,9 @@ console.log('✔ creates .codex/config.toml with the nativ table');
 // Planning again: unchanged, nothing to write and no trust note.
 const again = planSetup(root, opts);
 assert.equal(change(again).action, 'unchanged');
-assert.equal(again.writes.size, 0, 'no write, .gitignore included');
+assert.equal(again.writes.size, 0, 'no write, exclude file included');
+assert.equal(fs.existsSync(path.join(root, '.gitignore')), false, 'no .gitignore block');
+assert.equal(fs.existsSync(path.join(root, '.nativ')), false, 'no .nativ/ in the tree');
 assert.equal(again.warnings.includes(CODEX_MCP_TRUST_NOTE), false);
 console.log('✔ planning again reports it unchanged');
 

@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -5,6 +6,7 @@ import path from 'node:path';
 import { checkAccess } from '../dist/providers/access.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-access-'));
+fs.mkdirSync(path.join(root, '.ai'));
 let t = 1_000_000;
 const base = { now: () => t, env: {}, keySource: () => null, hasBinary: () => true };
 const run = (stdout, code = 0) => ({ code, stdout, stderr: '', timedOut: false });

@@ -1,8 +1,10 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
 import { applySetup, type SetupOptions, type SetupResult } from '../core/setup-assets.js';
 import { setupResultLines } from '../tools/init.js';
 import type { EnforcementMode } from '../core/enforcement.js';
+import { adoptStraySettings, resolveState, LEGACY_DIRS } from '../modules/state/index.js';
 import { offerUserDenyMirror, type InitCommandOptions } from './init.js';
 
 export interface SetupCommandOptions
@@ -20,6 +22,37 @@ export interface SetupCommandOptions
 }
 
 const MODES: EnforcementMode[] = ['warn', 'block'];
+
+interface StrayReport {
+  from: string;
+  to: string;
+  moved: string[];
+  kept: string[];
+  dryRun: boolean;
+}
+
+// Older versions left .nativ/ in repos nativ does not manage; it moves by name, nothing is read.
+function moveStraySettings(targetDir: string, dryRun?: boolean): StrayReport | null {
+  const loc = resolveState(targetDir);
+  if (loc.mode === 'legacy') return null;
+  const from = path.join(loc.projectRoot, LEGACY_DIRS.settings);
+  if (!fs.existsSync(from) || !fs.lstatSync(from).isDirectory()) return null;
+  const report = { from, to: loc.settingsDir, dryRun: Boolean(dryRun) };
+  if (dryRun) return { ...report, moved: fs.readdirSync(from), kept: [] };
+  const { moved = [], kept = [] } = adoptStraySettings(loc.projectRoot, loc.settingsDir);
+  return { ...report, moved, kept };
+}
+
+function printStray(report: StrayReport): void {
+  const verb = report.dryRun ? 'Would move' : 'Moved';
+  if (report.moved.length) {
+    console.log(pc.green(`✔ ${verb} from ${report.from} to ${report.to}: ${report.moved.join(', ')}`));
+  }
+  if (report.kept.length) {
+    const names = report.kept.join(', ');
+    console.log(pc.yellow(`! Still in ${report.from}: ${names} (name taken, or the move failed). Merge by hand.`));
+  }
+}
 
 export function printSetupResult(result: SetupResult): void {
   for (const line of setupResultLines(result)) console.log(line);
@@ -49,15 +82,17 @@ export async function runSetup(targetDirArg?: string, options: SetupCommandOptio
     dryRun: options.dryRun,
     projectFiles: options.projectFiles,
   };
+  const stray = moveStraySettings(targetDir, options.dryRun);
   const result = applySetup(targetDir, setupOptions);
 
   if (options.json) {
-    console.log(JSON.stringify({ ok: true, root: result.root, dryRun: result.dryRun, cli: result.invocation, changes: result.changes, warnings: result.warnings }, null, 2));
+    console.log(JSON.stringify({ ok: true, root: result.root, dryRun: result.dryRun, cli: result.invocation, changes: result.changes, warnings: result.warnings, stray }, null, 2));
     return result;
   }
   if (options.quiet) return result;
 
   console.log(pc.bold(pc.cyan(`\nnativ setup${result.dryRun ? ' (dry run)' : ''}`)) + pc.dim(`  ${result.root}`));
+  if (stray) printStray(stray);
   printSetupResult(result);
   const changed = result.changes.filter((c) => c.action === 'created' || c.action === 'updated').length;
   console.log(

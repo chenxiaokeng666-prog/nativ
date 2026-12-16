@@ -11,6 +11,7 @@ console.log('--- Starting Adaptive Ceremony Profiles Tests ---');
 
 function createTempProject() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-profile-test-'));
+  fs.mkdirSync(path.join(dir, '.ai'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.nativ'), { recursive: true });
   return dir;
 }

@@ -32,5 +32,37 @@ q.cleanup();
 fs.mkdirSync(path.join(p.repo, 'sub', '.ai'));
 assert.equal(resolveProjectRoot(path.join(p.repo, 'sub')), path.join(p.repo, 'sub'));
 
+// Submodule and separate git folder: the top of their own working folder, not null.
+const { resolveGitMainRoot } = await import('../src/core/root-resolver.ts');
+const idents = ['-c', 'user.name=t', '-c', 'user.email=t@t'];
+const subSrc = path.join(p.tmp, 'sub-src');
+fs.mkdirSync(subSrc);
+git(subSrc, 'init', '-q');
+git(subSrc, ...idents, 'commit', '--allow-empty', '-qm', 'x');
+git(p.repo, '-c', 'protocol.file.allow=always', ...idents, 'submodule', 'add', '-q', subSrc, 'mod');
+const mod = path.join(p.repo, 'mod');
+assert.ok(fs.lstatSync(path.join(mod, '.git')).isFile());
+fs.mkdirSync(path.join(mod, 'deep'));
+const realOf = (d) => fs.realpathSync(d);
+assert.equal(realOf(resolveGitMainRoot(mod)), realOf(mod));
+assert.equal(realOf(resolveGitMainRoot(path.join(mod, 'deep'))), realOf(mod));
+
+const sep = path.join(p.tmp, 'sep-work');
+fs.mkdirSync(sep);
+git(sep, 'init', '-q', '--separate-git-dir', path.join(p.tmp, 'sep-git'));
+fs.mkdirSync(path.join(sep, 'd'));
+assert.equal(realOf(resolveGitMainRoot(sep)), realOf(sep));
+assert.equal(realOf(resolveGitMainRoot(path.join(sep, 'd'))), realOf(sep));
+
+// Plain repo, subfolder and linked worktree resolve to the main checkout; inside .git as before.
+same(resolveGitMainRoot(p.repo));
+same(resolveGitMainRoot(path.join(p.repo, 'sub')));
+same(resolveGitMainRoot(wtInTree));
+same(resolveGitMainRoot(path.join(p.repo, '.git')));
+assert.equal(resolveGitMainRoot(path.join(p.tmp, 'sub-nonexistent-parent')), null);
+const plain = path.join(p.tmp, 'not-git');
+fs.mkdirSync(plain);
+assert.equal(resolveGitMainRoot(plain), null);
+
 p.cleanup();
 console.log('root external ok');

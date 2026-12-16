@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -10,6 +11,7 @@ const { resolveTaskWorktree, chooseCompleteDir } = await import(
 );
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-mcp-wt-'));
+fs.mkdirSync(path.join(root, '.ai'));
 const wt = path.join(root, '.worktrees', 'task-task-1');
 fs.mkdirSync(wt, { recursive: true });
 fs.mkdirSync(path.join(root, '.worktrees', 'task-task-2'), { recursive: true });

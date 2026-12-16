@@ -106,6 +106,7 @@ function payloadCwd(payload: any): string {
 
 function hasState(main: string): boolean {
   const loc = resolveState(main);
+  if (loc.mode === 'unmanaged') return false;
   return [loc.stateDir, loc.settingsDir].some((dir) => fs.existsSync(dir));
 }
 
@@ -130,23 +131,40 @@ async function record(targetDir?: string, cli?: string): Promise<void> {
   await withTranscript(event, payload);
   const cwd = payloadCwd(payload) ? payloadCwd(payload) : process.cwd();
   const main = resolveMainRoot(targetDir ?? cwd);
-  // No state of either kind: record nothing and create nothing.
+  // Not a managed project: record nothing and create nothing.
   if (!hasState(main)) return;
   claimOnStart(main, event, dialect, payload);
   if (cursor && cli !== 'cursor') return;
   // An event too large to append still gets its transcript line.
   if (appendEvent(main, event)) pruneDaily(main);
   captureToolEvent(main, event);
-  if (isProposalEvent(event)) startAutoReview(main);
+  if (isProposalEvent(event, shellCommand(payload))) startAutoReview(main);
 }
 
 const PROPOSAL_VERBS = ['learn propose', 'plan propose', 'task escalate'];
 const PROPOSAL_TOOL = /(?:^|_)(learn_propose|plan_propose|task_escalate)$/;
 
-/** A proposal an agent just filed, of a kind another agent reviews: a lesson, a plan change or an escalation. */
-export function isProposalEvent(event: ActivityEvent): boolean {
+const SEGMENT_SPLIT = /&&|\|\||;|\|/;
+const PROPOSAL_SEGMENT = new RegExp(
+  '^(?:[A-Za-z_]\\w*=\\S*\\s+)*(?:nativ|node\\s+\\S*cli\\.js)\\s+' +
+    '(learn propose|plan propose|task escalate)\\b',
+);
+
+function shellCommand(payload: any): string {
+  const command = payload?.tool_input?.command;
+  return typeof command === 'string' ? command : '';
+}
+
+function chainFilesProposal(command: string): boolean {
+  return command.split(SEGMENT_SPLIT).some((part) => PROPOSAL_SEGMENT.test(part.trim()));
+}
+
+// A proposal another agent reviews: lesson, plan change or escalation, also when chained.
+export function isProposalEvent(event: ActivityEvent, command = ''): boolean {
   if (event.kind !== 'tool' || !event.data.ok) return false;
-  return PROPOSAL_VERBS.includes(event.data.nativ ?? '') || PROPOSAL_TOOL.test(event.data.name);
+  if (PROPOSAL_VERBS.includes(event.data.nativ ?? '')) return true;
+  if (PROPOSAL_TOOL.test(event.data.name)) return true;
+  return chainFilesProposal(command);
 }
 
 /**

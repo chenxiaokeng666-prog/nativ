@@ -8,6 +8,7 @@ import { runGate } from '../src/app/task-gate.js';
 console.log('--- CLI gate attempt events ---');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'timing-cli-'));
+fs.mkdirSync(path.join(root, '.ai'), { recursive: true });
 fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
 const task = { id: 't1', verificationCommand: 'node -e "process.exit(0)"' };
 const gate = await runGate({ root, taskId: 't1' }, task, root);

@@ -1,5 +1,6 @@
 // Cursor hooks: payload detection and normalisation, hook check answers and exit codes, activity events
 // under both install paths, and the .cursor/hooks.json writer.
+import './helpers/test-home.mjs';
 import './helpers/block-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

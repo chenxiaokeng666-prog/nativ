@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,7 @@ const dist = (p) => import(new URL(`file:///${path.join(repoRoot, 'dist', p).rep
 
 const { postMessage, pendingMessages, listMessages } = await dist('core/inbox.js');
 const { inboxAgentKey, takeInboxMessages } = await dist('mcp/tools.js');
+const { resolveState, statePath } = await dist('modules/state/state-paths.js');
 const { createMcpServer } = await dist('mcp/server.js');
 
 console.log('--- Inbox fallback ---');
@@ -55,7 +57,7 @@ try {
   assert.equal(listMessages(root, 's:S2/a:x y').length, 1, 'colliding names stay apart');
   assert.equal(listMessages(root, 's:S2/a:x_y')[0].text, 'two');
 
-  const inboxDir = path.join(root, '.nativ', 'inbox');
+  const inboxDir = statePath(resolveState(root), 'inboxDir');
   const plain = JSON.stringify([{ id: 'x', at: 'a', from: 'owner', text: 'old', deliveredAt: null }]);
   fs.writeFileSync(path.join(inboxDir, 'agent-old.json'), plain);
   fs.writeFileSync(path.join(inboxDir, 's_S9_a_old.json'), plain);

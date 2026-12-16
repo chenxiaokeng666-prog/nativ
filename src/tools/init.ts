@@ -3,7 +3,8 @@ import path from 'node:path';
 import { resolveAssetDir } from '../modules/state/index.js';
 import pc from 'picocolors';
 import {
-  detectProject, buildContextContent, bootstrapState, resolveState, LEGACY_DIRS,
+  detectProject, buildContextContent, bootstrapState, resolveState, LEGACY_DIRS, adoptNotes,
+  resolveStateHome,
 } from '../modules/state/index.js';
 import type { BootstrapResult } from '../modules/state/index.js';
 import {
@@ -126,6 +127,14 @@ function reportStraySettings(say: Say, boot: BootstrapResult, settingsDir: strin
   }
 }
 
+function reportNotes(say: Say, moved: string[], kept: string[], where: string): void {
+  if (moved.length) say(pc.green(`✔ Moved your earlier notes into ${where}: ${moved.join(', ')}`));
+  if (kept.length) {
+    const reason = `already in ${where}, or the move failed`;
+    say(pc.yellow(`! Still in the notes folder: ${kept.join(', ')} (${reason}). Merge them by hand.`));
+  }
+}
+
 interface LiteSeed {
   templatesDir: string;
   targetDir: string;
@@ -192,9 +201,18 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
       return { errors: [pc.red(`✖ ${(err as Error).message} ${hint}`)], lines, failed: true };
     }
   }
+  // Legacy layout: .ai/ must exist first, or the folder resolves to the notes folder.
+  const legacyDir = path.join(targetDir, LEGACY_DIRS.state);
+  if (options.legacyState) fs.mkdirSync(legacyDir, { recursive: true });
   const loc = resolveState(targetDir);
   const where = loc.stateDir;
   say(pc.dim(`State directory: ${where}`));
+  if (boot) reportNotes(say, boot.notesMoved ?? [], boot.notesKept ?? [], where);
+  if (options.legacyState) {
+    const legacyLocal = path.join(targetDir, LEGACY_DIRS.settings);
+    const notes = adoptNotes(targetDir, resolveStateHome(), legacyDir, legacyLocal);
+    reportNotes(say, notes.moved, notes.kept, where);
+  }
   if (boot) reportStraySettings(say, boot, loc.settingsDir);
   ensureSubagentsDir(targetDir);
 

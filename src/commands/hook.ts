@@ -2,8 +2,8 @@ import {
   LEGACY_DIRS, callerOf, resolveState, resolveStateHome, statePath,
 } from '../modules/state/index.js';
 import {
-  REFUSAL, agentModelAlias, credentialStoreKey, delegationReasonAt, mintGrant, pmVerbInCompound, pmVerbOf,
-  spawnModelAt, type KeyProvider,
+  REFUSAL, agentModelAlias, delegationReasonAt, lookupGrantKey, mintGrant, pmVerbInCompound,
+  pmVerbOf, spawnModelAt, type GrantKeyDeps, type KeyProvider,
 } from '../modules/guards/index.js';
 import { resolveRole, resolveWorkerModel, type SettingsRole } from '../modules/settings/index.js';
 import { spawnSync } from 'node:child_process';
@@ -60,6 +60,8 @@ export interface HookCheckOptions {
   env?: Record<string, string | undefined>;
   /** Key for signing grants; tests inject a fixed one. */
   grantKey?: KeyProvider;
+  /** Store and home for the default key lookup; tests inject them. */
+  grantKeyDeps?: GrantKeyDeps;
 }
 
 type Raw = Record<string, unknown>;
@@ -150,6 +152,9 @@ export function pickDialect(cli: string | undefined, payload: unknown): HookDial
 
 const COMPOUND_REFUSAL = 'A PM-only nativ command must run on its own, not chained with other commands; the PM should run it alone.';
 
+const UNMANAGED_REFUSAL =
+  'This folder is not a nativ project yet (new, moved or copied). Run nativ init first.';
+
 // A PM-only verb gets a grant for the PM and a denial for every other caller. Fails closed.
 function grantDenial(
   payload: Raw,
@@ -163,12 +168,20 @@ function grantDenial(
   if (!hit && typeof command === 'string' && pmVerbInCompound(command)) return deny(COMPOUND_REFUSAL);
   if (!hit) return null;
   const caller = callerOf(payload, options.env ?? process.env, dialect);
-  const dir = statePath(resolveState(rootOf(payload, fallbackCwd)), 'grants');
-  const file = mintGrant({
-    ...hit, dir, caller, keyProvider: options.grantKey ?? credentialStoreKey,
-    sessionId: String(payload.session_id ?? ''),
+  const loc = resolveState(rootOf(payload, fallbackCwd));
+  if (loc.mode === 'unmanaged') return deny(UNMANAGED_REFUSAL);
+  const dir = statePath(loc, 'grants');
+  let cause = '';
+  const keyProvider = options.grantKey ?? (() => {
+    const found = lookupGrantKey(options.grantKeyDeps);
+    if ('cause' in found) cause = found.cause;
+    return 'key' in found ? found.key : null;
   });
-  return file ? null : deny(REFUSAL);
+  const file = mintGrant({
+    ...hit, dir, caller, keyProvider, sessionId: String(payload.session_id ?? ''),
+  });
+  if (file) return null;
+  return deny(cause ? `${REFUSAL} ${cause}.` : REFUSAL);
 }
 
 // Every rule in order: stop flag, web, secret read, helper model, then file scope.

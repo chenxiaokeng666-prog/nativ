@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -62,13 +63,20 @@ const repoBefore = list(repo);
 assert.equal(await hook(repo, calls[0]), null);
 assert.equal(list(repo), repoBefore, 'a git repo without an id gets no files');
 
+// A PM-only command in an unmanaged folder is denied and mints nothing.
+const pmCall = { tool_name: 'Bash', tool_input: { command: 'nativ task answer task-1 yes' } };
+const beforePm = list(tmp);
+const pmOut = await hook(repo, pmCall);
+assert.equal(decision(pmOut), 'deny');
+assert.match(pmOut.hookSpecificOutput.permissionDecisionReason, /Run nativ init first/);
+assert.equal(list(tmp), beforePm, 'no grant or folder is created');
+
 // The credential-store denial still holds outside a project.
 assert.equal(decision(await hook(plain, store)), 'deny');
 
 // Legacy project: the state-shell and credential denials still fire.
 const legacy = path.join(tmp, 'legacy');
-const { resolveState } = await import('../dist/modules/state/index.js');
-const stateDir = resolveState(legacy).stateDir;
+const stateDir = path.join(legacy, '.ai');
 fs.mkdirSync(stateDir, { recursive: true });
 const shell = { tool_name: 'Bash', tool_input: { command: `rm ${stateDir}/x.json` } };
 assert.equal(decision(await hook(legacy, shell)), 'deny');

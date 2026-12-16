@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -80,7 +81,7 @@ function createFixtureProject() {
 
 /** Minimal newline-delimited JSON-RPC client over the server's stdio. */
 function startServer(projectDir, env) {
-  const child = spawn(process.execPath, [cliPath, 'mcp', projectDir], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [cliPath, 'mcp', projectDir], { cwd: projectDir, env, stdio: ['pipe', 'pipe', 'pipe'] });
   const pending = new Map();
   const rawStdoutLines = [];
   let stderr = '';
@@ -134,9 +135,15 @@ function startServer(projectDir, env) {
       const res = await this.request('tools/call', { name, arguments: args });
       return res;
     },
+    // Windows locks the child's cwd until it exits, so callers await this before removing it.
     close() {
+      const exited = new Promise((resolve) => {
+        if (child.exitCode !== null || child.signalCode !== null) return resolve();
+        child.once('exit', resolve);
+      });
       child.stdin.end();
       child.kill();
+      return exited;
     },
   };
 }
@@ -349,6 +356,6 @@ try {
   console.error('--- server stderr ---\n' + server.stderr());
   process.exitCode = 1;
 } finally {
-  server.close();
-  fs.rmSync(projectDir, { recursive: true, force: true });
+  await server.close();
+  fs.rmSync(projectDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

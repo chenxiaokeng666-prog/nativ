@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveAssetDir } from '../modules/state/index.js';
+import { resolveAssetDir, LEGACY_DIRS } from '../modules/state/index.js';
 import { planStore } from '../modules/plan/index.js';
 import { escalationStore, loadJudgements, Judgement } from '../modules/governance/index.js';
 import { seedContract } from '../modules/contracts/index.js';
@@ -111,6 +111,8 @@ function getTemplatesDir(): string {
  */
 export function createBenchmarkSandbox(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-bench-'));
+  // An .ai/ folder first makes the sandbox an in-tree project before anything is seeded.
+  fs.mkdirSync(path.join(dir, LEGACY_DIRS.state), { recursive: true });
   const initialPlan: MasterPlan = {
     version: '1.0.0',
     projectName: 'benchmark-sandbox',
@@ -175,7 +177,6 @@ export function createBenchmarkSandbox(): string {
     ],
   };
 
-  // The plan seed creates the state folder the context needs.
   planStore.seedPlan(dir, JSON.stringify(initialPlan, null, 2), { overwrite: true });
 
   const context = [

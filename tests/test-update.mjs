@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -241,7 +242,7 @@ const line = (out, rel) => out.split('\n').find((l) => l.includes(rel)) ?? '';
   const root = tmp('nativ-update-empty-');
   const run = nativ(root, 'update', root);
   assert.equal(run.status, 1);
-  assert.match(run.stderr + run.stdout, /No nativ state found at: .*[\\/]\.ai/);
+  assert.match(run.stderr + run.stdout, /No nativ state found at: /);
   assert.deepEqual(fs.readdirSync(root), [], 'nothing was created');
   fs.rmSync(root, { recursive: true, force: true });
   console.log('✔ Test 8: update without .ai/ fails cleanly and creates nothing');

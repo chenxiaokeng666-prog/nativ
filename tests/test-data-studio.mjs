@@ -1,9 +1,11 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeTmpRoot } from './helpers/tmp-root.mjs';
 import { startStudioServer } from '../dist/server/studio-server.js';
 import { renderStudioHtml } from '../dist/server/studio-ui.js';
+import { resolveState, statePath } from '../dist/modules/state/index.js';
 
 const projectRoot = makeTmpRoot('nativ-data-studio-');
 process.on('exit', () => fs.rmSync(projectRoot, { recursive: true, force: true }));
@@ -27,7 +29,7 @@ if (!sqlite) {
 const { DatabaseSync } = sqlite;
 
 // 1. Create temporary SQLite databases for Dev and Prod
-const tmpDir = path.join(projectRoot, '.nativ', 'test_tmp');
+const tmpDir = path.join(projectRoot, 'test_tmp');
 fs.mkdirSync(tmpDir, { recursive: true });
 const devDbPath = path.join(tmpDir, 'dev.sqlite');
 const prodDbPath = path.join(tmpDir, 'prod.sqlite');
@@ -162,7 +164,7 @@ try {
   console.log('✔ Production write correctly rejected with 403 PROD_CHALLENGE_REQUIRED');
 
   // Test G: Production Guardrail - Success with Challenge Phrase & Audit Log
-  const prodAuditFile = path.join(projectRoot, '.nativ', 'prod_audit.log');
+  const prodAuditFile = statePath(resolveState(projectRoot), 'prodAudit');
   try { fs.unlinkSync(prodAuditFile); } catch {}
 
   const prodAllowRes = await fetch(`${studio.url}/api/data`, {

@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.4.0 - 2026-12-16
+
+### Features
+
+- Folders nativ does not manage keep nothing inside them. Before `nativ init`, nativ keeps its notes for such a folder in the nativ home, under `projects/_<slug>-<hash>`, not in a `.nativ/` or `.ai/` folder in the project. `nativ init` moves those notes into the project's state folder by name, never overwriting; a name already there is kept and reported
+- `nativ where` says `Mode: not set up` for a folder nativ does not manage, and names the notes folder as kept until init. `nativ where` also says when a git config holds an id registered for another folder, so you can tell a moved folder from a copy
+- `nativ doctor` says the folder is not a nativ project yet and to run `nativ init`, and `nativ doctor --fix` creates nothing in such a folder
+- `nativ migrate` and `nativ migrate --remove-old` refuse in a folder nativ does not manage, and change nothing. A folder with only a stray `.nativ/` is not migrated; the message points to `nativ init` or `nativ setup`
+- `nativ forget` refuses in a folder nativ does not manage, and removes nothing
+- `nativ setup` moves a stray `.nativ/` out of the working tree before it plans its changes, by name and without overwriting. Settings in the moved `config.json` are kept, and setup merges into them. `--dry-run` moves nothing and says what it would move
+- In a folder nativ does not manage, `nativ setup` saves its settings to the notes folder and writes no `.gitignore` block. In a repo it keeps git quiet through `.git/info/exclude`. A folder without git gets no ignore block and no `.git` folder. A legacy folder with `.ai/` keeps its `.gitignore` block as before
+- In a folder nativ does not manage, a PM-only nativ command typed by an agent is refused with a message to run `nativ init` first. No grant is minted, and the hook records no events there
+- Git submodules and repos made with `git init --separate-git-dir` resolve to the top of their working folder, so nativ no longer treats them as folders without git
+- `--help` and `-h` run on restricted commands for any role, such as `nativ plan approve --help` and `nativ plan edit --help`. Any other argument is still refused
+- The verifier agent may take 40 turns instead of 20, as the worker agent does
+- The documenter agent lists a milestone's tasks with `nativ_task_list`, then reads each one, and no longer looks for `.ai/` files
+
+### Fixes
+
+- When the signing key cannot be created or read, the PM-only refusal names the cause, such as the path and the error code. It never names the key
+- A proposal filed after another command in one shell line (for example `nativ task block X && nativ plan propose ...`) starts the automatic review
+- `nativ review` prints plain words for a skipped record, such as "already reviewed", instead of a rule code. The JSON output keeps the codes
+- The solo profile description says it blocks writes outside a task's files, not that it only warns
+
 ## 3.3.1 - 2026-12-16
 
 ### Features

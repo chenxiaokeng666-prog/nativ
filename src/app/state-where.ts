@@ -1,18 +1,37 @@
 // Where and forget use cases: report the state location, remove external state on purpose.
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveState, unregisterProject, clearProjectId, LEGACY_DIRS } from '../modules/state/index.js';
+import {
+  resolveState, unregisterProject, clearProjectId, LEGACY_DIRS, resolveGitMainRoot, readProjectId,
+  checkProject, resolveStateHome,
+} from '../modules/state/index.js';
 import type { StateLocation } from '../modules/state/index.js';
 import { planStore } from '../modules/plan/index.js';
 
 export interface WhereReport {
-  mode: 'legacy' | 'external';
+  mode: 'legacy' | 'external' | 'unmanaged';
   projectRoot: string;
   projectId: string | null;
   stateDir: string;
   worktreesDir: string;
   sizeBytes: number;
   legacyFolderExists: boolean;
+  notesDir?: string; // unmanaged only: notes kept in the nativ home until init
+  registryNote?: string; // unmanaged only: the git config id belongs to another folder
+}
+
+function registryNoteFor(startDir: string | undefined, home?: string): string | undefined {
+  const root = resolveGitMainRoot(startDir);
+  const id = root ? readProjectId(root) : null;
+  if (!root || !id) return undefined;
+  const check = checkProject(home ?? resolveStateHome(), id, root);
+  if (check.status === 'moved') {
+    return `This id is registered for ${check.oldRoot}, which is gone. Run \`nativ init\` to reconnect a moved folder.`;
+  }
+  if (check.status === 'copy') {
+    return `This id is registered for ${check.oldRoot}. Run \`nativ init --new-id\` to give a copy its own state.`;
+  }
+  return undefined;
 }
 
 export function folderSize(dir: string): number {
@@ -30,6 +49,19 @@ export function whereReport(startDir?: string, home?: string): WhereReport {
   const loc = resolveState(startDir, { home });
   const legacyDirs = [LEGACY_DIRS.state, LEGACY_DIRS.settings];
   const legacy = legacyDirs.some((d) => fs.existsSync(path.join(loc.projectRoot, d)));
+  if (loc.mode === 'unmanaged') {
+    return {
+      mode: 'unmanaged',
+      projectRoot: loc.projectRoot,
+      projectId: null,
+      stateDir: loc.stateDir,
+      worktreesDir: loc.worktreesDir,
+      sizeBytes: 0,
+      legacyFolderExists: false,
+      notesDir: loc.stateDir,
+      registryNote: registryNoteFor(startDir, home),
+    };
+  }
   return {
     mode: loc.mode,
     projectRoot: loc.projectRoot,
@@ -58,6 +90,9 @@ function hasWorktrees(dir: string): boolean {
 /** Decides whether forget may run, and what it would remove. Changes nothing. */
 export function planForget(startDir?: string, home?: string): ForgetPlan {
   const loc = resolveState(startDir, { home });
+  if (loc.mode === 'unmanaged') {
+    return { ok: false, reason: 'This folder is not a nativ project; nothing to forget.' };
+  }
   if (loc.mode === 'legacy' || !loc.projectId) {
     const reason = 'This project keeps its state inside the folder (legacy mode); forget never removes it.';
     return { ok: false, reason };

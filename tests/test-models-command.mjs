@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import { assertNoStoreProgramStarted } from './helpers/empty-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

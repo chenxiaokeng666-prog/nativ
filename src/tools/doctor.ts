@@ -56,6 +56,11 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
   const loc = resolveState(root);
   const planFile = statePath(loc, 'plan');
   const planShown = describeStatePath(loc, 'plan');
+  if (loc.mode === 'unmanaged') {
+    // Nothing else can be checked, and no path may point into the folder.
+    add('project', 'fail', 'This folder is not a nativ project yet. Run nativ init.');
+    return checks;
+  }
   if (!fs.existsSync(planFile)) {
     add('project', 'fail', `No plan at ${planShown}. Run \`nativ init\` first.`);
   } else {
@@ -247,7 +252,7 @@ export async function runDoctorChecks(
   const root = resolveProjectRoot(targetDirArg);
   const fixed: string[] = [];
 
-  if (options.fix) {
+  if (options.fix && resolveState(root).mode !== 'unmanaged') {
     const before = (await collectChecks(root, options)).filter((c) => c.fixable);
     if (before.length) {
       const result = applySetup(root, { ...options, projectFiles: hasClaudeProjectFiles(root) });

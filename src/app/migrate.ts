@@ -134,9 +134,26 @@ export function findBlockers(loc: StateLocation): string[] {
   return blockers;
 }
 
+/** Why a folder cannot be migrated, or null when it holds legacy in-tree state. */
+export function migrateRefusal(loc: StateLocation): string | null {
+  if (loc.mode === 'external') {
+    return 'This project already keeps its state outside; nothing to migrate.';
+  }
+  if (loc.mode !== 'unmanaged') return null;
+  const stray = fs.existsSync(path.join(loc.projectRoot, LEGACY_DIRS.settings));
+  if (stray) {
+    return (
+      'This folder has only a stray .nativ/ and no .ai/, so there is nothing to migrate. ' +
+      'Run nativ init or nativ setup; they move it out.'
+    );
+  }
+  return 'This folder keeps no nativ state inside it; nothing to migrate. Run nativ init.';
+}
+
 function requireLegacy(startDir?: string, home?: string): StateLocation {
   const loc = resolveState(startDir, { home });
-  if (loc.mode === 'external') throw new Error('This project already keeps its state outside; nothing to migrate.');
+  const refusal = migrateRefusal(loc);
+  if (refusal) throw new Error(refusal);
   return loc;
 }
 

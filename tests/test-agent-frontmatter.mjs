@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,6 +15,7 @@ const project = () => fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-agent-fm-'));
 const agentPath = (root, role) => path.join(root, '.claude', 'agents', `${role}.md`);
 const agent = (root, role) => fs.readFileSync(agentPath(root, role), 'utf8');
 const config = (root, roles) => {
+  fs.mkdirSync(path.join(root, '.ai'), { recursive: true });
   fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
   fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify({ roles }));
 };

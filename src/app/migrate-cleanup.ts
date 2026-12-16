@@ -3,9 +3,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { APPEND_ONLY, LEGACY_DIRS, STATE_NAMES, readProjectId, resolveState, resolveStateHome } from '../modules/state/index.js';
+import {
+  APPEND_ONLY,
+  LEGACY_DIRS,
+  STATE_NAMES,
+  readProjectId,
+  resolveState,
+  resolveStateHome,
+} from '../modules/state/index.js';
 import { AGENT_FILES, listGeneratedPaths, writeExcludeBlock } from '../modules/setup/index.js';
-import { findBlockers, migrateVerify } from './migrate.js';
+import { findBlockers, migrateRefusal, migrateVerify } from './migrate.js';
 import { moveError } from './migrate-errors.js';
 import { isAppendOnly } from './migrate-logs.js';
 import { readJournal, writeJournal, type Journal } from './migrate-journal.js';
@@ -83,7 +90,8 @@ export function planRemoveOld(startDir?: string, home = resolveStateHome()): Rem
   const loc = resolveState(startDir, { home });
   const pending = resumePlan(loc.projectRoot, home);
   if (pending) return pending;
-  if (loc.mode === 'external') return { ok: false, reason: 'This project already keeps its state outside.' };
+  const refusal = migrateRefusal(loc);
+  if (refusal) return { ok: false, reason: refusal };
   const blockers = findBlockers(loc);
   if (blockers.length) return { ok: false, reason: `Migration blocked: ${blockers.join('; ')}` };
   const report = migrateVerify(startDir, home);

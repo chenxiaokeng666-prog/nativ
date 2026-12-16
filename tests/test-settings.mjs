@@ -31,6 +31,7 @@ assert.equal(legacy.roles.worker.provider, 'codex-cli');
 assert.equal(legacy.roles.worker.model, 'm1');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
+fs.mkdirSync(path.join(root, '.ai'));
 fs.mkdirSync(path.join(root, '.nativ'));
 const file = path.join(root, '.nativ', 'config.json');
 fs.writeFileSync(file, JSON.stringify({ enforcement: 'x', custom: 1 }));

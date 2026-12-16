@@ -1,8 +1,10 @@
 // Runs every suite even after one fails, then reports all failures.
 // `node tests/run-all.mjs studio` runs the matching suites.
 // NATIV_TEST_TIMINGS_DIR (tests only) writes test-timings.json there, not to project state.
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import {
+  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,13 +14,13 @@ import { JOB_SUITES } from './helpers/job-suites.mjs';
 import {
   SOLO_SUITES, STATE_DIRS, guardBaseline, newStateDirs, parseRunnerArgs, poolSize, suiteCommand,
 } from './helpers/suite-plan.mjs';
-import { printResult, runPhases, runSuite } from './helpers/suite-pool.mjs';
+import { printResult, runPhases } from './helpers/suite-pool.mjs';
 import { buildTimingsFile, formatSlowest, formatWallTime } from './helpers/suite-timing.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const NODE_SUITES = [
-  'role-registry', 'role-table', 'static-guard-roles', 'critical-list', 'stop-rules','card-open','no-role-literals', 'lazy-commands',
+  'agent-turn-limits', 'role-registry', 'role-table', 'static-guard-roles', 'help-allowed','critical-list', 'stop-rules','card-open','no-role-literals', 'lazy-commands',
   'profiles', 'task-router', 'task-fields','design-templates', 'spec-slices', 'learnings',
   'contract-generator', 'test-timings', 'suite-plan', 'suite-pool',
   'verify-gatekeeper', 'mcp-server', 'data-studio', 'fragmented-env', 'env-example-detection', 'contract-governor',
@@ -255,11 +257,57 @@ function presentStateDirs() {
 // Serial runs snapshot before each suite, so only the suite that made the folder is blamed.
 async function runGuarded(suite, ctx, runBefore, serial) {
   const before = guardBaseline(serial, runBefore, presentStateDirs());
-  const r = await runSuite(suite, ctx);
+  const r = await runSuiteWithHome(suite, ctx);
   const added = newStateDirs(before, presentStateDirs());
   if (!added.length) return r;
   console.error(`Suite ${suite.name} left ${added.join(', ')} in the repo root.`);
   return { ...r, code: r.code || 1 };
+}
+
+// Notes kept for folders nativ does not manage live in <home>/projects/_*.
+export function notesLeftBehind(home) {
+  const projects = path.join(home, 'projects');
+  if (!existsSync(projects)) return [];
+  return readdirSync(projects).filter((name) => name.startsWith('_'));
+}
+
+// Tells the author which suite left notes and how to fix it.
+export function notesFailureMessage(name, leftNotes) {
+  return `Suite ${name} left notes in its nativ home (${leftNotes.join(', ')}). `
+    + 'Fix: import tests/helpers/test-home.mjs in that suite.\n';
+}
+
+// One line naming the suites that left notes in their throwaway home, or null.
+export function formatNotesReport(results) {
+  const names = results.filter((r) => r.leftNotes && r.leftNotes.length).map((r) => r.name);
+  if (!names.length) return null;
+  return `Suites that left notes in their nativ home: ${names.join(', ')}`;
+}
+
+// Spawn one suite with its own throwaway nativ home, set for that child only.
+export function runSuiteWithHome(suite, { cwd, env }) {
+  const home = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'nativ-suite-home-')));
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    const chunks = [];
+    const finish = (code, extra = '') => {
+      const leftNotes = notesLeftBehind(home);
+      rmSync(home, { recursive: true, force: true });
+      const ms = Math.round(performance.now() - t0);
+      const mustFail = leftNotes.length > 0;
+      const failure = mustFail ? notesFailureMessage(suite.name, leftNotes) : '';
+      const output = Buffer.concat(chunks).toString('utf8') + extra + failure;
+      const failedCode = mustFail ? code || 1 : code;
+      resolve({ name: suite.name, code: failedCode, ms, output, leftNotes });
+    };
+    const stdio = ['ignore', 'pipe', 'pipe'];
+    const childEnv = { ...env, NATIV_HOME: home };
+    const child = spawn(suite.cmd, suite.args, { cwd, env: childEnv, stdio });
+    child.stdout.on('data', (c) => chunks.push(c));
+    child.stderr.on('data', (c) => chunks.push(c));
+    child.on('error', (err) => finish(null, `Could not start ${suite.name}: ${err.message}\n`));
+    child.on('close', (code) => finish(code));
+  });
 }
 
 function headCommit() {
@@ -313,6 +361,8 @@ async function main() {
     if (verdict === 'now-passes') nowPass.push(r.name);
   }
 
+  const notesLine = formatNotesReport(results);
+  if (notesLine) console.log(`\n${notesLine}`);
   console.log(`\n${suites.length - failed.length - knownFailed.length}/${suites.length} suites passed.`);
   if (knownFailed.length) console.log(`Known failures (frozen): ${knownFailed.join(', ')}`);
   if (nowPass.length) {

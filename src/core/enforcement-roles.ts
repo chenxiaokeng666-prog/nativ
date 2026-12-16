@@ -170,6 +170,9 @@ function architectVerb(segment: string, verbs: ReadonlySet<string> = ARCHITECT_V
   if (viaNode) words.shift();
   // A leading flag may take one value, so the verb starts at the first or second plain word.
   const plain = words.filter((w) => !w.startsWith('-'));
+  const flags = words.filter((w) => w.startsWith('-'));
+  // Help only prints usage, so any role may ask for it.
+  if (flags.length && plain.length <= 2 && flags.every((w) => w === '-h' || w === '--help')) return null;
   for (const start of [0, 1]) {
     const verb = `${plain[start] ?? ''} ${plain[start + 1] ?? ''}`.toLowerCase();
     if (verbs.has(verb)) return verb;
