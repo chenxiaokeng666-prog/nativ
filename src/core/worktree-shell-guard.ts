@@ -4,6 +4,7 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { resolveMainRoot, resolveState, worktreeDirFor } from '../modules/state/index.js';
 import { loadOpenTasks, worktreeTaskFromPath, type WriteCheckResult } from './enforcement.js';
@@ -15,7 +16,8 @@ const FIND_WRITE_FLAGS = new Set([
 ]);
 
 function splitSegments(command: string): string[] {
-  return command.split(/&&|\|\||;|\||\n/).map((s) => s.trim()).filter(Boolean);
+  // A lone & backgrounds a command; >&, &>, <& and 2>&1 are redirections, not separators.
+  return command.split(/&&|\|\||;|\||\n|(?<![<>&])&(?![&>])/).map((s) => s.trim()).filter(Boolean);
 }
 
 /** Strips leading `(` and `{ ` and trailing `)` from a segment; counts how many groups it opens and closes. */
@@ -55,10 +57,16 @@ function isReadOnly(segment: string): boolean {
   return !args.some((w) => FIND_WRITE_FLAGS.has(w));
 }
 
-function cdTarget(segment: string): string | null {
+/** The folder after a cd-like segment: null when unknown (cd -, popd), undefined if not a cd. */
+function afterCd(segment: string, workDir: string | null): string | null | undefined {
   const [program, target, ...rest] = words(segment);
-  if ((program !== 'cd' && program !== 'pushd') || !target || rest.length) return null;
-  return target;
+  if (program === 'popd') return null;
+  if (program !== 'cd' && program !== 'pushd') return undefined;
+  if (rest.length) return undefined;
+  if (!target || target === '~') return os.homedir();
+  if (target === '-') return null;
+  if (target.startsWith('~/')) return path.join(os.homedir(), target.slice(2));
+  return workDir === null ? null : path.resolve(workDir, target);
 }
 
 /** For `git -C <dir> ...`, the dir it runs in and the segment without the -C option. */
@@ -103,40 +111,42 @@ export function checkWorktreeShell(
   // Best-effort nudge only: it does not parse python3 -c or bash -c; the gate's main-checkout
   // check (task-68) is the backstop.
   const isOwn = (dir: string) => dirs.some((own) => isInside(path.resolve(own), dir));
-  let workDir = path.resolve(cwd);
+  let workDir: string | null = path.resolve(cwd);
+  let escaped = false;
   let escapedDir: string | null = null;
-  const saved: string[] = [];
+  const saved: Array<string | null> = [];
   for (const raw of splitSegments(command)) {
     const group = stripGrouping(raw, saved.length);
     const segment = group.text;
     for (let i = 0; i < group.opens; i += 1) saved.push(workDir);
     const closeGroups = () => {
-      for (let i = 0; i < group.closes; i += 1) workDir = saved.pop() ?? workDir;
+      for (let i = 0; i < group.closes; i += 1) workDir = saved.length ? saved.pop() ?? null : workDir;
     };
     if (!segment) {
       closeGroups();
       continue;
     }
-    const target = cdTarget(segment);
-    if (target) {
-      workDir = path.resolve(workDir, target);
+    const next = afterCd(segment, workDir);
+    if (next !== undefined) {
+      workDir = next;
       closeGroups();
       continue;
     }
     const git = gitDirOption(segment);
-    const runDir = git ? path.resolve(workDir, git.dir) : workDir;
+    const runDir = git && workDir !== null ? path.resolve(workDir, git.dir) : workDir;
     const effective = git ? git.segment : segment;
-    if (isOwn(runDir) || isNativCall(effective) || isReadOnly(effective)) {
+    if (isNativCall(effective) || isReadOnly(effective) || (runDir !== null && isOwn(runDir))) {
       closeGroups();
       continue;
     }
+    escaped = true;
     escapedDir = runDir;
     break;
   }
-  if (!escapedDir) return null;
+  if (!escaped) return null;
 
   const cds = dirs.map((dir) => `cd ${dir}`).join(' or ');
-  const reason = `nativ role enforcement: this command would run in ${escapedDir}, outside the ` +
+  const reason = `nativ role enforcement: this command would run in ${escapedDir ?? 'an unknown folder'}, outside the ` +
     `worktree of ${taskIds.join(', ')}. Start it with ${cds}.`;
   return { decision: 'deny', mode: 'block', rule: 'worktree_escape', reason, root: mainRoot, relPath: null, taskIds };
 }

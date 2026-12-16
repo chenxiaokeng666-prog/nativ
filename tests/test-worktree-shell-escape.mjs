@@ -63,8 +63,17 @@ try {
   denied('rg --pre cat foo');
   denied('rg --pre=cat foo');
   denied('rg --pre-glob *.x foo');
+  denied('cat README.md & python3 x.py');
+  denied('cd ~ && python3 x.py', wt);
+  denied('cd ~/x && python3 x.py', wt);
+  denied('cd && python3 x.py', wt);
+  denied('cd - && python3 x.py', wt);
+  denied(`cd ${wt} && popd && python3 x.py`);
 
   allowed('python3 edit.py', wt);
+  allowed(`cd ${wt} && npm test 2>&1 | tail -5`);
+  allowed(`cd ${wt} && npm test &> out.log`);
+  allowed(`cd ${wt} && cat a.txt & python3 x.py`);
   allowed(`cd ${wt} && python3 edit.py`);
   allowed(`cd ${wt} && cd src && python3 x.py`);
   allowed(`cd ${wt} && python3 x.py`);
