@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import pc from 'picocolors';
+import { cliEntryIn } from '../modules/state/index.js';
 
 const PACKAGE_NAME = '@njeybe/nativ';
 const SHIM_MARK = '// nativ dev link: imports the clone, undo with nativ dev unlink';
@@ -28,7 +29,7 @@ function realDeps(): DevDeps {
 }
 
 function cloneCli(deps: DevDeps): string {
-  const cli = path.join(deps.cwd, 'bin', 'cli.js');
+  const cli = cliEntryIn(deps.cwd);
   const pkgFile = path.join(deps.cwd, 'package.json');
   const isClone = fs.existsSync(pkgFile)
     && JSON.parse(fs.readFileSync(pkgFile, 'utf8')).name === PACKAGE_NAME
