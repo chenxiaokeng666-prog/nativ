@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- `nativ dev link`, `nativ dev unlink` and `nativ dev status` are for contributors working in a nativ clone. `link` runs `npm link` and points the active Claude plugin's nativ program at the clone's `bin/cli.js`, keeping the bundle as `nativ.mjs.release`. After a plugin update, running `link` again redoes it. `unlink` restores the bundle and runs `npm unlink`. `status` shows whether the `nativ` command, hooks and MCP server run the clone or the published package. Only the project manager may run `link` and `unlink`; `status` is open to every role
+
+### Fixes
+
+- `nativ task add` on a plan with no milestones creates a first milestone and adds the task there. When every milestone is completed, the refusal names `--new-milestone <name>` as the way forward, with `--milestone` and `--fast-path` still listed
+- `nativ worktree create` and `nativ worktree merge` refuse an empty task id. `create` also refuses a task id that is not in the plan; `merge` allows an undeclared id only with `--force`
+- `nativ task escalate` puts the `Escalated [esc-N]` line first and keeps the task's earlier notes. A task with no notes gets only that line
+- The job-worker test no longer fails at random. Its fake worker built the marker path by replacing the first `x` in the whole temp path, and it now joins the id onto the folder. The heartbeat check waits on the condition with a deadline instead of fixed sleeps
+
 ## 3.6.0 - 2026-12-16
 
 ### Features
