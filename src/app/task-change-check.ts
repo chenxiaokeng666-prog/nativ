@@ -2,9 +2,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { MasterPlanTask } from '../modules/state/index.js';
-import { taskChanges, GitChangesError } from '../modules/insights/index.js';
-import { loadEnforcementMode } from '../core/enforcement.js';
-import { hashWorkFile, gateLeftoverFiles } from '../core/activity/git-changes.js';
+import {
+  taskChanges, GitChangesError, hashWorkFile, gateLeftoverFiles,
+} from '../modules/insights/index.js';
+import { loadEnforcementMode } from '../modules/guards/index.js';
 import { withoutStateFiles } from '../modules/state/index.js';
 import { refused, withoutBookkeeping } from './task-shared.js';
 import type { Refused } from './task-shared.js';

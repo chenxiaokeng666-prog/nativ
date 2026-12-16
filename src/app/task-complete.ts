@@ -9,14 +9,13 @@ import {
   claimConflict, droppedRefusal, resolveAgentId, isSettled, settleMilestone, planStore,
 } from '../modules/plan/index.js';
 import { CircuitBreaker } from '../modules/gate/index.js';
-import { closeEscalationsForTask } from '../modules/governance/index.js';
+import { closeEscalationsForTask, loadLedger, recordGateLeftovers } from '../modules/governance/index.js';
 import { MAX_TASK_CHANGE_BYTES, recordTaskComplete, taskChanges } from '../modules/insights/index.js';
 import type { TaskChangesFact } from '../modules/insights/index.js';
 import {
   findTask, editPlan, emitTaskEvent, startCheckout, recordOverride, refused, withoutBookkeeping,
   CompleteInput, CompleteInfo, CompleteResult,
 } from './task-shared.js';
-import { loadLedger, recordGateLeftovers } from '../core/task-ledger.js';
 import { checkIntegrity, runGate } from './task-gate.js';
 import { checkTaskChange, checkTaskScope, snapshotDirtyFiles, gateOutput } from './task-change-check.js';
 

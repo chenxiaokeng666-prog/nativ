@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { HookDialect } from '../core/hooks/dialect.js';
+import { LEGACY_DIRS, legacyRelPath } from '../modules/state/index.js';
+import { planStore } from '../modules/plan/index.js';
 
-export const SELFTEST_CLIS: HookDialect[] = ['claude', 'gemini', 'codex', 'antigravity', 'cursor', 'opencode'];
+export const SELFTEST_CLIS = ['claude', 'gemini', 'codex', 'antigravity', 'cursor', 'opencode'] as const;
+type HookDialect = (typeof SELFTEST_CLIS)[number];
 
 export type SelftestOutcome = 'allow' | 'deny' | 'record';
 
@@ -18,7 +20,7 @@ export interface SelftestResult {
   detail?: string;
 }
 
-const PROTECTED = '.ai/db_schema.json';
+const PROTECTED = legacyRelPath('dbSchema');
 const ALLOWED = 'src/a.ts';
 
 type Build = (dir: string, file: string) => Record<string, unknown>;
@@ -62,11 +64,11 @@ function toPostTool(payload: Record<string, unknown>): Record<string, unknown> {
 
 function makeProject(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-selftest-'));
-  fs.mkdirSync(path.join(dir, '.nativ'));
-  fs.mkdirSync(path.join(dir, '.ai'));
+  fs.mkdirSync(path.join(dir, LEGACY_DIRS.settings));
+  fs.mkdirSync(path.join(dir, LEGACY_DIRS.state));
   const task = { id: 'task-1', status: 'in_progress', targetFiles: [ALLOWED] };
   const plan = { milestones: [{ id: 'm1', tasks: [task] }] };
-  fs.writeFileSync(path.join(dir, '.ai', 'master_plan.json'), JSON.stringify(plan));
+  planStore.seedPlan(dir, JSON.stringify(plan));
   return dir;
 }
 
