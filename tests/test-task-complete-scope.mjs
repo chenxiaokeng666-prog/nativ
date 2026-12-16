@@ -1,0 +1,45 @@
+import './helpers/test-home.mjs';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { resolveState, statePath } from '../dist/modules/state/index.js';
+import { checkTaskScope } from '../dist/app/task-change-check.js';
+import { CircuitBreaker } from '../dist/governor/circuit-breaker.js';
+
+console.log('--- Task complete scope ---');
+const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-scope-')));
+git(dir, 'init', '-q');
+git(dir, 'config', 'user.email', 't@example.com');
+git(dir, 'config', 'user.name', 'T');
+git(dir, 'config', 'commit.gpgsign', 'false');
+fs.writeFileSync(path.join(dir, 'a.txt'), 'v0\n');
+fs.writeFileSync(path.join(dir, 'b.txt'), 'v0\n');
+git(dir, 'add', '-A');
+git(dir, 'commit', '-qm', 'init');
+CircuitBreaker.recordBaseline(dir, 'task-1', git(dir, 'rev-parse', 'HEAD'));
+const task = { id: 'task-1', targetFiles: ['a.txt'] };
+const configFile = statePath(resolveState(dir), 'config');
+const setMode = (enforcement) => {
+  fs.mkdirSync(path.dirname(configFile), { recursive: true });
+  fs.writeFileSync(configFile, JSON.stringify({ enforcement }));
+};
+
+fs.writeFileSync(path.join(dir, 'a.txt'), 'v1\n');
+setMode('block');
+assert.equal(await checkTaskScope(dir, task, dir), null);
+console.log('  ok in scope passes');
+
+fs.writeFileSync(path.join(dir, 'b.txt'), 'v1\n');
+const res = await checkTaskScope(dir, task, dir);
+assert.equal(res.code, 'out_of_scope');
+assert.match(res.reason, /b\.txt/);
+assert.match(res.reason, /plan edit task-1 --add-files/);
+console.log('  ok block refuses and names files');
+
+setMode('warn');
+assert.equal(await checkTaskScope(dir, task, dir), null);
+console.log('  ok warn completes');
+console.log('Task complete scope tests passed');

@@ -17,7 +17,7 @@ import {
   CompleteInput, CompleteInfo, CompleteResult,
 } from './task-shared.js';
 import { checkIntegrity, runGate } from './task-gate.js';
-import { checkTaskChange } from './task-change-check.js';
+import { checkTaskChange, checkTaskScope } from './task-change-check.js';
 
 /** Why completion must not write: the task changed under us while verification ran. */
 function changedDuringVerification(
@@ -113,6 +113,8 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
     if (noCheck) return noCheck;
     const unchanged = await checkTaskChange(targetDir, task, workDir);
     if (unchanged) return unchanged as CompleteResult;
+    const outside = await checkTaskScope(targetDir, task, workDir);
+    if (outside) return outside as CompleteResult;
   }
   const gate = await runGate(input, task, targetDir, workDir);
   if ('stop' in gate) return gate.stop;

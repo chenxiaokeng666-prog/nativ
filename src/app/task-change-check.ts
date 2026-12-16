@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { MasterPlanTask } from '../modules/state/index.js';
 import { taskChanges, GitChangesError } from '../modules/insights/index.js';
+import { loadEnforcementMode } from '../core/enforcement.js';
 import { hashWorkFile } from '../core/activity/git-changes.js';
 import { refused, withoutBookkeeping } from './task-shared.js';
 import type { Refused } from './task-shared.js';
@@ -65,4 +66,24 @@ export async function checkTaskChange(
   const reason = `Task [${task.id}] changed none of its target files (${targets.join(', ')}). ` +
     'Make the change in those files, then complete again.';
   return refused('no_change', reason);
+}
+
+/** Refuses in block mode, warns otherwise, when the task's own changes leave its target files. */
+export async function checkTaskScope(
+  root: string, task: MasterPlanTask, workDir: string,
+): Promise<Refused | null> {
+  const targets = task.targetFiles ?? [];
+  if (targets.length === 0) return null;
+  if (!(await isGitRepo(workDir))) return null;
+  const changed = withoutBookkeeping(root, await changedPaths(root, task.id, workDir));
+  const outside = changed.filter((file) => !targets.some((t) => matches(file, t))).sort();
+  if (outside.length === 0) return null;
+  const list = outside.join(', ');
+  if (loadEnforcementMode(root) !== 'block') {
+    console.warn(`Warning: task [${task.id}] changed files outside its targetFiles: ${list}`);
+    return null;
+  }
+  const reason = `Task [${task.id}] changed files outside its targetFiles: ${list}. ` +
+    `Revert them, or widen the scope with: nativ plan edit ${task.id} --add-files "<paths>".`;
+  return refused('out_of_scope', reason);
 }
