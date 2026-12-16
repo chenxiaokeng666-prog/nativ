@@ -344,6 +344,18 @@ export const FINDING_RECORDS: CommandRecord[] = [
     options: [{ flags: '--task <id>', help: 'Only findings for this task' }, JSON_OPT],
     load: async () => (await findingMod()).runFindingList as Fn,
   }),
+  record({
+    id: 'finding.answer', path: ['finding', 'answer'], usage: 'answer <findingId> [targetDir]',
+    description: 'PM or owner only: mark a finding accepted or declined, with a reason kind',
+    options: [
+      { flags: '--as <outcome>', help: 'accepted or declined', required: true },
+      {
+        flags: '--reason-kind <kind>', required: true,
+        help: 'settled, mistaken, fixture-change or other',
+      },
+    ],
+    load: async () => (await findingMod()).runFindingAnswer as Fn,
+  }),
 ];
 
 export const VERDICT_RECORDS: CommandRecord[] = [

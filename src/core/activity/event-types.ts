@@ -120,11 +120,19 @@ export type FindingKind =
   | 'security'
   | 'style';
 
+export const FINDING_OUTCOMES = ['accepted', 'declined'] as const;
+export const FINDING_REASON_KINDS = ['settled', 'mistaken', 'fixture-change', 'other'] as const;
+
+/** An event with `answer` set closes the finding with that id; it is not a new finding. */
 export interface FindingData {
   id: string;
   kind: FindingKind;
   severity: 'high' | 'medium' | 'low';
   path?: string;
+  answer?: {
+    outcome: (typeof FINDING_OUTCOMES)[number];
+    reasonKind: (typeof FINDING_REASON_KINDS)[number];
+  };
 }
 
 /** The verifier's verdict on a task; no free text. `findings` counts what it filed since the task last completed. */
