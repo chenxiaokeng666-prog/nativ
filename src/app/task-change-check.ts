@@ -1,5 +1,7 @@
 // Refuses completion when none of the task's target files changed.
 import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import type { MasterPlanTask } from '../modules/state/index.js';
 import {
@@ -56,20 +58,33 @@ async function dirtyPaths(workDir: string): Promise<string[]> {
   return `${tracked}\0${others}`.split('\0').filter(Boolean).map(slash);
 }
 
+/** Drops the node_modules or .ai link nativ makes in a worktree; real folders stay listed. */
+function withoutNativLinks(workDir: string, paths: string[]): string[] {
+  return paths.filter((p) => {
+    if (p !== 'node_modules' && p !== '.ai') return true;
+    try {
+      return !fs.lstatSync(path.join(workDir, p)).isSymbolicLink();
+    } catch {
+      return true;
+    }
+  });
+}
+
 /** Changed paths against the recorded start commit, or against HEAD when none was recorded. */
 async function changedPaths(root: string, taskId: string, workDir: string): Promise<string[]> {
   try {
-    return (await taskChanges(root, taskId)).files.map((f) => f.path);
+    const files = (await taskChanges(root, taskId)).files.map((f) => f.path);
+    return withoutNativLinks(workDir, files);
   } catch (err) {
     if (!(err instanceof GitChangesError) || err.code !== 'NO_BASELINE') throw err;
   }
-  return dirtyPaths(workDir);
+  return withoutNativLinks(workDir, await dirtyPaths(workDir));
 }
 
 /** Hashes every file that already differs from HEAD (dirty or untracked), minus nativ bookkeeping. */
 export async function snapshotDirtyFiles(root: string, workDir: string): Promise<Record<string, string>> {
   if (!(await isGitRepo(workDir))) return {};
-  const names = await dirtyPaths(workDir);
+  const names = withoutNativLinks(workDir, await dirtyPaths(workDir));
   const files: Record<string, string> = {};
   for (const file of withoutBookkeeping(root, names)) files[file] = hashWorkFile(workDir, file);
   return files;
