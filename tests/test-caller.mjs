@@ -51,7 +51,7 @@ test('flags cannot raise identity', () => {
 });
 test('PM_ONLY_VERBS list', () => {
   assert.deepEqual([...PM_ONLY_VERBS].sort(), [
-    'card open', 'decide', 'escalation settle', 'parts off', 'parts on',
+    'card open', 'decide', 'escalation settle', 'finding answer', 'parts off', 'parts on',
     'release prepare', 'skills map', 'task answer',
   ]);
 });

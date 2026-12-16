@@ -70,7 +70,7 @@ const ASSIGNABLE_IDS = [
 // Literal copy of PM_ONLY_VERBS (caller.ts); a test keeps the two equal, as this file has no imports.
 const PM_ROW_VERBS = [
   'decide', 'task answer', 'escalation settle', 'card open',
-  'skills map', 'parts on', 'parts off', 'release prepare',
+  'skills map', 'parts on', 'parts off', 'release prepare', 'finding answer',
 ];
 
 function verbsOf(id: string): readonly string[] {

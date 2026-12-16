@@ -354,6 +354,7 @@ export const FINDING_RECORDS: CommandRecord[] = [
         help: 'settled, mistaken, fixture-change or other',
       },
     ],
+    roles: ROLE_TABLE.filter((r) => r.verbs.includes('finding answer')).map((r) => r.id),
     load: async () => (await findingMod()).runFindingAnswer as Fn,
   }),
 ];

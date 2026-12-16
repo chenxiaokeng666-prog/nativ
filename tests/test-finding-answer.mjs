@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { readEvents } from '../dist/core/activity/event-log.js';
+import { staticGuard } from '../dist/core/hooks/static-guard.js';
 import { runFindingAdd, runFindingAnswer, runFindingList, runVerdict } from '../dist/commands/finding.js';
 
 console.log('--- Finding answer ---');
@@ -61,3 +63,18 @@ assert.equal(verdict.failed, false);
 assert.match(verdict.out[0], /0 high, 0 medium, 1 low/);
 assert.ok(second);
 console.log('  ok verdict counts only open findings');
+
+const kinds = readEvents(root).events.map((e) => e.kind);
+assert.equal(kinds.filter((k) => k === 'finding').length, 2);
+assert.equal(kinds.filter((k) => k === 'finding-answer').length, 1);
+console.log('  ok an answer is its own event kind');
+
+const call = (agent_type) => ({
+  tool_name: 'Bash', tool_input: { command: 'nativ finding answer f-1 --as accepted' },
+  ...(agent_type ? { agent_type } : {}),
+});
+for (const agent of ['worker', 'verifier']) {
+  assert.equal(staticGuard(call(agent))?.kind, 'deny', agent);
+}
+assert.notEqual(staticGuard(call())?.kind, 'deny');
+console.log('  ok the hook denies finding answer for worker and verifier');

@@ -2,7 +2,7 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { readEvents } from '../core/activity/event-log.js';
-import type { FindingData } from '../modules/insights/index.js';
+import type { FindingAnswerData } from '../modules/insights/index.js';
 import { addFinding, addVerdict, answerFinding, FINDING_KINDS, FINDING_SEVERITIES } from '../modules/app/index.js';
 
 export { FINDING_KINDS, FINDING_SEVERITIES };
@@ -50,12 +50,12 @@ export function runFindingAnswer(
 
 export function runFindingList(targetDirArg?: string, options: FindingListOptions = {}) {
   const events = readEvents(rootOf(targetDirArg)).events;
-  const answers = new Map<string, NonNullable<FindingData['answer']>>();
+  const answers = new Map<string, FindingAnswerData>();
   for (const e of events) {
-    if (e.kind === 'finding' && e.data.answer) answers.set(e.data.id, e.data.answer);
+    if (e.kind === 'finding-answer') answers.set(e.data.id, e.data);
   }
   const found = events.flatMap((e) =>
-    e.kind === 'finding' && !e.data.answer && (!options.task || e.task?.id === options.task) ? [e] : [],
+    e.kind === 'finding' && (!options.task || e.task?.id === options.task) ? [e] : [],
   );
   const stated = found.map((e) => {
     const answer = answers.get(e.data.id);
