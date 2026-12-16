@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- In a worktree made by `nativ worktree create`, `task complete` no longer refuses every task in `block` mode over the `node_modules` and `.ai` links nativ adds. A link is ignored only when it is a symbolic link or junction. A real `node_modules` folder, or any other file outside `targetFiles`, is still refused
+
 ## 3.5.0 - 2026-12-16
 
 ### Features
