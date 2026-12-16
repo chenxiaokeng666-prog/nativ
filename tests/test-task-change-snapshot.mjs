@@ -43,4 +43,21 @@ CircuitBreaker.recordBaseline(dir, 'task-2', head);
 const old = (await names('task-2')).files.map((f) => f.path).sort();
 assert.deepEqual(old, ['clean.txt', 'dirty.txt', 'edited.txt']);
 console.log('  ok no snapshot uses start commit');
+
+// A repo with no commits: snapshot uses staged plus untracked files
+const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-snap-fresh-'));
+git(fresh, 'init', '-q');
+fs.writeFileSync(path.join(fresh, 'staged.txt'), 'a\n');
+git(fresh, 'add', 'staged.txt');
+fs.writeFileSync(path.join(fresh, 'loose.txt'), 'b\n');
+const freshSnap = await snapshotDirtyFiles(fresh, fresh);
+assert.deepEqual(Object.keys(freshSnap).sort(), ['loose.txt', 'staged.txt']);
+console.log('  ok repo without commits snapshots staged and untracked files');
+
+// Other git failures still surface
+const broken = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-snap-broken-'));
+git(broken, 'init', '-q');
+fs.writeFileSync(path.join(broken, '.git', 'index'), 'garbage\n');
+await assert.rejects(() => snapshotDirtyFiles(broken, broken));
+console.log('  ok other git failures surface');
 console.log('Task change snapshot tests passed');

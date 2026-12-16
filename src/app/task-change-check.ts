@@ -33,6 +33,28 @@ function matches(file: string, target: string): boolean {
   return file === t || file.startsWith(`${t}/`);
 }
 
+/** True when HEAD resolves; false only for a repo with no commits yet. */
+async function hasHead(dir: string): Promise<boolean> {
+  try {
+    await git(dir, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+    return true;
+  } catch (err) {
+    // --quiet exits 1 with no output when HEAD does not resolve; anything else is a real failure.
+    if ((err as { code?: unknown }).code === 1) return false;
+    throw err;
+  }
+}
+
+/** Paths that differ from HEAD, or staged and untracked paths when there is no HEAD yet. */
+async function dirtyPaths(workDir: string): Promise<string[]> {
+  const diffArgs = (await hasHead(workDir))
+    ? ['diff', '--name-only', '-z', 'HEAD', '--']
+    : ['diff', '--name-only', '-z', '--cached', '--'];
+  const tracked = await git(workDir, diffArgs);
+  const others = await git(workDir, ['ls-files', '--others', '--exclude-standard', '-z']);
+  return `${tracked}\0${others}`.split('\0').filter(Boolean).map(slash);
+}
+
 /** Changed paths against the recorded start commit, or against HEAD when none was recorded. */
 async function changedPaths(root: string, taskId: string, workDir: string): Promise<string[]> {
   try {
@@ -40,17 +62,13 @@ async function changedPaths(root: string, taskId: string, workDir: string): Prom
   } catch (err) {
     if (!(err instanceof GitChangesError) || err.code !== 'NO_BASELINE') throw err;
   }
-  const tracked = await git(workDir, ['diff', '--name-only', '-z', 'HEAD', '--']);
-  const others = await git(workDir, ['ls-files', '--others', '--exclude-standard', '-z']);
-  return `${tracked}\0${others}`.split('\0').filter(Boolean).map(slash);
+  return dirtyPaths(workDir);
 }
 
 /** Hashes every file that already differs from HEAD (dirty or untracked), minus nativ bookkeeping. */
 export async function snapshotDirtyFiles(root: string, workDir: string): Promise<Record<string, string>> {
   if (!(await isGitRepo(workDir))) return {};
-  const tracked = await git(workDir, ['diff', '--name-only', '-z', 'HEAD', '--']);
-  const others = await git(workDir, ['ls-files', '--others', '--exclude-standard', '-z']);
-  const names = `${tracked}\0${others}`.split('\0').filter(Boolean).map(slash);
+  const names = await dirtyPaths(workDir);
   const files: Record<string, string> = {};
   for (const file of withoutBookkeeping(root, names)) files[file] = hashWorkFile(workDir, file);
   return files;
@@ -89,7 +107,10 @@ export async function checkTaskScope(
   if (!(await isGitRepo(workDir))) return null;
   const changed = withoutStateFiles(root, await changedPaths(root, task.id, workDir));
   const leftovers = gateLeftoverFiles(root, workDir, changed);
-  const outside = changed.filter((file) => !leftovers.has(file)).filter((file) => !targets.some((t) => matches(file, t))).sort();
+  const outside = changed
+    .filter((file) => !leftovers.has(file))
+    .filter((file) => !targets.some((t) => matches(file, t)))
+    .sort();
   if (outside.length === 0) return null;
   const list = outside.join(', ');
   if (loadEnforcementMode(root) !== 'block') {
