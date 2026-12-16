@@ -8,6 +8,7 @@ console.log('--- Starting Enforcement Default Tests ---');
 
 function project(config) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-enf-default-'));
+  fs.mkdirSync(path.join(dir, '.ai'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.nativ'), { recursive: true });
   if (config !== undefined) {
     fs.writeFileSync(path.join(dir, '.nativ', 'config.json'), JSON.stringify(config), 'utf8');

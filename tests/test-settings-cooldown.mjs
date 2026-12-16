@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,6 +8,7 @@ import { probeWaitMs, readCooldownMs, MAX_PROBE_WAIT_MS } from '../dist/runner/l
 import { PauseBook } from '../dist/runner/pause-resume.js';
 import { QueueRunner } from '../dist/runner/queue-runner.js';
 import { defaultQueueDeps, loadQueueConfig } from '../dist/commands/queue.js';
+import { resolveState, statePath } from '../dist/modules/state/index.js';
 import { handleQueueStart } from '../dist/server/routes/queue-routes.js';
 
 console.log('--- Starting Settings Cooldown Tests ---');
@@ -17,6 +19,7 @@ const NOW = 1_700_000_000_000;
 function tempRoot(limits) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-cooldown-'));
   if (limits !== undefined) {
+    fs.mkdirSync(path.join(root, '.ai'));
     fs.mkdirSync(path.join(root, '.nativ'));
     fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify({ limits }));
   }
@@ -129,7 +132,7 @@ async function cooldownAfter(root, message) {
     () => handleQueueStart(root, {}, {}),
     (err) => err.status === 400 && naming.test(err.message),
   );
-  assert.ok(!fs.existsSync(path.join(root, '.nativ', 'queue.lock')), 'no queue lock left behind');
+  assert.ok(!fs.existsSync(statePath(resolveState(root), 'queueLock')), 'no queue lock left behind');
   console.log('✔ a bad setting leaves no queue lock');
 }
 

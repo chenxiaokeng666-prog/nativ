@@ -34,6 +34,21 @@ function freshRepo(name) {
   return dir;
 }
 
+// A polyrepo builds its command from folder names, so the folder name reaches the plan raw.
+const SERVICE = 'svc "q" \\b $& $\' $$';
+
+function polyRepo(name) {
+  const dir = path.join(tmp, name);
+  fs.mkdirSync(path.join(dir, SERVICE), { recursive: true });
+  git(dir, 'init', '-q');
+  git(dir, 'config', 'user.email', 't@example.com');
+  git(dir, 'config', 'user.name', 't');
+  fs.writeFileSync(path.join(dir, SERVICE, 'go.mod'), 'module svc\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'first');
+  return dir;
+}
+
 function initRepo(name, options) {
   const dir = freshRepo(name);
   const run = initProject(dir, { detectBinary: () => false, ...options });
@@ -59,6 +74,14 @@ try {
 
   const lite = initRepo('lite', { lite: true });
   assert.equal(readState(lite, 'plan').projectName, NAME, 'lite plan: project name changed');
+
+  const poly = polyRepo('poly');
+  const expected = `cd ${SERVICE} && test`;
+  assert.equal(detectProject(poly).verificationCommand, expected, 'detector gave another command');
+  const run = initProject(poly, { detectBinary: () => false });
+  assert.equal(run.failed, false, `poly: init failed: ${run.errors.join('\n')}`);
+  const polyTask = readState(poly, 'plan').milestones[0].tasks.find((t) => t.id === 'task-01');
+  assert.equal(polyTask.verificationCommand, expected, 'poly plan: command changed');
 
   const template = '{ "verificationCommand": "{{VERIFICATION_COMMAND}}" }';
   const filled = JSON.parse(fillJsonTemplate(template, { VERIFICATION_COMMAND: COMMAND }));

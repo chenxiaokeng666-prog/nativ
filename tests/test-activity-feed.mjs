@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -183,6 +184,7 @@ function segmentFile(root) {
   const { loadSettings } = await import('../dist/core/settings/load.js');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-settings-'));
   roots.push(root);
+  fs.mkdirSync(path.join(root, '.ai'));
   fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
   const cfg = path.join(root, '.nativ', 'config.json');
   const when = new Date(1_700_000_000_000);

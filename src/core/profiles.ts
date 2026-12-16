@@ -40,7 +40,7 @@ export const PROFILE_DEFAULTS: Record<NativProfile, ProfileSettings> = {
     verifyIsolationFailure: 'warn',
     skippedCheck: 'warn',
     description:
-      'Single-developer agility: advisory scope warnings, self-evolving contracts, '
+      'Single-developer agility: blocks writes outside the task files, self-evolving contracts, '
       + 'and streamlined execution.',
   },
   enterprise: {

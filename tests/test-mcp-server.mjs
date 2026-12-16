@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -80,7 +81,7 @@ function createFixtureProject() {
 
 /** Minimal newline-delimited JSON-RPC client over the server's stdio. */
 function startServer(projectDir, env) {
-  const child = spawn(process.execPath, [cliPath, 'mcp', projectDir], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [cliPath, 'mcp', projectDir], { cwd: projectDir, env, stdio: ['pipe', 'pipe', 'pipe'] });
   const pending = new Map();
   const rawStdoutLines = [];
   let stderr = '';

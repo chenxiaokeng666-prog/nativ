@@ -10,7 +10,10 @@ const { captureToolEvent } = await import(url('core/activity/transcript-capture.
 const { fromDialectPayload } = await import(url('core/activity/normalize.js'));
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-capture-'));
-const dir = path.join(root, '.nativ', 'runs', 'transcripts');
+fs.mkdirSync(path.join(root, '.ai'), { recursive: true });
+const { resolveState, statePath } = await import(url('modules/state/index.js'));
+const loc = resolveState(root);
+const dir = statePath(loc, 'transcriptsDir');
 const payloads = {
   claude: { hook_event_name: 'PostToolUse', session_id: 'a1',
     cwd: root, tool_name: 'Bash', tool_input: { command: 'ls' } },
@@ -40,8 +43,9 @@ fs.writeFileSync(path.join(root, 'file'), '');
 const event = fromDialectPayload('claude', payloads.claude, {});
 captureToolEvent(path.join(root, 'file', 'nested'), event);
 captureToolEvent(root, null);
-fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
-fs.writeFileSync(path.join(root, '.nativ', 'config.json'), '{"transcripts":false}');
+const configFile = statePath(loc, 'config');
+fs.mkdirSync(path.dirname(configFile), { recursive: true });
+fs.writeFileSync(configFile, '{"transcripts":false}');
 captureToolEvent(root, fromDialectPayload('claude', { ...payloads.claude, session_id: 'z9' }, {}));
 assert.equal(fs.readdirSync(dir).length, 3);
 console.log('transcript capture ok');

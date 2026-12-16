@@ -1,4 +1,5 @@
 // Eval judge: different-model pick, not measured, sampling, results file, usage-limit stop.
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

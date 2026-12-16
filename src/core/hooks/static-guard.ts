@@ -45,8 +45,17 @@ function startsWithWords(args: string[], verb: string): boolean {
   return want.every((w, i) => plain[i] === w);
 }
 
+// Help only prints usage: the verb words plus -h or --help and nothing else.
+function isHelpCall(args: string[], verb: string): boolean {
+  const flags = args.filter((a) => a.startsWith('-'));
+  const plain = args.filter((a) => !a.startsWith('-'));
+  const onlyHelp = flags.length > 0 && flags.every((a) => a === '-h' || a === '--help');
+  return onlyHelp && plain.join(' ') === verb;
+}
+
 function humanOnlyHit(args: string[]): string | null {
   for (const verb of [...HUMAN_ONLY_COMMANDS, ...EXTRA_HUMAN_COMMANDS]) {
+    if (isHelpCall(args, verb)) continue;
     if (startsWithWords(args, verb)) return `nativ ${verb}`;
   }
   for (const o of [...HUMAN_ONLY_OPTIONS, ...EXTRA_HUMAN_OPTIONS]) {
@@ -58,7 +67,7 @@ function humanOnlyHit(args: string[]): string | null {
 
 // The PM-only verb a call runs, or null. Only the project manager may run these.
 function pmOnlyHit(args: string[]): string | null {
-  const verb = PM_ONLY_VERBS.find((v) => startsWithWords(args, v));
+  const verb = PM_ONLY_VERBS.find((v) => startsWithWords(args, v) && !isHelpCall(args, v));
   return verb ? `nativ ${verb}` : null;
 }
 

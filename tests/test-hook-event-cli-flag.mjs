@@ -13,6 +13,7 @@ delete process.env.NATIV_RUN_ID;
 // Runs the hook in-process on a fresh project dir; returns the recorded event text.
 async function record(tool, cli) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-cliflag-'));
+  fs.mkdirSync(path.join(dir, '.ai'), { recursive: true }); // an in-tree project on purpose
   fs.mkdirSync(path.join(dir, '.nativ'), { recursive: true });
   const payload = {
     hook_event_name: 'PostToolUse', session_id: 's1', cwd: dir,

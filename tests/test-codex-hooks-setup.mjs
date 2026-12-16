@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import './helpers/block-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -49,6 +50,11 @@ fs.writeFileSync(file, JSON.stringify({
     [e, gs.filter((g) => g !== undefined && g.hooks[0].command !== 'lint.sh')])),
 }));
 assert.ok(listGeneratedPaths(root).includes('/.codex/hooks.json'));
+
+// A folder without git and without .ai/: no ignore block, no .nativ/, no .git/
+for (const rel of ['.gitignore', '.nativ', '.git']) {
+  assert.equal(fs.existsSync(path.join(root, rel)), false, `${rel} not created`);
+}
 
 fs.rmSync(root, { recursive: true, force: true });
 console.log('Codex hooks setup tests passed.');

@@ -29,6 +29,13 @@ try {
   assert.equal(isProposalEvent(tool({ name: 'mcp__plugin_nativ_nativ__nativ_learn_propose' })), true);
   assert.equal(isProposalEvent(tool({ name: 'Bash', nativ: 'learn propose', ok: false })), false);
   assert.equal(isProposalEvent(tool({ name: 'Bash', nativ: 'task start' })), false);
+  // A proposal filed second in a chained shell line still counts.
+  const chained = tool({ name: 'Bash', nativ: 'task block' });
+  const first = 'nativ task block task-1 --reason x';
+  assert.equal(isProposalEvent(chained, `${first}; nativ plan propose task-1 --note y`), true);
+  assert.equal(isProposalEvent(chained, 'cd x && nativ task escalate task-1 --type schema_flaw'), true);
+  assert.equal(isProposalEvent(chained, `${first} && nativ status`), false);
+  assert.equal(isProposalEvent(chained, 'echo "nativ plan propose"'), false);
   assert.equal(isProposalEvent({ ...tool({ name: 'Bash' }), kind: 'agent', data: { phase: 'stop' } }), false);
 
   // The hook starts the run detached and never waits for it; a spawn failure is swallowed.

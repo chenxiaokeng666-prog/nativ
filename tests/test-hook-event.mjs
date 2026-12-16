@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,7 +17,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-hook-event-'));
 function project(name, withState = true) {
   const dir = path.join(tmp, name);
   fs.mkdirSync(dir, { recursive: true });
-  if (withState) fs.mkdirSync(path.join(dir, '.nativ'));
+  if (withState) fs.mkdirSync(path.join(dir, '.ai'));
   return dir;
 }
 

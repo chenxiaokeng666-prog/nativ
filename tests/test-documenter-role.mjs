@@ -22,6 +22,7 @@ assert.ok(SUBAGENT_TYPES.includes('documenter'));
 function fixtureRoot(roles) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-documenter-'));
   if (roles) {
+    fs.mkdirSync(path.join(root, '.ai'));
     fs.mkdirSync(path.join(root, '.nativ'));
     fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify({ roles }));
   }

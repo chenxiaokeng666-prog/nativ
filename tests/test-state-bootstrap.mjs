@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeExternalProject, git } from './helpers/external-project.mjs';
 import { bootstrapState } from '../src/modules/state/bootstrap.ts';
-import { readProjectId, readRegistry } from '../src/modules/state/index.ts';
+import { readProjectId, readRegistry, unmanagedNotesDir, adoptNotes } from '../src/modules/state/index.ts';
 
 // Backstop: a call that ignores its explicit home still lands in a temp folder.
 process.env.NATIV_HOME = makeExternalProject({ register: false }).home;
@@ -72,6 +72,40 @@ const adopted = bootstrapState({ root: clone2, home: c.home, adopt: true, confir
 assert.equal(adopted.id, orig.id);
 assert.equal(readRegistry(c.home)[orig.id].root, clone2);
 
-for (const p of [a, b, c]) p.cleanup();
+// notes folder: moves into the state folder by name, newer notes win over a stray .nativ/
+const d = freshRepo('notes');
+const notes = unmanagedNotesDir(d.repo, d.home);
+const twin = path.join(d.home, 'worktrees', path.basename(notes));
+fs.mkdirSync(path.join(notes, 'local'), { recursive: true });
+fs.mkdirSync(twin, { recursive: true });
+fs.writeFileSync(path.join(notes, 'inbox.json'), '[]\n');
+fs.writeFileSync(path.join(notes, 'local', 'config.json'), 'notes\n');
+fs.writeFileSync(path.join(notes, 'local', 'taken.json'), 'notes\n');
+fs.mkdirSync(path.join(d.repo, '.nativ'));
+fs.writeFileSync(path.join(d.repo, '.nativ', 'config.json'), 'stray\n');
+const booted = bootstrapState({ root: d.repo, home: d.home });
+const stateDir = path.join(d.home, 'projects', booted.id);
+assert.deepEqual(booted.notesMoved.sort(), ['inbox.json', 'local/config.json', 'local/taken.json']);
+assert.deepEqual(booted.notesKept, []);
+assert.equal(fs.readFileSync(path.join(stateDir, 'local', 'config.json'), 'utf8'), 'notes\n');
+assert.ok(fs.existsSync(path.join(stateDir, 'inbox.json')));
+assert.deepEqual(booted.kept, ['config.json']);
+assert.equal(fs.existsSync(notes), false);
+assert.equal(fs.existsSync(twin), false);
+
+// a taken name is kept and the notes folder stays
+const e = freshRepo('notes-taken');
+const eNotes = unmanagedNotesDir(e.repo, e.home);
+fs.mkdirSync(eNotes, { recursive: true });
+fs.writeFileSync(path.join(eNotes, 'inbox.json'), 'notes\n');
+const eState = path.join(e.tmp, 'state');
+fs.mkdirSync(eState);
+fs.writeFileSync(path.join(eState, 'inbox.json'), 'kept\n');
+const clash = adoptNotes(e.repo, e.home, eState, path.join(eState, 'local'));
+assert.deepEqual(clash, { moved: [], kept: ['inbox.json'] });
+assert.equal(fs.readFileSync(path.join(eState, 'inbox.json'), 'utf8'), 'kept\n');
+assert.ok(fs.existsSync(path.join(eNotes, 'inbox.json')));
+
+for (const p of [a, b, c, d, e]) p.cleanup();
 console.log('test-state-bootstrap: ok');
 

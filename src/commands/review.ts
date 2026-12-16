@@ -18,8 +18,16 @@ function fail(message: string): void {
   process.exitCode = 1;
 }
 
-function outcomeLine(o: ReviewOutcome): string {
-  const why = o.reason ? ` - ${o.reason}` : '';
+const SKIP_WORDS: Record<string, string> = {
+  H1: 'already reviewed',
+  H7: 'already carries a patch, so no review is needed',
+  H8: 'not classified yet, so it waits',
+};
+
+/** Skips print in plain words; the rule codes stay in the JSON output. */
+export function outcomeLine(o: ReviewOutcome): string {
+  const reason = o.reason ? SKIP_WORDS[o.reason] ?? o.reason : '';
+  const why = reason ? ` - ${reason}` : '';
   return `  ${o.result.padEnd(9)} ${o.kind} ${o.ref}${why}`;
 }
 

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runLearnPropose, runLearnList, runLearnDecide } from '../dist/commands/learn.js';
+import { outcomeLine } from '../dist/commands/review.js';
 import { refuseHeadless, REVIEW_HINT, PROPOSE_NOTE } from '../dist/core/human-gate.js';
 
 function captureLines(fn) {
@@ -51,6 +52,10 @@ async function run(root) {
   }));
   assert.match(decided, /Agents ask for a review instead: nativ review/);
   process.exitCode = exitBefore;
+
+  const skip = outcomeLine({ kind: 'plan_change', ref: 'pc-01', result: 'skipped', reason: 'H1' });
+  assert.match(skip, /already reviewed/);
+  assert.doesNotMatch(skip, /H1/);
 
   console.log('✔ Test 1: propose, list and refused decide point at nativ review');
 }

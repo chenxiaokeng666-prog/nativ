@@ -113,12 +113,23 @@ const CONFIG_KEY = 'state:config.json';
 
 type Recorder = (rel: string, existing: string | null, next: string, detail?: string) => void;
 
-/** External mode keeps git quiet through the local exclude file, never the project .gitignore. */
+/** The exclude file of the repo around root, or null in a folder without git. */
+function gitExcludeFile(root: string): string | null {
+  try {
+    return excludeFilePath(root);
+  } catch {
+    return null;
+  }
+}
+
+/** Outside legacy mode git is kept quiet through the local exclude file, never the project .gitignore. */
 function planExclude(root: string, visibility: GitVisibility, changes: AssetChange[], record: Recorder): void {
   if (visibility === 'shared') return;
   const paths = externalPaths(root, changes);
   if (!paths.length) return;
-  const existing = readText(excludeFilePath(root));
+  const file = gitExcludeFile(root);
+  if (!file) return;
+  const existing = readText(file);
   record(EXCLUDE_KEY, existing, applyBlock(existing, paths), 'nativ block');
 }
 
@@ -346,7 +357,8 @@ export function planSetup(rootArg: string, options: PlanOptions = {}): SetupPlan
   }
 
   // .nativ/config.json
-  const external = resolveState(root).mode === 'external';
+  // Only a folder with .ai/ keeps its setup in the tree; every other folder acts like external mode.
+  const external = resolveState(root).mode !== 'legacy';
   const configKey = external ? CONFIG_KEY : '.nativ/config.json'; /* nativ-allow-state-literal */
   const config = external
     ? readJsonObject(configKey, settingsWrite.projectConfigPath(root))

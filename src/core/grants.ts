@@ -70,21 +70,33 @@ function createKeyFile(file: string): void {
   }
 }
 
+export type KeyLookup = { key: string } | { cause: string };
+
 // An empty or partly written file is no key: a signature made with it would prove nothing.
-function fileKey(home: string): string | null {
+function fileKey(home: string): KeyLookup {
   const file = path.join(home, KEY_FILE_NAME);
   try {
     if (!fs.existsSync(file)) createKeyFile(file);
     const key = fs.readFileSync(file, 'utf8').trim();
-    return KEY_RE.test(key) ? key : null;
-  } catch {
-    return null; // an unusable nativ home: no grants, so nothing is approved
+    if (KEY_RE.test(key)) return { key };
+    return { cause: `nativ's signing key file ${file} is empty or not a valid key` };
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code ?? 'unknown error';
+    return { cause: `nativ could not create or read its signing key at ${file} (${code})` };
   }
+}
+
+/** The grant key, or why none is available. The cause never holds the key. */
+export function lookupGrantKey(deps: GrantKeyDeps = {}): KeyLookup {
+  const stored = storeKey(deps.credentials);
+  if (stored) return { key: stored };
+  return fileKey(deps.home ?? resolveStateHome());
 }
 
 /** Production key: the OS credential store first, else grant.key in the nativ home. */
 export function credentialStoreKey(deps: GrantKeyDeps = {}): string | null {
-  return storeKey(deps.credentials) ?? fileKey(deps.home ?? resolveStateHome());
+  const found = lookupGrantKey(deps);
+  return 'key' in found ? found.key : null;
 }
 
 const hashArgs = (verb: string, args: string): string =>

@@ -29,6 +29,13 @@ export function runWhere(dir?: string, options: WhereOptions = {}) {
     console.log(JSON.stringify(report, null, 2));
     return report;
   }
+  if (report.mode === 'unmanaged') {
+    console.log('Mode: not set up (run nativ init)');
+    console.log(`Project folder: ${report.projectRoot}`);
+    console.log(`Notes folder (kept until init): ${report.notesDir}`);
+    if (report.registryNote) console.log(report.registryNote);
+    return report;
+  }
   console.log(`Mode: ${report.mode}`);
   console.log(`Project root: ${report.projectRoot}`);
   console.log(`Project id: ${report.projectId ?? 'none'}`);

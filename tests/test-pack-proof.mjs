@@ -1,3 +1,4 @@
+import { testHome } from './helpers/test-home.mjs';
 // checks try: runs a pack check in a clean copy and records the proof.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,9 +11,9 @@ import { statePath, resolveState } from '../dist/modules/state/index.js';
 // Reads the go:probe entries of the checkProofs state file, asserting its location.
 function readProbeEntries() {
   const file = statePath(resolveState(project), 'checkProofs');
-  const root = path.resolve(tmp);
+  const root = path.resolve(testHome);
   assert.ok(fs.existsSync(file), 'checkProofs file is written');
-  assert.ok(path.resolve(file).startsWith(root), `proof file ${file} is inside the temp folder`);
+  assert.ok(path.resolve(file).startsWith(root), `proof file ${file} is inside the test nativ home`);
   const data = JSON.parse(fs.readFileSync(file, 'utf8'));
   const list = Array.isArray(data) ? data : (data.proofs ?? Object.values(data));
   return list.filter((p) => p.pack === 'go' && p.check === 'probe');

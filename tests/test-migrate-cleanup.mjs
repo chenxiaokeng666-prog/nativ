@@ -124,4 +124,15 @@ assert.ok(state.HUMAN_ONLY_OPTIONS.some((o) => o.command === 'migrate' && o.flag
 for (let i = 0; i < 5; i++) {
   try { project.cleanup(); break; } catch (e) { if (e.code !== 'EPERM' || i === 4) throw e; }
 }
+// An unmanaged folder is refused plainly by --remove-old, and nothing is touched.
+const bare = makeExternalProject({ register: false });
+state.clearProjectId(bare.repo);
+const refused = planRemoveOld(bare.repo, bare.home);
+assert.equal(refused.ok, false);
+assert.match(refused.reason, /keeps no nativ state inside it; nothing to migrate\. Run nativ init\./);
+fs.mkdirSync(path.join(bare.repo, '.nativ'));
+assert.match(planRemoveOld(bare.repo, bare.home).reason, /nativ init or nativ setup/);
+assert.ok(fs.existsSync(path.join(bare.repo, '.nativ')));
+bare.cleanup();
+
 console.log('migrate-cleanup tests passed');

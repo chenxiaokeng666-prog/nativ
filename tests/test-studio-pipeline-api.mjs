@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import './helpers/block-credential-store.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
