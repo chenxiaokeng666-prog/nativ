@@ -38,10 +38,17 @@ function isReadOnly(segment: string): boolean {
   return !args.some((w) => FIND_WRITE_FLAGS.has(w));
 }
 
-function leadingCd(segment: string): string | null {
+function cdTarget(segment: string): string | null {
   const [program, target, ...rest] = words(segment);
-  if (program !== 'cd' || !target || rest.length) return null;
+  if ((program !== 'cd' && program !== 'pushd') || !target || rest.length) return null;
   return target;
+}
+
+/** For `git -C <dir> ...`, the dir it runs in and the segment without the -C option. */
+function gitDirOption(segment: string): { dir: string; segment: string } | null {
+  const [program, flag, dir, ...rest] = words(segment);
+  if (program !== 'git' || flag !== '-C' || !dir) return null;
+  return { dir, segment: ['git', ...rest].join(' ') };
 }
 
 function isInside(dir: string, target: string): boolean {
@@ -76,16 +83,28 @@ export function checkWorktreeShell(
   const { dirs, taskIds } = ownWorktrees(mainRoot, cwd);
   if (!dirs.length) return null;
 
-  const segments = splitSegments(command);
-  const cdTarget = segments.length ? leadingCd(segments[0]) : null;
-  const workDir = cdTarget ? path.resolve(cwd, cdTarget) : path.resolve(cwd);
-  if (dirs.some((dir) => isInside(path.resolve(dir), workDir))) return null;
-
-  const rest = cdTarget ? segments.slice(1) : segments;
-  if (rest.every((s) => isNativCall(s) || isReadOnly(s))) return null;
+  // Best-effort nudge only: it does not parse python3 -c or bash -c; the gate's main-checkout
+  // check (task-68) is the backstop.
+  const isOwn = (dir: string) => dirs.some((own) => isInside(path.resolve(own), dir));
+  let workDir = path.resolve(cwd);
+  let escapedDir: string | null = null;
+  for (const segment of splitSegments(command)) {
+    const target = cdTarget(segment);
+    if (target) {
+      workDir = path.resolve(workDir, target);
+      continue;
+    }
+    const git = gitDirOption(segment);
+    const runDir = git ? path.resolve(workDir, git.dir) : workDir;
+    const effective = git ? git.segment : segment;
+    if (isOwn(runDir) || isNativCall(effective) || isReadOnly(effective)) continue;
+    escapedDir = runDir;
+    break;
+  }
+  if (!escapedDir) return null;
 
   const cds = dirs.map((dir) => `cd ${dir}`).join(' or ');
-  const reason = `nativ role enforcement: this command would run in ${workDir}, outside the ` +
+  const reason = `nativ role enforcement: this command would run in ${escapedDir}, outside the ` +
     `worktree of ${taskIds.join(', ')}. Start it with ${cds}.`;
   return { decision: 'deny', mode: 'block', rule: 'worktree_escape', reason, root: mainRoot, relPath: null, taskIds };
 }
