@@ -66,12 +66,13 @@ await assert.rejects(runJob('../evil', deps), /Invalid job id/);
 
 // Detached: a parent script starts the worker, then is killed; the result still lands.
 const fakeEntry = path.join(tmp, 'entry.mjs');
-const jobFile = JSON.stringify(path.join(tmp, 'x'));
+const markerDir = JSON.stringify(tmp);
 fs.writeFileSync(fakeEntry, `
 import fs from 'node:fs';
+import path from 'node:path';
 const id = process.argv[4];
 await new Promise((r) => setTimeout(r, 500));
-fs.writeFileSync(${jobFile}.replace('x', id), 'done');
+fs.writeFileSync(path.join(${markerDir}, id), 'done');
 `);
 const det = mk('none');
 const parent = path.join(tmp, 'parent.mjs');
