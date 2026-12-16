@@ -231,6 +231,28 @@ export function fileRetiresProposal(root: string, taskId: string, paths: string[
   return { paths, proposalId: proposal.id, note: BLOCKED_NOTE };
 }
 
+const TS_FILE = /\.(?:ts|tsx|mts|cts)$/i;
+const NODE_RUNS_TS = /(?:^|\s)node\s+(?:\S+\s+)*?\S+\.(?:ts|tsx|mts|cts)(?:\s|$)/;
+const TS_LOADER = /--import[= ]\S*(?:tsx|ts-node)|--loader|--experimental-strip-types|-r\s+\S*ts-node/;
+const BUILDS_OR_TYPECHECKS = /\btsc\b|\bbuild\b|type-?check|vue-tsc|svelte-check|\bnext lint\b/i;
+
+/** Warnings for a check that cannot work, or cannot catch what the task changes. Advisory only. */
+export function checkCannotCatchWarnings(targetFiles: string[], verify: string): string[] {
+  const check = verify.trim();
+  if (!check) return [];
+  const warnings: string[] = [];
+  const segments = check.split(/&&|\|\||;|\|/).map((part) => part.trim());
+  const bare = segments.find((part) => NODE_RUNS_TS.test(part) && !TS_LOADER.test(part));
+  if (bare) {
+    warnings.push(`Check runs a TypeScript file with plain node ("${bare}"); add a loader, e.g. node --import tsx.`);
+  }
+  const changesTs = targetFiles.some((file) => TS_FILE.test(file));
+  if (changesTs && !BUILDS_OR_TYPECHECKS.test(check)) {
+    warnings.push('Task changes TypeScript but the check neither builds nor type-checks, so a type error would pass.');
+  }
+  return warnings;
+}
+
 export function buildTask(
   plan: MasterPlan,
   o: AddTaskOptions,
@@ -284,6 +306,7 @@ export function buildTask(
   };
   const problems = validateMasterPlanTask(task);
   if (problems.length) return failAdd('INVALID_TASK', problems.join('; '));
+  for (const warning of checkCannotCatchWarnings(files, verify)) console.error(`Warning: ${warning}`);
   return { task, retiresTests };
 }
 
