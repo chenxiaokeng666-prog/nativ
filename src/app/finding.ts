@@ -4,7 +4,7 @@ import path from 'node:path';
 import { loadPlan, resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
 import { appendEvent, EVENT_LOG_VERSION, readEvents } from '../modules/insights/index.js';
 import { FINDING_OUTCOMES, FINDING_REASON_KINDS } from '../modules/insights/index.js';
-import type { FindingData, VerdictData } from '../modules/insights/index.js';
+import type { FindingAnswerData, FindingData, VerdictData } from '../modules/insights/index.js';
 import { refused, type Refused } from './task-shared.js';
 
 export const FINDING_KINDS = [
@@ -75,7 +75,7 @@ export function roundFindings(root: string, taskId: string): VerdictData['findin
     if (e.task?.id !== taskId) continue;
     if (e.kind === 'task' && e.data.action === 'complete') {
       round = new Map();
-    } else if (e.kind === 'finding' && e.data.answer) {
+    } else if (e.kind === 'finding-answer') {
       round.delete(e.data.id);
     } else if (e.kind === 'finding') {
       round.set(e.data.id, e.data.severity);
@@ -117,16 +117,17 @@ export function answerFinding(input: FindingAnswerInput): FindingResult {
       `Unknown reason kind "${reasonKind}". Use one of: ${FINDING_REASON_KINDS.join(', ')}`);
   }
   const filed = readEvents(root).events.find(
-    (e) => e.kind === 'finding' && !e.data.answer && e.data.id === findingId,
+    (e) => e.kind === 'finding' && e.data.id === findingId,
   );
   if (!filed || filed.kind !== 'finding') {
     return refused('not_found', `Finding [${findingId}] not found`);
   }
-  const data: FindingData = {
+  const data: FindingAnswerData = {
     id: filed.data.id,
     kind: filed.data.kind,
     severity: filed.data.severity,
-    answer: { outcome: as as any, reasonKind: reasonKind as any },
+    outcome: as as FindingAnswerData['outcome'],
+    reasonKind: reasonKind as FindingAnswerData['reasonKind'],
   };
   appendEvent(root, {
     v: EVENT_LOG_VERSION,
@@ -134,7 +135,7 @@ export function answerFinding(input: FindingAnswerInput): FindingResult {
     src: 'cli',
     lane: { id: `cli:${process.env.NATIV_AGENT_ID || 'terminal'}` },
     task: filed.task,
-    kind: 'finding',
+    kind: 'finding-answer',
     data,
   });
   return { ok: true, id: findingId };
