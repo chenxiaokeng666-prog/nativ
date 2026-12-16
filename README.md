@@ -71,7 +71,7 @@ cd your-project
 nativ init
 ```
 
-`init` creates the project's plan and contracts. They are kept outside your repository, so your code folder stays clean. It also adds nativ's checks to the AI tools it finds on your computer, and it only ever adds its own entries: your settings and files are never overwritten.
+`init` creates the project's plan and contracts. They are kept outside your repository, so your code folder stays clean. Before `init`, nativ keeps nothing in the folder; `nativ where` says the folder is not set up yet. It also adds nativ's checks to the AI tools it finds on your computer, and it only ever adds its own entries: your settings and files are never overwritten.
 
 For Claude Code, `init` prints a one-time command that installs the nativ plugin. Run it inside Claude Code. The plugin brings the checks, the role agents, the MCP tools and the project manager's playbook.
 
