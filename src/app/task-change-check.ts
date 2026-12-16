@@ -7,6 +7,7 @@ import type { MasterPlanTask } from '../modules/state/index.js';
 import {
   taskChanges, GitChangesError, hashWorkFile, gateLeftoverFiles,
 } from '../modules/insights/index.js';
+import { CircuitBreaker } from '../modules/gate/index.js';
 import { loadEnforcementMode } from '../modules/guards/index.js';
 import { withoutStateFiles } from '../modules/state/index.js';
 import { refused, withoutBookkeeping } from './task-shared.js';
@@ -101,12 +102,34 @@ export function gateOutput(
   return out;
 }
 
+/** Target files edited in the main checkout while the task works in a worktree. */
+async function mainCheckoutEdits(
+  root: string, task: MasterPlanTask, targets: string[],
+): Promise<string[]> {
+  if (!(await isGitRepo(root))) return [];
+  const atStart = CircuitBreaker.getStartSnapshot(root, task.id) ?? {};
+  const dirty = withoutBookkeeping(root, withoutNativLinks(root, await dirtyPaths(root)));
+  return dirty
+    .filter((file) => targets.some((t) => matches(file, t)))
+    .filter((file) => atStart[file] !== hashWorkFile(root, file))
+    .sort();
+}
+
 export async function checkTaskChange(
   root: string, task: MasterPlanTask, workDir: string,
 ): Promise<Refused | null> {
   const targets = task.targetFiles ?? [];
   if (targets.length === 0) return null;
   if (!(await isGitRepo(workDir))) return null;
+  if (path.resolve(workDir) !== path.resolve(root)) {
+    const stray = await mainCheckoutEdits(root, task, targets);
+    if (stray.length > 0) {
+      const reason = `Task [${task.id}] has edits in the main checkout: ${stray.join(', ')}. ` +
+        `Move them into its worktree (${workDir}), revert them in the main checkout, ` +
+        'then complete again.';
+      return refused('main_checkout_edits', reason);
+    }
+  }
   const changed = await changedPaths(root, task.id, workDir);
   if (changed.some((file) => targets.some((t) => matches(file, t)))) return null;
   const reason = `Task [${task.id}] changed none of its target files (${targets.join(', ')}). ` +
