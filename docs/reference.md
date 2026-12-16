@@ -116,6 +116,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`digest list` / `undo`](#agent-review-and-the-digest) | See every applied decision; undo one within 30 days | You (`undo`: *You only*) |
 | [`escalation resolve`](#nativ-escalation-resolve) | Settle an escalation with a note, recorded in the digest with undo | Architect |
 | [`triage`](#nativ-triage) | Evaluate pending escalations; decision cards for you | You |
+| [`finding list` / `answer`](#nativ-finding) | List verifier findings as open, accepted or declined; settle one with a reason kind | You (`answer`: PM or owner), Agent (`list`) |
 | [`notify test`](#nativ-notify-test) | Check the webhook or command that tells you a decision is waiting | You |
 | [`db status` / `inspect` / `diff`](#nativ-db-status--inspect--diff) | Masked, structure-only database checks | You, Agent |
 | [`db sync`](#nativ-db-sync) | Copy a live schema into `.ai/db_schema.json` | *You only* |
@@ -583,6 +584,8 @@ nativ task show <taskId> [targetDir] [--json]
 
 Prints one task from the plan, or from its milestone archive when the milestone is archived. Use it for an old task instead of opening the plan.
 
+When the task holds a worktree, it prints the worktree path and the rule to read, write and run commands only inside it. For each override the task carries (see the human-only actions under [`task reclaim`](#nativ-task-reclaim)), it prints what the override lifted and whether the gate passed afterwards. Older records show the default for their action. `--json` carries the same fields.
+
 #### `nativ milestone archive` / `restore`
 
 ```bash
@@ -633,6 +636,10 @@ nativ task complete <taskId> [targetDir] [options]
 | `--no-verify` | Skip verification. *You only*: needs an interactive terminal, is denied to agents, and the MCP tool refuses it |
 
 A full-suite check (the command the timeout detector recognises as a full suite) runs as a background job, not inside the calling process. The job is detached, so it keeps running if the caller is closed or killed. The complete call waits for the result by default; the MCP tool waits about 20 seconds and then returns the job id. A pending job does not count as a failed attempt. Calling `task complete` again on the same task and commit joins the running job instead of starting a second suite run. A passed job on the same commit and the same uncommitted changes is reused, so a repeat complete does not rerun the suite. Short checks still run inline. Check progress with `nativ job status <id>` or `nativ job wait <id>`.
+
+After the task's own check passes, `task complete` runs each command in `checks.project` in `.nativ/config.json` and reports each one like the task check. A failing project check fails the completion. Use it for quick architecture checks that a task can break, such as module boundaries. nativ sets its own to the module-boundary, single-writer (`--strict`) and no-state-literal suites.
+
+Before a task's own check runs, `task complete` refuses with `main_checkout_edits` when the task holds a worktree and the main checkout has uncommitted changes to its target files. Files already dirty when the task started are not counted. `--no-verify` skips this check like the other change checks.
 
 #### `nativ task block`
 
@@ -727,7 +734,7 @@ You decide in the Studio too, but only when it was started from your own termina
 
 #### `nativ verify`
 
-Re-run verification for one task, a milestone or every completed task. Also available as `nativ task verify`. `--all` skips archived tasks, because their old checks may no longer apply; naming an archived task or milestone explains how to restore it.
+Re-run verification for one task, a milestone or every completed task. Also available as `nativ task verify`. `--all` skips archived tasks, because their old checks may no longer apply; naming an archived task or milestone explains how to restore it. A dropped task is never run: it appears as skipped, with reason `dropped`, and counts in the Skipped total in text and `--json` output.
 
 ```bash
 nativ verify task-01
@@ -949,6 +956,8 @@ nativ triage [escalationId] [targetDir] [options]
 | `--threshold <policy>` | `safe_contracts_only` (default) or `all_non_destructive` |
 | `--json` | Output evaluations as JSON (no prompts) |
 
+`--all` lists each escalation it skips, with the reason. Escalations still at the project manager stage are not triaged: the project manager settles them or passes them on. Escalations already past architect review stay out of `--all`.
+
 When an escalation is settled, its resolution notes reach the next worker on that task as `priorEscalations`.
 
 #### `nativ notify test`
@@ -1076,7 +1085,18 @@ For each task the pack shows:
 nativ verdict <taskId> [targetDir] --result pass|fail
 ```
 
-The verifier's last step: it files one finding per defect with `nativ finding add`, then records its verdict. A `fail` is refused until at least one finding was filed for the task since it last completed, so every fail points at defects. The verdict stores the result and the count of that round's findings by severity, never free text. A task that completes again after a verdict needs a new one.
+The verifier's last step: it files one finding per defect with `nativ finding add`, then records its verdict. A `fail` is refused until at least one finding was filed for the task since it last completed, so every fail points at defects. The verdict stores the result and the count of that round's findings by severity, never free text. A task that completes again after a verdict needs a new one. Verdict counts include only open findings; see [`nativ finding`](#nativ-finding).
+
+#### `nativ finding`
+
+```bash
+nativ finding list [--json]
+nativ finding answer <findingId> --as accepted|declined --reason-kind settled|mistaken|fixture-change|other
+```
+
+`finding answer` settles a finding the verifier filed, as `accepted` or `declined`. The reason kind says why: `settled`, `mistaken`, `fixture-change` or `other`. There is no free text. It is recorded as its own event, so an answered finding no longer counts as a finding in the risk ranking, evidence pack or scorecard. The project manager and the owner can run it. A verifier or worker agent is denied by the hook. An unknown finding id, outcome or reason kind is refused, and the message lists the allowed values.
+
+`finding list` shows each finding's state (open, accepted or declined) and its reason kind, and `--json` returns the same fields. Verdict summaries and the milestone check count only open findings, and a `fail` verdict is still refused when no open finding was filed since the task last completed.
 
 #### `nativ risk`
 
@@ -1129,6 +1149,8 @@ nativ worktree list [--json]
 nativ worktree merge <taskId> [-f] [--json]      # Safe Merge Gatekeeper; -f bypasses it
 nativ worktree remove <taskId> [-f] [--json]     # alias: cleanup; discards the branch
 ```
+
+`worktree create` makes the folder for a task. While it exists, `task next` and `task show` print its path, and an agent working in it is told to read, write and run commands only there. The Bash guard described under [Role enforcement](#role-enforcement) is best-effort; `task complete` refuses edits left in the main checkout as the backstop.
 
 Agent branches (`agent/task-*`) are local. `worktree merge` merges into the branch you have checked out and deletes the agent branch; then push your own branch. nativ never pushes. Give each parallel agent its own `NATIV_AGENT_ID`.
 
@@ -1410,6 +1432,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `parts` | every part on | The optional parts that are on. A missing key means all are on. See [`nativ parts`](#nativ-parts) |
 | `enforcement` | `block` (`warn` in the `prototype` profile) | Role enforcement mode: `block` or `warn`. A stored `off` reads as `warn`: the check cannot be switched off. See [Guardrails](#guardrails) |
 | `verifyPhases` | none | Checks run before every task's own command. See [Verification](#verification) |
+| `checks.project` | none | Quick commands `task complete` runs after each task's own check. A list of command strings. See [`task complete`](#nativ-task-complete) |
 | `codeStyle.mode` | `warn` | `warn`, `block` or `off` for the line-length and comment check |
 | `codeStyle.maxLineLength` | `120` | Longest allowed line |
 | `codeStyle.maxCommentLines` | `2` | Longest allowed comment block |
@@ -1459,8 +1482,9 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `protected_path` | Everyone, architect included | Anything under `.nativ/`: the settings decide what the gate runs and how strict the hook is |
 | `secret_path` | Everyone, architect included | `.env`, `.env.*` (not `.env.example`), `.nativ/*.local.json`, `*.pem`, `*.key` |
 | `claimed_file` | Workers and the project manager | The file belongs to an in-progress task another session started. See [File claims](#file-claims) |
+| `worktree_escape` | An agent whose task holds a worktree | A Bash command runs outside that worktree. The reason names the `cd <worktree path>` to use. Best-effort, see below |
 
-The hook sees one tool call at a time. `task complete` also checks the task's own changes: since the task started, the files it changed outside its `targetFiles`. In `block` mode it refuses, names the files, and suggests `nativ plan edit <id> --add-files`; in `warn` mode it prints the list and completes. Files under nativ's state folders and files a check command left behind (logs, coverage output) are not counted. A file already dirty before the task started counts only if the task changed it.
+The hook sees one tool call at a time. When the task holds a worktree, `task complete` also refuses (`main_checkout_edits`) if the main checkout has uncommitted changes to the task's target files, and names the worktree path to move them to. `task complete` also checks the task's own changes: since the task started, the files it changed outside its `targetFiles`. In `block` mode it refuses, names the files, and suggests `nativ plan edit <id> --add-files`; in `warn` mode it prints the list and completes. Files under nativ's state folders and files a check command left behind (logs, coverage output) are not counted. A file already dirty before the task started counts only if the task changed it.
 
 | Mode | Behaviour |
 | :--- | :--- |
@@ -1469,6 +1493,8 @@ The hook sees one tool call at a time. `task complete` also checks the task's ow
 | `off` | Read as `warn`: the check cannot be switched off |
 
 The `prototype` profile uses `warn`; the others use `block`. Limits: a worker's shell commands that edit tracked files, such as `sed -i`, are checked too, but a shell can write files in ways no check recognises, and the hook fails open, so a broken payload never stops your work.
+
+The worktree shell guard is best-effort. For an agent whose task holds a worktree, it follows the working directory through `cd` and `pushd` (each segment of a chain, and `( )` and `{ }` groups), and `git -C <dir>`. Read-only commands on a short allow-list (such as `cat`, `ls`, `grep`, `rg`, `git status` and `git diff` without `--output`) and `nativ` calls may run anywhere. It does not parse `bash -c`, `sh -c`, `eval`, `$( )` or `env -C`. The backstop is the refusal `task complete` gives when the main checkout holds uncommitted changes to the task's target files (`main_checkout_edits`).
 
 Two role rules hold in every mode, for Claude Code agents: a researcher's writes are denied (`role_scope`), and a documenter's writes outside doc paths are denied (`role_scope`). Only the architect may run `nativ plan edit` and `nativ escalation resolve`; the hook denies both to other agents. The hook sees a role only when the agent reports one, so this covers Claude Code agents only.
 

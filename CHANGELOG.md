@@ -2,8 +2,21 @@
 
 ## Unreleased
 
+### Features
+
+- `checks.project` in `.nativ/config.json` is a list of quick commands that `task complete` runs after each task's own check, reported like it. nativ's own setting runs the module-boundary, single-writer (`--strict`) and no-state-literal suites
+- `nativ finding answer <findingId> --as accepted|declined --reason-kind settled|mistaken|fixture-change|other` settles a finding. Only the project manager or the owner can run it. `nativ finding list` shows each finding as open, accepted or declined, with its reason kind. Verdict summaries and the milestone check count only open findings
+- A worktree task's Bash commands are checked by a best-effort guard. A command whose working directory is outside the task's worktree is denied, and the reason names the `cd` to use. Read-only commands on a short allow-list and `nativ` calls may run anywhere. Each segment of a chain is judged by its own directory, and `( )` and `{ }` groups are followed. `bash -c`, `sh -c`, `eval`, `$( )` and `env -C` are not parsed
+- `nativ task next` and `nativ task show` print the worktree path, with the rule to work only inside it, when the task's worktree exists
+
 ### Fixes
 
+- `task complete` refuses with `main_checkout_edits` when a worktree task's target files have uncommitted changes in the main checkout. The refusal names the files and the worktree path to move them to. Files already dirty when the task started are not counted. This is the backstop for shell edits the guard does not parse
+- `nativ verify` (`--milestone`, `--all`, or by task id) skips dropped tasks and reports them as skipped, in text and `--json`
+- `nativ triage --all` lists each escalation it skips and the reason. Escalations still at the project manager stage wait for the project manager to settle them or pass them on
+- Override records say what they lifted: `task start --force` the three-attempt block, `task complete --no-verify` the check, `task reclaim --force` the claim hold. `task show` and the evidence pack print whether the gate passed afterwards. Older records show the default for their action
+- `nativ milestone archive` no longer prints "Active milestone" with the id of the milestone it just archived
+- When setup runs from the bundled plugin, the absolute `nativ` command written into Antigravity and Cursor hook settings, and the fallback command used when `nativ` is not on the PATH, now point at the plugin's own `nativ` program instead of a path outside the plugin
 - In a worktree made by `nativ worktree create`, `task complete` no longer refuses every task in `block` mode over the `node_modules` and `.ai` links nativ adds. A link is ignored only when it is a symbolic link or junction. A real `node_modules` folder, or any other file outside `targetFiles`, is still refused
 
 ## 3.5.0 - 2026-12-16
