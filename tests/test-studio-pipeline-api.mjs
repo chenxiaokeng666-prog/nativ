@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import './helpers/block-credential-store.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -318,6 +319,35 @@ async function requestJson(baseUrl, method, pathname, payload, extraHeaders = {}
     );
   }
   return { status: res.status, headers: res.headers, body };
+}
+
+// What the benchmark run leaves behind while it works: one sandbox folder per scenario in tmp.
+function describeBenchmarkSandboxes() {
+  const tmp = os.tmpdir();
+  const names = fs.readdirSync(tmp).filter((name) => name.startsWith('nativ-bench-'));
+  if (names.length === 0) return 'no nativ-bench-* sandbox exists, so it never got past starting';
+  return names.map((name) => {
+    const dir = path.join(tmp, name);
+    const ai = fs.existsSync(path.join(dir, '.ai')) ? fs.readdirSync(path.join(dir, '.ai')) : [];
+    return `${name}: .ai = [${ai.join(', ')}]`;
+  }).join('; ');
+}
+
+// Same call as requestJson, but a stall names the sandbox and lock state it was waiting on.
+async function runBenchmarkRequest(baseUrl) {
+  const started = Date.now();
+  const watcher = setTimeout(() => {
+    console.error(`… benchmarks/run still running after 45s: ${describeBenchmarkSandboxes()}`);
+  }, 45_000);
+  try {
+    return await requestJson(baseUrl, 'POST', '/api/pipeline/benchmarks/run', {});
+  } catch (err) {
+    const waited = Math.round((Date.now() - started) / 1000);
+    err.message += ` (waited ${waited}s; sandboxes: ${describeBenchmarkSandboxes()})`;
+    throw err;
+  } finally {
+    clearTimeout(watcher);
+  }
 }
 
 async function getOk(baseUrl, pathname) {
@@ -780,7 +810,7 @@ try {
 
   // 11. POST /api/pipeline/benchmarks/run — executes the synthetic matrix live
   {
-    const { status, body } = await requestJson(studio.url, 'POST', '/api/pipeline/benchmarks/run', {});
+    const { status, body } = await runBenchmarkRequest(studio.url);
     assert.equal(status, 200, `benchmarks/run → HTTP ${status}: ${JSON.stringify(body).slice(0, 300)}`);
     assert.equal(body.ok, true);
     const { report } = body;

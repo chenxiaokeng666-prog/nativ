@@ -1,7 +1,9 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { resolveState, statePath } from '../dist/modules/state/state-paths.js';
 import {
   ProviderError,
   stripJsonFence,
@@ -236,6 +238,7 @@ const keys = { NATIV_GEMINI_API_KEY: 'g-key-1234', NATIV_ANTHROPIC_API_KEY: 'sk-
   assert.equal(resolveProvider('architect', root, { deps: registryDeps() }).id, 'claude-cli');
   assert.deepEqual(resolveProviderChain('triage', root, { provider: 'gemini', deps: registryDeps({ env: keys }) }).map((p) => p.id), ['gemini-api'], 'explicit choice wins; gemini reads as gemini-api');
 
+  fs.mkdirSync(path.join(root, '.ai'), { recursive: true });
   fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
   fs.writeFileSync(path.join(root, '.nativ', 'config.json'), JSON.stringify({ providers: { triage: ['gemini', 'claude-cli'], worker: 'gemini', verifier: 'claude-api', pm: ['nope'] } }), 'utf8');
   assert.deepEqual(resolveProviderChain('triage', root, { deps: registryDeps({ env: keys }) }).map((p) => p.id), ['gemini-api', 'claude-cli'], 'per-role config order');
@@ -254,6 +257,7 @@ const keys = { NATIV_GEMINI_API_KEY: 'g-key-1234', NATIV_ANTHROPIC_API_KEY: 'sk-
 // Test 8: cooldown skips a limited provider and expires
 {
   const root = tempRoot();
+  fs.mkdirSync(path.join(root, '.ai'));
   let clock = 5_000_000;
   const deps = registryDeps({ now: () => clock, env: keys });
   const config = { providers: { fallback: 'gemini-api' }, models: { 'gemini-api': 'g-own' } };
@@ -262,7 +266,7 @@ const keys = { NATIV_GEMINI_API_KEY: 'g-key-1234', NATIV_ANTHROPIC_API_KEY: 'sk-
   setProviderCooldown(root, 'claude-cli', 60_000, clock);
   assert.equal(providerCooldownRemaining(root, 'claude-cli', clock), 60_000);
   assert.deepEqual(resolveProviderChain('triage', root, { config, deps }).map((p) => p.id), ['gemini-api'], 'a cooling provider is skipped');
-  assert.ok(fs.existsSync(path.join(root, '.nativ', 'provider-state.json')), 'cooldown is persisted');
+  assert.ok(fs.existsSync(statePath(resolveState(root), 'providerState')), 'cooldown is persisted');
 
   clock += 59_000;
   assert.deepEqual(resolveProviderChain('triage', root, { config, deps }).map((p) => p.id), ['gemini-api'], 'still cooling at 59s');
@@ -393,6 +397,7 @@ const keys = { NATIV_GEMINI_API_KEY: 'g-key-1234', NATIV_ANTHROPIC_API_KEY: 'sk-
 // Test 12: writing a cooldown keeps the other keys in provider-state.json
 {
   const root = tempRoot();
+  fs.mkdirSync(path.join(root, '.ai'), { recursive: true });
   fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
   const file = path.join(root, '.nativ', 'provider-state.json');
   fs.writeFileSync(file, JSON.stringify({ access: { 'claude-cli': { ok: true } } }));

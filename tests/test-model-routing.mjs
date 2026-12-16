@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import { assertNoStoreProgramStarted } from './helpers/empty-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,6 +12,7 @@ console.log('--- Starting Model Routing Tests ---');
 
 function project(config) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-routing-test-'));
+  fs.mkdirSync(path.join(dir, '.ai'));
   if (config) {
     fs.mkdirSync(path.join(dir, '.nativ'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.nativ', 'config.json'), JSON.stringify(config));

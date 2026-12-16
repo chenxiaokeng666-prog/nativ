@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import './helpers/block-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -50,6 +51,11 @@ assert.equal(fs.readFileSync(file, 'utf8'), first);
 assert.ok(!listGeneratedPaths(root).includes('/.agents/hooks.json'));
 fs.writeFileSync(file, JSON.stringify({ nativ: json.nativ }));
 assert.ok(listGeneratedPaths(root).includes('/.agents/hooks.json'));
+
+// A folder without git and without .ai/: no ignore block, no .nativ/, no .git/
+for (const rel of ['.gitignore', '.nativ', '.git']) {
+  assert.equal(fs.existsSync(path.join(root, rel)), false, `${rel} not created`);
+}
 
 fs.rmSync(root, { recursive: true, force: true });
 console.log('Antigravity hooks setup tests passed.');

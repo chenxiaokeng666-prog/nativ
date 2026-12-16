@@ -95,16 +95,32 @@ function registeredGitRoot(startDirArg?: string): string | null {
   return checkProject(resolveStateHome(), id, root).status === 'same' ? root : null;
 }
 
-/** Git top-level of the common dir: a linked worktree gives its main checkout. Null outside git. */
+const gitOut = (cwd: string, args: string[]): string[] =>
+  execFileSync('git', ['rev-parse', '--path-format=absolute', ...args], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  })
+    .trim()
+    .split('\n');
+
+/** The common dir's parent when it is a `.git` folder; null for any other layout. */
+const parentOfDotGit = (commonDir: string): string | null =>
+  path.basename(commonDir) === '.git' ? path.dirname(path.resolve(commonDir)) : null;
+
+// Main checkout: a linked worktree gives its main one, else the folder's own root. Null outside git.
 export function resolveGitMainRoot(startDirArg?: string): string | null {
   const cwd = path.resolve(startDirArg || process.cwd());
   try {
-    const out = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-    return path.basename(out) === '.git' ? path.dirname(path.resolve(out)) : null;
+    const flags = ['--git-common-dir', '--git-dir', '--show-toplevel'];
+    const [commonDir, gitDir, top] = gitOut(cwd, flags);
+    if (path.resolve(gitDir) === path.resolve(commonDir)) return path.resolve(top);
+    return parentOfDotGit(commonDir);
+  } catch {
+    // --show-toplevel fails inside the git folder: use the common dir alone.
+  }
+  try {
+    return parentOfDotGit(gitOut(cwd, ['--git-common-dir'])[0]);
   } catch {
     return null; // not a git repository, or git is missing
   }

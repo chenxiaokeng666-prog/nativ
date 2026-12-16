@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -272,6 +273,7 @@ async function runTests() {
         sh(repo, 'config', 'user.email', 't@t.t');
         sh(repo, 'config', 'user.name', 't');
         sh(repo, 'config', 'core.autocrlf', process.platform === 'win32' ? 'true' : 'false');
+        fs.mkdirSync(path.join(repo, '.ai'));
         fs.mkdirSync(path.join(repo, '.nativ'));
         fs.writeFileSync(path.join(repo, '.nativ', 'config.json'), JSON.stringify(config));
         fs.writeFileSync(path.join(repo, '.gitignore'), 'secret.txt\n');

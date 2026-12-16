@@ -108,6 +108,18 @@ fs.writeFileSync(path.join(ai, 'design', 'new.md'), 'added later');
 assert.match(migrateVerify(repo, home).problems.join(), /new\.md: not in the copy/);
 assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).verified, false);
 
+// An unmanaged folder (no .ai/) refuses plainly and changes nothing; a stray .nativ/ points to init.
+const bare = makeExternalProject({ register: false });
+clearProjectId(bare.repo);
+const plainMsg = /keeps no nativ state inside it; nothing to migrate\. Run nativ init\./;
+assert.throws(() => migrateDryRun(bare.repo, bare.home), plainMsg);
+assert.throws(() => migrateCopy(bare.repo, bare.home), plainMsg);
+fs.mkdirSync(path.join(bare.repo, LEGACY_DIRS.settings));
+assert.throws(() => migrateCopy(bare.repo, bare.home), /stray \.nativ\/.*nativ init or nativ setup/);
+assert.equal(readProjectId(bare.repo), null);
+assert.equal(fs.existsSync(path.join(bare.home, 'projects')), false);
+bare.cleanup();
+
 for (let i = 0; ; i++) {
   try {
     project.cleanup();

@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +11,10 @@ console.log('--- Starting Documenter Validate Tests ---');
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-// Role guide and contract slice for the documenter role.
+// Role guide and contract slice for the documenter role (state resolves from the cwd).
+const stateRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doc-guide-'));
+fs.mkdirSync(path.join(stateRoot, '.ai'));
+process.chdir(stateRoot);
 assert.equal(getRoleGuide('documenter'), '.ai/subagents/documenter.md');
 assert.ok(fs.existsSync(path.join(root, 'templates/dot-ai/subagents/documenter.md')));
 assert.match(getRecommendedContractSlice('documenter'), /target files/);

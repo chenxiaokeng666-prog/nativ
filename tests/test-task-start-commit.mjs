@@ -1,3 +1,4 @@
+import './helpers/test-home.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -17,6 +18,7 @@ const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' 
 test('start commit is the worktree HEAD when a worktree exists', () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-start-')));
   git(root, 'init', '-q');
+  fs.mkdirSync(path.join(root, '.ai'));
   git(root, 'config', 'user.email', 't@t.t');
   git(root, 'config', 'user.name', 't');
   fs.writeFileSync(path.join(root, 'a.txt'), 'a');

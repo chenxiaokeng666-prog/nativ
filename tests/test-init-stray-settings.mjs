@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-stray-'));
 const home = path.join(tmp, 'home');
 process.env.NATIV_HOME = home;
-const { bootstrapState, resolveState, LEGACY_DIRS } = await import('../dist/modules/state/index.js');
+const { bootstrapState, resolveState, adoptNotes, unmanagedNotesDir, LEGACY_DIRS } = await import('../dist/modules/state/index.js');
 
 function freshRepo(name) {
   const dir = path.join(tmp, name);
@@ -65,6 +65,54 @@ try {
   assert.ok(fs.existsSync(path.join(legacyStray, 'config.json')), 'config.json left a legacy repo');
   assert.ok(fs.existsSync(path.join(legacyStray, 'events', 'a.jsonl')), 'events left a legacy repo');
   assert.equal(resolveState(legacy, { home }).mode, 'legacy');
+  // Legacy layout: notes move into .ai/ and .nativ/ the same way.
+  const old = freshRepo('legacy-notes');
+  const notes = unmanagedNotesDir(old, home);
+  fs.mkdirSync(path.join(notes, 'local'), { recursive: true });
+  fs.writeFileSync(path.join(notes, 'inbox.json'), '[]\n');
+  fs.writeFileSync(path.join(notes, 'local', 'config.json'), '{}\n');
+  const ai = path.join(old, LEGACY_DIRS.state);
+  fs.mkdirSync(ai);
+  const result = adoptNotes(old, home, ai, path.join(old, LEGACY_DIRS.settings));
+  assert.deepEqual(result.kept, []);
+  assert.ok(fs.existsSync(path.join(ai, 'inbox.json')));
+  assert.ok(fs.existsSync(path.join(old, LEGACY_DIRS.settings, 'config.json')));
+  assert.equal(fs.existsSync(notes), false);
+  // nativ setup moves a stray .nativ/ the same way, keeps its settings, and honors --dry-run.
+  const { runSetup } = await import('../dist/commands/setup.js');
+  const quiet = { quiet: true, interactive: false, home: path.join(tmp, 'userhome') };
+  const viaSetup = freshRepo('via-setup');
+  const setupStray = writeStray(viaSetup);
+  fs.writeFileSync(path.join(setupStray, 'config.json'), '{"enforcement":"block"}\n');
+  await runSetup(viaSetup, { ...quiet, dryRun: true });
+  assert.ok(fs.existsSync(path.join(setupStray, 'config.json')), 'dry run moved a file');
+  await runSetup(viaSetup, quiet);
+  assert.equal(fs.existsSync(setupStray), false, 'setup left .nativ/ in the repo');
+  const notesLocal = resolveState(viaSetup, { home }).settingsDir;
+  assert.ok(fs.existsSync(path.join(notesLocal, 'events', 'a.jsonl')), 'events was not moved');
+  const moved = JSON.parse(fs.readFileSync(path.join(notesLocal, 'config.json'), 'utf8'));
+  assert.equal(moved.enforcement, 'block', 'moved settings were lost');
+  const legacySetup = freshRepo('legacy-setup');
+  fs.mkdirSync(path.join(legacySetup, LEGACY_DIRS.state));
+  const legacySetupStray = writeStray(legacySetup);
+  await runSetup(legacySetup, quiet);
+  assert.ok(fs.existsSync(path.join(legacySetupStray, 'events', 'a.jsonl')), 'setup moved a legacy .nativ/');
+  // init prints what it moved and warns about what it left behind.
+  const { initProject } = await import('../dist/tools/init.js');
+  const viaInit = freshRepo('via-init');
+  const initId = bootstrapState({ root: viaInit, home }).id;
+  const initLocal = path.join(home, 'projects', initId, 'local');
+  fs.mkdirSync(initLocal, { recursive: true });
+  fs.writeFileSync(path.join(initLocal, 'config.json'), '{}\n');
+  const initStray = path.join(viaInit, LEGACY_DIRS.settings);
+  fs.mkdirSync(initStray);
+  fs.writeFileSync(path.join(initStray, 'config.json'), '{"stray":true}\n');
+  fs.writeFileSync(path.join(initStray, 'test-timings.json'), '{}\n');
+  const run = initProject(viaInit, { detectBinary: () => false });
+  assert.equal(run.failed, false, run.errors.join('\n'));
+  const text = run.lines.join('\n');
+  assert.match(text, /Moved from \.nativ\/ to .*: test-timings\.json/, 'init did not report the move');
+  assert.match(text, /Still in \.nativ\/: config\.json/, 'init did not warn about the kept entry');
   console.log('init stray settings: ok');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

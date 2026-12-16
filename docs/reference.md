@@ -65,7 +65,7 @@ Seven roles. Each one has a single job and hands a concrete result to the next.
 
 ## Command reference
 
-Every command takes an optional `[targetDir]` (default: the current directory) and most accept `--json` for scripting. Run `nativ <command> --help` for the full option list.
+Every command takes an optional `[targetDir]` (default: the current directory) and most accept `--json` for scripting. Run `nativ <command> --help` for the full option list. `--help` works for every command, including the ones an agent may not run.
 
 ### Command map
 
@@ -145,6 +145,9 @@ A project's state (`.ai/` and `.nativ/`) lives outside the repository by default
 
 - **Outside the repository (default).** `nativ init` gives a new project an id and keeps its state in `projects/<id>/` under the nativ home, its local settings under that folder, and its worktrees under `worktrees/<id>/`. The project's files get no `.ai/` folder.
 - **In the repository (legacy, still supported).** A project that already has its state folders in the tree keeps using them, and nothing changes on upgrade. `nativ init --legacy-state` creates the in-tree layout for a new project.
+- **Not set up yet.** A folder with neither `.ai/` nor a registered id keeps nothing in the project. Its notes live in the nativ home under `projects/_<slug>-<hash>`, and `nativ where` reports `Mode: not set up` until you run `nativ init`. `init` moves those notes into the project's state folder by name, never overwriting; a name already there is kept and reported. A stray `.nativ/` left by an older version is moved out by `nativ init` and `nativ setup` the same way.
+
+In a git submodule, or a repo made with `git init --separate-git-dir`, the project folder is the top of the working folder.
 
 Moving an existing in-tree project out is a choice you make, never automatic. The session start and `nativ doctor` show one line when in-tree state exists, and `nativ migrate --auto` does the move up to the last step:
 
@@ -164,7 +167,7 @@ The nativ home is `NATIV_HOME` when set (it must be an absolute path). Otherwise
 Each project gets an id shaped `<slug>-<8 hex>`, stored in the repository's own git config as `nativ.projectId`. The registry in the nativ home records it. When nativ finds a project it decides whether the folder is new, the same project, moved, or a copy. It refuses to register a copy as a second project.
 
 ```bash
-nativ where [targetDir] [--json]         # where the state lives, its size and mode
+nativ where [targetDir] [--json]         # where the state lives, its size and mode (or not set up)
 nativ migrate [targetDir] --dry-run      # list files, sizes, target and anything blocking
 nativ migrate [targetDir] --copy         # copy with a SHA-256 manifest; deletes nothing
 nativ migrate [targetDir] --verify       # re-hash both sides and mark the copy verified
@@ -172,7 +175,7 @@ nativ migrate [targetDir] --remove-old   # human only, interactive
 nativ forget [targetDir]                 # human only, interactive
 ```
 
-`migrate` refuses to run while a task, a worktree, the queue or the Studio is running.
+`migrate` refuses to run while a task, a worktree, the queue or the Studio is running. In a folder nativ does not manage it refuses and changes nothing, because there is no in-repository state to move. A folder with only a stray `.nativ/` is not migrated; `nativ init` or `nativ setup` moves that out.
 
 `--remove-old` re-verifies the copy, lists what it will move, and asks you to type exactly `yes`. Append-only logs are checked by prefix: the copy must be the start of the live file, and any bytes the live log gained after the copy are appended before the move.
 
@@ -182,7 +185,7 @@ The move is all or nothing. Every platform first moves the old in-repository sta
 
 Before any move, nativ renames each folder to a sibling and back. A folder that is locked, for example by an open editor or agent session, stops the run before anything moves.
 
-`forget` asks you to type the project id, then removes the project's state folder, its worktrees folder, its registry entry and `nativ.projectId`. Your working tree is not touched.
+`forget` asks you to type the project id, then removes the project's state folder, its worktrees folder, its registry entry and `nativ.projectId`. Your working tree is not touched. In a folder nativ does not manage it refuses, because there is nothing to forget, and it removes nothing.
 
 Guards for state outside the repository:
 
@@ -190,6 +193,7 @@ Guards for state outside the repository:
 - Credential files in that folder are denied for every role.
 - The hook checks read, search and find tools (Claude Code, and the read tools of Gemini CLI and Antigravity), so agents cannot read state secrets through them. This is a hook check, not a sandbox.
 - Plans, check commands and agent shells cannot set `NATIV_HOME`.
+- In a folder nativ does not manage, a PM-only command typed by an agent is refused with a message to run `nativ init` first. No grant is minted, and the hooks write no events or claims there.
 
 Projects set up before this change get the new hook matcher from `nativ update`. `nativ doctor` reports the old one, and `nativ doctor --fix` repairs it.
 
@@ -237,7 +241,7 @@ nativ design check [paths...] [--profile <id>] [--json]
 
 #### `nativ setup`
 
-Write `.nativ/config.json`. For Claude Code it prints the plugin step and writes no project files. With `--project-files` it also writes `.mcp.json`, `.claude/settings.json` (permissions and hooks), `.claude/agents/` and `CLAUDE.md`. Project files that already exist are left as they are; `nativ doctor --fix` and `nativ update` repair or refresh them. Safe to run any number of times.
+Write `.nativ/config.json`. In a folder nativ does not manage, the settings go to the nativ home, and setup writes no `.gitignore` block and creates no `.git` folder. Before it plans its changes, setup moves a stray `.nativ/` out of the working tree, by name and without overwriting, and reports what it moved and kept. `--dry-run` moves nothing. For Claude Code it prints the plugin step and writes no project files. With `--project-files` it also writes `.mcp.json`, `.claude/settings.json` (permissions and hooks), `.claude/agents/` and `CLAUDE.md`. Project files that already exist are left as they are; `nativ doctor --fix` and `nativ update` repair or refresh them. Safe to run any number of times.
 
 ```bash
 nativ setup [targetDir] [options]
@@ -425,6 +429,8 @@ nativ installs hooks for six agent CLIs. Claude Code gets them from the plugin, 
 The same rules run on every CLI, in the same order: the scope check (writes outside the active task's target files, and into `.ai/`, `.nativ/` and secret files), the stop flag, the web guard, the credential guard and the helper-model guard. A worker's spawn of a helper on another model is denied in `block` mode and only logged otherwise. A payload nativ cannot read fails open: the call is allowed and the reason goes to stderr.
 
 In Claude Code, when the project manager starts a nativ agent without a model, the hook sets the one its role is configured with (`roles.<role>.model`, as the Agent tool's `opus`, `sonnet`, `haiku` or `fable` alias), so the agent does not inherit the main session's model. A model the project manager does pass must match that role's, by id or by alias. Other CLIs are left as they are.
+
+In a folder nativ does not manage, a PM-only command from an agent is refused with a message to run `nativ init` first, and the hooks write no events there. See [Where project state lives](#where-project-state-lives).
 
 The permission deny list is different. nativ writes it only to Claude Code's settings. It blocks the human-only commands such as `task unlock`, `plan approve` and `db sync`, and secret-store reads. Other CLIs get the hook rules, not that list.
 

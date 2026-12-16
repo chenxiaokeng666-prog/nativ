@@ -1,8 +1,10 @@
+import './helpers/test-home.mjs';
 import './helpers/block-credential-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { resolveState, statePath } from '../dist/modules/state/state-paths.js';
 import { connect } from '../dist/providers/connect.js';
 
 const KEY = 'fake-key-value-12345';
@@ -82,7 +84,8 @@ assert.ok(!JSON.stringify(bad).includes('bad value'));
 
 // Failed connect restores the previous stored key and the cache.
 const root3 = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-connect-fail-'));
-const cacheFile = path.join(root3, '.nativ', 'provider-state.json');
+fs.mkdirSync(path.join(root3, '.ai'));
+const cacheFile = statePath(resolveState(root3), 'providerState');
 fs.mkdirSync(path.dirname(cacheFile));
 fs.writeFileSync(cacheFile, '{"keep":true}');
 const s3 = fakeStore({ 'openai-api': OLD });
@@ -101,7 +104,8 @@ assert.equal(s4.map.size, 0);
 assert.ok(!fs.existsSync(cacheFile));
 // A check that throws after the save puts the previous key and the cache back.
 const root5 = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-connect-throw-'));
-const cache5 = path.join(root5, '.nativ', 'provider-state.json');
+fs.mkdirSync(path.join(root5, '.ai'));
+const cache5 = statePath(resolveState(root5), 'providerState');
 fs.mkdirSync(path.dirname(cache5));
 fs.writeFileSync(cache5, '{"keep":true}');
 const s5 = fakeStore({ 'openai-api': OLD });
@@ -146,7 +150,8 @@ assert.match(noUndo2.reason, /may not be back/);
 // The cache snapshot and restore pair, with and without an existing file.
 const { snapshotAccessCache, restoreAccessCache } = await import('../dist/providers/access.js');
 const root7 = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-connect-snap-'));
-const cache7 = path.join(root7, '.nativ', 'provider-state.json');
+fs.mkdirSync(path.join(root7, '.ai'));
+const cache7 = statePath(resolveState(root7), 'providerState');
 assert.equal(snapshotAccessCache(root7), null);
 restoreAccessCache(root7, null);
 assert.ok(!fs.existsSync(cache7));
@@ -158,7 +163,7 @@ restoreAccessCache(root7, snap7);
 assert.equal(fs.readFileSync(cache7, 'utf8'), '{"keep":true}');
 restoreAccessCache(root7, null);
 assert.ok(!fs.existsSync(cache7));
-fs.rmSync(path.join(root7, '.nativ'), { recursive: true });
+fs.rmSync(path.dirname(cache7), { recursive: true });
 restoreAccessCache(root7, Buffer.from('{"a":1}'));
 assert.equal(fs.readFileSync(cache7, 'utf8'), '{"a":1}');
 console.log('provider connect ok');

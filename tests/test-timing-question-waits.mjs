@@ -7,6 +7,7 @@ import { readEvents } from '../dist/core/activity/event-log.js';
 
 console.log('--- Timing question waits ---');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qwait-'));
+fs.mkdirSync(path.join(root, '.ai'), { recursive: true });
 fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
 
 emitWaitEvent(root, 't1', 'question', 'open', 'q1');

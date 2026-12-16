@@ -5,6 +5,7 @@ import { ensureProjectId, replaceProjectId } from './project-id.js';
 import { checkProject, copyRefusal, registerProject } from './project-registry.js';
 import { resolveStateHome } from './state-home.js';
 import { LEGACY_DIRS } from './state-names.js';
+import { unmanagedNotesDir } from './state-paths.js';
 
 export interface BootstrapOptions {
   root: string;
@@ -21,6 +22,15 @@ export interface BootstrapResult {
   moved?: string[];
   /** Entry names left in <root>/.nativ/: the name is taken in local/, or the rename failed. */
   kept?: string[];
+  /** Entry names moved from the notes folder nativ kept before init. */
+  notesMoved?: string[];
+  /** Entry names left in the notes folder: the name is taken, or the rename failed. */
+  notesKept?: string[];
+}
+
+export interface NotesMove {
+  moved: string[];
+  kept: string[];
 }
 
 function requireGitRepo(root: string): void {
@@ -49,24 +59,62 @@ function moveEntry(from: string, to: string): boolean {
   return true;
 }
 
-// Moves a stray .nativ/ by entry name only: *.local.json may hold credentials, so nothing is read.
-function adoptStraySettings(root: string, local: string): Pick<BootstrapResult, 'moved' | 'kept'> {
-  const stray = path.join(root, LEGACY_DIRS.settings);
-  if (!fs.existsSync(stray) || !fs.lstatSync(stray).isDirectory()) return {};
-  const moved: string[] = [];
-  const kept: string[] = [];
-  for (const name of fs.readdirSync(stray)) {
-    if (moveEntry(path.join(stray, name), path.join(local, name))) moved.push(name);
-    else kept.push(name);
+// Moves every entry of `from` into `to` by name only; `skip` names stay put. Creates `to` lazily.
+function moveEntries(from: string, to: string, prefix = '', skip?: string): NotesMove {
+  const result: NotesMove = { moved: [], kept: [] };
+  for (const name of fs.readdirSync(from)) {
+    if (name === skip) continue;
+    fs.mkdirSync(to, { recursive: true });
+    const done = moveEntry(path.join(from, name), path.join(to, name));
+    (done ? result.moved : result.kept).push(prefix + name);
   }
-  if (fs.readdirSync(stray).length === 0) fs.rmdirSync(stray);
+  return result;
+}
+
+function isDir(dir: string): boolean {
+  return fs.existsSync(dir) && fs.lstatSync(dir).isDirectory();
+}
+
+function removeIfEmpty(dir: string): void {
+  if (isDir(dir) && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+}
+
+/**
+ * Moves a stray <root>/.nativ/ into `local` by entry name only: *.local.json may hold
+ * credentials, so nothing is read.
+ */
+export function adoptStraySettings(root: string, local: string): Pick<BootstrapResult, 'moved' | 'kept'> {
+  const stray = path.join(root, LEGACY_DIRS.settings);
+  if (!isDir(stray)) return {};
+  const { moved, kept } = moveEntries(stray, local);
+  removeIfEmpty(stray);
   return { moved, kept };
+}
+
+/**
+ * Moves the notes folder kept for `root` before init: top-level entries into `stateDir`, entries
+ * of its local/ into `settingsDir`. Names only; empty notes and worktrees folders are removed.
+ */
+export function adoptNotes(root: string, home: string, stateDir: string, settingsDir: string): NotesMove {
+  const notes = unmanagedNotesDir(root, home);
+  if (!isDir(notes)) return { moved: [], kept: [] };
+  const top = moveEntries(notes, stateDir, '', 'local');
+  const localNotes = path.join(notes, 'local');
+  const inner = isDir(localNotes)
+    ? moveEntries(localNotes, settingsDir, 'local/')
+    : { moved: [], kept: [] };
+  removeIfEmpty(localNotes);
+  removeIfEmpty(notes);
+  removeIfEmpty(path.join(home, 'worktrees', path.basename(notes)));
+  return { moved: [...top.moved, ...inner.moved], kept: [...top.kept, ...inner.kept] };
 }
 
 function finish(home: string, root: string, id: string, status: BootstrapResult['status']) {
   registerProject(home, id, root);
   const local = createFolders(home, id);
-  return { status, id, ...adoptStraySettings(root, local) };
+  const notes = adoptNotes(root, home, path.dirname(local), local);
+  const stray = adoptStraySettings(root, local);
+  return { status, id, ...stray, notesMoved: notes.moved, notesKept: notes.kept };
 }
 
 /** Creates the id, registry entry and state folders for a repo; handles moved and copied folders. */

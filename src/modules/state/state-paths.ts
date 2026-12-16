@@ -1,15 +1,16 @@
-// One resolver for state locations. Legacy mode only: .ai/, .nativ/ and .worktrees.
+// One resolver for state locations: legacy (.ai/ in the project), external, unmanaged.
+import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { resolveGitMainRoot, resolveMainRoot } from '../../core/root-resolver.js';
-import { readProjectId } from './project-id.js';
+import { readProjectId, slugFromFolder } from './project-id.js';
 import { checkProject } from './project-registry.js';
 import { canonicalPath } from './canonical-path.js';
 import { resolveStateHome } from './state-home.js';
 import { LEGACY_DIRS, STATE_NAMES, type StateKind, type StateName } from './state-names.js';
 
 export interface StateLocation {
-  mode: 'legacy' | 'external';
+  mode: 'legacy' | 'external' | 'unmanaged';
   projectRoot: string;
   projectId: string | null;
   stateDir: string;
@@ -45,20 +46,43 @@ function resolveExternal(startDir: string | undefined, home?: string): StateLoca
   };
 }
 
-export function resolveState(startDir?: string, options: ResolveOptions = {}): StateLocation {
-  const projectRoot = resolveMainRoot(startDir);
-  if (!hasInTreeState(projectRoot)) {
-    const external = resolveExternal(startDir, options.home);
-    if (external) return external;
-  }
+// Notes folder in the nativ home for a folder nativ does not manage. The underscore keeps it
+// apart from project ids, which never contain one.
+export function unmanagedNotesDir(projectFolder: string, home?: string): string {
+  const nativHome = home ?? resolveStateHome();
+  const hash = crypto.createHash('sha256').update(canonicalPath(projectFolder)).digest('hex');
+  const slug = slugFromFolder(path.basename(projectFolder));
+  return path.join(nativHome, 'projects', `_${slug}-${hash.slice(0, 12)}`);
+}
+
+function resolveUnmanaged(projectRoot: string, startDir?: string, home?: string): StateLocation {
+  const folder = resolveGitMainRoot(startDir) ?? projectRoot;
+  const stateDir = unmanagedNotesDir(folder, home);
   return {
-    mode: 'legacy',
+    mode: 'unmanaged',
     projectRoot,
     projectId: null,
-    stateDir: path.join(projectRoot, LEGACY_DIRS.state),
-    settingsDir: path.join(projectRoot, LEGACY_DIRS.settings),
-    worktreesDir: path.join(projectRoot, LEGACY_DIRS.worktrees),
+    stateDir,
+    settingsDir: path.join(stateDir, 'local'),
+    worktreesDir: path.join(home ?? resolveStateHome(), 'worktrees', path.basename(stateDir)),
   };
+}
+
+export function resolveState(startDir?: string, options: ResolveOptions = {}): StateLocation {
+  const projectRoot = resolveMainRoot(startDir);
+  if (hasInTreeState(projectRoot)) {
+    return {
+      mode: 'legacy',
+      projectRoot,
+      projectId: null,
+      stateDir: path.join(projectRoot, LEGACY_DIRS.state),
+      settingsDir: path.join(projectRoot, LEGACY_DIRS.settings),
+      worktreesDir: path.join(projectRoot, LEGACY_DIRS.worktrees),
+    };
+  }
+  const external = resolveExternal(startDir, options.home);
+  if (external) return external;
+  return resolveUnmanaged(projectRoot, startDir, options.home);
 }
 
 export function statePath(loc: StateLocation, name: StateName): string {

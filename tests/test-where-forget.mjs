@@ -32,6 +32,27 @@ assert.equal(planForget(repo, home).ok, false);
 assert.ok(fs.existsSync(path.join(repo, '.ai', 'x.json')));
 fs.rmSync(path.join(repo, '.ai'), { recursive: true });
 
+// Unmanaged folder: not set up, forget refuses, a stray id for another folder is explained.
+const bare = whereReport(repo, home);
+assert.equal(bare.mode, 'unmanaged');
+assert.ok(bare.notesDir.startsWith(path.join(home, 'projects')));
+assert.equal(bare.registryNote, undefined);
+const noForget = planForget(repo, home);
+assert.equal(noForget.ok, false);
+assert.equal(noForget.reason, 'This folder is not a nativ project; nothing to forget.');
+const other = path.join(tmp, 'other');
+fs.mkdirSync(other);
+git(other, 'init', '-q');
+git(other, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'first');
+const otherId = ensureProjectId(other);
+registerProject(home, otherId, other);
+git(repo, 'config', 'nativ.projectId', otherId);
+const copyNote = whereReport(repo, home).registryNote;
+assert.match(copyNote, /--new-id/);
+fs.rmSync(other, { recursive: true, force: true });
+assert.match(whereReport(repo, home).registryNote, /nativ init` to reconnect/);
+git(repo, 'config', '--unset', 'nativ.projectId');
+
 // External mode.
 const id = ensureProjectId(repo);
 registerProject(home, id, repo);

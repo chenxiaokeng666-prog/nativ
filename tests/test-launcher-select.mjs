@@ -1,8 +1,10 @@
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { selectLauncher } from '../dist/runner/launchers/select.js';
+import { resolveState, statePath } from '../dist/modules/state/state-paths.js';
 import { ROLES } from '../dist/core/settings/schema.js';
 
 console.log('--- Starting launcher select tests ---');
@@ -32,7 +34,7 @@ const first = selectLauncher(input);
 assert.equal(first.ok, false);
 assert.equal(first.code, 'LOCKED_MODEL');
 selectLauncher(input);
-const cards = JSON.parse(fs.readFileSync(path.join(root, '.nativ', 'attention.json'), 'utf8')).cards;
+const cards = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'attention'), 'utf8')).cards;
 assert.equal(cards.length, 1);
 assert.equal(cards[0].kind, 'locked_model');
 

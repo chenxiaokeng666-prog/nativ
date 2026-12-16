@@ -18,6 +18,7 @@ assert.ok(pkg.files.includes('data'), 'data/ ships in the package');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'prices-'));
 try {
+  fs.mkdirSync(path.join(root, '.ai'));
   fs.mkdirSync(path.join(root, '.nativ'));
   const override = { models: { 'claude-sonnet-5': { family: 'claude', inputPerM: 9, outputPerM: 9,
     cacheWritePerM: 9, cacheReadPerM: 9, tier: 2 }, 'my-model': { family: 'x', inputPerM: 1,

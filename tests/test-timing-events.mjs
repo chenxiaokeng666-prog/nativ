@@ -9,6 +9,7 @@ import { runTaskVerificationStep } from '../dist/runner/run-lifecycle.js';
 console.log('--- Timing events ---');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'timing-'));
+fs.mkdirSync(path.join(root, '.ai'), { recursive: true });
 fs.mkdirSync(path.join(root, '.nativ'), { recursive: true });
 const base = { v: 1, at: '2026-01-02T03:04:05.000Z', src: 'runner', lane: { id: 'run:r1' } };
 const attempt = (phase) => ({ ...base, kind: 'attempt', data: { phase } });
