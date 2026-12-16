@@ -18,7 +18,10 @@ export interface Settings {
   routing: { allowStrongerModel: boolean };
   limits: { cooldownMinutes: Record<string, number> };
   queue: { concurrency: number };
-  checks: { timeoutSeconds: number; fullSuiteGateSeconds: number; archiveSuiteMinutes: number };
+  checks: {
+    timeoutSeconds: number; fullSuiteGateSeconds: number; archiveSuiteMinutes: number;
+    project: string[];
+  };
   review: { timeoutSeconds: number };
   release: { breakingCheck: string | null };
   benchmarks: { minRate: number; fewTasks: number; targets: Record<string, number> };
@@ -40,7 +43,7 @@ export const SETTINGS_DEFAULTS: Settings = {
   routing: { allowStrongerModel: false },
   limits: { cooldownMinutes: { default: 20 } },
   queue: { concurrency: 2 },
-  checks: { timeoutSeconds: 120, fullSuiteGateSeconds: 900, archiveSuiteMinutes: 30 },
+  checks: { timeoutSeconds: 120, fullSuiteGateSeconds: 900, archiveSuiteMinutes: 30, project: [] },
   review: { timeoutSeconds: 120 },
   release: { breakingCheck: null },
   benchmarks: {
@@ -162,6 +165,14 @@ function readParts(root: Raw): string[] {
   return [...new Set(parts as string[])];
 }
 
+function readProjectChecks(checks: Raw): string[] {
+  const value = checks.project;
+  if (value === undefined) return [];
+  const ok = Array.isArray(value) && value.every((c) => typeof c === 'string' && c.trim() !== '');
+  if (!ok) throw new Error('Setting checks.project must be a list of command strings.');
+  return value as string[];
+}
+
 function readChecks(checks: Raw): Settings['checks'] {
   return {
     timeoutSeconds: readInt(checks, 'timeoutSeconds', 'checks.timeoutSeconds', 10, 3600, 120),
@@ -169,6 +180,7 @@ function readChecks(checks: Raw): Settings['checks'] {
       readInt(checks, 'fullSuiteGateSeconds', 'checks.fullSuiteGateSeconds', 10, 3600, 900),
     archiveSuiteMinutes:
       readInt(checks, 'archiveSuiteMinutes', 'checks.archiveSuiteMinutes', 1, 240, 30),
+    project: readProjectChecks(checks),
   };
 }
 

@@ -3460,7 +3460,7 @@
     "description": "File and list findings about completed work (no free text is stored)",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ finding [options] [command]\n\nFile and list findings about completed work (no free text is stored)\n\nOptions:\n  -h, --help                          display help for command\n\nCommands:\n  add [options] <taskId> [targetDir]  File one finding against a task\n  list [options] [targetDir]          List filed findings\n  help [command]                      display help for command\n"
+    "help": "Usage: nativ finding [options] [command]\n\nFile and list findings about completed work (no free text is stored)\n\nOptions:\n  -h, --help                                display help for command\n\nCommands:\n  add [options] <taskId> [targetDir]        File one finding against a task\n  list [options] [targetDir]                List filed findings\n  answer [options] <findingId> [targetDir]  PM or owner only: mark a finding accepted or declined, with a reason kind\n  help [command]                            display help for command\n"
   },
   {
     "name": "nativ finding add",
@@ -3570,6 +3570,58 @@
       }
     ],
     "help": "Usage: nativ finding list [options] [targetDir]\n\nList filed findings\n\nOptions:\n  --task <id>  Only findings for this task\n  --json       Output as JSON\n  -h, --help   display help for command\n"
+  },
+  {
+    "name": "nativ finding answer",
+    "aliases": [],
+    "description": "PM or owner only: mark a finding accepted or declined, with a reason kind",
+    "arguments": [
+      {
+        "name": "findingId",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--as <outcome>",
+        "description": "accepted or declined",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--reason-kind <kind>",
+        "description": "settled, mistaken, fixture-change or other",
+        "required": true,
+        "optional": false,
+        "mandatory": true,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ finding answer [options] <findingId> [targetDir]\n\nPM or owner only: mark a finding accepted or declined, with a reason kind\n\nOptions:\n  --as <outcome>        accepted or declined\n  --reason-kind <kind>  settled, mistaken, fixture-change or other\n  -h, --help            display help for command\n"
   },
   {
     "name": "nativ verdict",

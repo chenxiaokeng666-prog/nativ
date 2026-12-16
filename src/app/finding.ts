@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { loadPlan, resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
 import { appendEvent, EVENT_LOG_VERSION, readEvents } from '../modules/insights/index.js';
-import type { FindingData, VerdictData } from '../modules/insights/index.js';
+import { FINDING_OUTCOMES, FINDING_REASON_KINDS } from '../modules/insights/index.js';
+import type { FindingAnswerData, FindingData, VerdictData } from '../modules/insights/index.js';
 import { refused, type Refused } from './task-shared.js';
 
 export const FINDING_KINDS = [
@@ -67,20 +68,77 @@ export interface VerdictInput {
 
 export type VerdictResult = { ok: true; data: VerdictData } | Refused;
 
-/** Findings filed for the task since its latest `task complete`, by severity. */
-function roundFindings(root: string, taskId: string): VerdictData['findings'] {
-  const counts = { high: 0, medium: 0, low: 0 };
+/** Open findings filed for the task since its latest `task complete`, by severity. */
+export function roundFindings(root: string, taskId: string): VerdictData['findings'] {
+  let round = new Map<string, FindingData['severity']>();
   for (const e of readEvents(root).events) {
     if (e.task?.id !== taskId) continue;
     if (e.kind === 'task' && e.data.action === 'complete') {
-      counts.high = 0;
-      counts.medium = 0;
-      counts.low = 0;
-    } else if (e.kind === 'finding' && e.data.severity in counts) {
-      counts[e.data.severity]++;
+      round = new Map();
+    } else if (e.kind === 'finding-answer') {
+      round.delete(e.data.id);
+    } else if (e.kind === 'finding') {
+      round.set(e.data.id, e.data.severity);
     }
   }
+  const counts = { high: 0, medium: 0, low: 0 };
+  for (const severity of round.values()) {
+    if (severity in counts) counts[severity]++;
+  }
   return counts;
+}
+
+export interface FindingAnswerInput {
+  dir?: string;
+  findingId: string;
+  as?: string;
+  reasonKind?: string;
+}
+
+/** Whether this process runs as a worker or verifier rather than the PM or the owner. */
+function agentCaller(): boolean {
+  const role = process.env.NATIV_ROLE?.trim();
+  if (role) return role !== 'pm';
+  return Boolean(process.env.NATIV_RUN_ID?.trim() || process.env.NATIV_TASK_ID?.trim());
+}
+
+/** Closes a finding as accepted or declined with a reason kind; PM or owner only, no free text. */
+export function answerFinding(input: FindingAnswerInput): FindingResult {
+  const root = resolveMainRoot(path.resolve(input.dir || process.cwd()));
+  const { findingId, as, reasonKind } = input;
+  if (agentCaller()) {
+    return refused('pm_only', 'Only the project manager or the owner can answer a finding.');
+  }
+  if (!FINDING_OUTCOMES.includes(as as any)) {
+    return refused('bad_outcome', `Unknown outcome "${as}". Use one of: ${FINDING_OUTCOMES.join(', ')}`);
+  }
+  if (!FINDING_REASON_KINDS.includes(reasonKind as any)) {
+    return refused('bad_reason_kind',
+      `Unknown reason kind "${reasonKind}". Use one of: ${FINDING_REASON_KINDS.join(', ')}`);
+  }
+  const filed = readEvents(root).events.find(
+    (e) => e.kind === 'finding' && e.data.id === findingId,
+  );
+  if (!filed || filed.kind !== 'finding') {
+    return refused('not_found', `Finding [${findingId}] not found`);
+  }
+  const data: FindingAnswerData = {
+    id: filed.data.id,
+    kind: filed.data.kind,
+    severity: filed.data.severity,
+    outcome: as as FindingAnswerData['outcome'],
+    reasonKind: reasonKind as FindingAnswerData['reasonKind'],
+  };
+  appendEvent(root, {
+    v: EVENT_LOG_VERSION,
+    at: new Date().toISOString(),
+    src: 'cli',
+    lane: { id: `cli:${process.env.NATIV_AGENT_ID || 'terminal'}` },
+    task: filed.task,
+    kind: 'finding-answer',
+    data,
+  });
+  return { ok: true, id: findingId };
 }
 
 /**

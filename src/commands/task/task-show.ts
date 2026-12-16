@@ -1,6 +1,8 @@
 import pc from 'picocolors';
 import { loadPlan } from '../../core/lock-manager.js';
 import { showTask } from '../../modules/app/index.js';
+import { describeOverrides, verifyRunsOf } from '../../modules/app/index.js';
+import { readEvents } from '../../modules/insights/index.js';
 import { workerBrief } from '../../modules/execution/index.js';
 import { getPlanPath } from './task-common.js';
 import { archivedTaskMessage, findArchivedMilestoneId } from '../../modules/plan/index.js';
@@ -26,11 +28,14 @@ export async function runTaskShow(taskId: string, targetDirArg?: string, options
     return;
   }
   const brief = await workerBrief(targetDir, taskId);
+  const { task } = found;
+  const mine = readEvents(targetDir).events.filter((e) => e.task?.id === task.id);
+  const overrides = describeOverrides(task.overrides ?? [], verifyRunsOf(mine));
   if (options.json) {
-    console.log(JSON.stringify({ ...found.json, ...brief }, null, 2));
+    const withOverrides = overrides.length ? { overrides } : {};
+    console.log(JSON.stringify({ ...found.json, ...withOverrides, ...brief }, null, 2));
     return;
   }
-  const { task } = found;
   const where = found.archived ? `${found.milestoneId}, archived` : found.milestoneId;
   console.log(pc.bold(pc.cyan(`\n[${task.id}] ${task.title}`)) + pc.dim(` (${where})`));
   console.log(`  Status: ${task.status} | Agent: ${task.assignedSubagent}`);
@@ -38,6 +43,9 @@ export async function runTaskShow(taskId: string, targetDirArg?: string, options
   if (task.drop) {
     const by = task.drop.replacedBy ? ` | Replaced by: ${task.drop.replacedBy}` : '';
     console.log(`  Dropped: ${task.drop.reason}${by} | Change: ${task.drop.changeId}`);
+  }
+  for (const o of overrides) {
+    console.log(pc.yellow(`  Override: ${o.action} at ${o.at} lifted ${o.lifted}; gate after: ${o.gateAfter}`));
   }
   if (task.dependencies?.length) console.log(`  Depends on: ${task.dependencies.join(', ')}`);
   if (task.targetFiles?.length) console.log(`  Files: ${task.targetFiles.join(', ')}`);

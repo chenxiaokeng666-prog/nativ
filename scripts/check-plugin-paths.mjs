@@ -62,7 +62,7 @@ export function runBundledSelftest(pluginDir) {
   return ['bundled hook selftest for claude failed'];
 }
 
-if (process.argv[1] &&path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const pluginDir = parsePlugin(args);
   const bundled = args.includes('--bundled');

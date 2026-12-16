@@ -1,4 +1,5 @@
-import { worktreeList } from './worktree-list.js';
+import fs from 'node:fs';
+import { resolveProjectRoot, resolveState, worktreeDirFor } from '../modules/state/index.js';
 
 export const WORKER_RULES = [
   'When worktree is set, work only inside it: every file you read or write and every '
@@ -14,9 +15,9 @@ export interface WorkerBrief {
   rules: string[];
 }
 
-/** The task's worktree path, if it has one, plus the standing rules. */
+/** The task's worktree folder, if it exists, plus the standing rules. */
 export async function workerBrief(root: string, taskId: string): Promise<WorkerBrief> {
-  const { result } = await worktreeList(root, { json: true });
-  const match = result.find((w) => w.taskId === taskId);
-  return { worktree: match ? match.path : null, rules: WORKER_RULES };
+  // The folder is the truth: branch names carry the id twice for ids like task-64.
+  const dir = worktreeDirFor(resolveState(resolveProjectRoot(root)), taskId);
+  return { worktree: fs.existsSync(dir) ? dir : null, rules: WORKER_RULES };
 }

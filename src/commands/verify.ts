@@ -50,6 +50,11 @@ export async function runVerify(
   for (const t of batch.tasks) {
     const elapsed = (t.result.durationMs / 1000).toFixed(2);
 
+    if (t.result.skipped && (t.result as { skipReason?: string }).skipReason === 'dropped') {
+      console.log(pc.dim(`  ○ [${t.taskId}] ${t.title} — dropped (skipped)`));
+      continue;
+    }
+
     if (t.result.skipped) {
       console.log(pc.dim(`  ○ [${t.taskId}] ${t.title} — no verification command (skipped)`));
       const pt = planTasks.find((x) => x.id === t.taskId);

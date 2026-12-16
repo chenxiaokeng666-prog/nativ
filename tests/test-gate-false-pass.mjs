@@ -68,7 +68,10 @@ try {
   assert.equal((await completeTask({ taskId: 'task-x', root: plain, isolation: 'none' })).ok, true);
   console.log('  ok empty targets and non-git folders skip the check');
 
-  const wt = makeRepo({ targetFiles: ['a.txt', 'b.txt'], verificationCommand: 'node -e "require(\'fs\').readFileSync(\'b.txt\')"' });
+  const wt = makeRepo({
+    targetFiles: ['a.txt', 'b.txt'],
+    verificationCommand: 'node -e "require(\'fs\').readFileSync(\'b.txt\')"',
+  });
   const dir = worktreeDirFor(resolveState(wt), 'task-x');
   sh(wt, 'worktree', 'add', '-q', '-b', 'agent/x', dir);
   fs.writeFileSync(path.join(dir, 'a.txt'), 'wt\n');

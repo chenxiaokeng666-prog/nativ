@@ -5,7 +5,7 @@ export type Caller = 'subagent' | 'worker-run' | 'pm' | 'unknown';
 // The one list of verbs only the project manager may run.
 export const PM_ONLY_VERBS = [
   'decide', 'task answer', 'escalation settle', 'card open',
-  'skills map', 'parts on', 'parts off', 'release prepare',
+  'skills map', 'parts on', 'parts off', 'release prepare', 'finding answer',
 ] as const;
 
 // Dialects whose tool calls identify the main session; others must say NATIV_ROLE=pm.
