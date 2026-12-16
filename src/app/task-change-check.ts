@@ -9,7 +9,7 @@ import {
 } from '../modules/insights/index.js';
 import { CircuitBreaker } from '../modules/gate/index.js';
 import { loadEnforcementMode } from '../modules/guards/index.js';
-import { withoutStateFiles } from '../modules/state/index.js';
+import { LEGACY_DIRS, withoutStateFiles } from '../modules/state/index.js';
 import { refused, withoutBookkeeping } from './task-shared.js';
 import type { Refused } from './task-shared.js';
 
@@ -62,7 +62,7 @@ async function dirtyPaths(workDir: string): Promise<string[]> {
 /** Drops the node_modules or .ai link nativ makes in a worktree; real folders stay listed. */
 function withoutNativLinks(workDir: string, paths: string[]): string[] {
   return paths.filter((p) => {
-    if (p !== 'node_modules' && p !== '.ai') return true;
+    if (p !== 'node_modules' && p !== LEGACY_DIRS.state) return true;
     try {
       return !fs.lstatSync(path.join(workDir, p)).isSymbolicLink();
     } catch {
