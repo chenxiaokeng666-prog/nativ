@@ -44,7 +44,7 @@ fs.writeFileSync(path.join(root, 'a.txt'), 'one');
 fs.mkdirSync(path.join(root, '.ai'), { recursive: true });
 const task = (id) => ({
   id, title: id, description: '', assignedSubagent: 'backend', dependencies: [],
-  targetFiles: ['a.txt'], status: 'in_progress', verificationCommand: slow + ' ' + id,
+  targetFiles: ['a.txt', 'runs.txt'], status: 'in_progress', verificationCommand: slow + ' ' + id,
 });
 fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), JSON.stringify({
   version: '1.0.0', projectName: 'e2e', lastUpdated: new Date().toISOString(),
