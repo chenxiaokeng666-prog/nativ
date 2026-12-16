@@ -71,6 +71,7 @@ const ASSIGNABLE_IDS = [
 const PM_ROW_VERBS = [
   'decide', 'task answer', 'escalation settle', 'card open',
   'skills map', 'parts on', 'parts off', 'release prepare', 'finding answer',
+  'dev link', 'dev unlink',
 ];
 
 function verbsOf(id: string): readonly string[] {
