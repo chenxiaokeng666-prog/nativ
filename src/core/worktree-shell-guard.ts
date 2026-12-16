@@ -5,8 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveState, worktreeDirFor } from '../modules/state/index.js';
-import { resolveMainRoot } from './root-resolver.js';
+import { resolveMainRoot, resolveState, worktreeDirFor } from '../modules/state/index.js';
 import { loadOpenTasks, worktreeTaskFromPath, type WriteCheckResult } from './enforcement.js';
 
 const READ_ONLY_PROGRAMS = new Set(['cat', 'ls', 'head', 'tail', 'grep', 'rg', 'wc']);
