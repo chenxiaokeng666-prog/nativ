@@ -6,6 +6,9 @@ import { parseJsonLoose } from './json-loose.js';
 import { redactSecrets } from './redact.js';
 import type { Decider } from './decider.js';
 import { pmScore, renderPmSection, type PmDecision } from '../modules/insights/index.js';
+import {
+  loadLearnings, patternExists, renderRetireCandidates, retireCandidates,
+} from '../modules/learning/index.js';
 
 /** nativ · Review digest store (design/agent-approvals.md#digest). Its lock is always taken last. */
 
@@ -177,7 +180,14 @@ export function pmDigestSection(root: string): string {
     .filter((e) => e.decider.kind === 'agent' && e.decider.role === 'pm')
     .slice(0, 3)
     .map((e) => `  - ${e.decision} ${e.kind}: ${e.summary}`);
-  return [renderPmSection(pmScore(decisions)), ...latest].join('\n');
+  const retire = retireDigestSection(root);
+  return [renderPmSection(pmScore(decisions)), ...latest, ...(retire ? [retire] : [])].join('\n');
+}
+
+/** Approved lessons with no gain or with all files gone; empty text when there are none. */
+export function retireDigestSection(root: string): string {
+  const lessons = loadLearnings(root).learnings;
+  return renderRetireCandidates(retireCandidates(lessons, undefined, (p) => patternExists(root, p)));
 }
 
 export function getDigestEntry(root: string, id: string): DigestResult<DigestEntry | undefined> {
