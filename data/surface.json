@@ -695,6 +695,21 @@
       ]
     },
     {
+      "name": "models set",
+      "aliases": [],
+      "arguments": [
+        "role",
+        "targetDir?"
+      ],
+      "options": [
+        "--effort <level>",
+        "--json",
+        "--model <id>",
+        "--provider <id>",
+        "--suggested"
+      ]
+    },
+    {
       "name": "models suggest",
       "aliases": [],
       "arguments": [
@@ -1011,6 +1026,24 @@
         "--pm",
         "--since <date>",
         "--task <id>"
+      ]
+    },
+    {
+      "name": "settings",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "settings set",
+      "aliases": [],
+      "arguments": [
+        "key",
+        "value",
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
       ]
     },
     {
@@ -2627,6 +2660,7 @@
     "modelPrices": "settings:model-prices.json",
     "modelsCache": "settings:models-cache.json",
     "notifyState": "settings:notify-state.json",
+    "ownerShadow": "state:owner_shadow.jsonl",
     "plan": "state:master_plan.json",
     "planAgreement": "state:plan_agreement.json",
     "planChanges": "state:plan_changes.json",

@@ -19,6 +19,7 @@ const OWNERS = {
   learnings: ['src/core/learnings.ts'],
   skillMap: ['src/core/skills/skill-map.ts'],
   planChanges: ['src/core/plan-changes.ts'],
+  ownerShadow: ['src/core/owner-profile.ts'],
   dbSchema: ['src/governor/patch-applier.ts'],
   apiContracts: ['src/governor/patch-applier.ts'],
   auditLog: ['src/governor/patch-applier.ts'],

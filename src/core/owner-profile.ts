@@ -45,8 +45,7 @@ export function predictDecision(item: OwnerItem, past: PastDecision[]): OwnerPre
 }
 
 export function shadowLogPath(root: string): string {
-  const changes = statePath(resolveState(root), 'planChanges');
-  return path.join(path.dirname(changes), 'owner_shadow.jsonl');
+  return statePath(resolveState(root), 'ownerShadow');
 }
 
 /** Appends one line. A failed write is reported, never thrown: the log must not change handling. */
