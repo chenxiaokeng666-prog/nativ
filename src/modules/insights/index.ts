@@ -22,6 +22,7 @@ export * from '../../core/scorecard/usage-window.js';
 export * from '../../core/scorecard/watermark.js';
 export * from '../../core/scorecard/pm-score.js';
 export * from '../../core/models-suggest.js';
+export * from '../../core/task-size.js';
 export * from '../../core/telemetry.js';
 export * from '../../golden/fixtures.js';
 export * from '../../golden/types.js';

@@ -3,11 +3,40 @@ import path from 'node:path';
 import { withPlanLock, isSubagentType, SUBAGENT_TYPES } from '../modules/state/index.js';
 import { planStore } from '../modules/plan/index.js';
 import { checkPlanChange } from '../modules/governance/index.js';
+import { readEvents, suggestComplexity, historyFor, commandCovers } from '../modules/insights/index.js';
+import type { SizeSuggestion, SizeRisk } from '../modules/insights/index.js';
+import type { MasterPlan, MasterPlanTask } from '../modules/state/index.js';
 import { PlanCheck } from './task-shared.js';
+import { pathReasons, RISK_THRESHOLDS } from './risk.js';
 import {
   AddTaskOptions, AddResult, TaskAddResult, AddFailure, failAdd, pickMilestone, checkLinks,
   fileRetiresProposal, buildTask,
 } from './task-add-checks.js';
+
+function riskOf(file: string, root: string): SizeRisk {
+  const score = pathReasons(file, root).reduce((sum, r) => sum + r.weight, 0);
+  if (score >= RISK_THRESHOLDS.high) return 'high';
+  return score >= RISK_THRESHOLDS.medium ? 'medium' : 'low';
+}
+
+/** Size from the task's files, risk, past failures and findings, and its check. */
+export function suggestTaskSize(root: string, plan: MasterPlan, task: MasterPlanTask): SizeSuggestion {
+  const taskFiles = new Map<string, string[]>();
+  for (const m of plan.milestones) {
+    for (const t of m.tasks) if (t.id !== task.id) taskFiles.set(t.id, t.targetFiles ?? []);
+  }
+  const files = task.targetFiles ?? [];
+  const history = historyFor(readEvents(root).events, taskFiles, files);
+  return suggestComplexity({
+    files: files.map((path) => ({
+      path,
+      risk: riskOf(path, root),
+      covered: commandCovers(task.verificationCommand, path),
+    })),
+    ...history,
+    hasCheck: task.verificationCommand.trim().length > 0,
+  });
+}
 
 /**
  * Appends a task to the plan with an auto-incremented ID.
@@ -21,7 +50,7 @@ export async function addTask(
   const options = input.options ?? {};
   const targetDir = path.resolve(input.root);
   const planPath = planStore.planStorePath(targetDir);
-  type Outcome = AddFailure | { result: TaskAddResult; retiresTests: string[] };
+  type Outcome = AddFailure | { result: TaskAddResult; retiresTests: string[]; size: SizeSuggestion };
   const added = await withPlanLock(planPath, (plan, ctx): Outcome => {
     const abort = (f: AddFailure) => { ctx.abort(); return f; };
     if (!Array.isArray(plan.milestones)) {
@@ -46,6 +75,8 @@ export async function addTask(
     const built = buildTask(plan, options, agent, cleanTitle, links);
     if ('ok' in built) return abort(built);
     const { task, retiresTests } = built;
+    const size = suggestTaskSize(targetDir, plan, task);
+    if (!task.complexity) task.complexity = size.complexity;
     milestone.tasks.push(task);
     const planRefusal = options.skipPlanCheck ? null : deps.planCheck(plan, task, targetDir);
     if (planRefusal) return abort(failAdd('PLAN_CHECK_FAILED', planRefusal));
@@ -61,10 +92,10 @@ export async function addTask(
       createdMilestone: picked.created,
       reopenedMilestone,
     };
-    return { result, retiresTests };
+    return { result, retiresTests, size };
   });
   if (!added) return failAdd('no_plan', 'The plan could not be edited.');
   if ('ok' in added) return added;
   const retires = fileRetiresProposal(targetDir, added.result.task.id, added.retiresTests);
-  return { ok: true, result: added.result, fastPath: options.fastPath === true, retires };
+  return { ok: true, result: added.result, fastPath: options.fastPath === true, retires, size: added.size };
 }
