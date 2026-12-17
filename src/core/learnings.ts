@@ -254,7 +254,8 @@ export function decideLearning(
     }
     if (item.status === decision) return `${id} is already ${decision}.`;
     const who = decider ?? personFromBy(clean(by, 64));
-    if (who && who.kind !== 'person' && item.review?.held) return `${id} is held for the owner.`;
+    const delegated = who?.kind === 'agent' && Boolean(who.delegationId);
+    if (who && who.kind !== 'person' && !delegated && item.review?.held) return `${id} is held for the owner.`;
     item.status = decision;
     item.decidedAt = new Date().toISOString();
     if (decision === 'approved') item.effect = newEffect(baseline, item.decidedAt);
