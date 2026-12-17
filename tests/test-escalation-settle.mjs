@@ -6,6 +6,7 @@ import path from 'node:path';
 import { runEscalationSettle } from '../dist/commands/escalation.js';
 import { mintGrant } from '../dist/core/grants.js';
 import { recordGateResult } from '../dist/core/attempts.js';
+import { createProgram } from '../dist/index.js';
 import { listDigest } from '../dist/core/review-digest.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-settle-'));
@@ -97,6 +98,13 @@ console.error = origError;
 assert.equal(read('esc-7').status, 'pending_review', 'locked task leaves escalation open');
 assert.equal(taskStatus('t7'), 'blocked');
 assert.match(errors.join(' '), /only a person or an active delegation may/);
+
+// the command line declares --release
+const escalationCmd = createProgram().commands.find((c) => c.name() === 'escalation');
+const settleCmd = escalationCmd.commands.find((c) => c.name() === 'settle');
+const releaseOpt = settleCmd.options.find((o) => o.long === '--release');
+assert.ok(releaseOpt, 'escalation settle declares --release');
+assert.match(releaseOpt.description, /pending/);
 
 process.exitCode = saved;
 fs.rmSync(root, { recursive: true, force: true });
