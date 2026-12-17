@@ -6,7 +6,7 @@ import { planStore } from '../modules/plan/index.js';
 import { parseJsonLoose } from './json-loose.js';
 import { HIDDEN_AND_NEWLINE } from './hidden-chars.js';
 import { resolvePerson } from './identity.js';
-import { humanOnlyRelease, resetAttempts } from './attempts.js';
+import { delegatedPm, humanOnlyRelease, releaseDelegation, resetAttempts } from './attempts.js';
 import {
   deciderLabel, deciderVia, personFromBy, proposerFromEnv,
   type DecidedVia, type Decider, type Proposer, type ReviewState,
@@ -237,7 +237,8 @@ function equivalentKey(c: PlanChangeBody): string {
     sorted(c.addDependencies), sorted(c.removeDependencies), sorted(c.addTargetFiles),
     c.retiresTests ? sorted(c.retiresTests) : null,
     c.skills ? sorted(c.skills) : null,
-    !!c.release, c.verifyTimeoutMs ?? null, c.verificationCommand ?? null, c.changeKind ?? null, c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
+    !!c.release, c.verifyTimeoutMs ?? null, c.verificationCommand ?? null, c.changeKind ?? null,
+    c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
     Object.keys(c).every((k) => k === 'notes') ? c.notes : null,
   ]);
 }
@@ -329,8 +330,9 @@ export function decidePlanChange(
       const edited = `${id} was edited while you were reviewing it. Nothing was decided; look again.`;
       return [refuse('CHANGE_EDITED', edited), false];
     }
-    const blocked = agentRefusal(root, r, opts.decider);
-    if (blocked) return [blocked, false];
+    const gate = agentRefusal(root, r, opts.decider);
+    if (gate && isRefusal(gate)) return [gate, false];
+    if (gate) opts = { ...opts, decider: gate };
     if (decision === 'approved') {
       const refusal = approveInPlan(root, r);
       if (refusal) return [refusal, false];
@@ -343,13 +345,21 @@ export function decidePlanChange(
   return result;
 }
 
-/** A non-person decider may not touch held records or tasks only a person may release. */
-function agentRefusal(root: string, r: PlanChange, decider?: Decider): PlanChangeRefusal | null {
+/** Held records and attempt-blocked tasks are for a person; a PM under delegation may decide. */
+function agentRefusal(
+  root: string, r: PlanChange, decider?: Decider,
+): PlanChangeRefusal | Decider | null {
   if (!decider || decider.kind === 'person') return null;
-  if (r.review?.held) return refuse('CHANGE_REFUSED', `${r.id} is held for the owner.`);
+  let used: Decider | null = null;
+  if (r.review?.held) {
+    used = delegatedPm(root, 'plan-change', decider);
+    if (!used) return refuse('CHANGE_REFUSED', `${r.id} is held for the owner.`);
+  }
   const onlyNotes = Object.keys(r.change).every((k) => k === 'notes');
-  if (onlyNotes || !humanOnlyRelease(root, r.taskId)) return null;
-  return refuse('CHANGE_REFUSED', `${r.taskId} used its attempts; only a person may change it.`);
+  if (onlyNotes || !humanOnlyRelease(root, r.taskId)) return used;
+  const released = releaseDelegation(root, r.taskId) ? delegatedPm(root, 'release-blocked-task', decider) : null;
+  if (!released) return refuse('CHANGE_REFUSED', `${r.taskId} used its attempts; only a person may change it.`);
+  return released;
 }
 
 function approveInPlan(root: string, r: PlanChange): PlanChangeRefusal | null {
@@ -384,11 +394,14 @@ function stamp(root: string, r: PlanChange, decision: PlanChangeDecision, opts: 
   if (note) r.decisionNote = note;
 }
 
+const delegated = (r: PlanChange): boolean =>
+  r.decider?.kind === 'agent' && Boolean(r.decider.delegationId);
+
 /** Side effects outside the plan, run after both locks are released. */
 function afterApprove(root: string, r: PlanChange): void {
   if (r.change.release) recordLedgerSuccess(root, r.taskId);
-  // Only a person's release clears the gate attempts; an agent release keeps the count.
-  if (r.change.release && r.decider?.kind === 'person') resetAttempts(root, r.taskId);
+  // A person's release or a delegated PM release clears the gate attempts; other agents keep the count.
+  if (r.change.release && (r.decider?.kind === 'person' || delegated(r))) resetAttempts(root, r.taskId);
   if (r.change.drop) closeEscalationsForTask(root, r.taskId, `Closed: task dropped by ${r.id}`);
   if (r.change.release) closeEscalationsForTask(root, r.taskId, `Closed: task released by ${r.id}`);
 }
