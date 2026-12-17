@@ -9,6 +9,7 @@ import {
 import { refuseNonOwner } from './settings.js';
 
 export interface DelegateOptions {
+  // A duration (90m, 24h, 3d) or a date, as in `--until`.
   until?: string;
   scope?: string;
   yes?: boolean;

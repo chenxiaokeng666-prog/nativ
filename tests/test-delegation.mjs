@@ -27,6 +27,16 @@ assert.throws(() => grantDelegation(root, { by: 'o', until: over, now }), /14 da
 const max = new Date(now.getTime() + 14 * DAY).toISOString();
 assert.ok(grantDelegation(root, { by: 'o', until: max, now }));
 
+const MIN = 60 * 1000;
+const lasts = (until) => new Date(grantDelegation(root, { by: 'o', until, now }).until) - now;
+assert.equal(lasts('90m'), 90 * MIN);
+assert.equal(lasts('24h'), DAY);
+assert.equal(lasts('3d'), 3 * DAY);
+assert.equal(lasts('2026-01-05'), 4 * DAY);
+assert.throws(() => grantDelegation(root, { by: 'o', until: '15d', now }), /14 day/);
+assert.throws(() => grantDelegation(root, { by: 'o', until: '0m', now }), /past/);
+assert.throws(() => grantDelegation(root, { by: 'o', until: 'soon', now }), /duration.*date/);
+
 grantDelegation(root, { by: 'o', scope: ['lesson'], now });
 assert.ok(activeDelegation(root, 'lesson', now));
 assert.equal(activeDelegation(root, 'plan-change', now), null);

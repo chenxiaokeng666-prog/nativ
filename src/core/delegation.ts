@@ -51,10 +51,23 @@ export function readDelegation(root: string): Delegation | null {
   }
 }
 
+const DURATION_UNIT_MS: Record<string, number> = { m: 60 * 1000, h: HOUR_MS, d: 24 * HOUR_MS };
+
 function resolveUntil(input: GrantInput, now: Date): Date {
   if (!input.until) return new Date(now.getTime() + DEFAULT_DELEGATION_MS);
-  const until = new Date(input.until);
-  if (Number.isNaN(until.getTime())) throw new Error(`Invalid delegation end date: ${input.until}`);
+  const text = input.until.trim();
+  const duration = /^(\d+)([mhd])$/.exec(text);
+  if (duration) {
+    const ms = Number(duration[1]) * DURATION_UNIT_MS[duration[2]];
+    return new Date(now.getTime() + ms);
+  }
+  const until = new Date(text);
+  if (Number.isNaN(until.getTime())) {
+    throw new Error(
+      `Invalid delegation end: ${input.until}. `
+        + 'Use a duration (90m, 24h, 3d) or a date (2026-12-31).',
+    );
+  }
   return until;
 }
 
