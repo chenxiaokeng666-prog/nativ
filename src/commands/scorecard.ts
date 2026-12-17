@@ -13,6 +13,7 @@ import {
 } from '../modules/app/index.js';
 import { readShadow, renderOwnerShadow } from '../modules/insights/index.js';
 import { loadLearnings } from '../modules/learning/index.js';
+import { judgeGroups, judgeGroupsText } from '../modules/insights/index.js';
 import { lessonEffectRows, renderLessonEffect } from '../modules/insights/index.js';
 import {
   renderScorecard, renderTaskScore, judgeAgreement, agreementLine,
@@ -74,14 +75,19 @@ export function runScorecard(
     console.log(options.json ? JSON.stringify(result.task, null, 2) : renderTaskScore(result.task));
     return;
   }
-  const agreement = judgeAgreement(loadRatings(root), loadJudgements(root));
+  const judgements = loadJudgements(root);
+  const agreement = judgeAgreement(loadRatings(root), judgements);
+  const judged = judgeGroups(judgements);
   if (options.json) {
-    console.log(JSON.stringify({ ...result.scorecard, judgeAgreement: agreement }, null, 2));
+    const json = { ...result.scorecard, judgeAgreement: agreement, judgeScores: judged };
+    console.log(JSON.stringify(json, null, 2));
     return;
   }
   console.log(renderScorecard(result.scorecard));
   const trend = trendLines(root, result.scorecard);
   if (trend) console.log(`\n${trend}`);
+  const scores = judgeGroupsText(judged);
+  if (scores) console.log(`\n${scores}`);
   const line = agreementLine(agreement);
   if (line) console.log(`\n${line}`);
   console.log(`\n${lessonEffectText(root)}`);

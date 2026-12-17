@@ -12,6 +12,7 @@ export * from '../../core/scorecard/benchmarks.js';
 export * from '../../core/scorecard/fold.js';
 export * from '../../core/scorecard/groups.js';
 export * from '../../core/scorecard/home-stats.js';
+export * from '../../core/scorecard/judge-groups.js';
 export * from '../../core/scorecard/lesson-baseline.js';
 export * from '../../core/scorecard/lesson-effect.js';
 export * from '../../core/scorecard/rollup.js';

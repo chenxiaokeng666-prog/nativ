@@ -23,6 +23,7 @@ export interface Settings {
     project: string[];
   };
   review: { timeoutSeconds: number };
+  evals: { judgeEachTask: boolean };
   release: { breakingCheck: string | null };
   benchmarks: { minRate: number; fewTasks: number; targets: Record<string, number> };
   activity: { retainDays: number; retainMegabytes: number };
@@ -45,6 +46,7 @@ export const SETTINGS_DEFAULTS: Settings = {
   queue: { concurrency: 2 },
   checks: { timeoutSeconds: 120, fullSuiteGateSeconds: 900, archiveSuiteMinutes: 30, project: [] },
   review: { timeoutSeconds: 120 },
+  evals: { judgeEachTask: false },
   release: { breakingCheck: null },
   benchmarks: {
     minRate: 5,
@@ -201,6 +203,10 @@ export function parseSettings(rawConfig: unknown): Settings {
   const bench = readSection(root, 'benchmarks');
   const activity = readSection(root, 'activity');
   const review = readSection(root, 'review');
+  const evals = readSection(root, 'evals');
+  if (evals.judgeEachTask !== undefined && typeof evals.judgeEachTask !== 'boolean') {
+    throw new Error('Setting evals.judgeEachTask must be true or false.');
+  }
   return {
     roles,
     routing: {
@@ -215,6 +221,7 @@ export function parseSettings(rawConfig: unknown): Settings {
     review: {
       timeoutSeconds: readInt(review, 'timeoutSeconds', 'review.timeoutSeconds', 10, 3600, 120),
     },
+    evals: { judgeEachTask: evals.judgeEachTask === true },
     release: { breakingCheck: readBreakingCheck(root) },
     benchmarks: {
       minRate: readInt(bench, 'minRate', 'benchmarks.minRate', 1, 1000, 5),
