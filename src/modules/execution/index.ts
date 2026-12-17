@@ -48,6 +48,7 @@ export * from '../../providers/login.js';
 export * from '../../providers/openai-api.js';
 export * from '../../providers/redact-keys.js';
 export * from '../../providers/registry.js';
+export * from '../../providers/routing-catalog.js';
 export { findOnPath } from '../../providers/spawn.js';
 export * from '../../providers/types.js';
 export * from '../../core/worktree-merge.js';

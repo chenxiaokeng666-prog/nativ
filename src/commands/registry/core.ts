@@ -42,6 +42,7 @@ const JSON_RESULT: OptionSpec = { flags: '--json', help: 'Output the result as J
 export const CORE_GROUPS: GroupSpec[] = [
   { name: 'hook', description: 'Claude Code hook entry points for role enforcement' },
   { name: 'checks', description: 'Suggest verification checks from detected check packs' },
+  { name: 'settings', description: 'Owner only: change project settings' },
   { name: 'eval', description: 'Human ratings that check how far the judge can be trusted' },
   { name: 'skills', description: 'Skills found for this project and which files they match' },
   { name: 'job', description: 'Background check jobs: run, status, wait and list' },
@@ -189,6 +190,33 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       return (dir, o) => runModelsSuggest(dir as string, {
         role: (o as Opts).role, kind: (o as Opts).kind, json: (o as Opts).json,
       });
+    },
+  }),
+  record({
+    id: 'models.set', path: ['models', 'set'], usage: 'set <role> [targetDir]',
+    description: 'Owner only: set the provider, model or effort of a role, or apply the suggested model',
+    options: [
+      { flags: '--provider <id>', help: 'Provider id' },
+      { flags: '--model <id>', help: 'Model id, or null for the provider default' },
+      { flags: '--effort <level>', help: 'low, medium, high or max' },
+      { flags: '--suggested', help: 'Use the model nativ models suggest picks for this role' },
+      JSON_RESULT,
+    ],
+    load: async () => {
+      const { runModelsSet } = await import('../models.js');
+      return (role, dir, o) => runModelsSet(role as string, dir as string, o as Opts);
+    },
+  }),
+  record({
+    id: 'settings.set', path: ['settings', 'set'], usage: 'set <key> <value> [targetDir]',
+    description: 'Owner only: change a setting (roles.<role>.provider|model|effort, checks.project, '
+      + 'routing.allowStrongerModel, routing.auto)',
+    options: [JSON_RESULT],
+    load: async () => {
+      const { runSettingsSet } = await import('../settings.js');
+      return (key, value, dir, o) => runSettingsSet(
+        key as string, value as string, dir as string, o as Opts,
+      );
     },
   }),
   record({

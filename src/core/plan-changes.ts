@@ -15,6 +15,7 @@ import { checkPlanChange as checkBase, indexPlan, LIVE_PLAN_KEYS } from './plan-
 import { isSettled } from './plan-status.js';
 import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
+import { appendShadow, areaOf, predictDecision, type OwnerItem, type PastDecision } from '../modules/insights/index.js';
 import type { ChangeKind, MasterPlan } from '../scanner/types.js';
 import type { DigestEntry } from './review-digest.js';
 
@@ -274,9 +275,35 @@ export function proposePlanChange(root: string, input: ProposePlanChangeInput): 
       ...(proposer ? { proposer } : {}),
       createdAt: new Date().toISOString(),
     };
+    shadowPredict(root, records, item);
     records.push(item);
     return [item, true];
   });
+}
+
+const ownerItem = (c: PlanChange): OwnerItem => ({
+  kind: 'plan_change',
+  area: areaOf(c.change.addTargetFiles),
+  proposer: c.proposer?.role ?? c.proposedBy ?? 'unknown',
+});
+
+function pastOwnerDecisions(records: unknown[]): PastDecision[] {
+  return records.filter(isPlanChange)
+    .filter((c) => c.decider?.kind === 'person' && c.status !== 'proposed')
+    .map((c) => ({ ...ownerItem(c), decision: c.status === 'rejected' ? 'reject' : 'approve' }));
+}
+
+/** Shadow only: logs what the owner is expected to decide; nothing reads it back to act. */
+function shadowPredict(root: string, records: unknown[], item: PlanChange): void {
+  const owner = ownerItem(item);
+  const prediction = predictDecision(owner, pastOwnerDecisions(records));
+  appendShadow(root, { type: 'predict', id: item.id, at: item.createdAt, item: owner, prediction });
+}
+
+function shadowActual(root: string, r: PlanChange): void {
+  if (r.decider?.kind !== 'person') return;
+  const actual = r.status === 'rejected' ? 'reject' : 'approve';
+  appendShadow(root, { type: 'decide', id: r.id, at: r.decidedAt ?? new Date().toISOString(), actual });
 }
 
 export const unreadablePlan = (): PlanChangeRefusal =>
@@ -309,6 +336,7 @@ export function decidePlanChange(
       if (refusal) return [refusal, false];
     }
     stamp(root, r, decision, opts);
+    shadowActual(root, r);
     return [r, true];
   });
   if (!isRefusal(result) && result.status === 'approved') afterApprove(root, result);

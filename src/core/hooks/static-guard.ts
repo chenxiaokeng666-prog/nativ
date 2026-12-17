@@ -10,7 +10,14 @@ export type StaticVerdict =
   | { kind: 'allow' };
 
 // Verbs only a person may run, on top of the shared human-only list.
-export const EXTRA_HUMAN_COMMANDS = ['plan agree', 'release publish', 'eval rate'];
+export const EXTRA_HUMAN_COMMANDS = [
+  'plan agree',
+  'release publish',
+  'eval rate',
+  'settings set',
+  'models set',
+  'learn retire',
+];
 const EXTRA_HUMAN_OPTIONS = [{ command: 'migrate', flag: '--remove-old' }];
 
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);

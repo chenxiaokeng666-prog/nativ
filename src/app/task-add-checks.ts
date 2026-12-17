@@ -6,6 +6,7 @@ import type {
 } from '../modules/state/index.js';
 import { configuredInvocation, cliString, resolveCliInvocation } from '../modules/setup/index.js';
 import { archivedTaskIds } from '../modules/gate/index.js';
+import type { SizeSuggestion } from '../modules/insights/index.js';
 import { isRefusal, proposePlanChange } from '../modules/governance/index.js';
 
 export interface AddTaskOptions {
@@ -50,7 +51,7 @@ export interface RetiresOutcome {
 
 export interface AddFailure { ok: false; code: string; message: string }
 export type AddResult =
-  | { ok: true; result: TaskAddResult; fastPath: boolean; retires?: RetiresOutcome }
+  | { ok: true; result: TaskAddResult; fastPath: boolean; retires?: RetiresOutcome; size?: SizeSuggestion }
   | AddFailure;
 
 const BLOCKED_NOTE = 'Deleting those tests stays blocked until the proposal is approved.';

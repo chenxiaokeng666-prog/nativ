@@ -9,8 +9,10 @@ import { disconnect } from '../providers/connect.js';
 import { loadPlan, resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
 import { scoreTasksOf } from '../modules/gate/index.js';
 import {
-  readEvents, foldScorecard, recordedDoers, suggestModels, formatSuggestions,
+  readEvents, foldScorecard, recordedDoers, suggestModels, formatSuggestions, type SuggestRow,
 } from '../modules/insights/index.js';
+import { refuseNonOwner, printChange } from './settings.js';
+import { setSetting } from '../modules/settings/index.js';
 import { PROVIDER_IDS, type CurrentProviderId } from '../providers/types.js';
 
 export interface ModelsOptions {
@@ -113,15 +115,9 @@ export interface ModelsSuggestOptions {
   json?: boolean;
 }
 
-// Read-only: folds the scorecard and prints advice; never writes config or plan.
-export async function runModelsSuggest(targetDirArg?: string, options: ModelsSuggestOptions = {}) {
-  const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
+function suggestionRows(root: string, options: ModelsSuggestOptions): SuggestRow[] | null {
   const plan = loadPlan(statePath(resolveState(root), 'plan'));
-  if (!plan) {
-    console.error('No master plan found');
-    process.exitCode = 1;
-    return;
-  }
+  if (!plan) return null;
   const kinds = new Map(plan.milestones.flatMap((m) => m.tasks.map((t) => [t.id, t.verificationKind])));
   const { minRate, fewTasks } = loadSettings(root).benchmarks;
   const { tasks } = foldScorecard(
@@ -134,6 +130,74 @@ export async function runModelsSuggest(targetDirArg?: string, options: ModelsSug
     firstTry: t.firstTry,
     costUsd: t.costUsd,
   }));
-  const rows = suggestModels(attempts, { role: options.role, kind: options.kind });
+  return suggestModels(attempts, { role: options.role, kind: options.kind });
+}
+
+// Read-only: folds the scorecard and prints advice; never writes config or plan.
+export async function runModelsSuggest(targetDirArg?: string, options: ModelsSuggestOptions = {}) {
+  const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
+  const rows = suggestionRows(root, options);
+  if (!rows) {
+    console.error('No master plan found');
+    process.exitCode = 1;
+    return;
+  }
   console.log(options.json ? JSON.stringify(rows, null, 2) : formatSuggestions(rows));
+}
+
+export interface ModelsSetOptions {
+  provider?: string;
+  model?: string;
+  effort?: string;
+  suggested?: boolean;
+  json?: boolean;
+  interactive?: boolean;
+}
+
+function failSet(message: string): void {
+  console.error(message);
+  process.exitCode = 1;
+}
+
+// The worker role runs task doers, which the scorecard records under their own role names.
+export function pickSuggestedModel(rows: SuggestRow[], role: string): string | null {
+  const known = ROLES as readonly string[];
+  const matches = (r: SuggestRow) => (role === 'worker' ? !known.includes(r.role) : r.role === role);
+  const picks = rows.filter(matches).flatMap((r) => (r.suggestion ? [r.suggestion] : []));
+  picks.sort((a, b) => b.attempts - a.attempts);
+  return picks[0]?.model ?? null;
+}
+
+function roleUpdates(root: string, role: string, options: ModelsSetOptions): [string, string][] {
+  const updates: [string, string][] = [];
+  if (options.provider) updates.push(['provider', options.provider]);
+  if (options.model) updates.push(['model', options.model]);
+  if (options.effort) updates.push(['effort', options.effort]);
+  if (!options.suggested) return updates;
+  const model = pickSuggestedModel(suggestionRows(root, {}) ?? [], role);
+  if (model) updates.push(['model', model]);
+  else console.log(`No suggested model for ${role}: not enough scored tasks pass first try.`);
+  return updates;
+}
+
+// Owner only: a shortcut for settings set roles.<role>.<field>.
+export function runModelsSet(role: string, targetDirArg?: string, options: ModelsSetOptions = {}) {
+  if (refuseNonOwner('nativ models set', options.interactive)) return;
+  if (!(ROLES as readonly string[]).includes(role)) {
+    failSet(`Unknown role ${role}. Roles: ${ROLES.join(', ')}.`);
+    return;
+  }
+  const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
+  const updates = roleUpdates(root, role, options);
+  if (!updates.length) {
+    if (!options.suggested) failSet('Give --provider, --model, --effort or --suggested.');
+    return;
+  }
+  try {
+    for (const [field, value] of updates) {
+      printChange(setSetting(root, `roles.${role}.${field}`, value), options.json);
+    }
+  } catch (err) {
+    failSet((err as Error).message);
+  }
 }

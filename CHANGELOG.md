@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.7.0 - 2026-12-17
+
+### Features
+
+- `nativ settings set <key> <value>` is for the owner only. It sets `roles.<role>.provider`, `roles.<role>.model`, `roles.<role>.effort`, `checks.project` (a JSON array or a comma list), `routing.allowStrongerModel` and `routing.auto`. A value the settings schema rejects leaves the file unchanged. It prints the old and new value. Agents and runs without a terminal are refused
+- `nativ models set <role> --provider <id> --model <id> --effort <level>` makes the same owner-only write for one role. `--suggested` applies the pick `nativ models suggest` gives that role, and says so when there is no pick
+- `nativ task add` suggests a size (`simple`, `standard` or `complex`) from facts when no `--complexity` is given, with the reasons. A size you give is kept, and the suggestion is shown beside it. `nativ task show` prints the size and its reasons
+- Routing from results, in shadow mode first: `nativ task next` records one `routing_shadow` event per task, with the model the scorecard would pick next to the model used. `nativ scorecard` has a Routing section that compares them. `routing.auto` (default `false`) lets the pick replace `recommendedModel`, but only when the provider lists the model and it is not locked. A null, locked or unknown pick leaves the model as it was
+- `nativ learn retire <id> [--note]` is for the owner only, and agents and runs without a terminal are refused. A retired lesson is no longer attached to tasks and stays listed with its status. `learn list` and the review digest show retire candidates: an approved lesson with no measured gain after 8 deliveries, or one whose files no longer exist. Retire has no undo in the digest; approving the lesson again restores it
+- Owner decision profile, in shadow mode: each new plan change proposal gets a predicted approve or reject, from past owner decisions on similar items, recorded in `owner_shadow.jsonl`. No prediction is made with fewer than 5 similar decisions. When you decide, the actual decision is added beside it. `nativ scorecard --pm` shows the agreement rate. Nothing acts on a prediction, and lessons are not covered yet
+- `evals.judgeEachTask` (default `false`) judges each completed task's diff at the milestone check. `nativ scorecard` shows the mean judge score by role and by model
+
+### Fixes
+
+- `nativ task next` reads code style, spec slices and prior escalations from the project root. With state kept outside the repository they came back empty, so workers got none of them. `task next --json` also prints only JSON on stdout in that layout
+
 ## 3.6.1 - 2026-12-16
 
 ### Features

@@ -47,6 +47,7 @@ export const STATE_NAMES = {
   reviewDigest: state('record', 'review_digest.json'),
   reviewBulk: state('record', 'review_bulk.json'),
   planChanges: state('record', 'plan_changes.json'),
+  ownerShadow: state('record', 'owner_shadow.jsonl'),
   benchmarkReport: state('record', 'benchmark_report.json'),
   archiveDir: state('record', 'archive', true),
   designDir: state('contract', 'design', true),

@@ -116,6 +116,12 @@ export const LEARN_RECORDS: CommandRecord[] = [
     },
   }),
   record({
+    id: 'learn.retire', path: ['learn', 'retire'], usage: 'retire <id> [targetDir]',
+    description: 'Retire an approved lesson so tasks stop carrying it (owner only)',
+    options: [NOTE('retired')],
+    load: async () => (await learnMod()).runLearnRetire as Fn,
+  }),
+  record({
     id: 'learn.list', path: ['learn', 'list'], usage: 'list [targetDir]', description: 'List lessons',
     options: [
       STATUS,

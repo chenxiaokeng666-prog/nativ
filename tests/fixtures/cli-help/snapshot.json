@@ -19,7 +19,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ [options] [command]\n\nRole-based multi-agent workflow harness: Claude Code by default, other AI\nagents pluggable\n\nOptions:\n  -V, --version                                        output the version number\n  -h, --help                                           display help for command\n\nCommands:\n  init [options] [targetDir]                           Scaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code configuration in the target directory\n  setup [options] [targetDir]                          Write the Claude Code configuration (.mcp.json, .claude/settings.json, agents, AGENTS.md), merging without overwriting your own settings\n  doctor [options] [targetDir]                         Check the Claude Code integration for drift (MCP server, hooks, permissions, agents, providers) and repair it with --fix\n  checks                                               Suggest verification checks from detected check packs\n  models [options] [targetDir]                         Show provider access, available models and the model for each role\n  update [options] [targetDir]                         Refresh directives, role guides and the Claude Code configuration to the latest templates. Files you edited are kept; contracts and the plan are never touched\n  status [options] [targetDir]                         Inspect current execution progress and telemetry from .ai/master_plan.json\n  job                                                  Background check jobs: run, status, wait and list\n  release                                              Plan the next version and changelog from completed tasks\n  skills                                               Skills found for this project and which files they match\n  parts [options] [action] [part] [targetDir]          List, turn on or turn off the optional parts (db, queue, studio, ...)\n  where [options] [targetDir]                          Show where the project state lives, its size and mode\n  migrate [options] [targetDir]                        Move project state outside the project in safe steps (dry-run, copy, verify, remove-old)\n  forget [targetDir]                                   Remove the state kept outside the project (human only, interactive)\n  unsetup [targetDir]                                  Remove the project files nativ wrote, after a typed yes (human only, interactive)\n  watch [options] [targetDir]                          Watch agent activity live: lanes, status and recent events\n  validate [options] [targetDir]                       Verify integrity of all .ai contracts, schemas, and agent profiles\n  tasks [options] [targetDir]                          List all project tasks with optional filters (--available, --status, --milestone, --json)\n  verify [options] [taskId] [targetDir]                Execute task verification commands to prevent regressions and validate build health\n  bench [options] [targetDir]                          Run synthetic evaluation benchmarks across concurrency, invariants, verifications, and telemetry\n  profile [options] [profile] [targetDir]              Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)\n  task                                                 Manage task lifecycle and JIT context slicing in .ai/master_plan.json\n  milestone                                            Move finished milestones out of .ai/master_plan.json and back\n  check                                                Checks on project files\n  design                                               Design profile tools\n  contract                                             Compare the code with the API and UI contracts\n  evidence [options] <ids...>                          Print the PR evidence pack for tasks or milestones: criteria, gate runs, scope, drift, verifier findings and cost (read-only; nativ never pushes)\n  risk [options] <ids...>                              Rank the files of tasks or milestones by risk, riskiest first, with the reasons (contract drift, findings, hooks, scope, sensitive paths, skipped checks)\n  finding                                              File and list findings about completed work (no free text is stored)\n  verdict [options] <taskId> [targetDir]               Record the verifier's verdict on a task; a fail needs a finding filed since the task completed\n  scorecard [options] [targetDir]                      First try, scope, cost and quality per role and model\n  eval                                                 Human ratings that check how far the judge can be trusted\n  decide [options] <kind> <id> <decision> [targetDir]  PM only: approve or reject a lesson, plan-change, style or escalation proposal\n  stop [options] [targetDir]                           Ask chat-run agents to stop writing (runner children ignore it)\n  queue                                                Run the plan in the background: parallel workers, merges, milestone checks\n  learn                                                Project lessons the contracts do not capture: agents propose, a human approves\n  lessons                                              Mine recent work into lessons\n  plan                                                 Changes to the plan: agents propose, a human approves\n  escalation                                           Architect escalation verbs\n  style                                                The learned code style of this project\n  card                                                 Decision cards for the owner\n  review [options] [ids...]                            Run agent reviews of pending proposals (the reviewer decides, not the caller)\n  digest                                               What agent reviews decided, with undo\n  runs                                                 Recorded agent runs: list them and replay one step by step\n  hook                                                 Claude Code hook entry points for role enforcement\n  worktree                                             Manage isolated git worktrees for parallel agent execution\n  db                                                   Database telemetry, schema introspection, drift detection, and the local DB Studio (credentials never leave this process)\n  studio [options] [targetDir]                         Launch the local Nativ DB Studio web dashboard (alias for `db ui`)\n  dev                                                  Contributors: link this clone into the nativ command and plugin\n  test                                                 Generate contract and database integrity tests from .ai/ contracts\n  triage [options] [escalationId] [targetDir]          Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending escalations: auto-resolve safe contract fixes or present a decision card\n  notify                                               Human notifications (webhook or command) for decisions and circuit-breaker trips\n  mcp [targetDir]                                      Run the native MCP (Model Context Protocol) server over stdio, exposing nativ tools and .ai/ contract resources\n  help [command]                                       display help for command\n"
+    "help": "Usage: nativ [options] [command]\n\nRole-based multi-agent workflow harness: Claude Code by default, other AI\nagents pluggable\n\nOptions:\n  -V, --version                                        output the version number\n  -h, --help                                           display help for command\n\nCommands:\n  init [options] [targetDir]                           Scaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code configuration in the target directory\n  setup [options] [targetDir]                          Write the Claude Code configuration (.mcp.json, .claude/settings.json, agents, AGENTS.md), merging without overwriting your own settings\n  doctor [options] [targetDir]                         Check the Claude Code integration for drift (MCP server, hooks, permissions, agents, providers) and repair it with --fix\n  checks                                               Suggest verification checks from detected check packs\n  models [options] [targetDir]                         Show provider access, available models and the model for each role\n  settings                                             Owner only: change project settings\n  update [options] [targetDir]                         Refresh directives, role guides and the Claude Code configuration to the latest templates. Files you edited are kept; contracts and the plan are never touched\n  status [options] [targetDir]                         Inspect current execution progress and telemetry from .ai/master_plan.json\n  job                                                  Background check jobs: run, status, wait and list\n  release                                              Plan the next version and changelog from completed tasks\n  skills                                               Skills found for this project and which files they match\n  parts [options] [action] [part] [targetDir]          List, turn on or turn off the optional parts (db, queue, studio, ...)\n  where [options] [targetDir]                          Show where the project state lives, its size and mode\n  migrate [options] [targetDir]                        Move project state outside the project in safe steps (dry-run, copy, verify, remove-old)\n  forget [targetDir]                                   Remove the state kept outside the project (human only, interactive)\n  unsetup [targetDir]                                  Remove the project files nativ wrote, after a typed yes (human only, interactive)\n  watch [options] [targetDir]                          Watch agent activity live: lanes, status and recent events\n  validate [options] [targetDir]                       Verify integrity of all .ai contracts, schemas, and agent profiles\n  tasks [options] [targetDir]                          List all project tasks with optional filters (--available, --status, --milestone, --json)\n  verify [options] [taskId] [targetDir]                Execute task verification commands to prevent regressions and validate build health\n  bench [options] [targetDir]                          Run synthetic evaluation benchmarks across concurrency, invariants, verifications, and telemetry\n  profile [options] [profile] [targetDir]              Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)\n  task                                                 Manage task lifecycle and JIT context slicing in .ai/master_plan.json\n  milestone                                            Move finished milestones out of .ai/master_plan.json and back\n  check                                                Checks on project files\n  design                                               Design profile tools\n  contract                                             Compare the code with the API and UI contracts\n  evidence [options] <ids...>                          Print the PR evidence pack for tasks or milestones: criteria, gate runs, scope, drift, verifier findings and cost (read-only; nativ never pushes)\n  risk [options] <ids...>                              Rank the files of tasks or milestones by risk, riskiest first, with the reasons (contract drift, findings, hooks, scope, sensitive paths, skipped checks)\n  finding                                              File and list findings about completed work (no free text is stored)\n  verdict [options] <taskId> [targetDir]               Record the verifier's verdict on a task; a fail needs a finding filed since the task completed\n  scorecard [options] [targetDir]                      First try, scope, cost and quality per role and model\n  eval                                                 Human ratings that check how far the judge can be trusted\n  decide [options] <kind> <id> <decision> [targetDir]  PM only: approve or reject a lesson, plan-change, style or escalation proposal\n  stop [options] [targetDir]                           Ask chat-run agents to stop writing (runner children ignore it)\n  queue                                                Run the plan in the background: parallel workers, merges, milestone checks\n  learn                                                Project lessons the contracts do not capture: agents propose, a human approves\n  lessons                                              Mine recent work into lessons\n  plan                                                 Changes to the plan: agents propose, a human approves\n  escalation                                           Architect escalation verbs\n  style                                                The learned code style of this project\n  card                                                 Decision cards for the owner\n  review [options] [ids...]                            Run agent reviews of pending proposals (the reviewer decides, not the caller)\n  digest                                               What agent reviews decided, with undo\n  runs                                                 Recorded agent runs: list them and replay one step by step\n  hook                                                 Claude Code hook entry points for role enforcement\n  worktree                                             Manage isolated git worktrees for parallel agent execution\n  db                                                   Database telemetry, schema introspection, drift detection, and the local DB Studio (credentials never leave this process)\n  studio [options] [targetDir]                         Launch the local Nativ DB Studio web dashboard (alias for `db ui`)\n  dev                                                  Contributors: link this clone into the nativ command and plugin\n  test                                                 Generate contract and database integrity tests from .ai/ contracts\n  triage [options] [escalationId] [targetDir]          Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending escalations: auto-resolve safe contract fixes or present a decision card\n  notify                                               Human notifications (webhook or command) for decisions and circuit-breaker trips\n  mcp [targetDir]                                      Run the native MCP (Model Context Protocol) server over stdio, exposing nativ tools and .ai/ contract resources\n  help [command]                                       display help for command\n"
   },
   {
     "name": "nativ init",
@@ -494,7 +494,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ models [options] [command] [targetDir]\n\nShow provider access, available models and the model for each role\n\nOptions:\n  --refresh                      Ask the providers again instead of using the\n                                 cache\n  --json                         Output the result as JSON\n  --disconnect <provider>        Remove the saved API key for a provider\n  -h, --help                     display help for command\n\nCommands:\n  suggest [options] [targetDir]  Advise the cheapest model that passes first\n                                 try per role and task kind\n"
+    "help": "Usage: nativ models [options] [command] [targetDir]\n\nShow provider access, available models and the model for each role\n\nOptions:\n  --refresh                         Ask the providers again instead of using\n                                    the cache\n  --json                            Output the result as JSON\n  --disconnect <provider>           Remove the saved API key for a provider\n  -h, --help                        display help for command\n\nCommands:\n  suggest [options] [targetDir]     Advise the cheapest model that passes first\n                                    try per role and task kind\n  set [options] <role> [targetDir]  Owner only: set the provider, model or\n                                    effort of a role, or apply the suggested\n                                    model\n"
   },
   {
     "name": "nativ models suggest",
@@ -552,6 +552,152 @@
       }
     ],
     "help": "Usage: nativ models suggest [options] [targetDir]\n\nAdvise the cheapest model that passes first try per role and task kind\n\nOptions:\n  --role <role>  Only this role\n  --kind <kind>  Only this task kind\n  --json         Output the result as JSON\n  -h, --help     display help for command\n"
+  },
+  {
+    "name": "nativ models set",
+    "aliases": [],
+    "description": "Owner only: set the provider, model or effort of a role, or apply the suggested model",
+    "arguments": [
+      {
+        "name": "role",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--provider <id>",
+        "description": "Provider id",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--model <id>",
+        "description": "Model id, or null for the provider default",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--effort <level>",
+        "description": "low, medium, high or max",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--suggested",
+        "description": "Use the model nativ models suggest picks for this role",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output the result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ models set [options] <role> [targetDir]\n\nOwner only: set the provider, model or effort of a role, or apply the suggested\nmodel\n\nOptions:\n  --provider <id>   Provider id\n  --model <id>      Model id, or null for the provider default\n  --effort <level>  low, medium, high or max\n  --suggested       Use the model nativ models suggest picks for this role\n  --json            Output the result as JSON\n  -h, --help        display help for command\n"
+  },
+  {
+    "name": "nativ settings",
+    "aliases": [],
+    "description": "Owner only: change project settings",
+    "arguments": [],
+    "options": [],
+    "help": "Usage: nativ settings [options] [command]\n\nOwner only: change project settings\n\nOptions:\n  -h, --help                               display help for command\n\nCommands:\n  set [options] <key> <value> [targetDir]  Owner only: change a setting (roles.<role>.provider|model|effort, checks.project, routing.allowStrongerModel, routing.auto)\n  help [command]                           display help for command\n"
+  },
+  {
+    "name": "nativ settings set",
+    "aliases": [],
+    "description": "Owner only: change a setting (roles.<role>.provider|model|effort, checks.project, routing.allowStrongerModel, routing.auto)",
+    "arguments": [
+      {
+        "name": "key",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "value",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output the result as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ settings set [options] <key> <value> [targetDir]\n\nOwner only: change a setting (roles.<role>.provider|model|effort,\nchecks.project, routing.allowStrongerModel, routing.auto)\n\nOptions:\n  --json      Output the result as JSON\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ update",
@@ -4185,7 +4331,7 @@
     "description": "Project lessons the contracts do not capture: agents propose, a human approves",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ learn [options] [command]\n\nProject lessons the contracts do not capture: agents propose, a human approves\n\nOptions:\n  -h, --help                               display help for command\n\nCommands:\n  propose [options] <insight> [targetDir]  Propose a lesson for later workers (it waits for a human to approve it)\n  approve [options] <id> [targetDir]       Approve a proposed lesson so matching tasks carry it (interactive terminal only)\n  reject [options] <id> [targetDir]        Reject a proposed or approved lesson (interactive terminal only)\n  list [options] [targetDir]               List lessons\n  help [command]                           display help for command\n"
+    "help": "Usage: nativ learn [options] [command]\n\nProject lessons the contracts do not capture: agents propose, a human approves\n\nOptions:\n  -h, --help                               display help for command\n\nCommands:\n  propose [options] <insight> [targetDir]  Propose a lesson for later workers (it waits for a human to approve it)\n  approve [options] <id> [targetDir]       Approve a proposed lesson so matching tasks carry it (interactive terminal only)\n  reject [options] <id> [targetDir]        Reject a proposed or approved lesson (interactive terminal only)\n  retire [options] <id> [targetDir]        Retire an approved lesson so tasks stop carrying it (owner only)\n  list [options] [targetDir]               List lessons\n  help [command]                           display help for command\n"
   },
   {
     "name": "nativ learn propose",
@@ -4394,6 +4540,45 @@
       }
     ],
     "help": "Usage: nativ learn reject [options] <id> [targetDir]\n\nReject a proposed or approved lesson (interactive terminal only)\n\nOptions:\n  -n, --note <note>  Why it was rejected\n  -y, --yes          Skip the confirmation question (still needs a terminal)\n  -h, --help         display help for command\n"
+  },
+  {
+    "name": "nativ learn retire",
+    "aliases": [],
+    "description": "Retire an approved lesson so tasks stop carrying it (owner only)",
+    "arguments": [
+      {
+        "name": "id",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-n, --note <note>",
+        "description": "Why it was retired",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ learn retire [options] <id> [targetDir]\n\nRetire an approved lesson so tasks stop carrying it (owner only)\n\nOptions:\n  -n, --note <note>  Why it was retired\n  -h, --help         display help for command\n"
   },
   {
     "name": "nativ learn list",
