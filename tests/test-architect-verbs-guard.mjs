@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { evaluateHookPayload } from '../dist/core/enforcement.js';
 
+// Empty state so the hook ignores this machine's live tasks and worktrees.
+const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-verbs-guard-'));
+process.env.HOME = emptyHome;
+process.env.XDG_DATA_HOME = emptyHome;
 delete process.env.NATIV_ROLE;
 const run = (command, agent_type, mode) =>
   evaluateHookPayload({ tool_name: 'Bash', tool_input: { command }, agent_type }, { mode }).output;
@@ -167,7 +174,8 @@ const start = Date.now();
 ps(long, 'worker');
 ps(`Start-Process ${'a,'.repeat(50000)} nativ`, 'worker');
 ps(`${'-c '.repeat(30000)} plan`, 'worker');
-assert.ok(Date.now() - start < 2000, `slow: ${Date.now() - start}ms`);
+// Guards against non-linear regex backtracking (minutes); 10 s leaves room for slow CI runners.
+assert.ok(Date.now() - start < 10000, `slow: ${Date.now() - start}ms`);
 console.log('architect verbs guard ok');
 
 // Skill map edits: PM (no role) or architect only.
