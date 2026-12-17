@@ -10,7 +10,7 @@ import { taskEscalationHistory } from '../../governor/index.js';
 import { resolveTaskRole } from '../../runner/task-role.js';
 import type { SuggestedCheck } from '../../modules/gate/index.js';
 import { packSuggestions, formatSuggestions } from './task-add.js';
-import { workerBrief, type WorkerBrief } from '../../modules/execution/index.js';
+import { workerBrief, catalogFor, type WorkerBrief } from '../../modules/execution/index.js';
 import { getPlanPath, getRoleGuide, getRecommendedContractSlice } from './task-common.js';
 
 const listParts: ListParts = {
@@ -120,7 +120,8 @@ export async function runTaskNext(
   options: { json?: boolean; task?: string } = {},
 ) {
   const { targetDir } = getPlanPath(targetDirArg);
-  const r = await nextTask({ root: targetDir, json: options.json, taskId: options.task }, nextParts);
+  const routing = { catalog: catalogFor(targetDir) };
+  const r = await nextTask({ root: targetDir, json: options.json, taskId: options.task, routing }, nextParts);
   if (!r.ok && r.code === 'no_plan') return failNoPlan(targetDirArg);
   if (!r.ok) return printRefusal(r, options.json);
   if (r.state === 'ready') {
