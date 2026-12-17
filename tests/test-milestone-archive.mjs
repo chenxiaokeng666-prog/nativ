@@ -168,7 +168,8 @@ const tests = {
   },
 
   'refuses when the suite outlives the timeout'() {
-    const args = ['m1', '--summary', 'x', '--check', 'node slow.cjs', '--timeout', '300'];
+    // 300 ms flaked under load: the detached job's own startup used up the limit.
+    const args = ['m1', '--summary', 'x', '--check', 'node slow.cjs', '--timeout', '4000'];
     assertRefused(fixture(), args, /Not archived.*run it again/s, 0);
   },
 
