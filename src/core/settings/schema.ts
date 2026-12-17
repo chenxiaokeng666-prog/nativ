@@ -15,7 +15,7 @@ export interface RoleSetting {
 
 export interface Settings {
   roles: Record<SettingsRole, RoleSetting>;
-  routing: { allowStrongerModel: boolean };
+  routing: { allowStrongerModel: boolean; auto: boolean };
   limits: { cooldownMinutes: Record<string, number> };
   queue: { concurrency: number };
   checks: {
@@ -40,7 +40,7 @@ function defaultRoles(): Record<SettingsRole, RoleSetting> {
 
 export const SETTINGS_DEFAULTS: Settings = {
   roles: defaultRoles(),
-  routing: { allowStrongerModel: false },
+  routing: { allowStrongerModel: false, auto: false },
   limits: { cooldownMinutes: { default: 20 } },
   queue: { concurrency: 2 },
   checks: { timeoutSeconds: 120, fullSuiteGateSeconds: 900, archiveSuiteMinutes: 30, project: [] },
@@ -195,12 +195,18 @@ export function parseSettings(rawConfig: unknown): Settings {
   if (routing.allowStrongerModel !== undefined && typeof routing.allowStrongerModel !== 'boolean') {
     throw new Error('Setting routing.allowStrongerModel must be true or false.');
   }
+  if (routing.auto !== undefined && typeof routing.auto !== 'boolean') {
+    throw new Error('Setting routing.auto must be true or false.');
+  }
   const bench = readSection(root, 'benchmarks');
   const activity = readSection(root, 'activity');
   const review = readSection(root, 'review');
   return {
     roles,
-    routing: { allowStrongerModel: routing.allowStrongerModel === true },
+    routing: {
+      allowStrongerModel: routing.allowStrongerModel === true,
+      auto: routing.auto === true,
+    },
     limits: { cooldownMinutes: readCooldowns(readSection(root, 'limits')) },
     queue: {
       concurrency: readInt(readSection(root, 'queue'), 'concurrency', 'queue.concurrency', 1, 8, 2),
