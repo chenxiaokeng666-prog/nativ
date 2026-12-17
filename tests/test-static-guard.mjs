@@ -47,6 +47,8 @@ const notDenied = [
   'echo \'nativ forget; nativ db sync\'',
   'nativ task block t --reason "do not nativ learn approve"',
   'nativ task note t --notes "nativ eval rate" --details \'nativ forget\'',
+  'nativ task add --accept "nativ settings set x" -d "nativ models set y" | cat',
+  'nativ task add --accept="nativ settings set x" | cat',
   'git commit -F - <<EOF\nnativ plan agree\nnativ forget\nEOF',
   'cat <<\'EOF\'\nnativ task unlock t\nEOF',
 ];
@@ -63,6 +65,8 @@ const stillDenied = [
   'nativ plan "agree"', 'nativ "plan agree"', '"nativ" forget', 'env sh -c "nativ forget"',
   'nativ task add --description "x" && nativ forget', 'bash <<EOF\nnativ forget\nEOF',
   'git commit -m "x"; nativ db sync --yes', 'echo "a" ; sh -c "echo b; nativ forget"',
+  'nativ task add --accept "$(nativ forget)" | cat', 'nativ task add -d "`nativ forget`"',
+  'nativ task add --accept "x" | nativ forget',
   'bash -c "bash -c \\"nativ forget\\""', 'nativ task complete t --reason "x" --no-verify',
 ];
 for (const command of stillDenied) {

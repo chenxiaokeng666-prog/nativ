@@ -172,8 +172,9 @@ const EXECUTORS = new Set([
 ]);
 const TEXT_FLAGS = new Set([
   '--title', '--description', '--notes', '--details', '--reason', '-m', '--message',
+  '--accept', '-d',
 ]);
-const TEXT_FLAG_EQ = /^--(title|description|notes|details|reason|message)=/;
+const TEXT_FLAG_EQ = /^--(title|description|notes|details|reason|message|accept)=/;
 const SUBSHELL = /\$\(|`/;
 const HEREDOC = /<<-?\s*(['"]?)([A-Za-z_][\w-]*)\1/;
 
