@@ -14,6 +14,7 @@ export interface EscalationResolveOptions {
 export interface EscalationSettleOptions {
   notes?: string;
   to?: string;
+  release?: boolean;
   json?: boolean;
   keyProvider?: KeyProvider;
   args?: string;
@@ -40,12 +41,13 @@ export async function runEscalationSettle(
   });
   if (!verdict.ok) return fail(verdict.reason);
   const result = settleEscalation(root, {
-    escalationId, notes: options.notes, to: options.to as 'architect' | undefined,
+    escalationId, notes: options.notes, to: options.to as 'architect' | undefined, release: options.release,
   });
   if (!result.ok) return fail(result.message);
   if (options.json) return console.log(JSON.stringify(result, null, 2));
   const what = options.to ? `Passed ${escalationId} to the architect` : `Settled ${escalationId}`;
-  console.log(pc.green(`\n✔ ${what}\n`));
+  const extra = result.released ? ` and released ${result.escalation.taskId}` : '';
+  console.log(pc.green(`\n✔ ${what}${extra}\n`));
 }
 
 export async function runEscalationResolve(
