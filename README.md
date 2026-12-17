@@ -187,7 +187,7 @@ Keep rule files for other tools too, such as Cursor rules or Copilot instruction
 
 ## Models
 
-Each role can run on its own provider and model: a strong model for the architect, for example, and a cheaper one for workers. Set them on the Studio **Models & providers** page, or under `roles` in `.nativ/config.json`. `nativ models` shows which providers you can reach and what each role will use.
+Each role can run on its own provider and model: a strong model for the architect, for example, and a cheaper one for workers. Set them on the Studio **Models & providers** page, under `roles` in `.nativ/config.json`, or in a terminal with `nativ models set <role> --provider <route> --model <id>`. Only the owner can run that command; agents are refused. `nativ models` shows which providers you can reach and what each role will use.
 
 nativ never switches providers on its own. In Claude Code, when the project manager starts an agent without naming a model, nativ fills in the one you chose for that role.
 

@@ -2,6 +2,7 @@ import { refuseHeadless, loadShippedPacks, suggestChecks } from '../../modules/g
 import type { SuggestedCheck } from '../../modules/gate/index.js';
 import { addTask, renderAdd } from '../../modules/app/index.js';
 import type { RetiresOutcome } from '../../modules/app/index.js';
+import type { SizeSuggestion } from '../../modules/insights/index.js';
 import { printRendered } from './task-lifecycle.js';
 import { getPlanPath, getRoleGuide, planCheckRefusal, TaskAddOptions, TaskAddResult } from './task-common.js';
 
@@ -57,6 +58,17 @@ export function taskSizeWarning(files: string[]): string | null {
   return `Warning: target file glob '${broad}' is very broad. Consider splitting the task.`;
 }
 
+/** Lines naming the suggested size; a planner-given size is kept and only compared. */
+export function sizeLines(size: SizeSuggestion, given?: string): string[] {
+  const planner = given?.trim().toLowerCase();
+  const head = planner
+    ? planner === size.complexity
+      ? `Suggested size: ${size.complexity} (matches the size given: ${planner})`
+      : `Suggested size: ${size.complexity} (size given, kept: ${planner})`
+    : `Suggested size: ${size.complexity} (stored as complexity)`;
+  return [head, ...size.reasons.map((r) => `  - ${r}`)];
+}
+
 /** Appends a task to the plan; the use case decides, this prints. */
 export async function runTaskAdd(
   title: string,
@@ -75,6 +87,7 @@ export async function runTaskAdd(
   if (!out.ok) return null;
   const sizeWarning = taskSizeWarning(splitFiles(options.files));
   if (sizeWarning) console.error(sizeWarning);
+  if (out.size && !options.json) for (const line of sizeLines(out.size, options.complexity)) console.log(line);
   if (!options.verify && !options.json) printVerifySuggestions(targetDir, options.files);
   return out.retires ? { ...out.result, retires: out.retires } : out.result;
 }

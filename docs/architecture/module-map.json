@@ -45,6 +45,7 @@
         "src/core/settings/load.ts",
         "src/core/settings/provider-ids.ts",
         "src/core/settings/schema.ts",
+        "src/core/settings/set.ts",
         "src/core/profiles.ts",
         "src/core/model-routing.ts",
         "src/core/prices.ts",
@@ -93,7 +94,9 @@
         "src/core/activity/normalize.ts",
         "src/core/scorecard/**",
         "src/core/telemetry.ts",
+        "src/core/owner-profile.ts",
         "src/core/models-suggest.ts",
+        "src/core/task-size.ts",
         "src/golden/**",
         "src/modules/insights/**"
       ]
@@ -201,7 +204,7 @@
     "app": {
       "layer": "L4",
       "part": "core",
-      "owns": ["src/app/**", "src/modules/app/**"]
+      "owns": ["src/app/**", "src/modules/app/**", "src/core/routing-shadow.ts"]
     },
     "contracts": {
       "layer": "L2",
@@ -344,6 +347,7 @@
     ".ai/db_schema.json": "contracts",
     ".ai/api_contracts.json": "contracts",
     ".ai/plan_changes.json": "governance",
+    ".ai/owner_shadow.jsonl": "insights",
     ".ai/learnings.json": "learning",
     ".ai/code_style.json": "contracts",
     ".ai/review_digest.json": "governance",

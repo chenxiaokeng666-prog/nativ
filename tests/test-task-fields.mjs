@@ -62,9 +62,10 @@ try {
   const before = fs.readFileSync(planFile(dir), 'utf8');
   const plain = await add(dir, 'Plain task');
   assert.equal(plain.code, 0);
-  for (const key of ['specRefs', 'complexity', 'acceptanceCriteria']) {
+  for (const key of ['specRefs', 'acceptanceCriteria']) {
     assert.ok(!(key in plain.json.task), `no empty ${key} written`);
   }
+  assert.equal(plain.json.task.complexity, 'simple', 'suggested size stored as complexity');
   const oldTask = JSON.stringify(JSON.parse(before).milestones[0].tasks[0]);
   assert.equal(JSON.stringify(readPlan(dir).milestones[0].tasks[0]), oldTask, 'old task unchanged');
   console.log('  ok add without fields');

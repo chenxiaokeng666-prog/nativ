@@ -14,7 +14,7 @@ import type { NextParts, ListParts } from '../modules/app/index.js';
 import {
   resolveSpecSlices, buildStyleSlice, taskEscalationHistory, planCheckRefusal, proposePatch, proposePatchJson,
 } from '../modules/contracts/index.js';
-import { resolveTaskRole, queueOwnsLoop, workerBrief } from '../modules/execution/index.js';
+import { resolveTaskRole, queueOwnsLoop, workerBrief, catalogFor } from '../modules/execution/index.js';
 import { captureOutput } from './capture.js';
 import type { ToolContext } from './tools-parts.js';
 
@@ -44,7 +44,8 @@ function reportRefusal(root: string, r: { code: string; reason: string }): void 
 }
 
 async function readNext(root: string, taskId?: string): Promise<void> {
-  const r = await nextTask({ root, json: true, taskId }, nextParts);
+  const routing = { catalog: catalogFor(root) };
+  const r = await nextTask({ root, json: true, taskId, routing }, nextParts);
   if (!r.ok && taskId && r.code !== 'no_plan') {
     console.log(JSON.stringify({ status: 'refused', code: r.code, reason: r.reason }));
     process.exitCode = 1;

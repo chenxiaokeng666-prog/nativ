@@ -15,7 +15,7 @@ export interface RoleSetting {
 
 export interface Settings {
   roles: Record<SettingsRole, RoleSetting>;
-  routing: { allowStrongerModel: boolean };
+  routing: { allowStrongerModel: boolean; auto: boolean };
   limits: { cooldownMinutes: Record<string, number> };
   queue: { concurrency: number };
   checks: {
@@ -23,6 +23,7 @@ export interface Settings {
     project: string[];
   };
   review: { timeoutSeconds: number };
+  evals: { judgeEachTask: boolean };
   release: { breakingCheck: string | null };
   benchmarks: { minRate: number; fewTasks: number; targets: Record<string, number> };
   activity: { retainDays: number; retainMegabytes: number };
@@ -40,11 +41,12 @@ function defaultRoles(): Record<SettingsRole, RoleSetting> {
 
 export const SETTINGS_DEFAULTS: Settings = {
   roles: defaultRoles(),
-  routing: { allowStrongerModel: false },
+  routing: { allowStrongerModel: false, auto: false },
   limits: { cooldownMinutes: { default: 20 } },
   queue: { concurrency: 2 },
   checks: { timeoutSeconds: 120, fullSuiteGateSeconds: 900, archiveSuiteMinutes: 30, project: [] },
   review: { timeoutSeconds: 120 },
+  evals: { judgeEachTask: false },
   release: { breakingCheck: null },
   benchmarks: {
     minRate: 5,
@@ -195,12 +197,22 @@ export function parseSettings(rawConfig: unknown): Settings {
   if (routing.allowStrongerModel !== undefined && typeof routing.allowStrongerModel !== 'boolean') {
     throw new Error('Setting routing.allowStrongerModel must be true or false.');
   }
+  if (routing.auto !== undefined && typeof routing.auto !== 'boolean') {
+    throw new Error('Setting routing.auto must be true or false.');
+  }
   const bench = readSection(root, 'benchmarks');
   const activity = readSection(root, 'activity');
   const review = readSection(root, 'review');
+  const evals = readSection(root, 'evals');
+  if (evals.judgeEachTask !== undefined && typeof evals.judgeEachTask !== 'boolean') {
+    throw new Error('Setting evals.judgeEachTask must be true or false.');
+  }
   return {
     roles,
-    routing: { allowStrongerModel: routing.allowStrongerModel === true },
+    routing: {
+      allowStrongerModel: routing.allowStrongerModel === true,
+      auto: routing.auto === true,
+    },
     limits: { cooldownMinutes: readCooldowns(readSection(root, 'limits')) },
     queue: {
       concurrency: readInt(readSection(root, 'queue'), 'concurrency', 'queue.concurrency', 1, 8, 2),
@@ -209,6 +221,7 @@ export function parseSettings(rawConfig: unknown): Settings {
     review: {
       timeoutSeconds: readInt(review, 'timeoutSeconds', 'review.timeoutSeconds', 10, 3600, 120),
     },
+    evals: { judgeEachTask: evals.judgeEachTask === true },
     release: { breakingCheck: readBreakingCheck(root) },
     benchmarks: {
       minRate: readInt(bench, 'minRate', 'benchmarks.minRate', 1, 1000, 5),

@@ -15,7 +15,7 @@ import {
 
 /** nativ · Project learnings in the learnings state file. Agents propose; only a human approves. */
 
-export const LEARNING_STATUSES = ['proposed', 'approved', 'rejected', 'expired'] as const;
+export const LEARNING_STATUSES = ['proposed', 'approved', 'rejected', 'expired', 'retired'] as const;
 export type LearningStatus = (typeof LEARNING_STATUSES)[number];
 export type LearningDecision = Exclude<LearningStatus, 'proposed'>;
 

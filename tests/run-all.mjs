@@ -101,10 +101,12 @@ const NODE_SUITES = [
   'asset-dir-single-builder', 'finding-answer', 'gate-main-checkout', 'override-lifted',
   'project-checks', 'triage-pending-stage', 'verify-skips-dropped', 'worker-brief-worktree',
   'worktree-shell-escape',
+  'owner-profile',
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [
-  'scorecard-agreement', 'change-kind',
+  'scorecard-agreement', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
+  'routing-shadow', 'settings-set', 'task-next-root', 'task-size',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
   'migrate-append-only', 'migrate-remove-atomic', 'migrate-trash-posix','migrate-exclude', 'doctor-external',
   'external-no-intree',

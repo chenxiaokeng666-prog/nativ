@@ -5,3 +5,4 @@ export * from '../../core/lessons/candidates.js';
 export * from '../../core/lessons/route.js';
 export * from '../../core/lessons/draft.js';
 export * from '../../core/lessons/effect.js';
+export * from '../../core/lessons/retire.js';

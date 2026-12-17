@@ -4,6 +4,7 @@ import { proposeLesson } from '../modules/app/index.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { confirm, refuseHeadless, PROPOSE_NOTE, REVIEW_HINT } from '../core/human-gate.js';
 import { resolvePerson } from '../core/identity.js';
+import { patternExists, retireCandidates } from '../modules/learning/index.js';
 import {
   LEARNING_STATUSES,
   decideLearning,
@@ -113,6 +114,34 @@ export async function runLearnDecide(
   console.log(pc.dim(`  ${after}\n`));
 }
 
+/** Owner only. Retiring is not in the review digest, so it has no digest undo. */
+export async function runLearnRetire(id: string, targetDirArg?: string, options: { note?: string } = {}) {
+  if (refuseHeadless('nativ learn retire', REVIEW_HINT)) return;
+  const root = rootOf(targetDirArg);
+  const current = loadLearnings(root).learnings.find((l) => l.id === id);
+  if (!current) {
+    fail(`No learning ${id}.`);
+    return;
+  }
+  if (current.status !== 'approved') {
+    fail(`${id} is ${current.status}; only an approved lesson can be retired.`);
+    return;
+  }
+  let result: Learning | string;
+  try {
+    result = decideLearning(root, id, 'retired', options.note, lessonContent(current), resolvePerson(root));
+  } catch (err: any) {
+    fail(err.message);
+    return;
+  }
+  if (typeof result === 'string') {
+    fail(result);
+    return;
+  }
+  console.log(pc.green(`\n✔ ${headline(result)}`));
+  console.log(pc.dim('  Tasks no longer carry it; it stays listed. No digest undo: approve it again to restore.\n'));
+}
+
 export async function runLearnList(
   targetDirArg?: string,
   options: { status?: string; role?: string; json?: boolean } = {},
@@ -134,7 +163,17 @@ export async function runLearnList(
   console.log('');
   for (const item of items) for (const line of fullText(item)) console.log(`  ${line}`);
   printWaiting(items);
+  printRetire(rootOf(targetDirArg), items);
   console.log('');
+}
+
+function printRetire(root: string, items: Learning[]): void {
+  const found = retireCandidates(items, undefined, (p) => patternExists(root, p));
+  if (!found.length) return;
+  console.log('');
+  for (const c of found) {
+    console.log(pc.yellow(`  ${c.id} may be retired (${c.reason}: ${c.detail}): nativ learn retire ${c.id}`));
+  }
 }
 
 /** Unreviewed lessons wait for nativ review; held ones skip it, so only the owner can decide them. */

@@ -84,6 +84,8 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`forget`](#where-project-state-lives) | Remove the state kept outside the project | *You only* |
 | [`doctor`](#nativ-doctor) | Check the integration and the harness; `--fix` repairs | You, Agent (read-only) |
 | [`models`](#nativ-models) | Provider access, each provider's models and each role's model; `--refresh` asks again; `--disconnect` removes a saved key | You, Agent (read-only); `--disconnect`: *You only* |
+| [`models set`](#nativ-models-set) | Set one role's provider, model or effort, or apply the suggested pick | *You only* |
+| [`settings set`](#nativ-settings-set) | Change a validated project setting: role models, `checks.project`, `routing.*` | *You only* |
 | [`update`](#nativ-update) | Refresh directives, role guides and agents to the latest templates | You |
 | [`validate`](#nativ-validate) | Check the contracts and role guides are well formed | You, Agent |
 | [`status`](#nativ-status) | Progress and telemetry | You, Agent |
@@ -109,6 +111,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`learn propose`](#nativ-learn-propose) | Propose a lesson for later workers | Agent |
 | [`learn list`](#nativ-learn-list) | List lessons | You, Agent |
 | [`learn approve` / `reject`](#nativ-learn-approve--reject) | Decide on a lesson | *You only* |
+| [`learn retire`](#nativ-learn-retire) | Stop attaching an approved lesson to tasks; it stays listed as retired | *You only* |
 | [`plan propose`](#nativ-plan) | Ask for a change to a task: dependencies, notes, release or drop | Agent |
 | [`plan list`](#nativ-plan) | List plan changes by status or task | You, Agent |
 | [`plan approve` / `reject`](#nativ-plan) | Decide on a plan change | *You only* |
@@ -366,6 +369,33 @@ Roles
 
 Access reads one of: `connected`, `signed out`, `sign-in expired`, `not installed`, or `could not be checked`. A check that times out or cannot reach the provider is reported as `could not be checked`, never as signed out. nativ names the `NATIV_` variable, or says the key is saved in the system credential store, and never prints the value.
 
+#### `nativ models set`
+
+*You only, in an interactive terminal.* Changes one role's route, model or effort. It is a shortcut for [`settings set`](#nativ-settings-set) on `roles.<role>`. Agents and runs without a terminal are refused.
+
+```bash
+nativ models set <role> [targetDir] [--provider <route>] [--model <id>] [--effort <level>]
+nativ models set <role> [targetDir] --suggested
+```
+
+It prints the old and new value. `--suggested` applies the pick that `nativ models suggest` makes for the role, using the scorecard's role for a worker. When there is no pick, it says so and changes nothing. No MCP tool is added for either command.
+
+#### `nativ settings set`
+
+*You only, in an interactive terminal.* Writes one project setting after checking it against the settings schema. It writes through the same path Studio uses, so keys nativ does not touch are kept.
+
+```bash
+nativ settings set <key> <value> [targetDir]
+```
+
+| Key | Value |
+| :--- | :--- |
+| `roles.<role>.provider`, `roles.<role>.model`, `roles.<role>.effort` | As in [Configuration](#configuration) |
+| `checks.project` | A JSON array of command strings, or a comma-separated list |
+| `routing.allowStrongerModel`, `routing.auto` | `true` or `false` |
+
+A key the schema does not know, or a value it rejects, is refused with the schema's own message, and nothing is written. Agents and runs without a terminal are refused.
+
 #### `nativ update`
 
 Refresh directives, role guides, agents and hooks that nativ wrote and you have not edited. It refreshes only the files that already exist, so it does not add Claude project files to a plugin-only project. Edited files are kept and reported. A directive file that matches any earlier nativ template is refreshed too. Contracts and the plan (`db_schema.json`, `api_contracts.json`, `ui_specs.md`, `master_plan.json`, `context.md`) are never touched.
@@ -501,6 +531,8 @@ With `--json`, the task carries everything a worker needs:
 | `priorEscalations` | The task's settled escalations with their resolution notes (last 3) |
 | `learnings` | Approved lessons that fit the task's role and files (at most 5) |
 
+`recommendedModel` is the model in `roles.worker` by default. The routing shadow records, once per task, the model the scorecard would pick for that role and task kind, next to the model used. With `routing.auto` set to `true` (default `false`), `recommendedModel` is that pick, but only when the provider lists the model and it is not locked. A null, locked or unknown pick leaves the model as it was. With `routing.auto` off, `task next` makes no provider call for this.
+
 On an empty plan (for example after `nativ init --lite`), `task next` is not an error. It returns `NO_TASKS` with the commands that add work (`task quick` or `task add`), and exits 0. With `--json` the same answer comes as `{"ready": false, "reason": "NO_TASKS", "next": [...]}`.
 
 #### `nativ task quick`
@@ -552,7 +584,7 @@ nativ task add <title> [targetDir] [options]
 | `-m, --milestone <id>` | Target milestone (default: the active one) |
 | `--deps <ids>` | Comma-separated dependency task IDs |
 | `--spec-refs <refs>` | Contract anchors, e.g. `ui_specs.md#appointment-list` or `api_contracts.json#GET /appointments` |
-| `--complexity <level>` | `simple`, `standard` or `complex` |
+| `--complexity <level>` | `simple`, `standard` or `complex`. Without it, nativ stores a suggested size with its reasons (file count, file risk, past failures and findings on those files, and whether the check covers them). A size you give is kept; the suggestion is shown beside it |
 | `--accept <text>` | "Done when" line; repeatable, each value kept whole |
 | `--fast-path` | Route to the fast-path milestone for quick fixes |
 | `--kind <kind>` | Verification kind: `unit`, `integration`, `static-config`, `docs`, `probe` or `manual`. `docs` defaults the check to `nativ check docs` |
@@ -583,7 +615,7 @@ Claims the task, marks it `in_progress` and records the baseline the test-integr
 nativ task show <taskId> [targetDir] [--json]
 ```
 
-Prints one task from the plan, or from its milestone archive when the milestone is archived. Use it for an old task instead of opening the plan.
+Prints one task from the plan, or from its milestone archive when the milestone is archived. Use it for an old task instead of opening the plan. It prints the task's size and the reasons for it.
 
 When the task holds a worktree, it prints the worktree path and the rule to read, write and run commands only inside it. For each override the task carries (see the human-only actions under [`task reclaim`](#nativ-task-reclaim)), it prints what the override lifted and whether the gate passed afterwards. Older records show the default for their action. `--json` carries the same fields.
 
@@ -858,7 +890,7 @@ nativ style decide <rule> [targetDir] --follow nativ|codebase [-y, --yes]
 
 ### Learnings
 
-Lessons from earlier tasks that the contracts do not capture: a setup quirk, a library gotcha, a convention. Agents propose; another agent reviews, and every decision lands in the review digest that you can undo (see [Agent review and the digest](#agent-review-and-the-digest)). `learn approve` and `reject` stay yours. Stored in `.ai/learnings.json`.
+Lessons from earlier tasks that the contracts do not capture: a setup quirk, a library gotcha, a convention. Agents propose; another agent reviews, and every decision lands in the review digest that you can undo (see [Agent review and the digest](#agent-review-and-the-digest)). `learn approve`, `reject` and `retire` stay yours. Stored in `.ai/learnings.json`.
 
 `learn approve` and `learn reject` record who decided in `decidedBy`, taken from `git config user.name`. The field is left out when that name is unset. `learn list` shows it.
 
@@ -885,8 +917,20 @@ nativ learn propose "Set the date picker locale before it mounts" \
 #### `nativ learn list`
 
 ```bash
-nativ learn list [targetDir] [-s, --status proposed|approved|rejected] [--role <role>] [--json]
+nativ learn list [targetDir] [-s, --status proposed|approved|rejected|retired] [--role <role>] [--json]
 ```
+
+`learn list` also shows the retire candidates: approved lessons with no measured gain over baseline after 8 deliveries, and lessons whose files no longer exist. Each candidate gives its reason.
+
+#### `nativ learn retire`
+
+*You only, in an interactive terminal.* Sets an approved lesson to `retired`. `learningsForTask` no longer attaches it to tasks, and it stays in `learn list` with its status. Agents and runs without a terminal are refused.
+
+```bash
+nativ learn retire learn-03 [-n "no longer true after the rewrite"]
+```
+
+Retire is not an undo entry in the review digest. To bring a retired lesson back, approve it again with `nativ learn approve`.
 
 #### `nativ learn approve` / `reject`
 
@@ -919,7 +963,7 @@ nativ digest seen <id|all>     # you only, interactive terminal
 - **Unsure means you.** A malformed, unsure or failed answer leaves the proposal waiting for you. A rejected or approved proposal is recorded with the decider's role, provider, model and reason.
 - **The digest.** Every applied decision lands in `.ai/review_digest.json`: what changed, who decided, the reason and a short note. Read it with `nativ digest`, or on the Studio Review page, where unread entries are marked. Entries older than 90 days are removed.
 - **Undo.** You can undo any entry for 30 days with `nativ digest undo <id>`. It restores the record to waiting, held for you, so no agent decides it again. An undo is refused with one sentence when the work has moved on, for example when a task is already in progress or done. Agents cannot undo or mark entries seen.
-- **Still yours.** Releasing a task blocked after three failed checks, dropping a task, a destructive database change, a credential, and anything an agent cannot classify. Also `learn approve` and `reject`, `plan approve` and `reject`, and `style decide` as owner overrides.
+- **Still yours.** Releasing a task blocked after three failed checks, dropping a task, a destructive database change, a credential, and anything an agent cannot classify. Also `learn approve`, `reject` and `retire`, `plan approve` and `reject`, and `style decide` as owner overrides.
 - **Reviews start on their own.** A few seconds after an agent files a proposal through a hooked CLI (Claude Code, Codex, Gemini, Cursor, OpenCode or Antigravity), a background `nativ review --auto` reviews what is waiting, with or without Studio open. It waits for a review already running rather than skip, and stays out while the queue runs the loop, which reviews on its own. Studio also starts reviews when a proposal file changes. `review.auto: false` in `.nativ/config.json` turns both off; then run `nativ review` yourself.
 - **Studio.** The Review page shows the queue and the digest.
 - **Models.** Reviews use the model set in `roles.<role>` in `.nativ/config.json`. The old `review.models` key is ignored, and `nativ doctor` names its replacement.
@@ -1195,6 +1239,12 @@ Trend: after the table, `nativ scorecard` prints one line per group comparing th
 
 Judge agreement: when the judge has run (see `nativ eval judge`), the scorecard prints how often the judge agreed with your ratings. Below 10 of your ratings it says the judge is uncalibrated. `--json` carries the same fields as `judgeAgreement`.
 
+Judge score: with `evals.judgeEachTask` on, the judge scores each task's diff at the milestone check. The scorecard shows the mean score by role and by model.
+
+Routing: the Routing section lists the tasks that have a shadow pick, how often the pick equalled the model used, and for the others how often the cheaper pick would have passed first try. It says "not enough data" when there is too little to compare.
+
+Owner profile: `nativ scorecard --pm` shows the owner decision profile. It gives the agreement rate between nativ's predictions and your decisions on plan changes, and how many decided items had no prediction. The profile is in shadow mode: nothing approves, rejects or skips an item on a prediction.
+
 Who gets credit:
 
 - A task that never started (no claim, no activity and no check) is left out of every group.
@@ -1423,6 +1473,7 @@ Written by `setup`; every key is optional.
 | `roles.<role>.model` | unset | Unset: a CLI route passes no model flag, so the CLI uses its own default. An API route fails with a "No model set" error naming `roles.<role>.model` |
 | `roles.<role>.effort` | unset | `low`, `medium`, `high` or `max`. Only the Codex CLI, OpenAI API and Antigravity routes pass it on; the Claude Code and Gemini CLI routes do not |
 | `routing.allowStrongerModel` | `false` | `true` lets a complex task use a higher-tier model of the same route. See [Providers](#providers) |
+| `routing.auto` | `false` | `true` lets the scorecard's pick replace a role's model as `recommendedModel` in `task next`, when the provider lists it and it is not locked. See [`task next`](#nativ-task-next) |
 | `providers.fallback` | none | Routes tried after a role's own route, in order. Nothing else is tried |
 
 Older `providers` (role to route) and `models` (route to model) keys still feed `roles.*` when `roles` has no value. The milestone check, the queue check and the review run still read their route order from the older `providers` key, so set `providers.<role>` for those until they read `roles`.
@@ -1434,6 +1485,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `enforcement` | `block` (`warn` in the `prototype` profile) | Role enforcement mode: `block` or `warn`. A stored `off` reads as `warn`: the check cannot be switched off. See [Guardrails](#guardrails) |
 | `verifyPhases` | none | Checks run before every task's own command. See [Verification](#verification) |
 | `checks.project` | none | Quick commands `task complete` runs after each task's own check. A list of command strings. See [`task complete`](#nativ-task-complete) |
+| `evals.judgeEachTask` | `false` | `true` judges each completed task's diff at the milestone check. See [`nativ scorecard`](#nativ-scorecard) |
 | `codeStyle.mode` | `warn` | `warn`, `block` or `off` for the line-length and comment check |
 | `codeStyle.maxLineLength` | `120` | Longest allowed line |
 | `codeStyle.maxCommentLines` | `2` | Longest allowed comment block |

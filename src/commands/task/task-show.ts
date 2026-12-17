@@ -1,9 +1,10 @@
 import pc from 'picocolors';
 import { loadPlan } from '../../core/lock-manager.js';
-import { showTask } from '../../modules/app/index.js';
+import { showTask, suggestTaskSize } from '../../modules/app/index.js';
 import { describeOverrides, verifyRunsOf } from '../../modules/app/index.js';
 import { readEvents } from '../../modules/insights/index.js';
 import { workerBrief } from '../../modules/execution/index.js';
+import { sizeLines } from './task-add.js';
 import { getPlanPath } from './task-common.js';
 import { archivedTaskMessage, findArchivedMilestoneId } from '../../modules/plan/index.js';
 
@@ -36,6 +37,8 @@ export async function runTaskShow(taskId: string, targetDirArg?: string, options
     console.log(JSON.stringify({ ...found.json, ...withOverrides, ...brief }, null, 2));
     return;
   }
+  const plan = found.archived ? null : loadPlan(planPath, { silent: true });
+  const size = plan ? suggestTaskSize(targetDir, plan, task) : null;
   const where = found.archived ? `${found.milestoneId}, archived` : found.milestoneId;
   console.log(pc.bold(pc.cyan(`\n[${task.id}] ${task.title}`)) + pc.dim(` (${where})`));
   console.log(`  Status: ${task.status} | Agent: ${task.assignedSubagent}`);
@@ -49,6 +52,7 @@ export async function runTaskShow(taskId: string, targetDirArg?: string, options
   }
   if (task.dependencies?.length) console.log(`  Depends on: ${task.dependencies.join(', ')}`);
   if (task.targetFiles?.length) console.log(`  Files: ${task.targetFiles.join(', ')}`);
+  if (size) for (const line of sizeLines(size, task.complexity)) console.log(`  ${line}`);
   if (task.description) console.log(`\n${task.description}`);
   if (task.notes) console.log(pc.dim(`\nNotes: ${task.notes}`));
   if (brief.worktree) console.log(pc.bold('\n  Worktree: ') + pc.cyan(brief.worktree));

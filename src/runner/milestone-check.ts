@@ -7,6 +7,10 @@ import { CHECK_OVERRIDE_NAMES, isSubagentType } from '../scanner/types.js';
 import { completeWithChain } from '../providers/registry.js';
 import { runTaskAdd } from '../commands/task/task-add.js';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { loadPlan, resolveState, statePath } from '../modules/state/index.js';
+import { loadSettings, resolveRole } from '../modules/settings/index.js';
+import { judgeEachTask, type JudgeTask } from '../modules/governance/index.js';
 import { appendEvent } from '../core/activity/event-log.js';
 import { EVENT_LOG_VERSION, type FindingData } from '../core/activity/event-types.js';
 import { runRole, unsupportedProvider, type RoleRunInput, type RoleRunResult } from './role-run.js';
@@ -84,6 +88,8 @@ export interface CheckDeps {
   digest: (root: string, entry: NewDigestEntry) => void;
   /** API and UI contract drift on the milestone branch, as messages. */
   drift?: (cwd: string) => DriftLines;
+  /** Opt-in judge of each finished task's diff. Its failure never fails the check. */
+  judge?: (o: CheckOptions) => Promise<void>;
 }
 
 export interface DriftLines {
@@ -214,12 +220,51 @@ async function fixRound(
   return { added, skipped };
 }
 
+async function judgeQuietly(o: CheckOptions, deps: CheckDeps): Promise<void> {
+  try {
+    await deps.judge?.(o);
+  } catch {
+    // A judge problem leaves tasks not measured; the check itself goes on.
+  }
+}
+
+function taskDiff(o: CheckOptions, files: string[]): string {
+  const args = ['diff', `${o.baseRef}..${o.branch}`, '--', ...files];
+  try {
+    return execFileSync('git', args, { cwd: o.cwd, encoding: 'utf8', maxBuffer: 8_000_000 });
+  } catch {
+    return '';
+  }
+}
+
+/** Judges the milestone's completed tasks when evals.judgeEachTask is on. */
+export async function judgeMilestoneTasks(o: CheckOptions): Promise<void> {
+  if (!loadSettings(o.root).evals.judgeEachTask) return;
+  const plan = loadPlan(statePath(resolveState(o.root), 'plan'));
+  const milestone = plan?.milestones.find((m) => m.id === o.milestoneId);
+  const tasks: JudgeTask[] = (milestone?.tasks ?? [])
+    .filter((t) => t.status === 'completed')
+    .map((t) => ({
+      id: t.id, title: t.title, description: t.description, targetFiles: t.targetFiles,
+      assignedSubagent: t.assignedSubagent, diff: taskDiff(o, t.targetFiles ?? []),
+    }));
+  const deps = {
+    resolve: (role: Parameters<typeof resolveRole>[1]) => {
+      const r = resolveRole(o.root, role);
+      return { provider: r.provider, model: r.model };
+    },
+    complete: completeWithChain,
+  };
+  await judgeEachTask(o.root, tasks, deps);
+}
+
 /** Batch plus verifier verdict; one fix round on failure, then the queue holds. */
 export async function checkMilestone(o: CheckOptions, deps: CheckDeps): Promise<CheckOutcome> {
   const unsupported = unsupportedProvider('verifier', o.checkProvider);
   if (unsupported) return { status: 'hold', reason: unsupported, fixRounds: o.fixRounds };
   const batch = await deps.verify(o.root, o.milestoneId);
   const drift = deps.drift?.(o.cwd) ?? NO_DRIFT;
+  await judgeQuietly(o, deps);
   const run = await deps.role({
     role: 'verifier', cwd: o.cwd, prompt: verifierPrompt(o, drift), model: o.checkModel,
     provider: o.checkProvider,
@@ -265,5 +310,6 @@ export function defaultCheckDeps(root: string, fixModel?: string): CheckDeps {
     },
     digest: (dir, entry) => { appendDigest(dir, entry); },
     drift: milestoneDrift,
+    judge: judgeMilestoneTasks,
   };
 }

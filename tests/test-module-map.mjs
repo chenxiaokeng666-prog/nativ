@@ -94,7 +94,7 @@ for (const name of NAMES) visit(name, []);
 // Single writers and undo owners.
 const STATE_FILES = [
   '.ai/master_plan.json', '.ai/escalation.json', '.ai/db_schema.json', '.ai/api_contracts.json',
-  '.ai/plan_changes.json', '.ai/learnings.json', '.ai/code_style.json', '.ai/review_digest.json',
+  '.ai/plan_changes.json', '.ai/owner_shadow.jsonl', '.ai/learnings.json', '.ai/code_style.json', '.ai/review_digest.json',
   '.nativ/config.json', '.nativ/telemetry.json', '.claude/settings.json',
 ];
 assert.deepEqual(Object.keys(map.stateOwners).sort(), [...STATE_FILES].sort(), 'state owner files');

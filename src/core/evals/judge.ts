@@ -16,6 +16,8 @@ export interface JudgeTask {
   description?: string;
   targetFiles?: string[];
   assignedSubagent?: string;
+  /** The task's diff; judged along with the description when given. */
+  diff?: string;
 }
 
 export interface Judgement {
@@ -24,6 +26,8 @@ export interface Judgement {
   score?: number;
   note?: string;
   judge?: { provider: string; model: string | null };
+  /** The doer's role and model, kept so the scorecard can group scores. */
+  doer?: { role: string; model: string | null };
   at: string;
 }
 
@@ -108,9 +112,12 @@ export function pickJudgeRole(
   return JUDGE_ROLES.find((role) => !sameFamily(doer, resolve(role))) ?? null;
 }
 
+const MAX_DIFF_CHARS = 30000;
+
 function packet(task: JudgeTask): string {
   const files = (task.targetFiles ?? []).join(', ');
-  return `Task ${task.id}: ${task.title}\n${task.description ?? ''}\nTarget files: ${files}`;
+  const head = `Task ${task.id}: ${task.title}\n${task.description ?? ''}\nTarget files: ${files}`;
+  return task.diff ? `${head}\nDiff:\n${task.diff.slice(0, MAX_DIFF_CHARS)}` : head;
 }
 
 /** The task's own role through the role table; tasks with no known role ran as a worker. */
@@ -172,6 +179,35 @@ export async function runJudge(
       if (!code || !STOP_CODES.has(code)) throw err;
       break;
     }
+  }
+  save(root, kept);
+  return kept;
+}
+
+/**
+ * Judges each given task once (the opt-in per-task judge). Any failure, including a usage limit,
+ * marks that task not measured; nothing here throws, so a milestone check never fails on it.
+ */
+export async function judgeEachTask(
+  root: string,
+  tasks: JudgeTask[],
+  deps: JudgeDeps = {},
+): Promise<Judgement[]> {
+  const kept = loadJudgements(root);
+  const now = deps.now ?? (() => new Date());
+  for (const task of tasks) {
+    if (kept.some((j) => j.taskId === task.id && j.status === 'judged')) continue;
+    const role = doerRole(task);
+    const model = deps.resolve ? deps.resolve(role).model : null;
+    let result: Judgement;
+    try {
+      result = await judgeTask(root, task, deps);
+    } catch {
+      result = notMeasured(task.id, now().toISOString());
+    }
+    const index = kept.findIndex((j) => j.taskId === task.id);
+    if (index >= 0) kept.splice(index, 1);
+    kept.push({ ...result, doer: { role, model } });
   }
   save(root, kept);
   return kept;
