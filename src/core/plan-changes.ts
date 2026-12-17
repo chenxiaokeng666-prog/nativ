@@ -345,13 +345,21 @@ export function decidePlanChange(
   return result;
 }
 
+// An unreadable reviewer reply is no verdict, so these holds do not bar an agent decision.
+const RETRY_HOLDS = new Set<string>(['unclear-answer', 'reviewer-failed']);
+
+function heldForOwner(review: ReviewState | undefined): boolean {
+  if (!review?.held) return false;
+  return !RETRY_HOLDS.has(review.reason);
+}
+
 /** Held records and attempt-blocked tasks are for a person; a PM under delegation may decide. */
 function agentRefusal(
   root: string, r: PlanChange, decider?: Decider,
 ): PlanChangeRefusal | Decider | null {
   if (!decider || decider.kind === 'person') return null;
   let used: Decider | null = null;
-  if (r.review?.held) {
+  if (heldForOwner(r.review)) {
     used = delegatedPm(root, 'plan-change', decider);
     if (!used) return refuse('CHANGE_REFUSED', `${r.id} is held for the owner.`);
   }

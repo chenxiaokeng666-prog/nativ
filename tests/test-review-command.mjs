@@ -40,7 +40,7 @@ function holdRoot(reason) {
 const readLesson = (r) =>
   JSON.parse(fs.readFileSync(path.join(r, '.ai', 'learnings.json'), 'utf8')).learnings[0];
 const reply = (text) => ({ complete: async () => ({ provider: 'fake', model: 'm', text }) });
-const approve = JSON.stringify({ verdict: 'approve', reason: 'fits' });
+const approve = JSON.stringify({ verdict: 'approve', reason: 'fits', note: 'ok' });
 
 async function checkRetryHolds() {
   for (const reason of ['unclear-answer', 'reviewer-failed']) {
