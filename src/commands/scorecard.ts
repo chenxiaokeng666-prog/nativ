@@ -11,6 +11,7 @@ import {
 import {
   buildScorecard, routingText, type ScorecardOptions, type ScorecardResult,
 } from '../modules/app/index.js';
+import { readShadow, renderOwnerShadow } from '../modules/insights/index.js';
 import { loadLearnings } from '../modules/learning/index.js';
 import { lessonEffectRows, renderLessonEffect } from '../modules/insights/index.js';
 import {
@@ -27,7 +28,7 @@ export type { ScorecardOptions, ScorecardResult };
 
 /** The PM section: approval rate, flags and score from the PM's digest decisions. */
 export function pmScorecardText(root: string): string {
-  return `PM score\n${pmDigestSection(root)}`;
+  return `PM score\n${pmDigestSection(root)}\n${renderOwnerShadow(readShadow(root))}`;
 }
 
 const TREND_WINDOW = 5;

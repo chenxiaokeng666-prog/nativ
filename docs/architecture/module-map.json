@@ -94,6 +94,7 @@
         "src/core/activity/normalize.ts",
         "src/core/scorecard/**",
         "src/core/telemetry.ts",
+        "src/core/owner-profile.ts",
         "src/core/models-suggest.ts",
         "src/core/task-size.ts",
         "src/golden/**",

@@ -1,3 +1,5 @@
+import { ownerAgreement, renderOwnerAgreement, type ShadowEntry } from '../owner-profile.js';
+
 /** PM score from a list of decisions (decided D4). Pure: the caller reads the decisions. */
 
 const WINDOW = 20;
@@ -115,4 +117,9 @@ export function renderPmSection(s: PmScore): string {
     `Flags: ${s.flagged ? 'rate flagged' : 'rate ok'}, ${s.tooFast} too fast, ${s.sameReasons} same reason`,
     `Score: ${s.score}/100, next ${s.reviewNext} decisions reviewed`,
   ].join('\n');
+}
+
+/** The shadow-mode owner prediction line for scorecard --pm. */
+export function renderOwnerShadow(entries: ShadowEntry[]): string {
+  return renderOwnerAgreement(ownerAgreement(entries));
 }
