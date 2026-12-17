@@ -72,5 +72,18 @@ lines.length = 0;
 dev.devStatus(deps());
 assert.match(lines.join('\n'), /hooks:\s+bundle/);
 
+// A hand-made link file without the mark keeps the existing backup; unlink restores it.
+const realBundle = '// real bundle\n'.repeat(500);
+fs.writeFileSync(`${bin}.release`, realBundle);
+const cliHref = pathToFileURL(path.join(clone, 'bin', 'cli.js')).href;
+fs.writeFileSync(bin, `import ${JSON.stringify(cliHref)};\n`);
+lines.length = 0;
+dev.devStatus(deps());
+assert.match(lines.join('\n'), /hooks:\s+clone/);
+dev.devLink(deps());
+assert.equal(fs.readFileSync(`${bin}.release`, 'utf8'), realBundle, 'backup kept byte for byte');
+dev.devUnlink(deps());
+assert.equal(fs.readFileSync(bin, 'utf8'), realBundle);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('dev link ok');
