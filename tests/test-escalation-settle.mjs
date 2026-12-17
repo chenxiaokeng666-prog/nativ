@@ -5,10 +5,22 @@ import os from 'node:os';
 import path from 'node:path';
 import { runEscalationSettle } from '../dist/commands/escalation.js';
 import { mintGrant } from '../dist/core/grants.js';
+import { recordGateResult } from '../dist/core/attempts.js';
 import { listDigest } from '../dist/core/review-digest.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-settle-'));
 fs.mkdirSync(path.join(root, '.ai'));
+const task = (id) => ({
+  id, title: id, description: '', assignedSubagent: 'backend', dependencies: [], targetFiles: ['a.ts'],
+  status: 'blocked', verificationCommand: 'true',
+});
+const planFile = path.join(root, '.ai', 'master_plan.json');
+fs.writeFileSync(planFile, JSON.stringify({
+  version: '1.0.0', projectName: 'd', lastUpdated: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1',
+  milestones: [{ id: 'm1', name: 'M', status: 'in_progress', tasks: ['t1', 't6', 't7'].map(task) }],
+}));
+const taskStatus = (id) => JSON.parse(fs.readFileSync(planFile, 'utf8')).milestones[0].tasks
+  .find((t) => t.id === id).status;
 const escFile = path.join(root, '.ai', 'escalation.json');
 const esc = (id, extra = {}) => ({
   id, taskId: 't1', type: 'schema_flaw', summary: 's', status: 'pending_review', stage: 'pm', ...extra,
@@ -16,6 +28,7 @@ const esc = (id, extra = {}) => ({
 fs.writeFileSync(escFile, JSON.stringify({ version: '1', projectName: 'd', escalations: [
   esc('esc-1'), esc('esc-2'), esc('esc-3', { type: 'missing_credential' }),
   esc('esc-4', { stage: 'architect' }), esc('esc-5'),
+  esc('esc-6', { taskId: 't6' }), esc('esc-7', { taskId: 't7' }),
 ] }));
 const read = (id) => JSON.parse(fs.readFileSync(escFile, 'utf8')).escalations.find((e) => e.id === id);
 const key = () => 'k';
@@ -63,6 +76,27 @@ assert.equal(read('esc-4').status, 'pending_review', 'architect stage refused');
 mint('esc-5 --notes ');
 await run('esc-5', { notes: ' ' });
 assert.equal(read('esc-5').status, 'pending_review');
+
+// settle without release leaves the task blocked (esc-1 above)
+assert.equal(taskStatus('t1'), 'blocked', 'no release keeps it blocked');
+
+// settle with release returns the task to pending
+grantFor('esc-6');
+await run('esc-6', { release: true });
+assert.equal(read('esc-6').status, 'resolved');
+assert.equal(taskStatus('t6'), 'pending', 'release returns it to pending');
+
+// attempts-locked task is not released
+for (let i = 0; i < 3; i++) recordGateResult(root, 't7', false);
+grantFor('esc-7');
+const errors = [];
+const origError = console.error;
+console.error = (m) => errors.push(String(m));
+await run('esc-7', { release: true });
+console.error = origError;
+assert.equal(read('esc-7').status, 'pending_review', 'locked task leaves escalation open');
+assert.equal(taskStatus('t7'), 'blocked');
+assert.match(errors.join(' '), /only a person or an active delegation may/);
 
 process.exitCode = saved;
 fs.rmSync(root, { recursive: true, force: true });
