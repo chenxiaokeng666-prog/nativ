@@ -202,7 +202,7 @@
     "app": {
       "layer": "L4",
       "part": "core",
-      "owns": ["src/app/**", "src/modules/app/**"]
+      "owns": ["src/app/**", "src/modules/app/**", "src/core/routing-shadow.ts"]
     },
     "contracts": {
       "layer": "L2",
