@@ -608,6 +608,17 @@
       ]
     },
     {
+      "name": "learn retire",
+      "aliases": [],
+      "arguments": [
+        "id",
+        "targetDir?"
+      ],
+      "options": [
+        "-n, --note <note>"
+      ]
+    },
+    {
       "name": "lessons",
       "aliases": [],
       "arguments": [],
