@@ -109,6 +109,45 @@ for (const gone of ['.mcp.json', '.claude/settings.json', 'AGENTS.md', 'CLAUDE.m
   assert.equal(has(only, gone), false, `${gone} removed`);
 }
 
+// Hooks of the other CLIs: nativ's entries go, the user's stay, nativ-only files vanish.
+const others = path.join(tmp, 'others');
+fs.mkdirSync(others, { recursive: true });
+const all = planSetup(others, { projectFiles: true, command: 'nativ', clis: ['codex', 'cursor', 'opencode', 'gemini', 'antigravity'] });
+for (const [rel, content] of all.writes) {
+  fs.mkdirSync(path.dirname(path.join(others, rel)), { recursive: true });
+  fs.writeFileSync(path.join(others, rel), content);
+}
+const hookFiles = ['.codex/hooks.json', '.gemini/settings.json', '.cursor/hooks.json', '.agents/hooks.json', '.opencode/plugins/nativ.js'];
+for (const f of hookFiles) assert.ok(has(others, f), `${f} written by setup`);
+const edit = (rel, fn) => {
+  const j = JSON.parse(rd(others, rel));
+  fn(j);
+  fs.writeFileSync(path.join(others, rel), JSON.stringify(j, null, 2) + '\n');
+};
+const mine = { type: 'command', command: 'my-hook.sh' };
+edit('.codex/hooks.json', (j) => j.hooks.PreToolUse.push({ matcher: 'Bash', hooks: [mine] }));
+edit('.gemini/settings.json', (j) => { j.theme = 'dark'; });
+edit('.cursor/hooks.json', (j) => j.hooks.preToolUse.push({ command: 'my-cursor.sh' }));
+edit('.agents/hooks.json', (j) => { j.mine = { enabled: true }; });
+assert.equal(await run(others, { interactive: true, ask: async () => 'yes' }), 0);
+assert.deepEqual(JSON.parse(rd(others, '.codex/hooks.json')),
+  { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [mine] }] } });
+assert.deepEqual(JSON.parse(rd(others, '.gemini/settings.json')), { theme: 'dark' });
+assert.deepEqual(JSON.parse(rd(others, '.cursor/hooks.json')),
+  { version: 1, hooks: { preToolUse: [{ command: 'my-cursor.sh' }] } });
+assert.deepEqual(JSON.parse(rd(others, '.agents/hooks.json')), { mine: { enabled: true } });
+assert.equal(has(others, '.opencode/plugins/nativ.js'), false, 'opencode plugin removed');
+
+const pure = path.join(tmp, 'pure');
+fs.mkdirSync(pure, { recursive: true });
+const pureSetup = planSetup(pure, { projectFiles: true, command: 'nativ', clis: ['codex', 'cursor', 'opencode', 'gemini', 'antigravity'] });
+for (const [rel, content] of pureSetup.writes) {
+  fs.mkdirSync(path.dirname(path.join(pure, rel)), { recursive: true });
+  fs.writeFileSync(path.join(pure, rel), content);
+}
+assert.equal(await run(pure, { interactive: true, ask: async () => 'yes' }), 0);
+for (const f of hookFiles) assert.equal(has(pure, f), false, `${f} removed when only nativ's`);
+
 // The command is human only: the deny list and the policy name it.
 assert.ok(policy.HUMAN_ONLY_COMMANDS.includes('unsetup'));
 const { staticGuard } = await import('../src/core/hooks/static-guard.ts');
