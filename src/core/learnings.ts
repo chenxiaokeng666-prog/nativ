@@ -76,10 +76,7 @@ function isLearning(l: unknown): l is Learning {
   return item.role === undefined || item.role === null || typeof item.role === 'string';
 }
 
-/**
- * The file as stored. Records a hand edit left malformed stay in `records` untouched, so writing
- * never deletes them; only valid ones are served.
- */
+/** The file as stored. Malformed hand-edited records stay in `records`, so a write never deletes them. */
 interface RawFile {
   doc: Record<string, unknown>;
   records: unknown[];
