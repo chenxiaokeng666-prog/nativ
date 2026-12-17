@@ -98,6 +98,22 @@ function enabledPartsSetting(root: string): string[] | undefined {
   }
 }
 
+/** One line while an owner delegation is active; null when none, expired or revoked. */
+export function delegationLine(root: string, now: Date = new Date()): string | null {
+  // Read directly: setup may not import the governance module that writes this file.
+  let record: { by?: unknown; until?: unknown; scope?: unknown };
+  try {
+    record = JSON.parse(fs.readFileSync(statePath(resolveState(root), 'delegation'), 'utf8'));
+  } catch {
+    return null;
+  }
+  if (typeof record.by !== 'string' || typeof record.until !== 'string') return null;
+  const until = new Date(record.until).getTime();
+  if (Number.isNaN(until) || now.getTime() >= until) return null;
+  const scope = Array.isArray(record.scope) ? record.scope.join(', ') : '';
+  return `Delegation active until ${record.until}, granted by ${record.by}, scope: ${scope}.`;
+}
+
 const IN_TREE_LINE = 'nativ state lives inside this repo: run `nativ migrate --auto` to move it out of the tree.';
 
 /** One line for a git repo nativ does not know yet; writes nothing. */
@@ -132,6 +148,8 @@ export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = proces
   }
   const open = openItems(root, tasks);
   if (open) lines.push(open);
+  const delegation = delegationLine(root);
+  if (delegation) lines.push(delegation);
   if (state.mode === 'legacy') lines.push(IN_TREE_LINE);
   lines.push('Prefer the nativ_* MCP tools (or the `nativ` CLI). Do not edit .ai/ directly: escalate contract gaps with `nativ task escalate`.');
   if (role === 'project manager') {
