@@ -54,3 +54,11 @@ assert.notEqual(codexKind(call('nativ decide x')), 'deny', 'codex pm role');
 assert.equal(codexKind(call('nativ decide x', 'worker')), 'deny', 'codex agent_type with pm');
 delete process.env.NATIV_ROLE;
 console.log('codex denial ok');
+
+// owner-only settings, models and learn retire: refused for agents, --help allowed
+for (const verb of ['settings set', 'models set', 'learn retire']) {
+  assert.equal(kind(call(`nativ ${verb} x y`, 'worker')), 'deny', `worker ${verb}`);
+  assert.equal(kind(call(`nativ ${verb} x y`)), 'deny', `pm ${verb}`);
+  assert.notEqual(kind(call(`nativ ${verb} --help`, 'worker')), 'deny', `worker ${verb} --help`);
+}
+console.log('owner-only set verbs ok');
