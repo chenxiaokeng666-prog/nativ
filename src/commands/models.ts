@@ -12,7 +12,7 @@ import {
   readEvents, foldScorecard, recordedDoers, suggestModels, formatSuggestions, type SuggestRow,
 } from '../modules/insights/index.js';
 import { refuseNonOwner, printChange } from './settings.js';
-import { setSetting } from '../core/settings/set.js';
+import { setSetting } from '../modules/settings/index.js';
 import { PROVIDER_IDS, type CurrentProviderId } from '../providers/types.js';
 
 export interface ModelsOptions {

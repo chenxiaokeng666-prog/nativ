@@ -2,7 +2,7 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { refuseHeadless } from '../modules/gate/index.js';
 import { resolveMainRoot } from '../modules/state/index.js';
-import { setSetting, type SettingChange } from '../core/settings/set.js';
+import { setSetting, type SettingChange } from '../modules/settings/index.js';
 
 export interface SettingsSetOptions {
   json?: boolean;

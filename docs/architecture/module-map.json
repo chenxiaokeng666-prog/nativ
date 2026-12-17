@@ -45,6 +45,7 @@
         "src/core/settings/load.ts",
         "src/core/settings/provider-ids.ts",
         "src/core/settings/schema.ts",
+        "src/core/settings/set.ts",
         "src/core/profiles.ts",
         "src/core/model-routing.ts",
         "src/core/prices.ts",
