@@ -385,6 +385,7 @@ export const ESCALATION_RECORDS: CommandRecord[] = [
     description: 'Settle a PM-stage escalation the plan covers (PM only, needs a grant)',
     options: [
       { flags: '--notes <text>', help: 'Settlement notes (required)' },
+      { flags: '--release', help: 'Also move the blocked task back to pending' },
       { flags: '--to <stage>', help: 'Pass it on instead: architect' },
       { flags: '--json', help: 'Output the result as JSON' },
     ],
