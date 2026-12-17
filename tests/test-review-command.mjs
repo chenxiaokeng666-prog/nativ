@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { runDigestList, runDigestSeen, runReview } from '../dist/commands/review.js';
 import { appendDigest } from '../dist/core/review-digest.js';
+import { runReviews } from '../dist/core/review/review-run.js';
 import { buildDesiredConfig } from '../dist/core/setup/config-merger.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-revcmd-'));
@@ -19,6 +20,45 @@ function capture(fn) {
   console.log = (...a) => lines.push(a.join(' '));
   try { fn(); } finally { console.log = orig; }
   return lines.join('\n');
+}
+
+function holdRoot(reason) {
+  const r = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-revhold-'));
+  fs.mkdirSync(path.join(r, '.ai'));
+  const write = (n, v) => fs.writeFileSync(path.join(r, '.ai', n), JSON.stringify(v));
+  write('master_plan.json', {
+    version: '1.0.0', projectName: 'd', lastUpdated: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1',
+    milestones: [{ id: 'm1', name: 'M', status: 'in_progress', tasks: [] }],
+  });
+  const review = { id: 'rv-1', at: 'x', role: 'architect', model: 'm', verdict: 'human', reason, held: true };
+  write('learnings.json', { version: '1.0.0', learnings: [
+    { id: 'learn-01', status: 'proposed', insight: 'Fact one', createdAt: '2026-01-01', review },
+  ] });
+  return r;
+}
+
+const readLesson = (r) =>
+  JSON.parse(fs.readFileSync(path.join(r, '.ai', 'learnings.json'), 'utf8')).learnings[0];
+const reply = (text) => ({ complete: async () => ({ provider: 'fake', model: 'm', text }) });
+const approve = JSON.stringify({ verdict: 'approve', reason: 'fits' });
+
+async function checkRetryHolds() {
+  for (const reason of ['unclear-answer', 'reviewer-failed']) {
+    const r = holdRoot(reason);
+    const bad = await runReviews(r, { deps: reply('not json') });
+    assert.equal(bad[0].result, 'held', reason);
+    assert.equal(readLesson(r).review.held, true);
+    const good = await runReviews(r, { deps: reply(approve) });
+    assert.equal(good[0].result, 'approved', reason);
+    assert.equal(readLesson(r).review.verdict, 'approve');
+    assert.equal(readLesson(r).review.held, undefined);
+    fs.rmSync(r, { recursive: true, force: true });
+  }
+  const r = holdRoot('attempts');
+  const out = await runReviews(r, { deps: reply(approve) });
+  assert.equal(out[0].result, 'skipped');
+  assert.equal(out[0].reason, 'H1');
+  fs.rmSync(r, { recursive: true, force: true });
 }
 
 try {
@@ -37,6 +77,8 @@ try {
   console.log = (...a) => dry.push(a.join(' '));
   try { await runReview([], root, { dryRun: true, json: true }); } finally { console.log = origLog; }
   assert.ok(Array.isArray(JSON.parse(dry.join('\n'))));
+
+  await checkRetryHolds();
 
   const deny = buildDesiredConfig({ command: 'nativ', prefixArgs: [] }).deny;
   assert.ok(deny.includes('Bash(nativ digest undo *)'));

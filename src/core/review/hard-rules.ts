@@ -43,8 +43,16 @@ export type HardRuleResult =
 const DESTRUCTIVE = /drop\s+table|drop\s+column|delete|truncate|destructive/i;
 const REVIEW_OK: HardRuleResult = { result: 'review' };
 
+// An unreadable reply is no decision, so these two holds may be reviewed again.
+const RETRY_HOLDS = new Set<string>(['unclear-answer', 'reviewer-failed']);
+
+function finalReview(review: ReviewState | undefined): boolean {
+  if (!review) return false;
+  return !(review.held && RETRY_HOLDS.has(review.reason));
+}
+
 function alreadySettled(r: ReviewRecord): boolean {
-  if (r.record.review) return true;
+  if (finalReview(r.record.review)) return true;
   if (r.kind === 'style') return r.record.status !== 'pending';
   if (r.kind === 'escalation') return r.record.status !== 'pending_review';
   return r.record.status !== 'proposed';
