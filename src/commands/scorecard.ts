@@ -8,7 +8,9 @@ import { loadSettings } from '../modules/settings/index.js';
 import {
   readEvents, scoresWithRollup, scorecardTrend, type ScorecardTrend, type Scorecard,
 } from '../modules/insights/index.js';
-import { buildScorecard, type ScorecardOptions, type ScorecardResult } from '../modules/app/index.js';
+import {
+  buildScorecard, routingText, type ScorecardOptions, type ScorecardResult,
+} from '../modules/app/index.js';
 import { loadLearnings } from '../modules/learning/index.js';
 import { lessonEffectRows, renderLessonEffect } from '../modules/insights/index.js';
 import {
@@ -82,4 +84,5 @@ export function runScorecard(
   const line = agreementLine(agreement);
   if (line) console.log(`\n${line}`);
   console.log(`\n${lessonEffectText(root)}`);
+  console.log(`\n${routingText(root)}`);
 }
