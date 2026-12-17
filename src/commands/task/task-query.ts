@@ -91,9 +91,14 @@ function printList(r: Extract<ListResult, { ok: true }>) {
       const readyBadge = isAvailable && t.status === 'pending' ? pc.bgGreen(pc.black(' READY ')) + ' ' : '';
       const fastBadge = t.fastPath ? pc.magenta('[fast path] ') : '';
       console.log(`  ${statusBadge} ${readyBadge}${fastBadge}${pc.bold(t.id)}: ${t.title}`);
-      const depText = t.dependencies && t.dependencies.length > 0 ? pc.dim(`deps: ${t.dependencies.join(', ')}`) : pc.dim('no deps');
+      const depText = t.dependencies && t.dependencies.length > 0
+        ? pc.dim(`deps: ${t.dependencies.join(', ')}`)
+        : pc.dim('no deps');
       const filesText = t.targetFiles && t.targetFiles.length > 0 ? pc.cyan(t.targetFiles.join(', ')) : pc.dim('none');
-      console.log(pc.dim(`    Agent: `) + pc.magenta(`[${t.assignedSubagent}]`) + pc.dim(` | ${depText} | Files: ${filesText}`));
+      console.log(
+        pc.dim(`    Agent: `) + pc.magenta(`[${t.assignedSubagent}]`)
+          + pc.dim(` | ${depText} | Files: ${filesText}`),
+      );
       if (t.notes) {
         console.log(pc.dim(`    Note: `) + (t.status === 'blocked' ? pc.red(t.notes) : pc.dim(t.notes)));
       }
@@ -251,16 +256,26 @@ function printReady(r: Extract<NextOk, { state: 'ready' }>) {
   const { task: targetTask, roleGuide, contractSlice, learnings, priorEscalations, style } = r;
   const activeMilestone = { id: r.milestoneId, name: r.milestoneName };
   const fastTag = targetTask.fastPath ? pc.cyan(' [FAST-PATH PRIORITY]') : '';
-  console.log(pc.bold(pc.cyan(`\n⚡ Next Executable Task in [${activeMilestone.id} - ${activeMilestone.name}]:`)) + fastTag);
+  const heading = `\n⚡ Next Executable Task in [${activeMilestone.id} - ${activeMilestone.name}]:`;
+  console.log(pc.bold(pc.cyan(heading)) + fastTag);
   console.log(pc.bold(`\n  Task ID:           `) + pc.yellow(targetTask.id));
   console.log(pc.bold(`  Title:             `) + pc.white(targetTask.title));
-  console.log(pc.bold(`  Status:            `) + (targetTask.status === 'in_progress' ? pc.yellow('▶ in_progress') : pc.gray('○ pending')));
+  const statusText = targetTask.status === 'in_progress'
+    ? pc.yellow('▶ in_progress')
+    : pc.gray('○ pending');
+  console.log(pc.bold(`  Status:            `) + statusText);
   if (targetTask.fastPath) {
     console.log(pc.bold(`  Track:             `) + pc.cyan('⚡ fast-path (prioritized execution)'));
   }
-  console.log(pc.bold(`  Assigned Role:     `) + pc.magenta(`[${targetTask.assignedSubagent}]`) + pc.dim(` -> ${roleGuide}`));
+  console.log(
+    pc.bold(`  Assigned Role:     `) + pc.magenta(`[${targetTask.assignedSubagent}]`)
+      + pc.dim(` -> ${roleGuide}`),
+  );
   console.log(pc.bold(`  JIT Contract Slice:`) + pc.green(` ${contractSlice}`));
-  console.log(pc.bold(`  Target Files:      `) + (targetTask.targetFiles.length > 0 ? pc.cyan(targetTask.targetFiles.join(', ')) : pc.dim('none specified')));
+  const filesLabel = targetTask.targetFiles.length > 0
+    ? pc.cyan(targetTask.targetFiles.join(', '))
+    : pc.dim('none specified');
+  console.log(pc.bold(`  Target Files:      `) + filesLabel);
   console.log(pc.bold(`  Verification Cmd:  `) + pc.yellow(`\`${targetTask.verificationCommand || 'none'}\``));
   if (targetTask.dependencies && targetTask.dependencies.length > 0) {
     console.log(pc.bold(`  Dependencies:      `) + pc.dim(targetTask.dependencies.join(', ')));
@@ -287,7 +302,10 @@ function printReady(r: Extract<NextOk, { state: 'ready' }>) {
   console.log(pc.dim('  Start task:   ') + pc.white(`nativ task start ${targetTask.id}`));
   console.log(pc.dim('  Complete task:') + pc.white(`nativ task complete ${targetTask.id}`));
   console.log(pc.dim('  Block task:   ') + pc.white(`nativ task block ${targetTask.id} --reason "..."`));
-  console.log(pc.dim('  Escalate task:') + pc.white(`nativ task escalate ${targetTask.id} --type schema_flaw --details "..."\n`));
+  console.log(
+    pc.dim('  Escalate task:')
+      + pc.white(`nativ task escalate ${targetTask.id} --type schema_flaw --details "..."\n`),
+  );
 }
 
 /** Ids of the lessons a task received, for the delivery record. */
