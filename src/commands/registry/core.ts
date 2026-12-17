@@ -224,7 +224,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     id: 'delegate.grant', path: ['delegate', 'grant'], usage: 'grant [targetDir]',
     description: 'Owner only: let the PM decide on your behalf until a time (max 14 days)',
     options: [
-      { flags: '--until <time>', help: 'End time as a date, default 24 hours from now' },
+      { flags: '--until <time>', help: 'End time as a duration (90m, 24h, 3d) or a date; default 24 hours from now' },
       { flags: '--scope <list>', help: 'Comma list of plan-change, lesson, release-blocked-task' },
       { flags: '-y, --yes', help: 'Skip the confirmation question' },
       JSON_RESULT,
