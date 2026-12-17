@@ -182,7 +182,7 @@ export async function nextTask(input: NextInput, parts: NextParts): Promise<Next
   const plan = loadPlan(planPath, { silent: true });
   if (!plan) return refused('no_plan', `No usable plan at ${planPath}`);
 
-  const root = path.dirname(path.dirname(planPath));
+  const root = path.resolve(input.root);
   const agent = resolveAgentId();
   const now = Date.now();
   const done = doneTaskIds(plan);
