@@ -1,3 +1,4 @@
+import { activeDelegation, type DelegationScope } from './delegation.js';
 import { loadLedger, mutateLedger } from '../governor/store.js';
 
 /** The gate blocks a task on this many consecutive failed checks. */
@@ -51,6 +52,12 @@ export function humanOnlyRelease(root: string, taskId: string): boolean {
     || entry.consecutiveFailures >= MAX_GATE_ATTEMPTS;
 }
 
+/** The delegation that lets the PM release a task blocked by its attempts, or null. */
+export function releaseDelegation(root: string, taskId: string): string | null {
+  if (!humanOnlyRelease(root, taskId)) return null;
+  return activeDelegation(root, 'release-blocked-task')?.id ?? null;
+}
+
 /** Clears the gate counter after a person released the task. */
 export function resetAttempts(root: string, taskId: string): void {
   mutateLedger(root, (ledger) => {
@@ -60,4 +67,14 @@ export function resetAttempts(root: string, taskId: string): void {
     entry.verifyTimeouts = 0;
     delete entry.attemptsBlockedAt;
   });
+}
+
+/** The PM acting under an owner delegation for `scope`, or null when none is active. */
+export function delegatedPm<T extends { kind: string; role?: string }>(
+  root: string, scope: DelegationScope, decider: T,
+): (T & { delegationId: string }) | null {
+  const delegation = activeDelegation(root, scope);
+  if (!delegation) return null;
+  if (decider.kind !== 'agent' || decider.role !== 'pm') return null;
+  return { ...decider, delegationId: delegation.id };
 }

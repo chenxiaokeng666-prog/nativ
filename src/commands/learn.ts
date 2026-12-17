@@ -2,7 +2,8 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { proposeLesson } from '../modules/app/index.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
-import { confirm, refuseHeadless, PROPOSE_NOTE, REVIEW_HINT } from '../core/human-gate.js';
+import { confirm, isInteractive, refuseHeadless, PROPOSE_NOTE, REVIEW_HINT } from '../core/human-gate.js';
+import { activeDelegation } from '../modules/governance/index.js';
 import { resolvePerson } from '../core/identity.js';
 import { patternExists, retireCandidates } from '../modules/learning/index.js';
 import {
@@ -11,6 +12,7 @@ import {
   listLearnings,
   loadLearnings,
   lessonContent,
+  stampLearningReview,
   type Learning,
   type LearningDecision,
   type LearningStatus,
@@ -75,6 +77,16 @@ export async function runLearnPropose(insight: string, targetDirArg?: string, op
   console.log(pc.dim(`  ${PROPOSE_NOTE}\n`));
 }
 
+/** The PM (NATIV_ROLE=pm) may decide a lesson without a terminal while the owner delegation is active. */
+function pmUnderDelegation(root: string) {
+  if (process.env.NATIV_ROLE?.trim() !== 'pm') return null;
+  const delegation = activeDelegation(root, 'lesson');
+  if (!delegation) return null;
+  return {
+    kind: 'agent', role: 'pm', provider: 'delegation', model: 'pm', delegationId: delegation.id,
+  } as const;
+}
+
 export async function runLearnDecide(
   id: string,
   decision: LearningDecision,
@@ -82,8 +94,9 @@ export async function runLearnDecide(
   options: { note?: string; yes?: boolean } = {},
 ) {
   const command = `nativ learn ${decision === 'approved' ? 'approve' : 'reject'}`;
-  if (refuseHeadless(command, REVIEW_HINT)) return;
   const root = rootOf(targetDirArg);
+  const delegated = isInteractive() ? null : pmUnderDelegation(root);
+  if (!delegated && refuseHeadless(command, REVIEW_HINT)) return;
   const current = loadLearnings(root).learnings.find((l) => l.id === id);
   if (!current) {
     fail(`No learning ${id}.`);
@@ -92,13 +105,16 @@ export async function runLearnDecide(
   console.log('');
   for (const line of fullText(current)) console.log(`  ${line}`);
   const verb = decision === 'approved' ? 'Approve' : 'Reject';
-  if (!options.yes && !(await confirm(`\n  ${verb} ${id}? [y/N] `))) {
+  if (!delegated && !options.yes && !(await confirm(`\n  ${verb} ${id}? [y/N] `))) {
     console.log(pc.dim('  Nothing changed.\n'));
     return;
   }
   let result: Learning | string;
   try {
-    result = decideLearning(root, id, decision, options.note, lessonContent(current), resolvePerson(root));
+    if (delegated && current.review?.held) stampLearningReview(root, id, { ...current.review, held: undefined });
+    result = delegated
+      ? decideLearning(root, id, decision, options.note, lessonContent(current), undefined, delegated)
+      : decideLearning(root, id, decision, options.note, lessonContent(current), resolvePerson(root));
   } catch (err: any) {
     fail(err.message);
     return;
