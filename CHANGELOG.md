@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.8.0 - 2026-12-19
 
 ### Features
 
@@ -13,11 +13,12 @@
 
 ### Fixes
 
-- `nativ release prepare` renames an existing `## Unreleased` section to the version heading instead of adding a second section, so entries are no longer listed twice
+- `nativ release prepare` renames an existing `## Unreleased` section to the version heading instead of adding a second section above it
 - `nativ unsetup` also removes the nativ hook entries for Codex, Cursor, OpenCode, Gemini and Antigravity, and keeps your own hook entries
 - `nativ dev link` keeps an existing bundle backup (`nativ.mjs.release`). `nativ dev status` reports a link to the clone even when the file has no nativ mark
 - The hook reads a quoted value after `--accept` and `-d` in `nativ task add` as prose, as it already did for `--title` and `--description`
 - `nativ task show` reads an archived task when the project's state is kept outside the repository
+- Studio → Models: the provider action buttons line up across each row, also when a subtitle or an access message wraps
 
 ## 3.7.0 - 2026-12-17
 
