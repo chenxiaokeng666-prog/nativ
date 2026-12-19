@@ -1,4 +1,5 @@
 import { withPlanLockSync } from './lock-manager.js';
+import { resolveRole } from '../modules/settings/index.js';
 import { humanOnlyRelease } from './attempts.js';
 import { ownerHoldsTask } from './review/hard-rules.js';
 import type { Decider, Proposer } from './decider.js';
@@ -161,9 +162,10 @@ export interface EditPlanInput {
 }
 
 // Claimed: the architect role is self-declared, so the digest says so.
-const ARCHITECT_DECIDER: Decider = {
-  kind: 'agent', role: 'architect', provider: 'cli', model: 'unknown', claimed: true,
-};
+function architectDecider(root: string): Decider {
+  const model = resolveRole(root, 'architect').model ?? 'unknown';
+  return { kind: 'agent', role: 'architect', provider: 'cli', model, claimed: true };
+}
 const ARCHITECT_PARTY: Proposer = { role: 'architect', direct: true };
 
 export const ownerHeld = (id: string): string =>
@@ -204,12 +206,13 @@ export function editPlanDirect(root: string, raw: EditPlanInput): PlanChange | P
   const change = buildBody({ ...setDepsBody(raw, first!), taskId, reason: raw.reason ?? '' });
   if (isRefusal(change)) return change;
   const reason = clean(raw.reason, MAX_REASON)!;
+  const decider = architectDecider(root);
   let before: Record<string, unknown> = {};
   const result = mutateChanges<PlanChange | PlanChangeRefusal>(root, (records) => {
     const at = new Date().toISOString();
     const item: PlanChange = {
       id: nextId(records), status: 'applied', taskId, change, reason, proposer: ARCHITECT_PARTY,
-      decider: ARCHITECT_DECIDER, decidedVia: 'cli', decidedBy: 'architect', createdAt: at, decidedAt: at,
+      decider, decidedVia: 'cli', decidedBy: 'architect', createdAt: at, decidedAt: at,
     };
     const out = applyEdit(root, item);
     if (isRefusal(out)) return [out, false];
@@ -222,7 +225,7 @@ export function editPlanDirect(root: string, raw: EditPlanInput): PlanChange | P
   if (change.release) recordLedgerSuccess(root, taskId);
   if (change.release) closeEscalationsForTask(root, taskId, `Closed: task released by ${result.id}`);
   appendDigest(root, {
-    kind: 'plan_change', ref: result.id, taskId, decision: 'applied', decider: ARCHITECT_DECIDER,
+    kind: 'plan_change', ref: result.id, taskId, decision: 'applied', decider,
     summary: `Architect edited ${taskId}: ${reason}`, undo: { before },
   });
   return result;
