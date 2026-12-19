@@ -13,6 +13,7 @@ Every command, setting and guardrail in nativ, in one place. New to nativ? Start
 | [Tasks](#tasks) | [Files nativ manages](#files-nativ-manages) |
 | [Verification](#verification) · [Code style](#code-style) | [MCP server](#mcp-server) |
 | [Learnings](#learnings) | [Providers](#providers) |
+| [Owner delegation](#owner-delegation) | [Concurrency and telemetry](#concurrency-and-telemetry) |
 | [Agent review and the digest](#agent-review-and-the-digest) | [Concurrency and telemetry](#concurrency-and-telemetry) |
 | [Escalations and triage](#escalations-and-triage) | [Upgrading from 2.x](#upgrading-from-2x) |
 | [Database](#database) · [Contract drift](#contract-drift) · [PR evidence](#pr-evidence) | [Troubleshooting](#troubleshooting) |
@@ -86,6 +87,8 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`models`](#nativ-models) | Provider access, each provider's models and each role's model; `--refresh` asks again; `--disconnect` removes a saved key | You, Agent (read-only); `--disconnect`: *You only* |
 | [`models set`](#nativ-models-set) | Set one role's provider, model or effort, or apply the suggested pick | *You only* |
 | [`settings set`](#nativ-settings-set) | Change a validated project setting: role models, `checks.project`, `routing.*` | *You only* |
+| [`delegate grant` / `revoke`](#owner-delegation) | Let the PM decide held items for a set time, up to 14 days; ends it early | *You only* |
+| [`delegate status`](#owner-delegation) | Show whether a delegation is active and until when | You, Agent |
 | [`update`](#nativ-update) | Refresh directives, role guides and agents to the latest templates | You |
 | [`validate`](#nativ-validate) | Check the contracts and role guides are well formed | You, Agent |
 | [`status`](#nativ-status) | Progress and telemetry | You, Agent |
@@ -263,7 +266,7 @@ nativ setup [targetDir] [options]
 
 #### `nativ unsetup`
 
-*You only, in an interactive terminal.* Removes the Claude Code project files nativ wrote, so the plugin is the only copy. It shows the plan first, then asks you to type exactly `yes`. It removes only content nativ wrote and you have not edited; your own settings, hooks and servers stay. It refuses without a terminal, and the permission rules deny it to agents.
+*You only, in an interactive terminal.* Removes the Claude Code project files nativ wrote, so the plugin is the only copy. It also removes the nativ hook entries written for Codex, Cursor, OpenCode, Gemini and Antigravity. It shows the plan first, then asks you to type exactly `yes`. It removes only content nativ wrote and you have not edited; your own settings, hooks and servers stay. It refuses without a terminal, and the permission rules deny it to agents.
 
 ```bash
 nativ unsetup [targetDir]
@@ -427,6 +430,8 @@ nativ status [targetDir] [-t, --telemetry] [--json] [--full]
 ```
 
 `--json` returns full tasks only for the active milestone, one line for each other milestone and the telemetry summary. Add `--full` for every task and per-task telemetry. Archived milestones count toward the totals.
+
+The text output adds a `Delegation active until <time>, granted by <name>, scope: <list>.` line while an owner delegation is active. The project manager's session context carries the same line. Neither shows anything once it expires or is revoked. See [Owner delegation](#owner-delegation).
 
 #### `nativ hook`
 
@@ -947,6 +952,31 @@ If the lesson changed while you were reviewing it, nothing is decided and you ar
 
 ---
 
+### Owner delegation
+
+Some held items wait for you by design: a plan change or lesson an agent could not settle, and a task blocked after three failed attempts. A delegation lets the project manager decide those for a set time, so the loop does not stop at each one. You record it once, in a terminal:
+
+```bash
+nativ delegate grant [--until <time>] [--scope <list>] [-y] [--json]
+nativ delegate revoke [-y]        # you only, interactive terminal
+nativ delegate status [--json]    # read-only, anyone
+```
+
+- **Who grants it.** Only you, in an interactive terminal. `grant` and `revoke` refuse agents and runs without a terminal, ask a yes/no question, and the hook denies them to agents.
+- **How long.** `--until` takes a duration (`90m`, `24h`, `3d`) counted from now, or a date. The default is 24 hours. The maximum is 14 days, and an end time in the past is refused.
+- **What it covers.** `--scope` is a comma list of `plan-change`, `lesson` and `release-blocked-task`. All three by default.
+  - `plan-change` and `lesson`: the project manager may use `nativ decide` on a held plan change or a held lesson.
+  - `release-blocked-task`: the project manager may release a task blocked after three attempts.
+- **What it never covers.** Publishing a release, destructive database changes, credentials, forgetting state and restoring project manager rights stay yours under any delegation.
+- **Where it shows.** Each decision made under a delegation names it in the review digest, and `nativ digest undo <id>` reverts it like any other entry. `nativ status` and the project manager's session context show it while it is active.
+- **Ending it.** It ends at its end time, or at once with `nativ delegate revoke`. A missing or unreadable record counts as no delegation.
+
+Without a delegation the project manager still cannot decide any held item.
+
+[Back to contents](#contents)
+
+---
+
 ### Agent review and the digest
 
 Agents decide proposals too, so you are not the bottleneck for routine ones. A proposal is a lesson, a plan change (including `--add-files`), a style decision or an escalation without a patch. Run:
@@ -960,10 +990,10 @@ nativ digest seen <id|all>     # you only, interactive terminal
 
 - **Who decides.** `nativ review` (MCP `nativ_review`) starts a fresh, tool-less model call for each proposal. The decider is never the agent that proposed it: an architect's lesson goes to the verifier, a verifier's plan change goes to the architect. Style decisions and escalations go to the architect. The decider cannot write, run commands or propose.
 - **What the decider sees.** The proposal as stored, marked as data, plus the evidence nativ chooses: the task, its checks, contract excerpts and the files it names. Any text that looks like a secret is masked first.
-- **Unsure means you.** A malformed, unsure or failed answer leaves the proposal waiting for you. A rejected or approved proposal is recorded with the decider's role, provider, model and reason.
+- **Unsure means you.** A malformed, unsure or failed answer leaves the proposal waiting for you. A rejected or approved proposal is recorded with the decider's role, provider, model and reason. A proposal held with reason `unclear-answer` or `reviewer-failed` can be reviewed again with `nativ review`, and a readable answer settles it. Holds for any other reason stay final.
 - **The digest.** Every applied decision lands in `.ai/review_digest.json`: what changed, who decided, the reason and a short note. Read it with `nativ digest`, or on the Studio Review page, where unread entries are marked. Entries older than 90 days are removed.
 - **Undo.** You can undo any entry for 30 days with `nativ digest undo <id>`. It restores the record to waiting, held for you, so no agent decides it again. An undo is refused with one sentence when the work has moved on, for example when a task is already in progress or done. Agents cannot undo or mark entries seen.
-- **Still yours.** Releasing a task blocked after three failed checks, dropping a task, a destructive database change, a credential, and anything an agent cannot classify. Also `learn approve`, `reject` and `retire`, `plan approve` and `reject`, and `style decide` as owner overrides.
+- **Still yours.** Releasing a task blocked after three failed checks, dropping a task, a destructive database change, a credential, and anything an agent cannot classify. Also `learn approve`, `reject` and `retire`, `plan approve` and `reject`, and `style decide` as owner overrides. An active [owner delegation](#owner-delegation) lets the project manager decide held plan changes and lessons and release a blocked task after three attempts. Those decisions carry the delegation in the digest.
 - **Reviews start on their own.** A few seconds after an agent files a proposal through a hooked CLI (Claude Code, Codex, Gemini, Cursor, OpenCode or Antigravity), a background `nativ review --auto` reviews what is waiting, with or without Studio open. It waits for a review already running rather than skip, and stays out while the queue runs the loop, which reviews on its own. Studio also starts reviews when a proposal file changes. `review.auto: false` in `.nativ/config.json` turns both off; then run `nativ review` yourself.
 - **Studio.** The Review page shows the queue and the digest.
 - **Models.** Reviews use the model set in `roles.<role>` in `.nativ/config.json`. The old `review.models` key is ignored, and `nativ doctor` names its replacement.
@@ -985,6 +1015,12 @@ nativ escalation resolve <escId> --notes "<how it was settled>" [--release] [--j
 ```
 
 The architect settles an escalation with a written note. `--release` also moves the blocked task back to pending. The resolution is recorded in the review digest, where `nativ digest undo <id>` reverts it for 30 days. The hook denies this verb to every Claude Code agent except the architect, in every mode, with the same Claude Code-only limit as `plan edit`.
+
+```bash
+nativ escalation settle <escId> --notes "<how it was settled>" [--release] [--to architect] [--json]
+```
+
+`settle` takes the same `--notes` and `--release`. With `--release` it moves the escalated task from blocked back to pending, unless the task is locked after three attempts: then only you, or an active [owner delegation](#owner-delegation), may release it. `--to architect` passes the escalation on instead.
 
 #### `nativ triage`
 
