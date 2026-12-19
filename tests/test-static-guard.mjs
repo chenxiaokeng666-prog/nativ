@@ -37,6 +37,11 @@ for (const command of denied) {
   assert.equal(decision(await hook(JSON.stringify(bash(command)), { mode: 'off' })), 'deny', `${command} (off)`);
 }
 
+// An owner-only verb's deny reason names the help route that no deny rule matches.
+assert.ok(staticGuard(bash('nativ plan agree')).reason.includes('nativ plan help agree'));
+assert.ok(staticGuard(bash('nativ eval rate 1')).reason.includes('nativ eval help rate'));
+assert.notEqual(staticGuard(bash('nativ plan help agree'))?.kind, 'deny');
+
 // A release tag push publishes to npm; only nativ release publish may do that.
 const tagPushes = [
   'git push origin v3.8.2', 'git push --tags', 'git push --follow-tags origin main',
