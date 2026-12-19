@@ -278,7 +278,10 @@ export function checkCannotCatchWarnings(targetFiles: string[], verify: string):
     warnings.push('Task changes TypeScript but the check neither builds nor type-checks, so a type error would pass.');
   }
   if (substitutesInDoubleQuotes(check)) {
-    warnings.push('Check has a backtick or $( inside double quotes, so the shell runs it as a command; use single quotes for literal text.');
+    warnings.push(
+      'Check has a backtick or $( inside double quotes, so the shell runs it as a command; ' +
+        'use single quotes for literal text.',
+    );
   }
   return warnings;
 }
