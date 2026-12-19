@@ -37,6 +37,21 @@ for (const command of denied) {
   assert.equal(decision(await hook(JSON.stringify(bash(command)), { mode: 'off' })), 'deny', `${command} (off)`);
 }
 
+// A release tag push publishes to npm; only nativ release publish may do that.
+const tagPushes = [
+  'git push origin v3.8.2', 'git push --tags', 'git push --follow-tags origin main',
+  'git push origin refs/tags/v3.8.2', 'git push origin HEAD:refs/tags/x',
+  'git tag v3.8.2 && git push origin v3.8.2', 'git -C . push origin v1.0.0',
+];
+for (const command of tagPushes) {
+  const verdict = staticGuard(bash(command));
+  assert.equal(verdict?.kind, 'deny', command);
+  assert.match(verdict.reason, /nativ release publish/, command);
+}
+for (const command of ['git push origin dev', 'git push -u origin docs/x', 'git tag v3.8.2']) {
+  assert.notEqual(staticGuard(bash(command))?.kind, 'deny', command);
+}
+
 // Quoted text that only names a command is data, not an invocation.
 const notDenied = [
   'nativ task add --title "t" --description "run nativ plan agree later"',

@@ -89,6 +89,24 @@ function gitNativConfig(tokens: string[]): boolean {
   return rest.includes('config') && rest.some((t) => /^nativ\./i.test(t));
 }
 
+const TAG_PUSH_FLAGS = /^--(tags|follow-tags)(=|$)/;
+const TAG_REF = /^\+?(refs\/tags\/|v\d)/;
+
+function isTagArg(token: string): boolean {
+  if (TAG_PUSH_FLAGS.test(token)) return true;
+  return token.split(':').some((side) => TAG_REF.test(side));
+}
+
+// A push of a version tag publishes a release to npm, which only a person may do.
+function gitTagPush(tokens: string[]): boolean {
+  const at = tokens.findIndex((t) => baseName(t).toLowerCase().replace(/\.exe$/, '') === 'git');
+  if (at < 0) return false;
+  const rest = tokens.slice(at + 1);
+  const push = rest.indexOf('push');
+  if (push < 0) return false;
+  return rest.slice(push + 1).some(isTagArg);
+}
+
 // Shell commands that print or copy a file; a secret path after one is a read.
 const READ_VERBS = new Set([
   'cat', 'type', 'head', 'tail', 'less', 'more', 'get-content', 'gc', 'grep', 'egrep', 'fgrep',
@@ -226,6 +244,9 @@ function scanSegment(tokens: Tok[], pm: boolean, depth: number): string | null {
   const pmHit = !pm && args && pmOnlyHit(args);
   if (pmHit) return `${pmHit} is reserved for the project manager; ask the PM to run it.`;
   if (gitNativConfig(texts)) return 'Changing nativ settings in git config is reserved for a person.';
+  if (gitTagPush(texts)) {
+    return 'Pushing a release tag publishes to npm; only a person does that, with nativ release publish.';
+  }
   return null;
 }
 
