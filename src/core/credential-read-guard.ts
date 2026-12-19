@@ -279,32 +279,8 @@ const SETTERS = 'export|setx?|set-item|new-item|setenvironmentvariable|env|decla
 const HOME_SETTER = new RegExp(`\\b(${SETTERS})\\b[^;|&]*NATIV_HOME\\b`, 'i');
 const HOME_DRIVE = /\benv:\\?NATIV_HOME\b[^;|&]*=/i;
 
-// Quoted or bare values of text flags are notes, not shell code.
-const TEXT_FLAG_VALUE = new RegExp(
-  '(^|\\s)(--(?:title|description|notes|details|reason|message|accept)(?:=|\\s+)|-[md]\\s+)'
-  + '("(?:\\\\.|[^"\\\\])*"|\'[^\']*\'|[^\\s;|&]+)',
-  'g',
-);
-
-const SEGMENT_SPLIT = /&&|\|\||;|\|/;
-const NATIV_SEGMENT = /^(?:nativ|node\s+\S*cli\.js)\s/;
-
-// The shell runs substitutions in a double-quoted or bare value, so only inert values go.
-function stripInertValue(match: string, lead: string, flag: string, value: string): string {
-  const inert = value.startsWith("'") || !/[$`]/.test(value);
-  return inert ? lead + flag : match;
-}
-
-// Only a segment that runs nativ itself treats a text flag value as plain text.
-function stripNativText(command: string): string {
-  return command
-    .split(SEGMENT_SPLIT)
-    .map((part) => (NATIV_SEGMENT.test(part.trim()) ? part.replace(TEXT_FLAG_VALUE, stripInertValue) : part))
-    .join(';');
-}
-
 function setsStateHome(command: string): boolean {
-  const flat = stripNativText(command).replace(/\s+/g, ' ');
+  const flat = command.replace(/\s+/g, ' ');
   const bare = flat.replace(/[`'"^]/g, '');
   const tests = [HOME_ASSIGN, HOME_PARAM_ASSIGN, HOME_SETTER, HOME_DRIVE];
   return [flat, bare].some((t) => tests.some((re) => re.test(t)));
