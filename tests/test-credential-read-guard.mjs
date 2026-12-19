@@ -191,8 +191,18 @@ const denyHome = [
   `sh -c 'eval "$1"' -d 'NATIV_HOME=/tmp/x nativ status'`,
   `bash -c 'eval "$1"' -m "NATIV_HOME=/tmp/x nativ status"`,
   'git commit -m "document NATIV_HOME=/tmp/x"',
+  'nativ task add --title "${NATIV_HOME:=/tmp/x}" --notes y',
+  'nativ task add --title "${NATIV_HOME=/tmp/x}" --notes y',
+  'nativ task add --title "${ NATIV_HOME := /tmp/x }" --notes y',
+  ': ${NATIV_HOME:=/tmp/x}; nativ status',
+  ': ${NATIV_HOME=/tmp/x}',
 ];
 for (const c of denyHome) {
   assert.match(guard.credentialReadReason(c) ?? '', /NATIV_HOME may not be set/, `should deny: ${c}`);
+}
+const allowHome = ['echo ${NATIV_HOME}', 'echo ${NATIV_HOME:-x}', 'echo $NATIV_HOME'];
+for (const c of allowHome) {
+  const reason = guard.credentialReadReason(c) ?? '';
+  assert.doesNotMatch(reason, /NATIV_HOME may not be set/, `should allow: ${c}`);
 }
 console.log('credential-read-guard: ok');
