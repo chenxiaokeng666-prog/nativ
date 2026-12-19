@@ -26,7 +26,10 @@ function setup() {
     ] }],
   });
   write('learnings.json', { version: '1.0.0', learnings: [
-    { id: 'learn-01', status: 'proposed', insight: 'Fact one', createdAt: '2026-01-01', proposer: { role: 'verifier' } },
+    {
+      id: 'learn-01', status: 'proposed', insight: 'Fact one', createdAt: '2026-01-01',
+      proposer: { role: 'verifier' },
+    },
     { id: 'learn-02', status: 'proposed', insight: 'Fact two', createdAt: '2026-01-02' },
     { id: 'learn-03', status: 'proposed', insight: 'Scoped', files: ['.ai/x.json'], createdAt: '2026-01-03' },
   ] });

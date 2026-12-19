@@ -16,7 +16,10 @@ const policy = await import('../src/modules/state/command-policy.ts');
 const log = console.log;
 const err = console.error;
 let out = '';
-const quiet = () => { console.log = (m = '') => { out += `${m}\n`; }; console.error = (m = '') => { out += `${m}\n`; }; };
+const quiet = () => {
+  console.log = (m = '') => { out += `${m}\n`; };
+  console.error = (m = '') => { out += `${m}\n`; };
+};
 const loud = () => { console.log = log; console.error = err; };
 
 function makeProject(name) {
@@ -112,12 +115,17 @@ for (const gone of ['.mcp.json', '.claude/settings.json', 'AGENTS.md', 'CLAUDE.m
 // Hooks of the other CLIs: nativ's entries go, the user's stay, nativ-only files vanish.
 const others = path.join(tmp, 'others');
 fs.mkdirSync(others, { recursive: true });
-const all = planSetup(others, { projectFiles: true, command: 'nativ', clis: ['codex', 'cursor', 'opencode', 'gemini', 'antigravity'] });
+const all = planSetup(others, {
+  projectFiles: true, command: 'nativ', clis: ['codex', 'cursor', 'opencode', 'gemini', 'antigravity'],
+});
 for (const [rel, content] of all.writes) {
   fs.mkdirSync(path.dirname(path.join(others, rel)), { recursive: true });
   fs.writeFileSync(path.join(others, rel), content);
 }
-const hookFiles = ['.codex/hooks.json', '.gemini/settings.json', '.cursor/hooks.json', '.agents/hooks.json', '.opencode/plugins/nativ.js'];
+const hookFiles = [
+  '.codex/hooks.json', '.gemini/settings.json', '.cursor/hooks.json', '.agents/hooks.json',
+  '.opencode/plugins/nativ.js',
+];
 for (const f of hookFiles) assert.ok(has(others, f), `${f} written by setup`);
 const edit = (rel, fn) => {
   const j = JSON.parse(rd(others, rel));
@@ -140,7 +148,9 @@ assert.equal(has(others, '.opencode/plugins/nativ.js'), false, 'opencode plugin 
 
 const pure = path.join(tmp, 'pure');
 fs.mkdirSync(pure, { recursive: true });
-const pureSetup = planSetup(pure, { projectFiles: true, command: 'nativ', clis: ['codex', 'cursor', 'opencode', 'gemini', 'antigravity'] });
+const pureSetup = planSetup(pure, {
+  projectFiles: true, command: 'nativ', clis: ['codex', 'cursor', 'opencode', 'gemini', 'antigravity'],
+});
 for (const [rel, content] of pureSetup.writes) {
   fs.mkdirSync(path.dirname(path.join(pure, rel)), { recursive: true });
   fs.writeFileSync(path.join(pure, rel), content);
