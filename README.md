@@ -138,6 +138,88 @@ nativ splits the work between roles. Each role has one job and hands a clear res
 
 Each role can run on a different model, or a different AI company. See [Models](#models).
 
+## High Level Architecture
+
+This section explains the parts of nativ and how one task moves through them. The diagram shows both. The terms in it, such as worktree, gate and milestone, are explained in the text below it.
+
+```
+ Studio, CLI, MCP tools, queue ──▶ nativ core ──▶ state folder
+        ▲          ▲                               plan, contracts,
+        │          │                               records, archives
+ you ───┘          └─── AI tools, through hooks
+
+ One task, step by step:
+
+ task next ──▶ worker edits in its worktree ──▶ task complete (the gate)
+                                                  │ passes      │ fails 3 times
+                                                  ▼             ▼
+                                        worktree merge     task blocked
+                                                  │
+                                                  ▼
+                                   verifier checks the milestone
+                                                  │
+                                                  ▼
+                                      milestone archive
+```
+
+### The parts
+
+- **The CLI.** The `nativ` command. Its source is in `src/`, and the build writes the program to `dist/`. `bin/cli.js` starts it.
+- **The MCP server.** MCP (Model Context Protocol) is the standard way an AI tool calls tools outside itself. nativ's MCP server offers `nativ_*` tools, such as `nativ_task_next`, so an agent can use nativ without a shell command.
+- **The Claude Code plugin.** The `plugin/` folder holds the role agents (explorer, architect, worker, verifier, researcher and documenter), the skills, the commands and the hooks for Claude Code.
+- **Studio.** The local web dashboard, opened with `nativ studio`. It runs on your machine.
+- **The queue runner.** `nativ queue start --detach` works through the plan in the background, with no chat open.
+- **Hooks.** A hook is a command that an AI tool runs at a set moment, such as before a file change. The Claude Code hooks are listed in `plugin/hooks/hooks.json`:
+
+| When it runs | Command | What it does |
+| :--- | :--- | :--- |
+| Session starts | `nativ hook context` | Gives the session its role and rules |
+| You send a message | `nativ hook inbox` | Passes on messages from you |
+| Before a tool call | `nativ hook check` | Checks scope (files outside the task's target files), writes to the state folder, secret files and other guards. In `block` mode it stops the call; in `warn` mode it lets the call through with a message |
+| After a tool call | `nativ hook event`, `nativ hook inbox` | Writes the event log. When an agent proposes a lesson or a plan change, it starts a review of that proposal |
+| A subagent starts or stops | `nativ hook event` | Writes the event log |
+| An agent stops | `nativ hook stop` | Reminds an agent that stops with work unfinished |
+
+Codex, Cursor, Gemini CLI, Antigravity and OpenCode get the same checks through their own hook formats. OpenCode uses a plugin instead of hooks. Gemini CLI documents no setting that turns hooks on, so nativ cannot confirm they run.
+
+- **The state folder.** The plan, the contracts and the records. By default it is outside your repository, in `~/.local/share/nativ/projects/<project-id>/` on Linux. It holds:
+  - the plan, `master_plan.json`, which lists the milestones (groups of tasks) and their tasks;
+  - the contracts: `db_schema.json` for the database, `api_contracts.json` for the API and `ui_specs.md` for the screens. A contract is the agreed design that the code must match;
+  - the records: plan changes, escalations (a blocker that a task sends up for a decision), lessons (short facts that later workers must follow), the review digest (a list of agent decisions, each with an undo), the event log and similar files;
+  - the milestone archives: the tasks of each finished milestone move to an archive file, and the plan keeps a one-line summary;
+
+  Older projects keep this folder as `.ai/` inside the repository. The file names are in `src/modules/state/state-names.ts`.
+
+### How one task flows
+
+1. The project manager, your main chat session, runs `nativ task next`. It gets one task with only the context that task needs: the parts of the contracts it uses, the style rules, the approved lessons and any earlier escalations.
+2. A worker, a separate agent, makes the change in its own worktree. A worktree is a second checkout of the repository on its own branch, so its edits stay apart until they are merged.
+3. The worker runs `nativ task complete`. This is the gate. It runs the task's check command, which the plan names, in a clean copy of the project: a separate checkout that holds the task's changes and new files, but none of the files that `.gitignore` excludes, such as old build output. It also runs the project's checks and the scope check. A passing task is done. After three failed attempts the task is blocked.
+4. `nativ worktree merge` merges the task's branch into the branch of your main checkout and removes the worktree.
+5. The verifier, a read-only agent, checks the finished milestone against the contracts.
+6. `nativ milestone archive` runs the full test suite, then moves the milestone's tasks to its archive file and leaves a one-line summary in the plan, so the next session starts small.
+
+### Who decides
+
+- An agent proposes a plan change or a lesson. A reviewer from another role reviews it.
+- The review holds some items for you, such as a task that used its three attempts, text that would loosen a guardrail, or an item the reviewer marks for you. Some actions are always yours: destructive database changes, new credentials, releases, weaker guardrails, deleting state and changes to the agreed goals.
+- You approve held items in Studio or in a terminal. Or you run `nativ delegate grant` to let the project manager decide held items for a set time. The grant ends by itself, and `nativ delegate revoke` ends it at once.
+- Every decision goes to the review digest, a list you can read. Each decision can be undone.
+
+### Providers and models
+
+A provider is the company or route that runs a model. Each role has its own provider, model and effort. Effort is how much work the model spends on each answer. Set them in Studio on the **Models & providers** page, in `.nativ/config.json`, or with `nativ models set`. Only you can run that command. nativ never switches providers on its own.
+
+### Code layers
+
+The code in `src/` is split into five layers, L0 to L4. L0 holds the state and basic helpers. L1 holds the workflow: the plan, releases, lessons and governance. L2 holds the guards and the gate. L3 holds execution: the queue runner, the providers and the worktree merge. L4 holds the use cases that the commands call. A module imports only modules in its own layer or below it. The interfaces (the CLI, the hooks, the MCP server and Studio) sit above L4. For the full map, see [docs/architecture/modules.md](docs/architecture/modules.md).
+
+### Secrets stay on your machine
+
+Credentials stay in your `.env` files, your system credential store and the local nativ process. nativ never sends them off the machine. The one exception is a provider key, which goes only in the header of a call to that provider's own API. Agents cannot read the secret files. The database tools show structure only.
+
+For the details of every command, setting and file, see the [full reference](docs/reference.md).
+
 ## A typical day
 
 1. **Explore.** On existing code, the explorer maps what is already there.
