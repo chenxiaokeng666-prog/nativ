@@ -288,11 +288,17 @@ const TEXT_FLAG_VALUE = new RegExp(
 const SEGMENT_SPLIT = /&&|\|\||;|\|/;
 const NATIV_SEGMENT = /^(?:nativ|node\s+\S*cli\.js)\s/;
 
+// The shell runs substitutions in a double-quoted or bare value, so only inert values go.
+function stripInertValue(match: string, lead: string, flag: string, value: string): string {
+  const inert = value.startsWith("'") || !/[$`]/.test(value);
+  return inert ? lead + flag : match;
+}
+
 // Only a segment that runs nativ itself treats a text flag value as plain text.
 function stripNativText(command: string): string {
   return command
     .split(SEGMENT_SPLIT)
-    .map((part) => (NATIV_SEGMENT.test(part.trim()) ? part.replace(TEXT_FLAG_VALUE, '$1$2') : part))
+    .map((part) => (NATIV_SEGMENT.test(part.trim()) ? part.replace(TEXT_FLAG_VALUE, stripInertValue) : part))
     .join(';');
 }
 

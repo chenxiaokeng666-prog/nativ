@@ -177,6 +177,10 @@ const allowHomeNote = [
 ];
 for (const c of allowHomeNote) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
 const denyHome = [
+  'nativ task add --title "$(NATIV_HOME=/tmp/x nativ status)"',
+  'nativ task add --title "$(export NATIV_HOME=/tmp/x)" --notes y',
+  'nativ task add --title "`NATIV_HOME=/tmp/x nativ status`"',
+  'nativ task add --title "`export NATIV_HOME=/tmp/x`" --notes y',
   'NATIV_HOME=/tmp/x nativ status',
   'export NATIV_HOME=/tmp/x',
   'set NATIV_HOME=/tmp/x',
