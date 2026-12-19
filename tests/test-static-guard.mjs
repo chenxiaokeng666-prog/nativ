@@ -52,6 +52,17 @@ for (const command of ['git push origin dev', 'git push -u origin docs/x', 'git 
   assert.notEqual(staticGuard(bash(command))?.kind, 'deny', command);
 }
 
+// A help call stays help with a redirect; the same call without --help is still denied.
+for (const command of [
+  'nativ plan agree --help 2>&1', 'nativ plan agree -h >/dev/null', 'nativ plan agree --help 2>/dev/null',
+  'nativ plan agree --help > out.txt', 'nativ release publish --help 2>&1',
+]) {
+  assert.notEqual(staticGuard(bash(command))?.kind, 'deny', command);
+}
+for (const command of ['nativ plan agree 2>&1', 'nativ plan agree > out.txt', 'nativ plan agree 2>/dev/null']) {
+  assert.equal(staticGuard(bash(command))?.kind, 'deny', command);
+}
+
 // Quoted text that only names a command is data, not an invocation.
 const notDenied = [
   'nativ task add --title "t" --description "run nativ plan agree later"',
