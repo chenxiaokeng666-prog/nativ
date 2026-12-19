@@ -43,6 +43,10 @@ export interface ReviewDeps {
     provider: string; model: string; text: string;
   }>;
   log?: (message: string) => void;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+  /** Called when the wait gave up with the lock still held, with the records that still wait. */
+  onBusy?: (waiting: { kind: ReviewKind; ref: string }[]) => void;
 }
 
 export interface ReviewOptions {
@@ -56,6 +60,7 @@ export interface ReviewOptions {
 type ReviewerRole = 'architect' | 'verifier';
 
 const LOCK_STALE_MS = 10 * 60 * 1000;
+const LOCK_POLL_MS = 2000;
 const STOP_CODES = new Set(['NO_CREDENTIALS', 'RATE_LIMITED']);
 
 class StopRun extends Error {}
@@ -238,26 +243,43 @@ function pick(root: string, opts: ReviewOptions): ReviewRecord[] {
   return wanted.slice(0, opts.max ?? 10);
 }
 
+function realSleep(ms: number): Promise<void> {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+/** Waits out a review already running; a lock older than the stale limit does not make it wait. */
+async function waitForLock(root: string, deps: Required<ReviewDeps>): Promise<void> {
+  if (!reviewLocked(root, deps.now())) return;
+  deps.log('A review is already running. Waiting for it to finish.');
+  const giveUp = deps.now() + LOCK_STALE_MS;
+  while (reviewLocked(root, deps.now()) && deps.now() < giveUp) await deps.sleep(LOCK_POLL_MS);
+}
+
 /** Reviews waiting proposals; the caller chooses which records, never a verdict or a decider. */
 export async function runReviews(root: string, opts: ReviewOptions = {}): Promise<ReviewOutcome[]> {
-  const deps: Required<ReviewDeps> = { complete: completeWithChain, log: () => {}, ...opts.deps };
+  const deps: Required<ReviewDeps> = {
+    complete: completeWithChain, log: () => {}, sleep: realSleep, now: Date.now, onBusy: () => {},
+    ...opts.deps,
+  };
   const plan = planStore.readPlan(root);
   if (!plan) {
     deps.log('The plan (.ai/master_plan.json) cannot be read. Nothing was reviewed.');
     return [];
   }
-  const records = pick(root, opts);
   if (opts.dryRun) {
-    return records.map((r) => {
+    return pick(root, opts).map((r) => {
       const role = reviewerRole(r);
       deps.log(`${refOf(r)} (${r.kind}): ${role}`);
       return { kind: r.kind, ref: refOf(r), result: 'skipped', reason: 'dry-run', role };
     });
   }
+  await waitForLock(root, deps);
   if (!takeLock(root)) {
-    deps.log('A review is already running.');
+    deps.log('A review is still running. Nothing was reviewed.');
+    deps.onBusy(pick(root, opts).map((r) => ({ kind: r.kind, ref: refOf(r) })));
     return [];
   }
+  const records = pick(root, opts);
   const ctx: Ctx = { root, plan, deps, out: [] };
   try {
     for (const r of records) {
@@ -274,7 +296,6 @@ export async function runReviews(root: string, opts: ReviewOptions = {}): Promis
 
 /** How long a run waits after a proposal, so a burst of proposals is reviewed in one run. */
 export const AUTO_REVIEW_DELAY_MS = 5000;
-const LOCK_POLL_MS = 2000;
 
 /** True while a review run holds the lock; a lock older than the stale limit does not count. */
 export function reviewLocked(root: string, now = Date.now()): boolean {
@@ -302,7 +323,7 @@ export interface AutoReviewDeps {
  * out a review already running instead of skipping, so a proposal filed during that run is still seen.
  */
 export async function runAutoReview(root: string, deps: AutoReviewDeps = {}): Promise<void> {
-  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const sleep = deps.sleep ?? realSleep;
   const now = deps.now ?? Date.now;
   await sleep(AUTO_REVIEW_DELAY_MS);
   const giveUp = now() + LOCK_STALE_MS;

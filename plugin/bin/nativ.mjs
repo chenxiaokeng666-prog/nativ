@@ -74,54 +74,54 @@ var require_polyfills = __commonJS({
     }
     var chdir;
     module.exports = patch;
-    function patch(fs193) {
+    function patch(fs194) {
       if (constants2.hasOwnProperty("O_SYMLINK") && process.version.match(/^v0\.6\.[0-2]|^v0\.5\./)) {
-        patchLchmod(fs193);
+        patchLchmod(fs194);
       }
-      if (!fs193.lutimes) {
-        patchLutimes(fs193);
+      if (!fs194.lutimes) {
+        patchLutimes(fs194);
       }
-      fs193.chown = chownFix(fs193.chown);
-      fs193.fchown = chownFix(fs193.fchown);
-      fs193.lchown = chownFix(fs193.lchown);
-      fs193.chmod = chmodFix(fs193.chmod);
-      fs193.fchmod = chmodFix(fs193.fchmod);
-      fs193.lchmod = chmodFix(fs193.lchmod);
-      fs193.chownSync = chownFixSync(fs193.chownSync);
-      fs193.fchownSync = chownFixSync(fs193.fchownSync);
-      fs193.lchownSync = chownFixSync(fs193.lchownSync);
-      fs193.chmodSync = chmodFixSync(fs193.chmodSync);
-      fs193.fchmodSync = chmodFixSync(fs193.fchmodSync);
-      fs193.lchmodSync = chmodFixSync(fs193.lchmodSync);
-      fs193.stat = statFix(fs193.stat);
-      fs193.fstat = statFix(fs193.fstat);
-      fs193.lstat = statFix(fs193.lstat);
-      fs193.statSync = statFixSync(fs193.statSync);
-      fs193.fstatSync = statFixSync(fs193.fstatSync);
-      fs193.lstatSync = statFixSync(fs193.lstatSync);
-      if (fs193.chmod && !fs193.lchmod) {
-        fs193.lchmod = function(path213, mode, cb) {
+      fs194.chown = chownFix(fs194.chown);
+      fs194.fchown = chownFix(fs194.fchown);
+      fs194.lchown = chownFix(fs194.lchown);
+      fs194.chmod = chmodFix(fs194.chmod);
+      fs194.fchmod = chmodFix(fs194.fchmod);
+      fs194.lchmod = chmodFix(fs194.lchmod);
+      fs194.chownSync = chownFixSync(fs194.chownSync);
+      fs194.fchownSync = chownFixSync(fs194.fchownSync);
+      fs194.lchownSync = chownFixSync(fs194.lchownSync);
+      fs194.chmodSync = chmodFixSync(fs194.chmodSync);
+      fs194.fchmodSync = chmodFixSync(fs194.fchmodSync);
+      fs194.lchmodSync = chmodFixSync(fs194.lchmodSync);
+      fs194.stat = statFix(fs194.stat);
+      fs194.fstat = statFix(fs194.fstat);
+      fs194.lstat = statFix(fs194.lstat);
+      fs194.statSync = statFixSync(fs194.statSync);
+      fs194.fstatSync = statFixSync(fs194.fstatSync);
+      fs194.lstatSync = statFixSync(fs194.lstatSync);
+      if (fs194.chmod && !fs194.lchmod) {
+        fs194.lchmod = function(path213, mode, cb) {
           if (cb) process.nextTick(cb);
         };
-        fs193.lchmodSync = function() {
+        fs194.lchmodSync = function() {
         };
       }
-      if (fs193.chown && !fs193.lchown) {
-        fs193.lchown = function(path213, uid, gid, cb) {
+      if (fs194.chown && !fs194.lchown) {
+        fs194.lchown = function(path213, uid, gid, cb) {
           if (cb) process.nextTick(cb);
         };
-        fs193.lchownSync = function() {
+        fs194.lchownSync = function() {
         };
       }
       if (platform === "win32") {
-        fs193.rename = typeof fs193.rename !== "function" ? fs193.rename : (function(fs$rename) {
+        fs194.rename = typeof fs194.rename !== "function" ? fs194.rename : (function(fs$rename) {
           function rename(from, to, cb) {
             var start = Date.now();
             var backoff3 = 0;
             fs$rename(from, to, function CB(er) {
               if (er && (er.code === "EACCES" || er.code === "EPERM" || er.code === "EBUSY") && Date.now() - start < 6e4) {
                 setTimeout(function() {
-                  fs193.stat(to, function(stater, st) {
+                  fs194.stat(to, function(stater, st) {
                     if (stater && stater.code === "ENOENT")
                       fs$rename(from, to, CB);
                     else
@@ -137,9 +137,9 @@ var require_polyfills = __commonJS({
           }
           if (Object.setPrototypeOf) Object.setPrototypeOf(rename, fs$rename);
           return rename;
-        })(fs193.rename);
+        })(fs194.rename);
       }
-      fs193.read = typeof fs193.read !== "function" ? fs193.read : (function(fs$read) {
+      fs194.read = typeof fs194.read !== "function" ? fs194.read : (function(fs$read) {
         function read3(fd, buffer, offset, length, position, callback_) {
           var callback;
           if (callback_ && typeof callback_ === "function") {
@@ -147,22 +147,22 @@ var require_polyfills = __commonJS({
             callback = function(er, _, __) {
               if (er && er.code === "EAGAIN" && eagCounter < 10) {
                 eagCounter++;
-                return fs$read.call(fs193, fd, buffer, offset, length, position, callback);
+                return fs$read.call(fs194, fd, buffer, offset, length, position, callback);
               }
               callback_.apply(this, arguments);
             };
           }
-          return fs$read.call(fs193, fd, buffer, offset, length, position, callback);
+          return fs$read.call(fs194, fd, buffer, offset, length, position, callback);
         }
         if (Object.setPrototypeOf) Object.setPrototypeOf(read3, fs$read);
         return read3;
-      })(fs193.read);
-      fs193.readSync = typeof fs193.readSync !== "function" ? fs193.readSync : /* @__PURE__ */ (function(fs$readSync) {
+      })(fs194.read);
+      fs194.readSync = typeof fs194.readSync !== "function" ? fs194.readSync : /* @__PURE__ */ (function(fs$readSync) {
         return function(fd, buffer, offset, length, position) {
           var eagCounter = 0;
           while (true) {
             try {
-              return fs$readSync.call(fs193, fd, buffer, offset, length, position);
+              return fs$readSync.call(fs194, fd, buffer, offset, length, position);
             } catch (er) {
               if (er.code === "EAGAIN" && eagCounter < 10) {
                 eagCounter++;
@@ -172,10 +172,10 @@ var require_polyfills = __commonJS({
             }
           }
         };
-      })(fs193.readSync);
-      function patchLchmod(fs194) {
-        fs194.lchmod = function(path213, mode, callback) {
-          fs194.open(
+      })(fs194.readSync);
+      function patchLchmod(fs195) {
+        fs195.lchmod = function(path213, mode, callback) {
+          fs195.open(
             path213,
             constants2.O_WRONLY | constants2.O_SYMLINK,
             mode,
@@ -184,80 +184,80 @@ var require_polyfills = __commonJS({
                 if (callback) callback(err2);
                 return;
               }
-              fs194.fchmod(fd, mode, function(err3) {
-                fs194.close(fd, function(err22) {
+              fs195.fchmod(fd, mode, function(err3) {
+                fs195.close(fd, function(err22) {
                   if (callback) callback(err3 || err22);
                 });
               });
             }
           );
         };
-        fs194.lchmodSync = function(path213, mode) {
-          var fd = fs194.openSync(path213, constants2.O_WRONLY | constants2.O_SYMLINK, mode);
+        fs195.lchmodSync = function(path213, mode) {
+          var fd = fs195.openSync(path213, constants2.O_WRONLY | constants2.O_SYMLINK, mode);
           var threw = true;
           var ret;
           try {
-            ret = fs194.fchmodSync(fd, mode);
+            ret = fs195.fchmodSync(fd, mode);
             threw = false;
           } finally {
             if (threw) {
               try {
-                fs194.closeSync(fd);
+                fs195.closeSync(fd);
               } catch (er) {
               }
             } else {
-              fs194.closeSync(fd);
+              fs195.closeSync(fd);
             }
           }
           return ret;
         };
       }
-      function patchLutimes(fs194) {
-        if (constants2.hasOwnProperty("O_SYMLINK") && fs194.futimes) {
-          fs194.lutimes = function(path213, at, mt, cb) {
-            fs194.open(path213, constants2.O_SYMLINK, function(er, fd) {
+      function patchLutimes(fs195) {
+        if (constants2.hasOwnProperty("O_SYMLINK") && fs195.futimes) {
+          fs195.lutimes = function(path213, at, mt, cb) {
+            fs195.open(path213, constants2.O_SYMLINK, function(er, fd) {
               if (er) {
                 if (cb) cb(er);
                 return;
               }
-              fs194.futimes(fd, at, mt, function(er2) {
-                fs194.close(fd, function(er22) {
+              fs195.futimes(fd, at, mt, function(er2) {
+                fs195.close(fd, function(er22) {
                   if (cb) cb(er2 || er22);
                 });
               });
             });
           };
-          fs194.lutimesSync = function(path213, at, mt) {
-            var fd = fs194.openSync(path213, constants2.O_SYMLINK);
+          fs195.lutimesSync = function(path213, at, mt) {
+            var fd = fs195.openSync(path213, constants2.O_SYMLINK);
             var ret;
             var threw = true;
             try {
-              ret = fs194.futimesSync(fd, at, mt);
+              ret = fs195.futimesSync(fd, at, mt);
               threw = false;
             } finally {
               if (threw) {
                 try {
-                  fs194.closeSync(fd);
+                  fs195.closeSync(fd);
                 } catch (er) {
                 }
               } else {
-                fs194.closeSync(fd);
+                fs195.closeSync(fd);
               }
             }
             return ret;
           };
-        } else if (fs194.futimes) {
-          fs194.lutimes = function(_a4, _b, _c, cb) {
+        } else if (fs195.futimes) {
+          fs195.lutimes = function(_a4, _b, _c, cb) {
             if (cb) process.nextTick(cb);
           };
-          fs194.lutimesSync = function() {
+          fs195.lutimesSync = function() {
           };
         }
       }
       function chmodFix(orig) {
         if (!orig) return orig;
         return function(target, mode, cb) {
-          return orig.call(fs193, target, mode, function(er) {
+          return orig.call(fs194, target, mode, function(er) {
             if (chownErOk(er)) er = null;
             if (cb) cb.apply(this, arguments);
           });
@@ -267,7 +267,7 @@ var require_polyfills = __commonJS({
         if (!orig) return orig;
         return function(target, mode) {
           try {
-            return orig.call(fs193, target, mode);
+            return orig.call(fs194, target, mode);
           } catch (er) {
             if (!chownErOk(er)) throw er;
           }
@@ -276,7 +276,7 @@ var require_polyfills = __commonJS({
       function chownFix(orig) {
         if (!orig) return orig;
         return function(target, uid, gid, cb) {
-          return orig.call(fs193, target, uid, gid, function(er) {
+          return orig.call(fs194, target, uid, gid, function(er) {
             if (chownErOk(er)) er = null;
             if (cb) cb.apply(this, arguments);
           });
@@ -286,7 +286,7 @@ var require_polyfills = __commonJS({
         if (!orig) return orig;
         return function(target, uid, gid) {
           try {
-            return orig.call(fs193, target, uid, gid);
+            return orig.call(fs194, target, uid, gid);
           } catch (er) {
             if (!chownErOk(er)) throw er;
           }
@@ -306,13 +306,13 @@ var require_polyfills = __commonJS({
             }
             if (cb) cb.apply(this, arguments);
           }
-          return options ? orig.call(fs193, target, options, callback) : orig.call(fs193, target, callback);
+          return options ? orig.call(fs194, target, options, callback) : orig.call(fs194, target, callback);
         };
       }
       function statFixSync(orig) {
         if (!orig) return orig;
         return function(target, options) {
-          var stats = options ? orig.call(fs193, target, options) : orig.call(fs193, target);
+          var stats = options ? orig.call(fs194, target, options) : orig.call(fs194, target);
           if (stats) {
             if (stats.uid < 0) stats.uid += 4294967296;
             if (stats.gid < 0) stats.gid += 4294967296;
@@ -341,7 +341,7 @@ var require_legacy_streams = __commonJS({
   "node_modules/graceful-fs/legacy-streams.js"(exports, module) {
     var Stream2 = __require("stream").Stream;
     module.exports = legacy;
-    function legacy(fs193) {
+    function legacy(fs194) {
       return {
         ReadStream,
         WriteStream
@@ -384,7 +384,7 @@ var require_legacy_streams = __commonJS({
           });
           return;
         }
-        fs193.open(this.path, this.flags, this.mode, function(err2, fd) {
+        fs194.open(this.path, this.flags, this.mode, function(err2, fd) {
           if (err2) {
             self.emit("error", err2);
             self.readable = false;
@@ -423,7 +423,7 @@ var require_legacy_streams = __commonJS({
         this.busy = false;
         this._queue = [];
         if (this.fd === null) {
-          this._open = fs193.open;
+          this._open = fs194.open;
           this._queue.push([this._open, this.path, this.flags, this.mode, void 0]);
           this.flush();
         }
@@ -458,7 +458,7 @@ var require_clone = __commonJS({
 // node_modules/graceful-fs/graceful-fs.js
 var require_graceful_fs = __commonJS({
   "node_modules/graceful-fs/graceful-fs.js"(exports, module) {
-    var fs193 = __require("fs");
+    var fs194 = __require("fs");
     var polyfills = require_polyfills();
     var legacy = require_legacy_streams();
     var clone2 = require_clone();
@@ -490,12 +490,12 @@ var require_graceful_fs = __commonJS({
         m = "GFS4: " + m.split(/\n/).join("\nGFS4: ");
         console.error(m);
       };
-    if (!fs193[gracefulQueue]) {
+    if (!fs194[gracefulQueue]) {
       queue = global[gracefulQueue] || [];
-      publishQueue(fs193, queue);
-      fs193.close = (function(fs$close) {
+      publishQueue(fs194, queue);
+      fs194.close = (function(fs$close) {
         function close(fd, cb) {
-          return fs$close.call(fs193, fd, function(err2) {
+          return fs$close.call(fs194, fd, function(err2) {
             if (!err2) {
               resetQueue();
             }
@@ -507,40 +507,40 @@ var require_graceful_fs = __commonJS({
           value: fs$close
         });
         return close;
-      })(fs193.close);
-      fs193.closeSync = (function(fs$closeSync) {
+      })(fs194.close);
+      fs194.closeSync = (function(fs$closeSync) {
         function closeSync(fd) {
-          fs$closeSync.apply(fs193, arguments);
+          fs$closeSync.apply(fs194, arguments);
           resetQueue();
         }
         Object.defineProperty(closeSync, previousSymbol, {
           value: fs$closeSync
         });
         return closeSync;
-      })(fs193.closeSync);
+      })(fs194.closeSync);
       if (/\bgfs4\b/i.test(process.env.NODE_DEBUG || "")) {
         process.on("exit", function() {
-          debug(fs193[gracefulQueue]);
-          __require("assert").equal(fs193[gracefulQueue].length, 0);
+          debug(fs194[gracefulQueue]);
+          __require("assert").equal(fs194[gracefulQueue].length, 0);
         });
       }
     }
     var queue;
     if (!global[gracefulQueue]) {
-      publishQueue(global, fs193[gracefulQueue]);
+      publishQueue(global, fs194[gracefulQueue]);
     }
-    module.exports = patch(clone2(fs193));
-    if (process.env.TEST_GRACEFUL_FS_GLOBAL_PATCH && !fs193.__patched) {
-      module.exports = patch(fs193);
-      fs193.__patched = true;
+    module.exports = patch(clone2(fs194));
+    if (process.env.TEST_GRACEFUL_FS_GLOBAL_PATCH && !fs194.__patched) {
+      module.exports = patch(fs194);
+      fs194.__patched = true;
     }
-    function patch(fs194) {
-      polyfills(fs194);
-      fs194.gracefulify = patch;
-      fs194.createReadStream = createReadStream2;
-      fs194.createWriteStream = createWriteStream;
-      var fs$readFile = fs194.readFile;
-      fs194.readFile = readFile4;
+    function patch(fs195) {
+      polyfills(fs195);
+      fs195.gracefulify = patch;
+      fs195.createReadStream = createReadStream2;
+      fs195.createWriteStream = createWriteStream;
+      var fs$readFile = fs195.readFile;
+      fs195.readFile = readFile4;
       function readFile4(path213, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
@@ -556,8 +556,8 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$writeFile = fs194.writeFile;
-      fs194.writeFile = writeFile2;
+      var fs$writeFile = fs195.writeFile;
+      fs195.writeFile = writeFile2;
       function writeFile2(path213, data, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
@@ -573,9 +573,9 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$appendFile = fs194.appendFile;
+      var fs$appendFile = fs195.appendFile;
       if (fs$appendFile)
-        fs194.appendFile = appendFile;
+        fs195.appendFile = appendFile;
       function appendFile(path213, data, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
@@ -591,9 +591,9 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$copyFile = fs194.copyFile;
+      var fs$copyFile = fs195.copyFile;
       if (fs$copyFile)
-        fs194.copyFile = copyFile;
+        fs195.copyFile = copyFile;
       function copyFile(src, dest, flags, cb) {
         if (typeof flags === "function") {
           cb = flags;
@@ -611,8 +611,8 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$readdir = fs194.readdir;
-      fs194.readdir = readdir2;
+      var fs$readdir = fs195.readdir;
+      fs195.readdir = readdir2;
       var noReaddirOptionVersions = /^v[0-5]\./;
       function readdir2(path213, options, cb) {
         if (typeof options === "function")
@@ -653,21 +653,21 @@ var require_graceful_fs = __commonJS({
         }
       }
       if (process.version.substr(0, 4) === "v0.8") {
-        var legStreams = legacy(fs194);
+        var legStreams = legacy(fs195);
         ReadStream = legStreams.ReadStream;
         WriteStream = legStreams.WriteStream;
       }
-      var fs$ReadStream = fs194.ReadStream;
+      var fs$ReadStream = fs195.ReadStream;
       if (fs$ReadStream) {
         ReadStream.prototype = Object.create(fs$ReadStream.prototype);
         ReadStream.prototype.open = ReadStream$open;
       }
-      var fs$WriteStream = fs194.WriteStream;
+      var fs$WriteStream = fs195.WriteStream;
       if (fs$WriteStream) {
         WriteStream.prototype = Object.create(fs$WriteStream.prototype);
         WriteStream.prototype.open = WriteStream$open;
       }
-      Object.defineProperty(fs194, "ReadStream", {
+      Object.defineProperty(fs195, "ReadStream", {
         get: function() {
           return ReadStream;
         },
@@ -677,7 +677,7 @@ var require_graceful_fs = __commonJS({
         enumerable: true,
         configurable: true
       });
-      Object.defineProperty(fs194, "WriteStream", {
+      Object.defineProperty(fs195, "WriteStream", {
         get: function() {
           return WriteStream;
         },
@@ -688,7 +688,7 @@ var require_graceful_fs = __commonJS({
         configurable: true
       });
       var FileReadStream = ReadStream;
-      Object.defineProperty(fs194, "FileReadStream", {
+      Object.defineProperty(fs195, "FileReadStream", {
         get: function() {
           return FileReadStream;
         },
@@ -699,7 +699,7 @@ var require_graceful_fs = __commonJS({
         configurable: true
       });
       var FileWriteStream = WriteStream;
-      Object.defineProperty(fs194, "FileWriteStream", {
+      Object.defineProperty(fs195, "FileWriteStream", {
         get: function() {
           return FileWriteStream;
         },
@@ -748,13 +748,13 @@ var require_graceful_fs = __commonJS({
         });
       }
       function createReadStream2(path213, options) {
-        return new fs194.ReadStream(path213, options);
+        return new fs195.ReadStream(path213, options);
       }
       function createWriteStream(path213, options) {
-        return new fs194.WriteStream(path213, options);
+        return new fs195.WriteStream(path213, options);
       }
-      var fs$open = fs194.open;
-      fs194.open = open2;
+      var fs$open = fs195.open;
+      fs195.open = open2;
       function open2(path213, flags, mode, cb) {
         if (typeof mode === "function")
           cb = mode, mode = null;
@@ -770,20 +770,20 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      return fs194;
+      return fs195;
     }
     function enqueue(elem) {
       debug("ENQUEUE", elem[0].name, elem[1]);
-      fs193[gracefulQueue].push(elem);
+      fs194[gracefulQueue].push(elem);
       retry();
     }
     var retryTimer;
     function resetQueue() {
       var now = Date.now();
-      for (var i = 0; i < fs193[gracefulQueue].length; ++i) {
-        if (fs193[gracefulQueue][i].length > 2) {
-          fs193[gracefulQueue][i][3] = now;
-          fs193[gracefulQueue][i][4] = now;
+      for (var i = 0; i < fs194[gracefulQueue].length; ++i) {
+        if (fs194[gracefulQueue][i].length > 2) {
+          fs194[gracefulQueue][i][3] = now;
+          fs194[gracefulQueue][i][4] = now;
         }
       }
       retry();
@@ -791,9 +791,9 @@ var require_graceful_fs = __commonJS({
     function retry() {
       clearTimeout(retryTimer);
       retryTimer = void 0;
-      if (fs193[gracefulQueue].length === 0)
+      if (fs194[gracefulQueue].length === 0)
         return;
-      var elem = fs193[gracefulQueue].shift();
+      var elem = fs194[gracefulQueue].shift();
       var fn = elem[0];
       var args = elem[1];
       var err2 = elem[2];
@@ -815,7 +815,7 @@ var require_graceful_fs = __commonJS({
           debug("RETRY", fn.name, args);
           fn.apply(null, args.concat([startTime]));
         } else {
-          fs193[gracefulQueue].push(elem);
+          fs194[gracefulQueue].push(elem);
         }
       }
       if (retryTimer === void 0) {
@@ -1250,10 +1250,10 @@ var require_mtime_precision = __commonJS({
   "node_modules/proper-lockfile/lib/mtime-precision.js"(exports, module) {
     "use strict";
     var cacheSymbol = /* @__PURE__ */ Symbol();
-    function probe2(file2, fs193, callback) {
-      const cachedPrecision = fs193[cacheSymbol];
+    function probe2(file2, fs194, callback) {
+      const cachedPrecision = fs194[cacheSymbol];
       if (cachedPrecision) {
-        return fs193.stat(file2, (err2, stat3) => {
+        return fs194.stat(file2, (err2, stat3) => {
           if (err2) {
             return callback(err2);
           }
@@ -1261,16 +1261,16 @@ var require_mtime_precision = __commonJS({
         });
       }
       const mtime = new Date(Math.ceil(Date.now() / 1e3) * 1e3 + 5);
-      fs193.utimes(file2, mtime, mtime, (err2) => {
+      fs194.utimes(file2, mtime, mtime, (err2) => {
         if (err2) {
           return callback(err2);
         }
-        fs193.stat(file2, (err3, stat3) => {
+        fs194.stat(file2, (err3, stat3) => {
           if (err3) {
             return callback(err3);
           }
           const precision = stat3.mtime.getTime() % 1e3 === 0 ? "s" : "ms";
-          Object.defineProperty(fs193, cacheSymbol, { value: precision });
+          Object.defineProperty(fs194, cacheSymbol, { value: precision });
           callback(null, stat3.mtime, precision);
         });
       });
@@ -1292,7 +1292,7 @@ var require_lockfile = __commonJS({
   "node_modules/proper-lockfile/lib/lockfile.js"(exports, module) {
     "use strict";
     var path213 = __require("path");
-    var fs193 = require_graceful_fs();
+    var fs194 = require_graceful_fs();
     var retry = require_retry2();
     var onExit = require_signal_exit();
     var mtimePrecision = require_mtime_precision();
@@ -1423,7 +1423,7 @@ var require_lockfile = __commonJS({
         update: null,
         realpath: true,
         retries: 0,
-        fs: fs193,
+        fs: fs194,
         onCompromised: (err2) => {
           throw err2;
         },
@@ -1467,7 +1467,7 @@ var require_lockfile = __commonJS({
     }
     function unlock(file2, options, callback) {
       options = {
-        fs: fs193,
+        fs: fs194,
         realpath: true,
         ...options
       };
@@ -1489,7 +1489,7 @@ var require_lockfile = __commonJS({
       options = {
         stale: 1e4,
         realpath: true,
-        fs: fs193,
+        fs: fs194,
         ...options
       };
       options.stale = Math.max(options.stale || 0, 2e3);
@@ -1528,16 +1528,16 @@ var require_lockfile = __commonJS({
 var require_adapter = __commonJS({
   "node_modules/proper-lockfile/lib/adapter.js"(exports, module) {
     "use strict";
-    var fs193 = require_graceful_fs();
-    function createSyncFs(fs194) {
+    var fs194 = require_graceful_fs();
+    function createSyncFs(fs195) {
       const methods = ["mkdir", "realpath", "stat", "rmdir", "utimes"];
-      const newFs = { ...fs194 };
+      const newFs = { ...fs195 };
       methods.forEach((method) => {
         newFs[method] = (...args) => {
           const callback = args.pop();
           let ret;
           try {
-            ret = fs194[`${method}Sync`](...args);
+            ret = fs195[`${method}Sync`](...args);
           } catch (err2) {
             return callback(err2);
           }
@@ -1575,7 +1575,7 @@ var require_adapter = __commonJS({
     }
     function toSyncOptions(options) {
       options = { ...options };
-      options.fs = createSyncFs(options.fs || fs193);
+      options.fs = createSyncFs(options.fs || fs194);
       if (typeof options.retries === "number" && options.retries > 0 || options.retries && typeof options.retries.retries === "number" && options.retries.retries > 0) {
         throw Object.assign(new Error("Cannot use retries with the sync api"), { code: "ESYNC" });
       }
@@ -10112,13 +10112,13 @@ function saveProjectTelemetry(root3, telemetry) {
   return saveTelemetry(statePath(resolveState(root3), "telemetry"), telemetry);
 }
 function recomputeTelemetrySummary(telemetry) {
-  const completedTasks = telemetry.tasks.filter((t) => t.status === "completed");
-  telemetry.summary.totalTasksCompleted = completedTasks.length;
+  const completedTasks2 = telemetry.tasks.filter((t) => t.status === "completed");
+  telemetry.summary.totalTasksCompleted = completedTasks2.length;
   let totalDuration = 0;
   let totalTokens = 0;
   let totalCost = 0;
   let unpricedEstimates = 0;
-  for (const t of completedTasks) {
+  for (const t of completedTasks2) {
     totalDuration += t.durationMs || 0;
     if (t.tokens) {
       t.tokens.costUsdEstimated = priceEstimate(telemetry.modelTierDefault, t.tokens.inputEstimated || 0, t.tokens.outputEstimated || 0);
@@ -15904,7 +15904,8 @@ function readPlanTasks(root3) {
 function openItems(root3, tasks2) {
   let pending = 0;
   try {
-    pending = loadEscalationFile(root3, path56.basename(root3)).escalations.filter((e) => e?.status === "pending_review").length;
+    const file2 = loadEscalationFile(root3, path56.basename(root3));
+    pending = file2.escalations.filter((e) => e?.status === "pending_review").length;
   } catch {
   }
   const blocked = tasks2.filter((t) => t.status === "blocked").map((t) => t.id);
@@ -15912,14 +15913,17 @@ function openItems(root3, tasks2) {
   if (!pending && !blocked.length && !stale.length)
     return null;
   const parts = [];
-  if (blocked.length)
-    parts.push(`blocked: ${blocked.slice(0, 5).join(", ")}${blocked.length > 5 ? ` +${blocked.length - 5}` : ""}`);
+  if (blocked.length) {
+    const more = blocked.length > 5 ? ` +${blocked.length - 5}` : "";
+    parts.push(`blocked: ${blocked.slice(0, 5).join(", ")}${more}`);
+  }
   if (stale.length) {
     const list = stale.slice(0, 5).map((t) => `${t.id} (${Math.floor(claimAgeHours(t) ?? 0)}h)`).join(", ");
     parts.push(`stale in_progress: ${list}: run \`nativ task reclaim\``);
   }
-  if (pending)
+  if (pending) {
     parts.push(`${pending} escalation(s) pending: run \`nativ_triage\` (or \`nativ triage --all --apply --json\`)`);
+  }
   return `Open: ${parts.join("; ")}.`;
 }
 function roleTable(root3) {
@@ -15978,8 +15982,10 @@ function buildSessionContext(cwd, env = process.env) {
     `Session role: ${role}. Enforcement: ${loadEnforcementMode(root3)}. Writes outside the task's targetFiles are flagged; .ai/ is architect-only.`
   ];
   if (active2.length) {
-    for (const t of active2)
-      lines2.push(`In progress: ${t.id} "${t.title}" (targetFiles: ${t.targetFiles.join(", ") || "none"})`);
+    for (const t of active2) {
+      const targets = t.targetFiles.join(", ") || "none";
+      lines2.push(`In progress: ${t.id} "${t.title}" (targetFiles: ${targets})`);
+    }
   } else if (next) {
     lines2.push(`Next available task: ${next.id} "${next.title}". Run \`nativ task next\` to load its context.`);
   } else {
@@ -21252,7 +21258,16 @@ function isInsideAgreement(root3, taskId) {
   const agreement = readAgreement(root3);
   if (!agreement)
     return false;
-  return Object.values(agreement.taskIds).some((ids2) => ids2.includes(taskId));
+  const agreed = new Set(Object.values(agreement.taskIds).flat());
+  const tasks2 = readPlanWithHash(root3)?.plan.milestones.flatMap((m) => m.tasks) ?? [];
+  const fixesOf = new Map(tasks2.map((t) => [t.id, (t.fixes ?? []).map((f) => f.taskId)]));
+  let level = [taskId];
+  for (let links = 0; links <= MAX_FIX_LINKS; links++) {
+    if (level.some((id2) => agreed.has(id2)))
+      return true;
+    level = level.flatMap((id2) => fixesOf.get(id2) ?? []);
+  }
+  return false;
 }
 function parseGoal(value) {
   const eq = value.indexOf("=");
@@ -21283,13 +21298,14 @@ function goalCoversFiles(root3, goalId, files) {
     return false;
   return files.every((file2) => goal.areas.some((area2) => matchesTarget(file2, area2)));
 }
-var agreementFile;
+var agreementFile, MAX_FIX_LINKS;
 var init_plan_agreement = __esm({
   "dist/core/plan-agreement.js"() {
     "use strict";
     init_state();
     init_plan();
     agreementFile = (root3) => statePath(resolveState(root3), "planAgreement");
+    MAX_FIX_LINKS = 5;
   }
 });
 
@@ -24046,7 +24062,7 @@ var require_command = __commonJS({
     var EventEmitter2 = __require("node:events").EventEmitter;
     var childProcess = __require("node:child_process");
     var path213 = __require("node:path");
-    var fs193 = __require("node:fs");
+    var fs194 = __require("node:fs");
     var process3 = __require("node:process");
     var { Argument: Argument2, humanReadableArgName } = require_argument();
     var { CommanderError: CommanderError2 } = require_error();
@@ -24979,10 +24995,10 @@ Expecting one of '${allowedValues.join("', '")}'`);
         const sourceExt = [".js", ".ts", ".tsx", ".mjs", ".cjs"];
         function findFile2(baseDir, baseName3) {
           const localBin = path213.resolve(baseDir, baseName3);
-          if (fs193.existsSync(localBin)) return localBin;
+          if (fs194.existsSync(localBin)) return localBin;
           if (sourceExt.includes(path213.extname(baseName3))) return void 0;
           const foundExt = sourceExt.find(
-            (ext) => fs193.existsSync(`${localBin}${ext}`)
+            (ext) => fs194.existsSync(`${localBin}${ext}`)
           );
           if (foundExt) return `${localBin}${foundExt}`;
           return void 0;
@@ -24994,7 +25010,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
         if (this._scriptPath) {
           let resolvedScriptPath;
           try {
-            resolvedScriptPath = fs193.realpathSync(this._scriptPath);
+            resolvedScriptPath = fs194.realpathSync(this._scriptPath);
           } catch (err2) {
             resolvedScriptPath = this._scriptPath;
           }
@@ -60343,12 +60359,12 @@ function redactSensitive(body) {
 async function checkCredentialsFileSafety(path213, onWarn = (m) => console.warn(`anthropic-sdk: ${m}`)) {
   if (typeof process === "undefined" || process.platform === "win32")
     return;
-  const { fs: fs193 } = await Promise.resolve().then(() => (init_node(), node_exports));
+  const { fs: fs194 } = await Promise.resolve().then(() => (init_node(), node_exports));
   let resolved = path213;
   let st;
   try {
-    resolved = await fs193.promises.realpath(path213);
-    st = await fs193.promises.stat(resolved);
+    resolved = await fs194.promises.realpath(path213);
+    st = await fs194.promises.stat(resolved);
   } catch {
     return;
   }
@@ -60364,26 +60380,26 @@ async function checkCredentialsFileSafety(path213, onWarn = (m) => console.warn(
   }
 }
 async function writeCredentialsFileAtomic(targetPath, data) {
-  const { fs: fs193, path: path213 } = await Promise.resolve().then(() => (init_node(), node_exports));
+  const { fs: fs194, path: path213 } = await Promise.resolve().then(() => (init_node(), node_exports));
   const dir = path213.dirname(targetPath);
-  await fs193.promises.mkdir(dir, { recursive: true, mode: 448 });
+  await fs194.promises.mkdir(dir, { recursive: true, mode: 448 });
   const tmpPath = `${targetPath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   try {
-    const fh = await fs193.promises.open(tmpPath, "w", 384);
+    const fh = await fs194.promises.open(tmpPath, "w", 384);
     try {
       await fh.writeFile(JSON.stringify(data, null, 2));
       await fh.sync();
     } finally {
       await fh.close();
     }
-    await fs193.promises.rename(tmpPath, targetPath);
+    await fs194.promises.rename(tmpPath, targetPath);
   } catch (err2) {
-    await fs193.promises.unlink(tmpPath).catch(() => {
+    await fs194.promises.unlink(tmpPath).catch(() => {
     });
     throw err2;
   }
   try {
-    const dirFh = await fs193.promises.open(dir, "r");
+    const dirFh = await fs194.promises.open(dir, "r");
     try {
       await dirFh.sync();
     } finally {
@@ -60785,11 +60801,11 @@ var init_credentials = __esm({
         return null;
       }
       validateProfileName(profileName);
-      const { fs: fs193, path: path213 } = await Promise.resolve().then(() => (init_node(), node_exports));
+      const { fs: fs194, path: path213 } = await Promise.resolve().then(() => (init_node(), node_exports));
       const configPath3 = path213.join(rootConfigPath, "configs", `${profileName}.json`);
       let configRaw;
       try {
-        configRaw = await fs193.promises.readFile(configPath3, "utf-8");
+        configRaw = await fs194.promises.readFile(configPath3, "utf-8");
       } catch (err2) {
         if (err2?.code !== "ENOENT") {
           throw new Error(`failed to read config file ${configPath3}: ${err2}`);
@@ -60917,10 +60933,10 @@ var init_credentials = __esm({
       if (profileName) {
         return profileName;
       }
-      const { fs: fs193, path: path213 } = await Promise.resolve().then(() => (init_node(), node_exports));
+      const { fs: fs194, path: path213 } = await Promise.resolve().then(() => (init_node(), node_exports));
       const filePath = path213.join(rootConfigPath, "active_config");
       try {
-        return (await fs193.promises.readFile(filePath, "utf-8")).trim() || "default";
+        return (await fs194.promises.readFile(filePath, "utf-8")).trim() || "default";
       } catch (err2) {
         if (err2?.code !== "ENOENT") {
           throw new Error(`failed to read ${filePath}: ${err2}`);
@@ -60937,10 +60953,10 @@ function identityTokenFromFile(path213) {
     throw new AnthropicError("Identity token file path is empty");
   }
   return async () => {
-    const { fs: fs193 } = await Promise.resolve().then(() => (init_node(), node_exports));
+    const { fs: fs194 } = await Promise.resolve().then(() => (init_node(), node_exports));
     let content;
     try {
-      content = await fs193.promises.readFile(path213, "utf-8");
+      content = await fs194.promises.readFile(path213, "utf-8");
     } catch (err2) {
       throw new AnthropicError(`Failed to read identity token file at ${path213}: ${err2}`);
     }
@@ -61031,11 +61047,11 @@ var init_oidc_federation = __esm({
 // node_modules/@anthropic-ai/sdk/lib/credentials/user-oauth.mjs
 function userOAuthProvider(config2) {
   return async (opts) => {
-    const { fs: fs193 } = await Promise.resolve().then(() => (init_node(), node_exports));
+    const { fs: fs194 } = await Promise.resolve().then(() => (init_node(), node_exports));
     await checkCredentialsFileSafety(config2.credentialsPath, config2.onSafetyWarning);
     let raw;
     try {
-      raw = await fs193.promises.readFile(config2.credentialsPath, "utf-8");
+      raw = await fs194.promises.readFile(config2.credentialsPath, "utf-8");
     } catch (err2) {
       throw new WorkloadIdentityError(`Credentials file not found at ${config2.credentialsPath}: ${err2}`);
     }
@@ -61207,11 +61223,11 @@ function resolveIdentityTokenProvider(auth) {
 }
 function cachedExchangeProvider(exchange, credentialsPath, onCacheWriteError, onSafetyWarning) {
   return async (opts) => {
-    const { fs: fs193 } = await Promise.resolve().then(() => (init_node(), node_exports));
+    const { fs: fs194 } = await Promise.resolve().then(() => (init_node(), node_exports));
     await checkCredentialsFileSafety(credentialsPath, onSafetyWarning);
     let existing;
     try {
-      const raw = await fs193.promises.readFile(credentialsPath, "utf-8");
+      const raw = await fs194.promises.readFile(credentialsPath, "utf-8");
       existing = JSON.parse(raw);
       const token = existing?.["access_token"];
       if (token && !opts?.forceRefresh) {
@@ -87955,26 +87971,47 @@ function pick3(root3, opts) {
   const wanted = all.filter((r) => (!opts.kind || r.kind === opts.kind) && (!opts.ids || opts.ids.includes(refOf(r))));
   return wanted.slice(0, opts.max ?? 10);
 }
+function realSleep(ms3) {
+  return new Promise((resolve2) => setTimeout(resolve2, ms3));
+}
+async function waitForLock(root3, deps) {
+  if (!reviewLocked(root3, deps.now()))
+    return;
+  deps.log("A review is already running. Waiting for it to finish.");
+  const giveUp = deps.now() + LOCK_STALE_MS;
+  while (reviewLocked(root3, deps.now()) && deps.now() < giveUp)
+    await deps.sleep(LOCK_POLL_MS);
+}
 async function runReviews(root3, opts = {}) {
-  const deps = { complete: completeWithChain, log: () => {
-  }, ...opts.deps };
+  const deps = {
+    complete: completeWithChain,
+    log: () => {
+    },
+    sleep: realSleep,
+    now: Date.now,
+    onBusy: () => {
+    },
+    ...opts.deps
+  };
   const plan = plan_store_exports.readPlan(root3);
   if (!plan) {
     deps.log("The plan (.ai/master_plan.json) cannot be read. Nothing was reviewed.");
     return [];
   }
-  const records = pick3(root3, opts);
   if (opts.dryRun) {
-    return records.map((r) => {
+    return pick3(root3, opts).map((r) => {
       const role = reviewerRole(r);
       deps.log(`${refOf(r)} (${r.kind}): ${role}`);
       return { kind: r.kind, ref: refOf(r), result: "skipped", reason: "dry-run", role };
     });
   }
+  await waitForLock(root3, deps);
   if (!takeLock2(root3)) {
-    deps.log("A review is already running.");
+    deps.log("A review is still running. Nothing was reviewed.");
+    deps.onBusy(pick3(root3, opts).map((r) => ({ kind: r.kind, ref: refOf(r) })));
     return [];
   }
+  const records = pick3(root3, opts);
   const ctx = { root: root3, plan, deps, out: [] };
   try {
     for (const r of records) {
@@ -88001,7 +88038,7 @@ function autoReviewEnabled(root3) {
   return !(review && typeof review === "object" && review.auto === false);
 }
 async function runAutoReview(root3, deps = {}) {
-  const sleep5 = deps.sleep ?? ((ms3) => new Promise((resolve2) => setTimeout(resolve2, ms3)));
+  const sleep5 = deps.sleep ?? realSleep;
   const now = deps.now ?? Date.now;
   await sleep5(AUTO_REVIEW_DELAY_MS);
   const giveUp = now() + LOCK_STALE_MS;
@@ -88009,7 +88046,7 @@ async function runAutoReview(root3, deps = {}) {
     await sleep5(LOCK_POLL_MS);
   await (deps.run ?? ((r) => runReviews(r)))(root3);
 }
-var LOCK_STALE_MS, STOP_CODES2, StopRun, STORES, AUTO_REVIEW_DELAY_MS, LOCK_POLL_MS;
+var LOCK_STALE_MS, LOCK_POLL_MS, STOP_CODES2, StopRun, STORES, AUTO_REVIEW_DELAY_MS;
 var init_review_run = __esm({
   "dist/core/review/review-run.js"() {
     "use strict";
@@ -88033,6 +88070,7 @@ var init_review_run = __esm({
     init_review_apply();
     init_rubric();
     LOCK_STALE_MS = 10 * 60 * 1e3;
+    LOCK_POLL_MS = 2e3;
     STOP_CODES2 = /* @__PURE__ */ new Set(["NO_CREDENTIALS", "RATE_LIMITED"]);
     StopRun = class extends Error {
     };
@@ -88041,7 +88079,6 @@ var init_review_run = __esm({
       style: { file: codeStylePath, key: "decisions", id: "rule" }
     };
     AUTO_REVIEW_DELAY_MS = 5e3;
-    LOCK_POLL_MS = 2e3;
   }
 });
 
@@ -90869,7 +90906,7 @@ function handlePipelineStatus(root3) {
   const archivedDropped = milestones.reduce((n2, m) => n2 + (m.archived?.droppedTaskIds?.length ?? 0), 0);
   const kept = archivedCount(milestones) - archivedDropped;
   const counted = countedTasks(tasks2).length + kept;
-  const completedTasks = count3(tasks2, "completed") + kept;
+  const completedTasks2 = count3(tasks2, "completed") + kept;
   const { summary: summary3, tasks: trackedTasks } = loadTelemetry(statePath(resolveState(root3), "telemetry"));
   const actual = aggregateActualUsage(trackedTasks);
   return {
@@ -90886,12 +90923,12 @@ function handlePipelineStatus(root3) {
       },
       tasks: {
         total: counted,
-        completed: completedTasks,
+        completed: completedTasks2,
         inProgress: count3(tasks2, "in_progress"),
         pending: count3(tasks2, "pending"),
         blocked: count3(tasks2, "blocked"),
         dropped: count3(tasks2, "dropped") + archivedDropped,
-        progressPercentage: percent3(completedTasks, counted)
+        progressPercentage: percent3(completedTasks2, counted)
       },
       telemetry: {
         totalTokens: finiteOr(summary3?.estimatedTotalTokens, 0),
@@ -122400,12 +122437,12 @@ var require_dist2 = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs193, exportName) {
+    function addFormats(ajv, list, fs194, exportName) {
       var _a4;
       var _b;
       (_a4 = (_b = ajv.opts.code).formats) !== null && _a4 !== void 0 ? _a4 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs193[f]);
+        ajv.addFormat(f, fs194[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -128382,7 +128419,7 @@ function disagreement(root3, rels) {
   const list = versions.map((x) => `${x.rel}=${x.v}`).join(", ");
   return `The version files disagree (${list}). Make them equal before preparing a release.`;
 }
-function renameUnreleased(old, heading, markdown) {
+function renameUnreleased(old, heading) {
   const match = UNRELEASED.exec(old);
   if (!match)
     return null;
@@ -128390,14 +128427,10 @@ function renameUnreleased(old, heading, markdown) {
   const next = old.slice(start).search(/^## /m);
   const end = next === -1 ? old.length : start + next;
   const body = old.slice(start, end).trim();
-  const known = new Set(body.split("\n").map((line2) => line2.trim()));
-  const fresh = markdown.split("\n").filter((line2) => !line2.trim() || !known.has(line2.trim()));
-  const added = fresh.join("\n").trim();
-  const merged = [body, added].filter(Boolean).join("\n\n");
   const tail = old.slice(end);
   return `${old.slice(0, match.index)}${heading}
 
-${merged}
+${body}
 ${tail ? `
 ${tail}` : ""}`;
 }
@@ -128409,23 +128442,24 @@ function prependChangelog(root3, version2, markdown) {
 ${markdown}
 `;
   const old = fs187.existsSync(file2) ? fs187.readFileSync(file2, "utf8") : "";
-  const renamed = renameUnreleased(old, `## ${version2} - ${date5}`, markdown);
+  const renamed = renameUnreleased(old, `## ${version2} - ${date5}`);
   if (renamed !== null) {
     fs187.writeFileSync(file2, renamed);
-    return;
+    return true;
   }
   const header = /^# [^\n]*\n+/.exec(old)?.[0] ?? "";
   const rest2 = old.slice(header.length);
   const head = header || "# Changelog\n\n";
   fs187.writeFileSync(file2, `${head}${section}${rest2 ? `
 ${rest2}` : ""}`);
+  return false;
 }
 function writeRelease(root3, version2, markdown, rels) {
   for (const rel2 of rels)
     writeVersion(path193.join(root3, rel2), version2);
   const followers = writeFollowers(root3, version2);
-  prependChangelog(root3, version2, markdown);
-  return [...rels, ...followers, "CHANGELOG.md"];
+  const keptUnreleased = prependChangelog(root3, version2, markdown);
+  return { files: [...rels, ...followers, "CHANGELOG.md"], keptUnreleased };
 }
 function buildPrepare(root3) {
   if (gitOrThrow2(root3, ["status", "--porcelain"])) {
@@ -128442,13 +128476,13 @@ function buildPrepare(root3) {
     return { ok: false, error: mismatch };
   const branch = `release/v${plan.next}`;
   gitOrThrow2(root3, ["checkout", "-b", branch]);
-  const files = writeRelease(root3, plan.next, plan.markdown, rels);
+  const { files, keptUnreleased } = writeRelease(root3, plan.next, plan.markdown, rels);
   const drift = pluginSyncError(root3);
   if (drift)
     return { ok: false, error: drift };
   gitOrThrow2(root3, ["add", "--", ...files]);
   gitOrThrow2(root3, ["commit", "-q", "-m", `Release ${plan.next}`]);
-  return { ok: true, version: plan.next, branch, files };
+  return { ok: true, version: plan.next, branch, files, keptUnreleased };
 }
 function prepareRelease(root3) {
   try {
@@ -128682,6 +128716,9 @@ function runReleasePrepare(dir) {
     return result2;
   }
   console.log(import_picocolors37.default.green(`\u2714 Prepared ${result2.version} on ${result2.branch} (one commit, no tag, no push).`));
+  if (result2.keptUnreleased) {
+    console.log("Kept the existing Unreleased section as written. Check CHANGELOG.md before publishing.");
+  }
   console.log("A human publishes it with: nativ release publish");
   return result2;
 }
@@ -130725,8 +130762,25 @@ function outcomeLine(o) {
   const why = reason ? ` - ${reason}` : "";
   return `  ${o.result.padEnd(9)} ${o.kind} ${o.ref}${why}`;
 }
+function printBusy(waiting) {
+  console.log(import_picocolors47.default.yellow("  Skipped: another review is still running."));
+  if (!waiting.length) {
+    console.log(import_picocolors47.default.dim("  Nothing to review."));
+    return;
+  }
+  console.log("  Still waiting for review:");
+  for (const w of waiting)
+    console.log(`    ${w.kind} ${w.ref}`);
+}
 async function runReview(ids2, dir, options = {}) {
   const log = (m) => console.error(import_picocolors47.default.dim(`  ${m}`));
+  let busy;
+  const run6 = (r, o) => runReviews(r, {
+    ...o,
+    deps: { ...o.deps, onBusy: (waiting) => {
+      busy = waiting;
+    } }
+  });
   const res = await reviewProposals({
     root: root2(dir),
     ids: ids2,
@@ -130734,7 +130788,7 @@ async function runReview(ids2, dir, options = {}) {
     max: options.max,
     dryRun: options.dryRun,
     log
-  }, runReviews);
+  }, run6);
   if (!res.ok) {
     fail18(res.reason);
     return;
@@ -130742,6 +130796,10 @@ async function runReview(ids2, dir, options = {}) {
   const outcomes = res.outcomes;
   if (options.json) {
     console.log(JSON.stringify(outcomes, null, 2));
+    return;
+  }
+  if (busy) {
+    printBusy(busy);
     return;
   }
   if (!outcomes.length)
@@ -131745,6 +131803,7 @@ __export(finding_exports, {
   runFindingList: () => runFindingList,
   runVerdict: () => runVerdict
 });
+import fs193 from "node:fs";
 import path211 from "node:path";
 function fail21(message) {
   console.error(import_picocolors55.default.red(`\u2716 ${message}`));
@@ -131765,6 +131824,39 @@ function runFindingAnswer(findingId, targetDirArg, options = {}) {
     return fail21(res.reason);
   console.log(`Finding ${res.id} ${options.as} (${options.reasonKind})`);
 }
+function readArchivedTasks2(root3, milestoneId) {
+  const file2 = path211.join(statePath(resolveState(root3), "archiveDir"), `${milestoneId}.json`);
+  const saved = JSON.parse(fs193.readFileSync(file2, "utf8"));
+  if (!Array.isArray(saved?.tasks))
+    throw new Error("it has no tasks list");
+  return saved.tasks;
+}
+function completedTasks(root3) {
+  const done2 = [];
+  const warnings = [];
+  const plan = plan_store_exports.readPlan(root3);
+  if (!plan)
+    return { done: done2, warnings };
+  for (const milestone of plan.milestones) {
+    let tasks2 = milestone.tasks;
+    if (milestone.archived) {
+      try {
+        tasks2 = readArchivedTasks2(root3, milestone.id);
+      } catch (err2) {
+        const file2 = `${milestone.id}.json`;
+        warnings.push(`Archive ${file2} of milestone ${milestone.id} cannot be used (${err2.message}); its fix tasks were not checked.`);
+        continue;
+      }
+    }
+    done2.push(...tasks2.filter((t) => t.status === "completed"));
+  }
+  return { done: done2, warnings };
+}
+function fixTaskOf(findingId, tasks2) {
+  const named = new RegExp(`finding\\s+${findingId}\\b`, "i");
+  return tasks2.find((t) => named.test(`${t.description ?? ""}
+${t.notes ?? ""}`))?.id;
+}
 function runFindingList(targetDirArg, options = {}) {
   const events = readEvents(rootOf7(targetDirArg)).events;
   const answers = /* @__PURE__ */ new Map();
@@ -131773,9 +131865,21 @@ function runFindingList(targetDirArg, options = {}) {
       answers.set(e.data.id, e.data);
   }
   const found = events.flatMap((e) => e.kind === "finding" && (!options.task || e.task?.id === options.task) ? [e] : []);
+  const root3 = rootOf7(targetDirArg);
+  let done2 = [];
+  try {
+    const checked = completedTasks(root3);
+    done2 = checked.done;
+    for (const warning of checked.warnings)
+      console.error(import_picocolors55.default.yellow(`\u26A0 ${warning}`));
+  } catch (err2) {
+    return fail21(`The plan cannot be read: ${err2.message}`);
+  }
   const stated = found.map((e) => {
     const answer = answers.get(e.data.id);
-    return { ...e, state: answer?.outcome ?? "open", reasonKind: answer?.reasonKind };
+    const state2 = answer?.outcome ?? "open";
+    const fixedBy = answer || state2 !== "open" ? void 0 : fixTaskOf(e.data.id, done2);
+    return { ...e, state: state2, reasonKind: answer?.reasonKind, ...fixedBy && { fixedBy } };
   });
   if (options.json) {
     console.log(JSON.stringify(stated, null, 2));
@@ -131785,8 +131889,13 @@ function runFindingList(targetDirArg, options = {}) {
     const where = e.data.path ? ` ${e.data.path}` : "";
     const reason = e.reasonKind ? ` ${e.reasonKind}` : "";
     const head = `${e.data.id} ${e.task?.id ?? "-"} ${e.data.severity} ${e.data.kind}`;
-    console.log(`${head} ${e.state}${reason}${where}`);
+    const fixed2 = e.fixedBy ? ` fixed-by:${e.fixedBy}` : "";
+    console.log(`${head} ${e.state}${reason}${fixed2}${where}`);
   }
+  const awaiting = stated.filter((e) => e.fixedBy).length;
+  if (awaiting === 0)
+    return;
+  console.log(`${awaiting} open finding(s) have a completed fix task; answer each with nativ finding answer.`);
 }
 function runVerdict(taskId, targetDirArg, options = {}) {
   const res = addVerdict({ dir: targetDirArg, taskId, result: options.result });
@@ -131803,6 +131912,8 @@ var init_finding2 = __esm({
     import_picocolors55 = __toESM(require_picocolors(), 1);
     init_root_resolver();
     init_event_log();
+    init_plan();
+    init_state();
     init_app2();
   }
 });

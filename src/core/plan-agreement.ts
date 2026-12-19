@@ -47,11 +47,21 @@ export function writeAgreement(root: string, record: PlanAgreement): void {
   fs.writeFileSync(agreementFile(root), JSON.stringify(record, null, 2) + '\n');
 }
 
-/** True when the task belongs to an agreed milestone. */
+const MAX_FIX_LINKS = 5;
+
+/** True when the task is agreed, or fixes a task that is, within 5 fixes links. */
 export function isInsideAgreement(root: string, taskId: string): boolean {
   const agreement = readAgreement(root);
   if (!agreement) return false;
-  return Object.values(agreement.taskIds).some((ids) => ids.includes(taskId));
+  const agreed = new Set(Object.values(agreement.taskIds).flat());
+  const tasks = readPlanWithHash(root)?.plan.milestones.flatMap((m) => m.tasks) ?? [];
+  const fixesOf = new Map(tasks.map((t) => [t.id, (t.fixes ?? []).map((f) => f.taskId)]));
+  let level = [taskId];
+  for (let links = 0; links <= MAX_FIX_LINKS; links++) {
+    if (level.some((id) => agreed.has(id))) return true;
+    level = level.flatMap((id) => fixesOf.get(id) ?? []);
+  }
+  return false;
 }
 
 /** Parses `G1=<text>@<glob,glob>`; the last `@` splits text from areas. Throws on a bad value. */

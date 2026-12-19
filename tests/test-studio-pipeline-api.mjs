@@ -529,8 +529,23 @@ async function connectStream(baseUrl, label) {
   return stream;
 }
 
-/** Lets watchers attach and any debounced burst from a previous write drain before the next mutation. */
-const settle = () => delay(400);
+/** Waits until the stream has been silent for QUIET_MS, so a debounced burst from a previous write has drained. */
+const QUIET_MS = 400;
+const SETTLE_TIMEOUT_MS = 20_000;
+async function settle(stream, label) {
+  const deadline = Date.now() + SETTLE_TIMEOUT_MS;
+  let count = stream.events.length;
+  let quietSince = Date.now();
+  while (Date.now() - quietSince < QUIET_MS) {
+    if (Date.now() > deadline) {
+      assert.fail(`${stream.label}: events never went quiet before ${label} within ${SETTLE_TIMEOUT_MS}ms`);
+    }
+    await delay(25);
+    if (stream.events.length === count) continue;
+    count = stream.events.length;
+    quietSince = Date.now();
+  }
+}
 
 // --- Suite ---
 
@@ -652,7 +667,15 @@ try {
   const telemetryPath = path.join(fullDir, '.ai', 'telemetry.json');
   const alpha = await connectStream(studio.url, 'SSE client A');
   const beta = await connectStream(studio.url, 'SSE client B');
-  await settle();
+  // A probe write proves both watchers are attached before any test relies on them.
+  {
+    const probeA = alpha.events.length;
+    const probeB = beta.events.length;
+    writeJsonAtomic(planPath, { ...buildPlan(), lastUpdated: new Date().toISOString() });
+    await waitForEvent(alpha, 'plan_change', probeA);
+    await waitForEvent(beta, 'plan_change', probeB);
+  }
+  await settle(alpha, 'the watcher probe');
   console.log('✔ GET /api/events opened two text/event-stream connections');
 
   {
@@ -665,7 +688,7 @@ try {
   }
 
   {
-    await settle();
+    await settle(alpha, 'the next mutation');
     const mark = alpha.events.length;
     writeJsonAtomic(planPath, { ...buildPlan(), lastUpdated: new Date().toISOString() });
     await waitForEvent(alpha, 'plan_change', mark);
@@ -673,7 +696,7 @@ try {
   }
 
   {
-    await settle();
+    await settle(alpha, 'the next mutation');
     const mark = alpha.events.length;
     writeJsonAtomic(telemetryPath, { ...buildTelemetry(), lastUpdated: new Date().toISOString() });
     await waitForEvent(alpha, 'telemetry_change', mark);
@@ -683,7 +706,7 @@ try {
   {
     // A client that goes away must be dropped without breaking the broadcast for the others.
     beta.abort();
-    await settle();
+    await settle(alpha, 'the next mutation');
     const mark = alpha.events.length;
     writeJsonAtomic(planPath, { ...buildPlan(), lastUpdated: new Date().toISOString() });
     await waitForEvent(alpha, 'plan_change', mark);
@@ -705,7 +728,7 @@ try {
 
   // 7. Concurrent start + block both persist (plan lock prevents lost updates) and stream plan_change
   {
-    await settle();
+    await settle(alpha, 'the next mutation');
     const mark = alpha.events.length;
     const [started, blocked] = await Promise.all([
       requestJson(studio.url, 'POST', '/api/pipeline/tasks/action', { action: 'start', taskId: 'task-d' }),
@@ -851,7 +874,7 @@ try {
 
   // 12. POST /api/pipeline/tasks/dispatch — background runner with runner_log / runner_status SSE
   {
-    await settle();
+    await settle(alpha, 'the next mutation');
     const mark = alpha.events.length;
     const { status, body } = await dispatch({
       taskId: 'task-h',
@@ -934,7 +957,7 @@ try {
   // 14. POST /api/pipeline/tasks/abort — killswitch on a long-running agent
   {
     const keyCookie = { Cookie: `nativ_studio_key=${humanKey}` };
-    await settle();
+    await settle(alpha, 'the next mutation');
     const mark = alpha.events.length;
     const started = await dispatch({
       taskId: 'task-g',
@@ -1036,7 +1059,7 @@ try {
 
   // 16. Worktree-isolated dispatch — agent branch, mounted contracts, and cleanup through the worktree API
   {
-    await settle();
+    await settle(alpha, 'the next mutation');
     const mark = alpha.events.length;
     const { status, body } = await dispatch({
       taskId: 'task-d',
@@ -1220,7 +1243,7 @@ try {
     assert.equal(refused.status, 400, 'a completed task cannot be dispatched');
     assert.equal(refused.body.code, 'INVALID_TRANSITION');
 
-    await settle();
+    await settle(alpha, 'the next mutation');
     const mark = alpha.events.length;
     const { status, body } = await dispatch({
       taskId: 'task-c',
@@ -1430,7 +1453,7 @@ try {
     assert.ok(fs.readFileSync(escFile).equals(escBytes), 'a refused resolve leaves escalation.json unchanged');
 
     // Approve: the proven candidate is applied, the breaker reset and the task unblocked — streamed as plan_change.
-    await settle();
+    await settle(alpha, 'the next mutation');
     const mark = alpha.events.length;
     const approved = await resolve({ escalationId: escF.id, decision: 'approve', notes: 'Deprecate, never drop' });
     assert.equal(approved.status, 200, `approve → HTTP ${approved.status}: ${JSON.stringify(approved.body)}`);

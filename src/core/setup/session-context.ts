@@ -53,7 +53,8 @@ function readPlanTasks(root: string): PlanTask[] {
 function openItems(root: string, tasks: PlanTask[]): string | null {
   let pending = 0;
   try {
-    pending = loadEscalationFile(root, path.basename(root)).escalations.filter((e) => e?.status === 'pending_review').length;
+    const file = loadEscalationFile(root, path.basename(root));
+    pending = file.escalations.filter((e) => e?.status === 'pending_review').length;
   } catch {
     // An unreadable escalation file must not hide the rest of the orientation.
   }
@@ -61,12 +62,19 @@ function openItems(root: string, tasks: PlanTask[]): string | null {
   const stale = tasks.filter((t) => isStaleClaim(t, DEFAULT_STALE_HOURS));
   if (!pending && !blocked.length && !stale.length) return null;
   const parts = [];
-  if (blocked.length) parts.push(`blocked: ${blocked.slice(0, 5).join(', ')}${blocked.length > 5 ? ` +${blocked.length - 5}` : ''}`);
+  if (blocked.length) {
+    const more = blocked.length > 5 ? ` +${blocked.length - 5}` : '';
+    parts.push(`blocked: ${blocked.slice(0, 5).join(', ')}${more}`);
+  }
   if (stale.length) {
     const list = stale.slice(0, 5).map((t) => `${t.id} (${Math.floor(claimAgeHours(t) ?? 0)}h)`).join(', ');
     parts.push(`stale in_progress: ${list}: run \`nativ task reclaim\``);
   }
-  if (pending) parts.push(`${pending} escalation(s) pending: run \`nativ_triage\` (or \`nativ triage --all --apply --json\`)`);
+  if (pending) {
+    parts.push(
+      `${pending} escalation(s) pending: run \`nativ_triage\` (or \`nativ triage --all --apply --json\`)`,
+    );
+  }
   return `Open: ${parts.join('; ')}.`;
 }
 
@@ -137,10 +145,14 @@ export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = proces
 
   const lines = [
     'nativ project (role-based workflow).',
-    `Session role: ${role}. Enforcement: ${loadEnforcementMode(root)}. Writes outside the task's targetFiles are flagged; .ai/ is architect-only.`,
+    `Session role: ${role}. Enforcement: ${loadEnforcementMode(root)}. ` +
+      "Writes outside the task's targetFiles are flagged; .ai/ is architect-only.",
   ];
   if (active.length) {
-    for (const t of active) lines.push(`In progress: ${t.id} "${t.title}" (targetFiles: ${t.targetFiles.join(', ') || 'none'})`);
+    for (const t of active) {
+      const targets = t.targetFiles.join(', ') || 'none';
+      lines.push(`In progress: ${t.id} "${t.title}" (targetFiles: ${targets})`);
+    }
   } else if (next) {
     lines.push(`Next available task: ${next.id} "${next.title}". Run \`nativ task next\` to load its context.`);
   } else {
@@ -151,7 +163,10 @@ export function buildSessionContext(cwd: string, env: NodeJS.ProcessEnv = proces
   const delegation = delegationLine(root);
   if (delegation) lines.push(delegation);
   if (state.mode === 'legacy') lines.push(IN_TREE_LINE);
-  lines.push('Prefer the nativ_* MCP tools (or the `nativ` CLI). Do not edit .ai/ directly: escalate contract gaps with `nativ task escalate`.');
+  lines.push(
+    'Prefer the nativ_* MCP tools (or the `nativ` CLI). ' +
+      'Do not edit .ai/ directly: escalate contract gaps with `nativ task escalate`.',
+  );
   if (role === 'project manager') {
     const parts = enabledPartsSetting(root);
     if (isPartEnabled(parts, 'roles')) lines.push('', roleTable(root));

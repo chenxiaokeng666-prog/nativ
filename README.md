@@ -3,55 +3,26 @@
 **Keep your AI coding agents on plan, in scope and honest, in whichever tool you use.**
 
 [![npm](https://img.shields.io/npm/v/@njeybe/nativ)](https://www.npmjs.com/package/@njeybe/nativ)
-![node](https://img.shields.io/badge/node-%3E%3D20-339933)
+[![CI](https://github.com/njeybe/nativ/actions/workflows/ci.yml/badge.svg)](https://github.com/njeybe/nativ/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-MIT-blue)
+![node](https://img.shields.io/badge/node-%3E%3D20-339933)
 
-```bash
-npm install -g @njeybe/nativ     # the package is @njeybe/nativ, the command is nativ
-cd your-project && nativ init    # set nativ up for this project
-```
+## Demo
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo-dark.svg">
+  <img alt="Terminal demo: nativ shows the next task, an agent is stopped from editing outside its task, and task complete passes." src="docs/assets/demo-light.svg">
+</picture>
 
-## What nativ does
+A terminal session: nativ hands out a task, blocks an edit outside its scope, and completes the task only when its checks pass.
 
-AI coding agents are fast, but left alone they drift. They edit files that have nothing to do with the task. They ignore the database and API design you agreed on. They say "done" while the tests still fail. They forget what was decided last session. And every tool follows its own rules.
+## Features
 
-nativ gives every agent the same three things:
-
-- **A plan.** The work is split into small tasks. Each task lists the files it may change, how to check it and what "done" means.
-- **Contracts.** Your database, API and screen designs are written down once. Agents build against them, and nativ checks that the code still matches.
-- **Rules enforced by code.** Checks inside each AI tool stop an agent from writing outside its task, reading your secrets or skipping the tests. They hold even when the model forgets the rules.
-
-You stay the product owner. Agents handle the routine work and the routine decisions, and you are asked only about what matters.
-
-## What you get
-
-| | |
-| :--- | :--- |
-| **Agents stay in scope** | An agent may change only the files its task names. Anything else is blocked, or only flagged in `warn` mode. |
-| **Code follows your design** | `nativ contract diff` finds routes and screens that drifted from the contracts. |
-| **"Done" means done** | A task completes only after nativ runs its checks itself. An agent cannot just say they passed. |
-| **A second opinion** | A separate verifier agent reviews the work against the contracts, and it cannot edit anything. |
-| **A project that remembers** | Approved lessons and settled questions travel with later tasks, so the same gap is not raised twice. |
-| **Secrets stay yours** | Agents never see passwords, keys or database rows. |
-| **Work you can check** | Studio, a local dashboard, shows every agent at work. A pull request can carry an evidence pack that lists the riskiest files first. |
-| **Your tools, one rulebook** | Claude Code, Codex CLI, Gemini CLI, Cursor, OpenCode and Antigravity, plus any tool that reads `AGENTS.md` or uses MCP. |
-
-## Is nativ for you?
-
-**A good fit if you:**
-
-- build an app with a database, an API and screens, over many sessions;
-- have seen agents ignore your schema, edit unrelated files or claim "done" too early;
-- use more than one AI tool, or run several agents at once;
-- want to leave agents working on their own and check the results later.
-
-**Probably not yet if you:**
-
-- mostly make small, one-off changes, since nativ adds a little structure to every task;
-- want no setup at all;
-- need a security sandbox. nativ is a guardrail for helpful agents that make mistakes, not a wall against one that tries to break out.
+- **Agents stay in scope.** An agent may change only the files its task names. Anything else is blocked, or only flagged in `warn` mode.
+- **Code follows your design.** Your database, API and screen designs are written down once, and `nativ contract diff` finds code that drifted from them.
+- **"Done" means done.** A task completes only after nativ runs its checks itself. An agent cannot just say they passed.
+- **Work you can check.** Studio shows every agent at work, and a pull request can carry an evidence pack with the riskiest files first.
+- **One rulebook for your tools.** Claude Code, Codex CLI, Gemini CLI, Cursor, OpenCode and Antigravity, plus any tool that reads `AGENTS.md` or uses MCP.
 
 ## Quick start
 
@@ -71,11 +42,7 @@ cd your-project
 nativ init
 ```
 
-`init` creates the project's plan and contracts. They are kept outside your repository, so your code folder stays clean. Before `init`, nativ keeps nothing in the folder; `nativ where` says the folder is not set up yet. It also adds nativ's checks to the AI tools it finds on your computer, and it only ever adds its own entries: your settings and files are never overwritten.
-
-For Claude Code, `init` prints a one-time command that installs the nativ plugin. Run it inside Claude Code. The plugin brings the checks, the role agents, the MCP tools and the project manager's playbook.
-
-Want to start small? `nativ init --lite` sets up an empty plan with no contracts. You can turn more on later.
+`init` creates the project's plan and contracts, kept outside your repository. Want to start small? `nativ init --lite` sets up an empty plan with no contracts. What `init` writes is in [docs/installation.md](docs/installation.md#what-init-does).
 
 **3. Check that everything is connected.**
 
@@ -83,7 +50,7 @@ Want to start small? `nativ init --lite` sets up an empty plan with no contracts
 nativ doctor
 ```
 
-Open Claude Code in the project once and accept the prompt to trust the folder. If you use Codex, run /hooks in Codex once and choose Trust. Codex also loads nativ's MCP server only once the project is trusted.
+Open Claude Code in the project once and accept the prompt to trust the folder.
 
 **4. Start working.** Ask your agent in plain words, for example:
 
@@ -91,115 +58,31 @@ Open Claude Code in the project once and accept the prompt to trust the folder. 
 - "Design a booking feature with the architect."
 - "Run the next task." or "Work through the plan."
 
-## How it works
+## Usage and configuration
 
-nativ splits the work between roles. Each role has one job and hands a clear result to the next.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+  <img alt="Architecture: Studio, the CLI, MCP tools and the queue reach the nativ core, which keeps the state folder. AI tools reach it through hooks." src="docs/assets/architecture-light.svg">
+</picture>
 
-```
-┌──────────────────────────────────────┐
-│  EXPLORER                            │
-│  maps the existing code              │
-└───────────────────┬──────────────────┘
-                    │  codebase map
-                    ▼
-┌──────────────────────────────────────┐
-│  ARCHITECT                           │  ◀── you approve each step
-│  designs the contracts               │
-└───────────────────┬──────────────────┘
-                    │  contracts + task plan
-                    ▼
-┌──────────────────────────────────────┐
-│  PROJECT MANAGER                     │
-│  hands out one task at a time        │
-└───────────────────┬──────────────────┘
-                    │  one task + only its context
-                    ▼
-┌──────────────────────────────────────┐
-│  WORKERS                             │
-│  build inside the task's files       │
-└───────────────────┬──────────────────┘
-                    │  finished change
-                    ▼
-┌──────────────────────────────────────┐
-│  VERIFIER                            │
-│  checks the result independently     │
-└──────────────────────────────────────┘
-```
+Studio, the CLI, the MCP tools and the queue all work through one core, which keeps the plan, contracts and records in a state folder outside your repository. AI tools reach the core through hooks. Each task passes a gate, `nativ task complete`, that runs its checks before the task counts as done.
 
-| Role | Its job |
-| :--- | :--- |
-| **Explorer** | Maps existing code: its parts, routes, data and conventions |
-| **Architect** | Designs the contracts and plans the tasks. It stops for your approval after each step |
-| **Project manager** | Your main chat session. It hands out one task at a time, starts the other agents and reports back to you |
-| **Workers** | Build one task each, inside that task's files |
-| **Verifier** | Checks finished work on its own. It cannot edit anything |
-| **Researcher** | Looks things up on the web, without putting your project's names, paths or code in the search |
-| **Documenter** | Updates the README, CHANGELOG and docs after a milestone passes. It cannot touch code |
+### Common workflows
 
-Each role can run on a different model, or a different AI company. See [Models](#models).
+- **Map existing code.** On existing code, the explorer maps what is already there.
+- **Design and plan.** The architect writes the contracts and waits for your yes, then adds tasks, each with its files, its checks and a "done when" list.
+- **Build and check.** The project manager gives each task to a worker. nativ runs the task's checks before it marks the task done.
+- **Review and tidy up.** The verifier checks the finished milestone. `nativ milestone archive` runs the full test suite, then moves the milestone's tasks to an archive file and leaves a one-line summary in the plan.
 
-## A typical day
+The full day is in [A typical day](docs/how-it-works.md#a-typical-day).
 
-1. **Explore.** On existing code, the explorer maps what is already there.
-2. **Design.** The architect writes the contracts and waits for your yes.
-3. **Plan.** The architect adds tasks, each with its files, its checks and a "done when" list.
-4. **Build.** The project manager gives each task to a worker, with only the context that task needs.
-5. **Check.** When a worker finishes, nativ runs the task's checks before it marks the task done. A worker that tries to stop with its task unfinished is sent back to finish it or say why it cannot.
-6. **Review.** The verifier checks the finished milestone against the contracts.
-7. **Learn.** Agents propose lessons. Another agent reviews them, and you can undo any decision for 30 days.
-8. **Tidy up.** `nativ milestone archive` folds a finished milestone into one line, so the next session starts small and cheap.
+### Key settings
 
-## Works with your tools
+- **`enforcement`** in the project's config.json (`nativ where` prints its folder): `block` (the default) stops a change that steps outside the task and tells the agent why. `warn` lets it through with the reason.
+- **Role models:** pick each role's provider and model on the Studio **Models & providers** page, or in a terminal with `nativ models set <role> --provider <route> --model <id>`.
+- **`checks.project`** in the project's config.json (`nativ where` prints its folder): quick commands that `task complete` runs after each task's own check, such as module-boundary checks. Only you can change it, with `nativ settings set checks.project`.
 
-nativ adds its checks to each AI tool it finds, and the same rules run in all of them.
-
-| Tool | How nativ connects |
-| :--- | :--- |
-| **Claude Code** | The plugin: checks before each change, a check when an agent stops with work still open, the role agents, the MCP tools and the project manager's playbook |
-| **Codex CLI** | Hooks: checks before each change, a briefing at the start and your messages between steps |
-| **Gemini CLI** | The same hooks. Gemini documents no setting that turns hooks on, so nativ cannot confirm they run |
-| **Cursor** | Hooks: checks before each change and before each file read, a briefing and your messages |
-| **OpenCode** | A small plugin that sends each tool call through nativ's checks |
-| **Antigravity** | Hooks: checks before each change, a briefing and your messages |
-| **Any other tool** | The rulebook in `AGENTS.md` and nativ's MCP tools. nativ still runs each task's checks before the task can complete |
-
-Keep rule files for other tools too, such as Cursor rules or Copilot instructions? `nativ check instructions` shows where they contradict nativ's rulebook or have drifted from it.
-
-## Studio
-
-`nativ studio` opens a dashboard in your browser at <http://localhost:4983>. It runs on your machine and loads nothing from the internet.
-
-- **Home:** what needs you, which agents are running, and usage and spend.
-- **Activity:** a live lane for each agent, with its console and transcript.
-- **Review:** the changed files ranked by risk, the decisions waiting for you, and every decision the agents made, with undo.
-- **Tasks, Flow and Scorecard:** the plan, how the work connected, and how often each role and model got a task right the first time.
-- **Models & providers:** pick the provider, model and effort for each role.
-
-## Run it hands-free
-
-`nativ queue start --detach` works through the plan in the background, with no chat open. It runs several workers at once, merges each finished task into a branch for its milestone, checks the milestone, updates the docs and archives it. At a usage limit it pauses, then picks up again when the limit resets. It never changes the branch you have checked out: you merge each milestone branch yourself. More in [docs/queue.md](docs/queue.md).
-
-## Choose how strict
-
-- **Profiles** set the overall pace: `prototype` for spikes and hackathons, `solo` for everyday work (the default) and `enterprise` for strict review. Switch with `nativ profile solo`.
-- **Enforcement** decides what happens when an agent steps outside its task. `block` (the default) stops the change and tells the agent why. `warn` lets it through with the reason, as the `prototype` profile does. The check cannot be switched off: a stored `off` reads as `warn`. The setting is `enforcement` in `.nativ/config.json`.
-- **Parts** let you switch off what you do not use, such as the database tools or Studio: `nativ parts off db`.
-
-## Models
-
-Each role can run on its own provider and model: a strong model for the architect, for example, and a cheaper one for workers. Set them on the Studio **Models & providers** page, under `roles` in `.nativ/config.json`, or in a terminal with `nativ models set <role> --provider <route> --model <id>`. Only the owner can run that command; agents are refused. `nativ models` shows which providers you can reach and what each role will use.
-
-nativ never switches providers on its own. In Claude Code, when the project manager starts an agent without naming a model, nativ fills in the one you chose for that role.
-
-nativ's own model calls, such as agent reviews and triage, can use your Claude Code, Codex, Gemini CLI or Antigravity sign-in, or an Anthropic, OpenAI or Google API key set in a `NATIV_*_API_KEY` variable. The queue's milestone check needs Claude Code for now. The details are in [Providers](docs/reference.md#providers).
-
-## Safety
-
-- **Secrets stay on your machine.** Agents cannot read `.env` files, key files or nativ's saved keys. The database tools show structure only, never passwords or rows. A plugin cannot carry permission rules, so `nativ init` also offers to add the secret-file rules to your Claude Code settings, and writes them only after you type yes.
-- **You keep the big decisions.** Only you approve destructive database changes, new credentials, releases, weaker guardrails, deleting state and changes to the agreed goals. nativ brings each one to you as a short decision card with a recommended option. For a set time, you can let the project manager decide held plan changes and lessons with `nativ delegate grant`; it ends by itself and `nativ delegate revoke` ends it at once.
-- **Honest limits.** nativ is a guardrail, not a sandbox. It stops honest mistakes; it cannot stop a program that sets out to get around it. Run untrusted code in a container or a virtual machine. [SECURITY.md](SECURITY.md) has the details.
-
-## Common commands
+### Common commands
 
 | Command | What it does |
 | :--- | :--- |
@@ -207,45 +90,63 @@ nativ's own model calls, such as agent reviews and triage, can use your Claude C
 | `nativ doctor` | Check that everything is connected; `--fix` repairs what it can |
 | `nativ status` | Progress for each milestone |
 | `nativ task next` | The next task, with only the context it needs |
-| `nativ task quick "<goal>"` | Add and start a small one-off task in one step |
 | `nativ verify` | Run the checks for a task, a milestone or everything |
 | `nativ contract diff` | Code that drifted from the API and screen contracts |
 | `nativ evidence <id>` | The evidence for a pull request, ready to paste |
-| `nativ risk <id>` | The changed files, riskiest first, with the reasons |
-| `nativ scorecard` | How often each role and model got it right the first time, and what it cost |
 | `nativ studio` | Open the dashboard |
 | `nativ queue start` | Work through the plan in the background |
 | `nativ update` | Refresh nativ's files and hooks in a project after you upgrade |
-| `nativ delegate grant` | Let the project manager decide held items for a set time (24 hours by default, 14 days at most); you run it in a terminal |
 
-Every command, setting and guardrail is in the [full reference](docs/reference.md).
+The full list is in [docs/configuration.md](docs/configuration.md#common-commands).
 
-## Learn more
+### Links
 
-- [Full reference](docs/reference.md): every command, setting and guardrail
-- [Installation](docs/installation.md): other ways to install
-- [Queue](docs/queue.md): running the plan hands-free
-- [Self-healing](docs/self-healing.md): how agents retry, escalate and recover on their own
-- [Check packs](docs/check-packs.md): ready-made checks for common stacks
-- [Provider CLIs](docs/provider-clis.md): how nativ works with each AI tool
-- [For maintainers](docs/reference.md#for-maintainers): building, testing and releasing nativ
-- [CHANGELOG](CHANGELOG.md) and [SECURITY](SECURITY.md)
+- [How it works](docs/how-it-works.md): the roles, the parts, one task step by step, and the tools nativ connects to
+- [Configuration](docs/configuration.md): Studio, hands-free runs, strictness, models and safety
+- [Installation](docs/installation.md): other ways to install, updating and troubleshooting
+- [Full reference](docs/reference.md): every command, setting and guardrail, and [notes for maintainers](docs/reference.md#for-maintainers)
+- [Queue](docs/queue.md), [Self-healing](docs/self-healing.md), [Check packs](docs/check-packs.md) and [Provider CLIs](docs/provider-clis.md)
+- [CHANGELOG](CHANGELOG.md)
 
-## Upgrading
+## Limitations and non-goals
 
-```bash
-npm install -g @njeybe/nativ@latest
-nativ update      # in each project: refreshes nativ's files and hooks
-nativ doctor
-```
+**A good fit if you:**
 
-Read the [CHANGELOG](CHANGELOG.md) before you upgrade across a major version.
+- build an app with a database, an API and screens, over many sessions;
+- have seen agents ignore your schema, edit unrelated files or claim "done" too early;
+- use more than one AI tool, or run several agents at once;
+- want to leave agents working on their own and check the results later.
+
+**Probably not yet if you:**
+
+- mostly make small, one-off changes, since nativ adds a little structure to every task;
+- want no setup at all;
+- need a security sandbox. nativ is a guardrail for helpful agents that make mistakes, not a wall against one that tries to break out.
+
+**Supported platforms.** Node.js 20 or newer (22 recommended) and Git. Linux, macOS and Windows. SQLite databases in `nativ db` and Studio need Node.js 22.5 or newer.
+
+**Limits per tool.**
+
+- **Gemini CLI** documents no setting that turns hooks on, so nativ cannot confirm they run.
+- **OpenCode** uses a small plugin instead of hooks.
+- **Any other tool** follows the rulebook in `AGENTS.md` and nativ's MCP tools. nativ still runs each task's checks before the task can complete.
+- **The queue's milestone check** needs Claude Code for now.
+
+**Non-goals.**
+
+- nativ is not an editor or an agent environment. It adds rules and checks to the tools you already use.
+- nativ is a guardrail, not a security sandbox. Run untrusted code in a container or a virtual machine. See [SECURITY.md](SECURITY.md).
+
+## Support
+
+- **Bugs and questions:** [GitHub issues](https://github.com/njeybe/nativ/issues).
+- **Security:** see [SECURITY.md](SECURITY.md).
 
 ## License
 
 MIT (c) JB Natividad. See [LICENSE](LICENSE).
 
-## Third-party notices
+### Third-party notices
 
 - **Phosphor Icons** (`@phosphor-icons/core` 2.1.1) is vendored into Studio under the MIT license:
 

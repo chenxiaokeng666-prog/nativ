@@ -79,6 +79,25 @@ assert.equal(isInsideAgreement(dir, 'task-3'), true);
 assert.equal(isInsideAgreement(dir, 'task-1'), false);
 assert.equal(isInsideAgreement(dir, 'task-99'), false);
 
+// fix tasks added after the agreement count through their fixes links
+{
+  const planFile = path.join(dir, '.ai', 'master_plan.json');
+  const plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
+  const fix = (id, target) => ({ ...task(id), fixes: target ? [{ taskId: target, reason: 'defect' }] : undefined });
+  const chain = ['task-3', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6'];
+  const extra = [
+    fix('f1', 'task-3'), fix('f2', 'f1'), fix('f3', 'f2'), fix('f4', 'f3'), fix('f5', 'f4'),
+    fix('f6', 'f5'), fix('loopA', 'loopB'), fix('loopB', 'loopA'),
+    fix('outside', 'task-1'), fix('plain'),
+  ];
+  plan.milestones[2].tasks.push(...extra);
+  fs.writeFileSync(planFile, JSON.stringify(plan, null, 2));
+  for (const id of chain.slice(0, 6)) assert.equal(isInsideAgreement(dir, id), true, id);
+  for (const id of ['f6', 'loopA', 'loopB', 'outside', 'plain']) {
+    assert.equal(isInsideAgreement(dir, id), false, id);
+  }
+}
+
 // unknown or archived ids are refused and the record stays
 for (const bad of ['m9', 'm0', 'm2,m9']) {
   r = await capture(() => runPlanAgree(dir, { yes: true, milestone: bad }));
