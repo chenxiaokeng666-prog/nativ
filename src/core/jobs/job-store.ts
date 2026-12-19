@@ -51,7 +51,11 @@ export function treeFingerprint(root: string, paths?: string[]): string {
   if (!diff && untracked.length === 0) return 'clean';
   const hash = crypto.createHash('sha256').update(diff);
   for (const rel of untracked) {
-    hash.update(`\0${rel}\0`).update(fs.readFileSync(path.join(root, rel)));
+    const file = path.join(root, rel);
+    // A folder link (.ai, node_modules) is hashed by its target text, never read as a file.
+    const isLink = fs.lstatSync(file).isSymbolicLink();
+    const content = isLink ? fs.readlinkSync(file) : fs.readFileSync(file);
+    hash.update(`\0${rel}\0`).update(content);
   }
   return hash.digest('hex');
 }

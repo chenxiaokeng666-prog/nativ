@@ -112,6 +112,17 @@ function createGitFixture() {
             notes: '',
           },
           {
+            id: 'task-wt-8',
+            title: 'Checked Feature 8',
+            description: 'Passed its check, then a commit outside targetFiles',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
             id: 'task-wt-7',
             title: 'Completed Feature 7',
             description: 'Completed with no record of a check',
@@ -263,6 +274,18 @@ try {
   assert.ok(agentWt, 'Expected agent worktree in list');
   console.log('✔ Worktree list reports active agent worktrees.');
 
+  // A real gate run on a task's worktree leaves the record merge compares against.
+  const gate = await import(pathToFileURL(path.join(repoRoot, 'src', 'app', 'task-gate.ts')).href);
+  const { treeFingerprint } = await import(
+    pathToFileURL(path.join(repoRoot, 'src', 'modules', 'gate', 'index.ts')).href);
+  const plan = JSON.parse(fs.readFileSync(path.join(dir, '.ai', 'master_plan.json'), 'utf8'));
+  const planTasks = plan.milestones.flatMap((m) => m.tasks);
+  const gateWorktree = async (id, wtDir) => {
+    const task = planTasks.find((t) => t.id === id);
+    const ran = await gate.runGate({ taskId: id, root: wtDir }, task, dir, wtDir);
+    assert.ok(!('stop' in ran), `the gate must pass for ${id}: ${JSON.stringify(ran)}`);
+  };
+
   // Test 4: Safe Merge of Completed Task
   console.log('4. Testing Successful Worktree Merge for Completed Task...');
   // Create worktree for task-wt-2 (which is marked 'completed' in fixture plan)
@@ -272,8 +295,9 @@ try {
   fs.writeFileSync(path.join(wt2Dir, 'feature.txt'), 'done\n', 'utf8');
   execSync('git add . && git commit -m "completed feature"', { cwd: wt2Dir, stdio: 'ignore' });
 
-  const mergeSuccess = await cli(['worktree', 'merge', 'task-wt-2', dir, '--force', '--json']);
-  assert.equal(mergeSuccess.code, 0, `Merge failed: ${mergeSuccess.stderr}`);
+  await gateWorktree('task-wt-2', wt2Dir);
+  const mergeSuccess = await cli(['worktree', 'merge', 'task-wt-2', dir, '--json']);
+  assert.equal(mergeSuccess.code, 0, `Merge failed: ${mergeSuccess.stdout}${mergeSuccess.stderr}`);
   const mergeData = JSON.parse(mergeSuccess.stdout);
   assert.equal(mergeData.success, true);
   assert.equal(mergeData.merged, true);
@@ -300,7 +324,8 @@ try {
   await cli(['worktree', 'create', 'task-wt-3', dir, '--json']);
   const wt3Dir = path.join(dir, '.worktrees', 'task-task-wt-3');
   fs.writeFileSync(path.join(wt3Dir, 'uncommitted.txt'), 'kept\n', 'utf8');
-  const mergeDirty = await cli(['worktree', 'merge', 'task-wt-3', dir, '--force', '--json']);
+  await gateWorktree('task-wt-3', wt3Dir);
+  const mergeDirty = await cli(['worktree', 'merge', 'task-wt-3', dir, '--json']);
   assert.equal(mergeDirty.code, 0, `Merge failed: ${mergeDirty.stdout}${mergeDirty.stderr}`);
   const dirtyData = JSON.parse(mergeDirty.stdout);
   assert.equal(dirtyData.success, true);
@@ -312,17 +337,11 @@ try {
 
   // Test 4d: A real gate run records the check; later edits and missing records are refused
   console.log('4d. Testing merge against the record a real gate run leaves...');
-  const gate = await import(pathToFileURL(path.join(repoRoot, 'src', 'app', 'task-gate.ts')).href);
-  const state = await import(pathToFileURL(path.join(repoRoot, 'src', 'modules', 'state', 'index.ts')).href);
-  const plan = JSON.parse(fs.readFileSync(path.join(dir, '.ai', 'master_plan.json'), 'utf8'));
-  const planTasks = plan.milestones.flatMap((m) => m.tasks);
   for (const id of ['task-wt-5', 'task-wt-6']) {
     await cli(['worktree', 'create', id, dir, '--json']);
     const wtDir = path.join(dir, '.worktrees', `task-${id}`);
     fs.writeFileSync(path.join(wtDir, 'checked.txt'), `${id}\n`, 'utf8');
-    const task = planTasks.find((t) => t.id === id);
-    const ran = await gate.runGate({ taskId: id, root: wtDir }, task, dir, wtDir);
-    assert.ok(!('stop' in ran), `the gate must pass for ${id}: ${JSON.stringify(ran)}`);
+    await gateWorktree(id, wtDir);
   }
   const wt5Dir = path.join(dir, '.worktrees', 'task-task-wt-5');
   fs.writeFileSync(path.join(wt5Dir, 'checked.txt'), 'edited after the check\n', 'utf8');
@@ -334,6 +353,21 @@ try {
   assert.ok(fs.existsSync(wt5Dir), 'a refused merge keeps the worktree');
   const mergeSame = await cli(['worktree', 'merge', 'task-wt-6', dir, '--json']);
   assert.equal(mergeSame.code, 0, `unchanged merge failed: ${mergeSame.stdout}${mergeSame.stderr}`);
+
+  const wt8Dir = await (async () => {
+    await cli(['worktree', 'create', 'task-wt-8', dir, '--json']);
+    return path.join(dir, '.worktrees', 'task-task-wt-8');
+  })();
+  fs.writeFileSync(path.join(wt8Dir, 'checked.txt'), 'task-wt-8\n', 'utf8');
+  await gateWorktree('task-wt-8', wt8Dir);
+  const before8 = treeFingerprint(wt8Dir, ['checked.txt']);
+  fs.writeFileSync(path.join(wt8Dir, 'outside.txt'), 'later\n', 'utf8');
+  execSync('git add outside.txt && git commit -m "outside targetFiles"', { cwd: wt8Dir, stdio: 'ignore' });
+  assert.equal(treeFingerprint(wt8Dir, ['checked.txt']), before8, 'fingerprint ignores the outside commit');
+  const mergeCommitted = await cli(['worktree', 'merge', 'task-wt-8', dir, '--json']);
+  assert.notEqual(mergeCommitted.code, 0, 'a commit after the check must be refused');
+  assert.ok(JSON.parse(mergeCommitted.stdout).error.includes('changed after the task'));
+  assert.ok(fs.existsSync(wt8Dir), 'a refused merge keeps the worktree');
 
   await cli(['worktree', 'create', 'task-wt-7', dir, '--json']);
   const wt7Dir = path.join(dir, '.worktrees', 'task-task-wt-7');

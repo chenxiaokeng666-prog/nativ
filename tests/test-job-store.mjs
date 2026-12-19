@@ -72,5 +72,14 @@ fs.writeFileSync(path.join(repo, 'new.txt'), 'x');
 assert.notEqual(treeFingerprint(repo), f2);
 assert.equal(treeFingerprint(repo, ['f.txt']), f2);
 
+// An untracked folder link is hashed by its link text and never read as a file.
+fs.mkdirSync(path.join(repo, 'real-dir'));
+fs.writeFileSync(path.join(repo, 'real-dir', 'inner.txt'), 'x');
+fs.symlinkSync(path.join(repo, 'real-dir'), path.join(repo, 'linked-dir'),
+  process.platform === 'win32' ? 'junction' : 'dir');
+const withLink = treeFingerprint(repo);
+assert.equal(withLink, treeFingerprint(repo));
+assert.notEqual(withLink, 'clean');
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('job store: ok');
