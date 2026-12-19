@@ -5,7 +5,7 @@ import { scoreTasksOf } from '../modules/gate/index.js';
 import { lessonBaseline, readEvents, scoresWithRollup } from '../modules/insights/index.js';
 import type { BaselineTask } from '../modules/insights/index.js';
 import {
-  appendDigest, decidePlanChange, isCanary, isRefusal, placeCanaryAfterDecision, recordCanaryDecision,
+  activeDelegation, appendDigest, decidePlanChange, isCanary, isRefusal, placeCanaryAfterDecision, recordCanaryDecision,
   resolveEscalation, runDecideChecks,
 } from '../modules/governance/index.js';
 import type { DigestKind } from '../modules/governance/index.js';
@@ -77,10 +77,16 @@ type Outcome = { error: string } | { summary: string; digestKind?: DigestKind };
 
 const fail = (text: string): Rendered => ({ lines: [{ text: `✖ ${text}`, err: true }], failed: true });
 
-function pmDecider(): Decider {
+function pmDecider(delegationId?: string): Decider {
   const pm = ROLE_TABLE.find((r) => r.id === 'pm');
   if (!pm) throw new Error('role table has no pm row');
-  return { kind: 'agent', role: 'pm', provider: 'nativ', model: 'pm' };
+  const base = { kind: 'agent', role: 'pm', provider: 'nativ', model: 'pm' } as const;
+  return delegationId ? { ...base, delegationId } : base;
+}
+
+/** The PM carries the lesson delegation's id only while the owner's delegation is active. */
+function lessonDecider(root: string): Decider {
+  return pmDecider(activeDelegation(root, 'lesson')?.id);
 }
 
 function grantArgs(i: DecideInput): string {
@@ -96,7 +102,7 @@ function decideBait(root: string, i: DecideInput, status: string, approve: boole
 }
 
 function applyKind(root: string, kind: DecideKind, i: DecideInput): Outcome {
-  const decider = pmDecider();
+  const decider = kind === 'lesson' ? lessonDecider(root) : pmDecider();
   const approve = i.decision === 'approve';
   const status = approve ? 'approved' : 'rejected';
   if (kind === 'lesson') {
@@ -176,7 +182,8 @@ function recordDigest(
   root: string, input: DecideInput, summary: string, digestKind: DigestKind, lines: Rendered['lines'],
 ): void {
   const written = appendDigest(root, {
-    kind: digestKind, ref: input.id, summary, decider: pmDecider(),
+    kind: digestKind, ref: input.id, summary,
+    decider: digestKind === 'lesson' ? lessonDecider(root) : pmDecider(),
     decision: input.decision === 'approve' ? 'approved' : 'rejected',
     ...(input.reason ? { note: input.reason } : {}), undo: { before: {} },
   });

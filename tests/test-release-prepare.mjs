@@ -61,6 +61,20 @@ test('prepare branches, writes version files and changelog, one commit, no tag',
   assert.equal(git(root, 'status', '--porcelain'), '');
 });
 
+test('prepare renames an Unreleased section and lists no entry twice', () => {
+  const root = makeRepo('feature', {
+    'package.json': pkg('0.0.0'),
+    'CHANGELOG.md': '# Changelog\n\n## Unreleased\n\n- Add a thing\n- Hand written\n\n## 0.0.0\n\nold\n',
+  });
+  assert.equal(prepareRelease(root).ok, true);
+  const log = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
+  assert.match(log, /^# Changelog\n\n## 0\.1\.0 - \d{4}-\d{2}-\d{2}\n/);
+  assert.ok(!/Unreleased/.test(log));
+  assert.equal(log.split('Add a thing').length - 1, 1);
+  assert.ok(log.includes('Hand written'));
+  assert.ok(log.indexOf('Hand written') < log.indexOf('## 0.0.0'));
+});
+
 test('prepare bumps the lockfile and the marketplace entry', () => {
   const lock = JSON.stringify({ name: 'p', version: '0.0.0', packages: { '': { version: '0.0.0' } } });
   const market = JSON.stringify({ plugins: [{ name: 'p', version: '0.0.0' }] });

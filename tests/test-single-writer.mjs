@@ -35,6 +35,7 @@ const OWNERS = {
   benchmarkReport: ['src/tools/bench.ts'],
   eventsPruneStamp: ['src/commands/hook-event.ts'],
   attention: ['src/core/attention.ts'],
+  delegation: ['src/core/delegation.ts'],
   conversations: ['src/core/hooks/conversation-map.ts'],
   claims: ['src/core/hooks/file-claims.ts'],
   inboxDir: ['src/core/inbox.ts'],

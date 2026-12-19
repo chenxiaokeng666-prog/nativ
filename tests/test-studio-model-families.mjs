@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { modelsScript } from '../src/server/studio-ui/pages/models/script.ts';
+import { modelsCss } from '../src/server/studio-ui/pages/models/styles.ts';
 import { createStudio } from './helpers/studio-harness.mjs';
 
 // Run with `npx tsx tests/test-studio-model-families.mjs`.
@@ -53,6 +54,10 @@ for (const name of ['Claude', 'OpenAI', 'Gemini', 'Antigravity']) {
 assert.equal((html.match(/class="fam-card"/g) || []).length, 4, 'four cards, not seven');
 assert.ok(!/class="state"|class="[^"]*\bstate\b[^"]*"/.test(html), 'no padded state class');
 assert.ok((html.match(/Checking\.\.\./g) || []).length === 4, 'all four are checking');
+
+// Each row shares the height above the forms, even when just one form opens.
+assert.match(modelsCss, /\.fam-card\s*\{[^}]*grid-row: span 2;[^}]*grid-template-rows: subgrid/);
+assert.match(modelsCss, /\.fam-act\s*\{[^}]*margin-top: auto/, 'actions align below wrapped text');
 
 // Answers fill cards one by one; one is late, one never answers.
 ['claude-cli', 'claude-api', 'codex-cli', 'openai-api', 'gemini-cli', 'gemini-api'].forEach(answer);

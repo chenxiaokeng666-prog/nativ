@@ -49,13 +49,20 @@ function pluginBin(deps: DevDeps): string {
   return path.join(installPath, 'bin', 'nativ.mjs');
 }
 
+// A small file that imports the clone's cli counts as a link, marked or hand-made.
+function isLinkFile(content: string, cli: string): boolean {
+  if (content.includes(SHIM_MARK)) return true;
+  const small = content.length < 2048;
+  return small && (content.includes(pathToFileURL(cli).href) || content.includes(cli));
+}
+
 export function devLink(deps: DevDeps): void {
   const cli = cloneCli(deps);
   const bin = pluginBin(deps);
   if (!fs.existsSync(bin)) throw new DevError(`The plugin has no ${bin}.`);
   const release = `${bin}.release`;
   const current = fs.readFileSync(bin, 'utf8');
-  const isShim = current.includes(SHIM_MARK);
+  const isShim = isLinkFile(current, cli);
   if (!isShim) fs.copyFileSync(bin, release);
   if (isShim && !fs.existsSync(release)) throw new DevError(`${bin} is a shim and ${release} is missing.`);
   deps.run('npm', ['link'], deps.cwd);
@@ -86,7 +93,7 @@ function commandSource(deps: DevDeps, cli: string): string {
 export function devStatus(deps: DevDeps): void {
   const cli = cloneCli(deps);
   const bin = pluginBin(deps);
-  const shimmed = fs.existsSync(bin) && fs.readFileSync(bin, 'utf8').includes(SHIM_MARK);
+  const shimmed = fs.existsSync(bin) && isLinkFile(fs.readFileSync(bin, 'utf8'), cli);
   const plugin = shimmed ? 'clone' : 'bundle (published)';
   deps.log(`nativ command:   ${commandSource(deps, cli)}`);
   deps.log(`hooks:           ${plugin}`);

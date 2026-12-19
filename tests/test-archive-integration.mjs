@@ -12,6 +12,8 @@ const cli = path.join(repo, 'bin', 'cli.js');
 const dist = (f) => import(pathToFileURL(path.join(repo, 'dist', f)).href);
 const tmpBase = fs.realpathSync(os.tmpdir());
 const made = [];
+// In-process git calls (verify, runner) must not see a repo above the temp folder, even under load.
+process.env.GIT_CEILING_DIRECTORIES = tmpBase;
 // Built, not written out: these folders live only in temporary fixtures, never in the repo.
 const AI = ['', 'ai'].join('.');
 

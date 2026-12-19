@@ -6,7 +6,7 @@ export type Decider =
   | { kind: 'person'; name?: string; via: 'cli' | 'studio' }
   | {
       kind: 'agent'; role: 'architect' | 'verifier' | 'triage' | 'pm'; provider: string; model: string;
-      reviewId?: string; claimed?: true;
+      reviewId?: string; claimed?: true; delegationId?: string;
     }
   | { kind: 'rule'; rule: string };
 
