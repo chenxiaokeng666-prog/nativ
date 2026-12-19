@@ -24,6 +24,8 @@ This project uses the **nativ** workflow. State lives in `.ai/`; change it only 
 
 `nativ hook check` flags or blocks writes outside `targetFiles`, to `.ai/`, and to secret files.
 
+For an owner-only command, read its help with `nativ <group> help <verb>`, e.g. `nativ plan help agree`.
+
 ## Orientation (load nothing else up front)
 
 1. Run `nativ task next --json` (MCP: `nativ_task_next`).
@@ -45,9 +47,9 @@ This project uses the **nativ** workflow. State lives in `.ai/`; change it only 
 6. Between steps, check `nativ_inbox` for owner messages.
 7. `nativ task next` for the next.
 
-The project manager passes the task's `recommendedModel` as the worker's `model` parameter. Subagents cannot spawn, so it runs the **explorer** (Read, Grep, Glob only; give it `git rev-parse --short HEAD`) when `.ai/codebase_map.md` is missing or behind `HEAD`, and hands the report to the architect.
+The project manager passes the task's `recommendedModel` as the worker's `model` parameter. Subagents cannot spawn, so it runs the **explorer** (Read, Grep, Glob only; give it `git rev-parse --short HEAD`) when `.ai/codebase_map.md` is missing or behind `HEAD`, then hands the report to the architect.
 
-Parallel tasks run in worktrees (`nativ worktree create|merge <taskId>`; merge once verified). Each parallel agent and extra session needs its own `NATIV_AGENT_ID`.
+Parallel tasks run in worktrees (`nativ worktree create|merge <taskId>`; merge once verified). Each parallel agent needs its own `NATIV_AGENT_ID`.
 
 ## Code style
 
@@ -92,7 +94,7 @@ Types: `contract_drift`, `schema_flaw`, `missing_credential`, `dependency_confli
 
 ## Talking to the human
 
-The human is the product owner, not a log reader. When something blocks, use four short parts: what the user would see, why in plain words, what is affected and what is safe, then two or three options with the best marked `(Recommended)`, plus one line on when another is better, and one direct question. No stack traces in the message; put raw output in a collapsed `<details>` block.
+The human is the product owner. When blocked, use four short parts: what the user would see, why in plain words, what is affected and what is safe, then two or three options with the best marked `(Recommended)`, and one direct question. No stack traces in the message; put raw output in a collapsed `<details>` block.
 
 ## Air-gap (critical)
 
