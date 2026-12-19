@@ -485,9 +485,13 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
     description: 'PM only: approve or reject a lesson, plan-change, style or escalation proposal',
     roles: ROLE_TABLE.filter((r) => r.verbs.includes('decide')).map((r) => r.id),
     options: [
-      { flags: '--goal <text>', help: 'The goal this decision serves' },
-      { flags: '--serves <text>', help: 'What it serves' },
-      { flags: '--source <text>', help: 'Where the proposal came from' },
+      { flags: '--goal <id>', help: 'Goal id from the plan agreement, e.g. G1' },
+      { flags: '--serves <taskId>', help: 'Task the decision serves, in an agreed milestone, e.g. task-12' },
+      {
+        flags: '--source <kind:value>',
+        help: 'Where the proposal came from: plan:<path>, contract:<name>, lesson:<id>, '
+          + 'answer:<id> or finding:<id>, e.g. finding:f-3',
+      },
       { flags: '--risk <text>', help: 'The risk of this decision' },
       { flags: '--reason <text>', help: 'Why (at most 300 characters)' },
     ],

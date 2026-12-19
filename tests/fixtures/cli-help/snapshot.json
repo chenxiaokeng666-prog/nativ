@@ -4170,8 +4170,8 @@
     ],
     "options": [
       {
-        "flags": "--goal <text>",
-        "description": "The goal this decision serves",
+        "flags": "--goal <id>",
+        "description": "Goal id from the plan agreement, e.g. G1",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -4183,8 +4183,8 @@
         "choices": null
       },
       {
-        "flags": "--serves <text>",
-        "description": "What it serves",
+        "flags": "--serves <taskId>",
+        "description": "Task the decision serves, in an agreed milestone, e.g. task-12",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -4196,8 +4196,8 @@
         "choices": null
       },
       {
-        "flags": "--source <text>",
-        "description": "Where the proposal came from",
+        "flags": "--source <kind:value>",
+        "description": "Where the proposal came from: plan:<path>, contract:<name>, lesson:<id>, answer:<id> or finding:<id>, e.g. finding:f-3",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -4235,7 +4235,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ decide [options] <kind> <id> <decision> [targetDir]\n\nPM only: approve or reject a lesson, plan-change, style or escalation proposal\n\nOptions:\n  --goal <text>    The goal this decision serves\n  --serves <text>  What it serves\n  --source <text>  Where the proposal came from\n  --risk <text>    The risk of this decision\n  --reason <text>  Why (at most 300 characters)\n  -h, --help       display help for command\n"
+    "help": "Usage: nativ decide [options] <kind> <id> <decision> [targetDir]\n\nPM only: approve or reject a lesson, plan-change, style or escalation proposal\n\nOptions:\n  --goal <id>            Goal id from the plan agreement, e.g. G1\n  --serves <taskId>      Task the decision serves, in an agreed milestone, e.g.\n                         task-12\n  --source <kind:value>  Where the proposal came from: plan:<path>,\n                         contract:<name>, lesson:<id>, answer:<id> or\n                         finding:<id>, e.g. finding:f-3\n  --risk <text>          The risk of this decision\n  --reason <text>        Why (at most 300 characters)\n  -h, --help             display help for command\n"
   },
   {
     "name": "nativ stop",
