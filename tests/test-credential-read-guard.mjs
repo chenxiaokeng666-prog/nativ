@@ -168,4 +168,25 @@ for (const c of heavy) {
   credentialReadReason(c);
   assert.ok(performance.now() - t0 < 100, `too slow on ${c.slice(0, 20)}`);
 }
+// Text flag values are notes: a state-home assignment inside them is not a real one.
+const allowHomeNote = [
+  'nativ task add --title "x" --notes "tests set NATIV_HOME=/tmp/x first"',
+  "nativ task add --notes 'export NATIV_HOME=/tmp/x'",
+  'nativ task add --details="NATIV_HOME=/tmp/x" --title y',
+  'git commit -m "document NATIV_HOME=/tmp/x"',
+  'nativ task block t --reason "set NATIV_HOME=/tmp/x"',
+];
+for (const c of allowHomeNote) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+const denyHome = [
+  'NATIV_HOME=/tmp/x nativ status',
+  'export NATIV_HOME=/tmp/x',
+  'set NATIV_HOME=/tmp/x',
+  'bash -c "NATIV_HOME=/tmp/x nativ status"',
+  'eval "export NATIV_HOME=/tmp/x"',
+  'nativ task add --title "x" && NATIV_HOME=/tmp/x nativ status',
+  'nativ task add --notes "a" NATIV_HOME=/tmp/x nativ status',
+];
+for (const c of denyHome) {
+  assert.match(guard.credentialReadReason(c) ?? '', /NATIV_HOME may not be set/, `should deny: ${c}`);
+}
 console.log('credential-read-guard: ok');
