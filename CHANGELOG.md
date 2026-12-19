@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Docs
+
+- The README's terminal demo and architecture diagram are redrawn in one style: flat colors, outlined containers and one icon set, in light and dark. The architecture diagram shows the state folder for Linux, macOS and Windows, and its text is at least 12 px at GitHub's README width
+- `docs/how-it-works.md` lists the state folder path for Linux, macOS and Windows
+
 ## 3.8.1 - 2026-12-19
 
 ### Features

@@ -101,7 +101,7 @@ This section explains the parts of nativ and how one task moves through them. Th
 
 Codex, Cursor, Gemini CLI, Antigravity and OpenCode get the same checks through their own hook formats. OpenCode uses a plugin instead of hooks. Gemini CLI documents no setting that turns hooks on, so nativ cannot confirm they run.
 
-- **The state folder.** The plan, the contracts and the records. By default it is outside your repository, in `~/.local/share/nativ/projects/<project-id>/` on Linux. It holds:
+- **The state folder.** The plan, the contracts and the records. By default it is outside your repository: `~/.local/share/nativ/projects/<project-id>/` on Linux (or `$XDG_DATA_HOME/nativ/projects/<project-id>/`), `~/Library/Application Support/nativ/projects/<project-id>/` on macOS, and `%LOCALAPPDATA%\nativ\projects\<project-id>\` on Windows. It holds:
   - the plan, `master_plan.json`, which lists the milestones (groups of tasks) and their tasks;
   - the contracts: `db_schema.json` for the database, `api_contracts.json` for the API and `ui_specs.md` for the screens. A contract is the agreed design that the code must match;
   - the records: plan changes, escalations (a blocker that a task sends up for a decision), lessons (short facts that later workers must follow), the review digest (a list of agent decisions, each with an undo), the event log and similar files;
