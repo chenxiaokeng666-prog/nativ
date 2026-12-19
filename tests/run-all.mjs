@@ -109,6 +109,8 @@ const NODE_SUITES = [
   'asset-dir-single-builder', 'finding-answer', 'gate-main-checkout', 'override-lifted',
   'project-checks', 'triage-pending-stage', 'verify-skips-dropped', 'worker-brief-worktree',
   'worktree-shell-escape',
+  'delegate-command', 'delegation', 'delegation-decide', 'delegation-lessons', 'delegation-status',
+  'module-new-files',
   'owner-profile',
   ...JOB_SUITES,
 ];
