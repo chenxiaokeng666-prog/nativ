@@ -145,6 +145,12 @@ export interface ForeignKeySchema {
   referencedTable: string;
   referencedColumn: string;
   onDelete?: string;
+  /** Composite key: ordered local columns. `column` holds them joined by ", ". */
+  columns?: string[];
+  /** Composite key: ordered referenced columns. */
+  referencedColumns?: string[];
+  /** Contract entry in neither supported shape; diffed by table name only. */
+  unsupported?: boolean;
 }
 
 export interface TableSchema {

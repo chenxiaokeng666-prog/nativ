@@ -28,6 +28,7 @@ function run(command, args, options = {}) {
     cwd: options.cwd ?? repoRoot,
     env: options.env ?? process.env,
     encoding: 'utf8',
+    shell: options.shell ?? false,
     maxBuffer: 256 * 1024 * 1024,
   });
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
@@ -48,11 +49,19 @@ function cleanup() {
 }
 
 function smokeSteps(state) {
-  const binDir = path.join(state.prefix, 'bin');
+  // On Windows npm puts nativ.cmd in the prefix folder itself, and a .cmd file needs a shell.
+  const isWindows = process.platform === 'win32';
+  const binDir = isWindows ? state.prefix : path.join(state.prefix, 'bin');
+  const binPath = path.join(binDir, isWindows ? 'nativ.cmd' : 'nativ');
+  const shellArg = (arg) => (isWindows ? `"${arg}"` : arg);
   const home = makeTemp('home');
   const repo = makeTemp('repo');
   const env = { PATH: `${binDir}${path.delimiter}${process.env.PATH}`, HOME: home };
-  const nativ = (...args) => run(path.join(binDir, 'nativ'), args, { cwd: repo, env });
+  const nativ = (...args) => run(
+    isWindows ? `"${binPath}"` : binPath,
+    args.map(shellArg),
+    { cwd: repo, env, shell: isWindows },
+  );
   const git = (...args) => run('git', args, { cwd: repo, env });
 
   return [

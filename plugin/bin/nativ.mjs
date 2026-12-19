@@ -3302,6 +3302,8 @@ function detectEcosystems(resolvedTarget, baseName3, fileExists, readFileSafe) {
       verificationCommand = "flutter test";
     }
   }
+  if (ecosystemManifests.length === 0)
+    verificationCommand = NO_ECOSYSTEM_CHECK;
   return {
     projectName,
     projectGoal,
@@ -3318,9 +3320,11 @@ function detectEcosystems(resolvedTarget, baseName3, fileExists, readFileSafe) {
     monorepoIndicators
   };
 }
+var NO_ECOSYSTEM_CHECK;
 var init_ecosystem_detector = __esm({
   "dist/scanner/detectors/ecosystem-detector.js"() {
     "use strict";
+    NO_ECOSYSTEM_CHECK = "git diff --check";
   }
 });
 
@@ -4698,6 +4702,14 @@ var init_dialect = __esm({
 });
 
 // dist/core/hooks/static-guard.js
+function helpPointer(hit) {
+  if (hit.includes(" -"))
+    return "";
+  const [group2, ...rest2] = hit.replace(/^nativ /, "").split(" ");
+  if (rest2.length === 0)
+    return "";
+  return ` To read its help, run nativ ${group2} help ${rest2.join(" ")}.`;
+}
 function words(segment) {
   return segment.split(/\s+/).map((w) => w.replace(/^['"]+|['"]+$/g, "")).filter(Boolean);
 }
@@ -4744,6 +4756,21 @@ function gitNativConfig(tokens2) {
   const rest2 = tokens2.slice(at + 1);
   return rest2.includes("config") && rest2.some((t) => /^nativ\./i.test(t));
 }
+function isTagArg(token) {
+  if (TAG_PUSH_FLAGS.test(token))
+    return true;
+  return token.split(":").some((side) => TAG_REF.test(side));
+}
+function gitTagPush(tokens2) {
+  const at = tokens2.findIndex((t) => baseName(t).toLowerCase().replace(/\.exe$/, "") === "git");
+  if (at < 0)
+    return false;
+  const rest2 = tokens2.slice(at + 1);
+  const push = rest2.indexOf("push");
+  if (push < 0)
+    return false;
+  return rest2.slice(push + 1).some(isTagArg);
+}
 function shellTokens(command) {
   const segments2 = [[]];
   let token = "";
@@ -4775,6 +4802,8 @@ function shellTokens(command) {
     else if (ch === "<")
       flush();
     else if (OPERATORS.test(ch)) {
+      if (ch === ">" && !quoted && /^\d+$/.test(token))
+        token = "";
       flush();
       segments2.push([]);
     } else
@@ -4847,12 +4876,15 @@ function scanSegment(tokens2, pm, depth) {
   const args = nativArgs(hasNativ ? flat : []);
   const humanHit = args && humanOnlyHit(args);
   if (humanHit)
-    return denyReason(humanHit);
+    return `${denyReason(humanHit)}${helpPointer(humanHit)}`;
   const pmHit = !pm && args && pmOnlyHit(args);
   if (pmHit)
     return `${pmHit} is reserved for the project manager; ask the PM to run it.`;
   if (gitNativConfig(texts))
     return "Changing nativ settings in git config is reserved for a person.";
+  if (gitTagPush(texts)) {
+    return "Pushing a release tag publishes to npm; only a person does that, with nativ release publish.";
+  }
   return null;
 }
 function scanCommand(command, pm, depth) {
@@ -4909,7 +4941,7 @@ function staticGuard(payload, dialect = "claude") {
 function rawDenyReason(raw) {
   return RAW_DENY.test(raw) ? denyReason("That command") : null;
 }
-var EXTRA_HUMAN_COMMANDS, EXTRA_HUMAN_OPTIONS, SHELL_TOOLS, OPERATORS, OPERATOR_SPLIT, NATIV_BIN, ASK_PATHS, denyReason, baseName, READ_VERBS, SHELL_FLAGS, shellSegments, secretReason, EXECUTORS, TEXT_FLAGS, TEXT_FLAG_EQ, SUBSHELL, HEREDOC, exeName, RAW_DENY;
+var EXTRA_HUMAN_COMMANDS, EXTRA_HUMAN_OPTIONS, SHELL_TOOLS, OPERATORS, OPERATOR_SPLIT, NATIV_BIN, ASK_PATHS, denyReason, baseName, TAG_PUSH_FLAGS, TAG_REF, READ_VERBS, SHELL_FLAGS, shellSegments, secretReason, EXECUTORS, TEXT_FLAGS, TEXT_FLAG_EQ, SUBSHELL, HEREDOC, exeName, RAW_DENY;
 var init_static_guard = __esm({
   "dist/core/hooks/static-guard.js"() {
     "use strict";
@@ -4931,6 +4963,8 @@ var init_static_guard = __esm({
     ASK_PATHS = [/(^|[\\/])\.git[\\/]config$/, /(^|[\\/])\.git[\\/]hooks[\\/]/];
     denyReason = (what) => `${what} is reserved for a person; an agent may not run it.`;
     baseName = (w) => w.split(/[\\/]/).pop() ?? w;
+    TAG_PUSH_FLAGS = /^--(tags|follow-tags)(=|$)/;
+    TAG_REF = /^\+?(refs\/tags\/|v\d)/;
     READ_VERBS = /* @__PURE__ */ new Set([
       "cat",
       "type",
@@ -7491,7 +7525,8 @@ function readsKey(simple) {
 function setsStateHome(command) {
   const flat = command.replace(/\s+/g, " ");
   const bare2 = flat.replace(/[`'"^]/g, "");
-  return [flat, bare2].some((t) => HOME_ASSIGN.test(t) || HOME_SETTER.test(t) || HOME_DRIVE.test(t));
+  const tests = [HOME_ASSIGN, HOME_PARAM_ASSIGN, HOME_SETTER, HOME_DRIVE];
+  return [flat, bare2].some((t) => tests.some((re) => re.test(t)));
 }
 function readsStateSecret(simple) {
   if (!STATE_SECRET_FILE.test(simple))
@@ -7528,7 +7563,7 @@ function credentialReadReason(command) {
     return because("key name printed or searched");
   return null;
 }
-var REASON, because, KEY_VAR, KEY_RE, STORE_PATTERNS, ACTIVE_PATTERNS, ENV_BIN, PS_DRIVE, SHELL_DUMPS, DUMP_CMDS, WORD_RUNNERS, WRAPPERS, RUNNERS, ASSIGNS, DUMP_START, ENV_DUMP, RUN_WORDS, BARE_TAIL, INTERP, PIPE_TO_INTERP, FEEDS_INTERP, DATA_WORDS, DATA_INTERP, MARKER, CAT_FILE, TEE_FILE, GIT_FILE, GH_FILE, GIT_SUBST, GH_SUBST, PAYLOAD_WORD, PAYLOAD, EXPANDS, PRINTER, SECRET_FILE, SEARCH_ALL, NATIV_CMD, GIT_MSG, GH_MSG, GREP_PATTERN, HOME_ASSIGN, SETTERS, HOME_SETTER, HOME_DRIVE, READERS, READER_RE, STATE_SECRET_FILE, REDIRECT_IN;
+var REASON, because, KEY_VAR, KEY_RE, STORE_PATTERNS, ACTIVE_PATTERNS, ENV_BIN, PS_DRIVE, SHELL_DUMPS, DUMP_CMDS, WORD_RUNNERS, WRAPPERS, RUNNERS, ASSIGNS, DUMP_START, ENV_DUMP, RUN_WORDS, BARE_TAIL, INTERP, PIPE_TO_INTERP, FEEDS_INTERP, DATA_WORDS, DATA_INTERP, MARKER, CAT_FILE, TEE_FILE, GIT_FILE, GH_FILE, GIT_SUBST, GH_SUBST, PAYLOAD_WORD, PAYLOAD, EXPANDS, PRINTER, SECRET_FILE, SEARCH_ALL, NATIV_CMD, GIT_MSG, GH_MSG, GREP_PATTERN, HOME_ASSIGN, HOME_PARAM_ASSIGN, SETTERS, HOME_SETTER, HOME_DRIVE, READERS, READER_RE, STATE_SECRET_FILE, REDIRECT_IN;
 var init_credential_read_guard = __esm({
   "dist/core/credential-read-guard.js"() {
     "use strict";
@@ -7601,6 +7636,7 @@ var init_credential_read_guard = __esm({
     GH_MSG = /^\s*gh\s.*\s(-t|-b|-m|--title|--body|--message)[\s=]*$/i;
     GREP_PATTERN = /^\s*(\S*[\\/])?(grep|egrep|fgrep|rg)(\.exe)?(\s+-\S+)*\s+(-e\s+)?$/i;
     HOME_ASSIGN = /NATIV_HOME\b["']?\s*[=,]/i;
+    HOME_PARAM_ASSIGN = /\$\{\s*NATIV_HOME\s*:?=/i;
     SETTERS = "export|setx?|set-item|new-item|setenvironmentvariable|env|declare|typeset";
     HOME_SETTER = new RegExp(`\\b(${SETTERS})\\b[^;|&]*NATIV_HOME\\b`, "i");
     HOME_DRIVE = /\benv:\\?NATIV_HOME\b[^;|&]*=/i;
@@ -20426,6 +20462,10 @@ function applyChange(plan, r, rewired) {
   if (milestone.status !== "completed" && milestone.tasks.every(isSettled))
     settleMilestone(plan, milestone);
 }
+function architectDecider(root3) {
+  const model = resolveRole(root3, "architect").model ?? "unknown";
+  return { kind: "agent", role: "architect", provider: "cli", model, claimed: true };
+}
 function editGuard(root3, input2, task) {
   if (process.env.NATIV_RUN_ID)
     return "A queue runner child is never the architect, so it cannot edit the plan.";
@@ -20470,6 +20510,7 @@ function editPlanDirect(root3, raw) {
   if (isRefusal(change))
     return change;
   const reason = clean4(raw.reason, MAX_REASON);
+  const decider = architectDecider(root3);
   let before = {};
   const result2 = mutateChanges(root3, (records) => {
     const at = (/* @__PURE__ */ new Date()).toISOString();
@@ -20480,7 +20521,7 @@ function editPlanDirect(root3, raw) {
       change,
       reason,
       proposer: ARCHITECT_PARTY,
-      decider: ARCHITECT_DECIDER,
+      decider,
       decidedVia: "cli",
       decidedBy: "architect",
       createdAt: at,
@@ -20490,6 +20531,7 @@ function editPlanDirect(root3, raw) {
     if (isRefusal(out2))
       return [out2, false];
     before = out2;
+    supersedeOlder(records, item);
     records.push(item);
     return [item, true];
   });
@@ -20504,7 +20546,7 @@ function editPlanDirect(root3, raw) {
     ref: result2.id,
     taskId,
     decision: "applied",
-    decider: ARCHITECT_DECIDER,
+    decider,
     summary: `Architect edited ${taskId}: ${reason}`,
     undo: { before }
   });
@@ -20533,11 +20575,12 @@ function applyEdit(root3, item) {
   });
   return out2 ?? unreadablePlan();
 }
-var isVerifyTimeout, ARCHITECT_DECIDER, ARCHITECT_PARTY, ownerHeld;
+var isVerifyTimeout, ARCHITECT_PARTY, ownerHeld;
 var init_plan_edit = __esm({
   "dist/core/plan-edit.js"() {
     "use strict";
     init_lock_manager();
+    init_settings();
     init_attempts();
     init_hard_rules();
     init_plan_change_checks();
@@ -20548,13 +20591,6 @@ var init_plan_edit = __esm({
     init_types();
     init_plan_changes();
     isVerifyTimeout = (ms3) => Number.isInteger(ms3) && ms3 >= 1e3 && ms3 <= 36e5;
-    ARCHITECT_DECIDER = {
-      kind: "agent",
-      role: "architect",
-      provider: "cli",
-      model: "unknown",
-      claimed: true
-    };
     ARCHITECT_PARTY = { role: "architect", direct: true };
     ownerHeld = (id2) => `${id2} has an escalation only the owner can decide, so ask the owner.`;
   }
@@ -20778,6 +20814,8 @@ function decidePlanChange(root3, id2, decision, opts = {}) {
         return [refusal2, false];
     }
     stamp(root3, r, decision, opts);
+    if (decision === "approved")
+      supersedeOlder(records, r);
     shadowActual(root3, r);
     return [r, true];
   });
@@ -20841,6 +20879,17 @@ function stamp(root3, r, decision, opts) {
   const note = clean4(opts.note, MAX_REASON);
   if (note)
     r.decisionNote = note;
+}
+function supersedeOlder(records, applied) {
+  const at = records.indexOf(applied);
+  const decidedAt = (/* @__PURE__ */ new Date()).toISOString();
+  records.slice(0, at < 0 ? records.length : at).filter(isPlanChange).forEach((old) => {
+    if (old.taskId !== applied.taskId || old.status !== "proposed")
+      return;
+    old.status = "rejected";
+    old.decidedAt = decidedAt;
+    old.decisionNote = `superseded by ${applied.id}`;
+  });
 }
 function afterApprove(root3, r) {
   if (r.change.release)
@@ -20916,6 +20965,10 @@ var init_plan_changes = __esm({
 });
 
 // dist/core/architect-edits.js
+function roleDecider(root3, role) {
+  const model = resolveRole(root3, role).model ?? "unknown";
+  return { kind: "agent", role, provider: "cli", model, claimed: true };
+}
 function readPlan3(root3) {
   const plan = plan_store_exports.readPlan(root3);
   return plan && Array.isArray(plan.milestones) ? plan : null;
@@ -21019,7 +21072,7 @@ function settleEscalation(root3, input2) {
     ref: rec.id,
     taskId: rec.taskId,
     decision: "applied",
-    decider: PM_DECIDER,
+    decider: roleDecider(root3, "pm"),
     summary: `PM settled ${rec.id}${input2.release ? " and released " + rec.taskId : ""}: ${rec.resolutionNotes}`,
     undo: { before }
   });
@@ -21055,38 +21108,25 @@ ${line2}` : line2;
     ref: rec.id,
     taskId: rec.taskId,
     decision: "applied",
-    decider: ARCHITECT_DECIDER2,
+    decider: roleDecider(root3, "architect"),
     summary: `Architect resolved ${rec.id}${out2.released ? " and released " + rec.taskId : ""}: ${rec.resolutionNotes}`,
     undo: { before: saved.before }
   });
   return out2;
 }
-var ARCHITECT_DECIDER2, refuse2, PM_DECIDER, SETTLE_HUMAN_ONLY;
+var refuse2, SETTLE_HUMAN_ONLY;
 var init_architect_edits = __esm({
   "dist/core/architect-edits.js"() {
     "use strict";
     init_plan();
     init_escalation_store();
+    init_settings();
     init_attempts();
     init_plan_changes();
     init_hard_rules();
     init_plan_change_checks();
     init_review_digest();
-    ARCHITECT_DECIDER2 = {
-      kind: "agent",
-      role: "architect",
-      provider: "cli",
-      model: "unknown",
-      claimed: true
-    };
     refuse2 = (message) => ({ ok: false, message });
-    PM_DECIDER = {
-      kind: "agent",
-      role: "pm",
-      provider: "cli",
-      model: "unknown",
-      claimed: true
-    };
     SETTLE_HUMAN_ONLY = "only a person or an active delegation may release it";
   }
 });
@@ -27176,9 +27216,9 @@ async function disposeTree(root3, dir, names, unlink = safeUnlinkWorktreeDir) {
   } catch {
   }
 }
-async function copyUntracked(root3, dir) {
+async function copyUntracked(root3, dir, ita) {
   const r = await git3(root3, ["ls-files", "--others", "--exclude-standard", "-z"]);
-  for (const rel2 of r.out.split("\0").filter(Boolean)) {
+  for (const rel2 of [...splitPaths2(r.out), ...ita]) {
     const from = path79.join(root3, rel2);
     const to = path79.join(dir, rel2);
     try {
@@ -27190,6 +27230,30 @@ async function copyUntracked(root3, dir) {
     }
   }
 }
+function splitPaths2(out2) {
+  return out2.split("\0").filter(Boolean);
+}
+async function markIntentToAdd(dir, targets) {
+  if (targets.length === 0)
+    return;
+  const args = ["ls-files", "--others", "--exclude-standard", "-z", "--", ...targets];
+  const fresh = splitPaths2((await git3(dir, args)).out);
+  if (fresh.length === 0)
+    return;
+  await git3(dir, ["add", "-N", "--", ...fresh]);
+}
+async function intentToAddPaths(root3) {
+  const r = await git3(root3, ["diff", "--name-only", "--diff-filter=A", "-z"]);
+  return splitPaths2(r.out);
+}
+async function stashCommit(root3, head, ita) {
+  if (ita.length > 0)
+    await git3(root3, ["reset", "-q", "--", ...ita]);
+  const stash = await git3(root3, ["stash", "create"]);
+  if (ita.length > 0)
+    await git3(root3, ["add", "-N", "--", ...ita]);
+  return stash.code === 0 && stash.out.trim() ? stash.out.trim() : head;
+}
 async function createCleanTree(root3, opts = {}) {
   const inRepo = await git3(root3, ["rev-parse", "--is-inside-work-tree"]);
   if (inRepo.code !== 0)
@@ -27197,8 +27261,8 @@ async function createCleanTree(root3, opts = {}) {
   const head = await git3(root3, ["rev-parse", "--verify", "HEAD"]);
   if (head.code !== 0)
     return { ok: false, reason: "clean isolation needs at least one commit" };
-  const stash = await git3(root3, ["stash", "create"]);
-  const commit = stash.code === 0 && stash.out.trim() ? stash.out.trim() : head.out.trim();
+  const ita = await intentToAddPaths(root3);
+  const commit = await stashCommit(root3, head.out.trim(), ita);
   const dir = fs87.mkdtempSync(path79.join(os8.tmpdir(), CLEAN_TREE_PREFIX));
   fs87.rmdirSync(dir);
   const args = ["-c", "core.autocrlf=false", "worktree", "add", "--detach", dir, commit];
@@ -27207,7 +27271,9 @@ async function createCleanTree(root3, opts = {}) {
     await removeDir(dir);
     return { ok: false, reason: "could not create the clean tree" };
   }
-  await copyUntracked(root3, dir);
+  await copyUntracked(root3, dir, ita);
+  if (ita.length > 0)
+    await git3(dir, ["add", "-N", "--", ...ita]);
   const linked = (opts.links ?? []).filter((n2) => linkWorktreeDir(dir, root3, n2));
   return { ok: true, dir, dispose: () => disposeTree(root3, dir, linked) };
 }
@@ -50300,6 +50366,7 @@ __export(gate_exports, {
   loadPacksFrom: () => loadPacksFrom,
   loadShippedPacks: () => loadShippedPacks,
   loadVerifyPhases: () => loadVerifyPhases,
+  markIntentToAdd: () => markIntentToAdd,
   matchesDetect: () => matchesDetect,
   measureTestSuite: () => measureTestSuite,
   needsRun: () => needsRun,
@@ -50740,6 +50807,7 @@ async function runGate(input2, task, targetDir, workDir = targetDir) {
   const profile = resolveActiveProfileSettings(resolveMainRoot(path94.resolve(input2.root)));
   const limit3 = resolveVerifyTimeout(targetDir, task, input2.timeout);
   emitAttempt(targetDir, taskId, "start");
+  await markIntentToAdd(workDir, task.targetFiles ?? []);
   const ran = await runCheck(input2, task, workDir, targetDir, limit3);
   if ("stop" in ran)
     return ran;
@@ -52387,6 +52455,31 @@ function fileRetiresProposal(root3, taskId, paths) {
   }
   return { paths, proposalId: proposal.id, note: BLOCKED_NOTE };
 }
+function substitutesInDoubleQuotes(check2) {
+  let quote3 = "";
+  for (let i = 0; i < check2.length; i++) {
+    const char = check2[i];
+    if (quote3 === "'") {
+      if (char === "'")
+        quote3 = "";
+      continue;
+    }
+    if (char === "\\") {
+      i++;
+      continue;
+    }
+    if (quote3 === '"') {
+      if (char === '"')
+        quote3 = "";
+      else if (char === "`" || char === "$" && check2[i + 1] === "(")
+        return true;
+      continue;
+    }
+    if (char === "'" || char === '"')
+      quote3 = char;
+  }
+  return false;
+}
 function checkCannotCatchWarnings(targetFiles, verify) {
   const check2 = verify.trim();
   if (!check2)
@@ -52400,6 +52493,9 @@ function checkCannotCatchWarnings(targetFiles, verify) {
   const changesTs = targetFiles.some((file2) => TS_FILE.test(file2));
   if (changesTs && !BUILDS_OR_TYPECHECKS.test(check2)) {
     warnings.push("Task changes TypeScript but the check neither builds nor type-checks, so a type error would pass.");
+  }
+  if (substitutesInDoubleQuotes(check2)) {
+    warnings.push("Check has a backtick or $( inside double quotes, so the shell runs it as a command; use single quotes for literal text.");
   }
   return warnings;
 }
@@ -57131,6 +57227,63 @@ function compareColumns(before, after) {
 function isDestructiveColumnChange(change, isCollection) {
   return change.changedFields.includes("type") || change.changedFields.includes("primaryKey") || !isCollection && change.changedFields.includes("nullable") && change.before.nullable && !change.after.nullable;
 }
+function groupForeignKeys(fks) {
+  const groups = /* @__PURE__ */ new Map();
+  const result2 = [];
+  for (const fk of fks) {
+    const shared = !fk.unsupported && !fk.columns && fk.name ? groups.get(key(fk.name)) : void 0;
+    if (shared) {
+      shared.push(fk);
+      continue;
+    }
+    result2.push(fk);
+    if (!fk.unsupported && !fk.columns && fk.name)
+      groups.set(key(fk.name), [fk]);
+  }
+  return result2.map((fk) => {
+    const rows = groups.get(key(fk.name));
+    if (!rows || rows.length < 2 || rows[0] !== fk)
+      return fk;
+    return {
+      ...fk,
+      column: rows.map((r) => r.column).join(", "),
+      referencedColumn: rows.map((r) => r.referencedColumn).join(", "),
+      columns: rows.map((r) => r.column),
+      referencedColumns: rows.map((r) => r.referencedColumn)
+    };
+  });
+}
+function normalizeContractForeignKey(raw, tableName, index) {
+  const fk = raw ?? {};
+  const name = typeof fk.name === "string" ? fk.name : `fk_${tableName}_${index}`;
+  const onDelete = typeof fk.onDelete === "string" ? { onDelete: fk.onDelete } : {};
+  const isText = (v) => typeof v === "string" && v.length > 0;
+  if (isText(fk.column) && isText(fk.referencedTable) && isText(fk.referencedColumn)) {
+    return {
+      name,
+      column: fk.column,
+      referencedTable: fk.referencedTable,
+      referencedColumn: fk.referencedColumn,
+      ...onDelete
+    };
+  }
+  const match = typeof fk.references === "string" ? /^\s*([^\s(]+)\s*\(([^)]+)\)\s*$/.exec(fk.references) : null;
+  const cols = Array.isArray(fk.columns) ? fk.columns : [];
+  const refs = match ? match[2].split(",").map((c) => c.trim()) : [];
+  const valid = match && cols.length > 0 && cols.every(isText) && refs.length === cols.length && refs.every(Boolean);
+  if (!valid) {
+    return { name: `${tableName}#${index}`, column: "", referencedTable: "", referencedColumn: "", unsupported: true };
+  }
+  return {
+    name,
+    column: cols.join(", "),
+    referencedTable: match[1],
+    referencedColumn: refs.join(", "),
+    columns: cols,
+    referencedColumns: refs,
+    ...onDelete
+  };
+}
 function diffTable(source, target) {
   const sourceCols = indexBy(source.columns, (c) => key(c.name));
   const targetCols = indexBy(target.columns, (c) => key(c.name));
@@ -57153,10 +57306,12 @@ function diffTable(source, target) {
     const s = sourceIdx.get(key(i.name));
     return !s || indexSignature(s) !== indexSignature(i);
   });
-  const sourceFks = new Set((source.foreignKeys ?? []).map(fkSignature));
-  const targetFks = new Set((target.foreignKeys ?? []).map(fkSignature));
-  const addedForeignKeys = (source.foreignKeys ?? []).filter((fk) => !targetFks.has(fkSignature(fk)));
-  const droppedForeignKeys = (target.foreignKeys ?? []).filter((fk) => !sourceFks.has(fkSignature(fk)));
+  const sourceFkList = groupForeignKeys(source.foreignKeys ?? []);
+  const targetFkList = groupForeignKeys(target.foreignKeys ?? []);
+  const sourceFks = new Set(sourceFkList.map(fkSignature));
+  const targetFks = new Set(targetFkList.map(fkSignature));
+  const addedForeignKeys = sourceFkList.filter((fk) => !targetFks.has(fkSignature(fk)));
+  const droppedForeignKeys = targetFkList.filter((fk) => !sourceFks.has(fkSignature(fk)));
   const isCollection = source.entityType === "collection" || target.entityType === "collection";
   const addsRequiredColumn = !isCollection && addedColumns.some((c) => !c.nullable && normalizeDefault(c.default) === null && !c.primaryKey);
   return {
@@ -57236,7 +57391,12 @@ function hasDrift(d) {
 function generateSql(d, dialect, targetLabel) {
   const q = (name) => dialect === "mysql" ? `\`${name.split("`").join("``")}\`` : `"${name.split('"').join('""')}"`;
   const colDef = (c) => `${q(c.name)} ${c.type}${c.nullable ? "" : " NOT NULL"}${c.default != null ? ` DEFAULT ${c.default}` : ""}`;
-  const fkDef = (f) => `CONSTRAINT ${q(f.name)} FOREIGN KEY (${q(f.column)}) REFERENCES ${q(f.referencedTable)} (${q(f.referencedColumn)})${f.onDelete ? ` ON DELETE ${f.onDelete}` : ""}`;
+  const fkDef = (f) => {
+    const cols = fkColumns(f).map(q).join(", ");
+    const refCols = fkRefColumns(f).map(q).join(", ");
+    const onDelete = f.onDelete ? ` ON DELETE ${f.onDelete}` : "";
+    return `CONSTRAINT ${q(f.name)} FOREIGN KEY (${cols}) REFERENCES ${q(f.referencedTable)} (${refCols})${onDelete}`;
+  };
   const idxDef = (t, i) => `CREATE ${i.unique ? "UNIQUE " : ""}INDEX ${q(i.name)} ON ${q(t)} (${i.columns.map(q).join(", ")});`;
   const dropIdx = (t, i) => dialect === "mysql" ? `DROP INDEX ${q(i.name)} ON ${q(t)};` : `DROP INDEX ${q(i.name)};`;
   const label = dialect === "postgresql" ? "PostgreSQL" : dialect === "mysql" ? "MySQL" : "SQLite";
@@ -57250,7 +57410,7 @@ function generateSql(d, dialect, targetLabel) {
     const pks = t.columns.filter((c) => c.primaryKey).map((c) => q(c.name));
     if (pks.length)
       lines2.push(`  PRIMARY KEY (${pks.join(", ")})`);
-    for (const f of t.foreignKeys ?? [])
+    for (const f of (t.foreignKeys ?? []).filter((k) => !k.unsupported))
       lines2.push(`  ${fkDef(f)}`);
     out2.push(`-- [NEW TABLE] ${t.name}`, `CREATE TABLE ${q(t.name)} (
 ${lines2.join(",\n")}
@@ -57296,6 +57456,10 @@ ${lines2.join(",\n")}
     for (const i of t.addedIndexes)
       out2.push(idxDef(t.name, i));
     for (const f of t.addedForeignKeys) {
+      if (f.unsupported) {
+        out2.push(`-- unsupported foreign key entry in the contract for ${t.name}; fix it in db_schema.json`);
+        continue;
+      }
       out2.push(dialect === "sqlite" ? `-- SQLite cannot add constraints in place; rebuild ${t.name} to add FK ${f.column} \u2192 ${f.referencedTable}` : `${T}ADD ${fkDef(f)};`);
     }
     out2.push("");
@@ -57440,10 +57604,10 @@ function loadContractTables(cwd = process.cwd()) {
       ...c.isSubcollection ? { isSubcollection: true } : {}
     })),
     indexes: t.indexes ?? [],
-    foreignKeys: t.foreignKeys ?? []
+    foreignKeys: (t.foreignKeys ?? []).map((fk, i) => normalizeContractForeignKey(fk, t.name, i))
   }));
 }
-var TYPE_ALIASES, key, isMediaColumn, indexSignature, fkSignature, CONTRACT_SCHEMA_PATH, contractFile;
+var TYPE_ALIASES, key, isMediaColumn, indexSignature, fkColumns, fkRefColumns, fkSignature, CONTRACT_SCHEMA_PATH, contractFile;
 var init_diff = __esm({
   "dist/db/diff.js"() {
     "use strict";
@@ -57471,7 +57635,15 @@ var init_diff = __esm({
     key = (name) => name.toLowerCase();
     isMediaColumn = (c) => c.isMedia === true || normalizeType(c.type) === "IMAGE_URL";
     indexSignature = (idx) => `${idx.unique ? "U" : "N"}:${idx.columns.map(key).join(",")}`;
-    fkSignature = (fk) => `${key(fk.column)}->${key(fk.referencedTable)}.${key(fk.referencedColumn)}:${(fk.onDelete ?? "NO ACTION").toUpperCase()}`;
+    fkColumns = (fk) => fk.columns ?? [fk.column];
+    fkRefColumns = (fk) => fk.referencedColumns ?? [fk.referencedColumn];
+    fkSignature = (fk) => {
+      if (fk.unsupported)
+        return `unsupported:${key(fk.name)}`;
+      const local = fkColumns(fk).map(key).join(",");
+      const remote = fkRefColumns(fk).map(key).join(",");
+      return `${local}->${key(fk.referencedTable)}.${remote}:${(fk.onDelete ?? "NO ACTION").toUpperCase()}`;
+    };
     CONTRACT_SCHEMA_PATH = legacyRelPath("dbSchema");
     contractFile = (cwd) => statePath(resolveState(cwd), "dbSchema");
   }
@@ -130333,9 +130505,12 @@ var init_core4 = __esm({
         description: "PM only: approve or reject a lesson, plan-change, style or escalation proposal",
         roles: ROLE_TABLE.filter((r) => r.verbs.includes("decide")).map((r) => r.id),
         options: [
-          { flags: "--goal <text>", help: "The goal this decision serves" },
-          { flags: "--serves <text>", help: "What it serves" },
-          { flags: "--source <text>", help: "Where the proposal came from" },
+          { flags: "--goal <text>", help: "Goal id from the plan agreement, e.g. G1" },
+          { flags: "--serves <text>", help: "Task the decision serves, in an agreed milestone, e.g. task-12" },
+          {
+            flags: "--source <text>",
+            help: "Where the proposal came from: plan:<path>, contract:<name>, lesson:<id>, answer:<id> or finding:<id>, e.g. finding:f-3"
+          },
           { flags: "--risk <text>", help: "The risk of this decision" },
           { flags: "--reason <text>", help: "Why (at most 300 characters)" }
         ],

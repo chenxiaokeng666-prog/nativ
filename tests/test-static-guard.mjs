@@ -37,6 +37,37 @@ for (const command of denied) {
   assert.equal(decision(await hook(JSON.stringify(bash(command)), { mode: 'off' })), 'deny', `${command} (off)`);
 }
 
+// An owner-only verb's deny reason names the help route that no deny rule matches.
+assert.ok(staticGuard(bash('nativ plan agree')).reason.includes('nativ plan help agree'));
+assert.ok(staticGuard(bash('nativ eval rate 1')).reason.includes('nativ eval help rate'));
+assert.notEqual(staticGuard(bash('nativ plan help agree'))?.kind, 'deny');
+
+// A release tag push publishes to npm; only nativ release publish may do that.
+const tagPushes = [
+  'git push origin v3.8.2', 'git push --tags', 'git push --follow-tags origin main',
+  'git push origin refs/tags/v3.8.2', 'git push origin HEAD:refs/tags/x',
+  'git tag v3.8.2 && git push origin v3.8.2', 'git -C . push origin v1.0.0',
+];
+for (const command of tagPushes) {
+  const verdict = staticGuard(bash(command));
+  assert.equal(verdict?.kind, 'deny', command);
+  assert.match(verdict.reason, /nativ release publish/, command);
+}
+for (const command of ['git push origin dev', 'git push -u origin docs/x', 'git tag v3.8.2']) {
+  assert.notEqual(staticGuard(bash(command))?.kind, 'deny', command);
+}
+
+// A help call stays help with a redirect; the same call without --help is still denied.
+for (const command of [
+  'nativ plan agree --help 2>&1', 'nativ plan agree -h >/dev/null', 'nativ plan agree --help 2>/dev/null',
+  'nativ plan agree --help > out.txt', 'nativ release publish --help 2>&1',
+]) {
+  assert.notEqual(staticGuard(bash(command))?.kind, 'deny', command);
+}
+for (const command of ['nativ plan agree 2>&1', 'nativ plan agree > out.txt', 'nativ plan agree 2>/dev/null']) {
+  assert.equal(staticGuard(bash(command))?.kind, 'deny', command);
+}
+
 // Quoted text that only names a command is data, not an invocation.
 const notDenied = [
   'nativ task add --title "t" --description "run nativ plan agree later"',

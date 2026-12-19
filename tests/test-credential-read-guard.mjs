@@ -168,4 +168,42 @@ for (const c of heavy) {
   credentialReadReason(c);
   assert.ok(performance.now() - t0 < 100, `too slow on ${c.slice(0, 20)}`);
 }
+// The whole command text is checked: a note cannot hide a state-home assignment (issue #48).
+const denyHome = [
+  'nativ task add --title "x" --notes "tests set NATIV_HOME=/tmp/x first"',
+  "nativ task add --notes 'export NATIV_HOME=/tmp/x'",
+  'nativ task add --details="NATIV_HOME=/tmp/x" --title y',
+  'nativ task block t --reason "set NATIV_HOME=/tmp/x"',
+  `nativ status\nbash -c 'eval "$1"' -m "NATIV_HOME=/tmp/x nativ status"`,
+  `nativ status & bash -c 'eval "$1"' -m "NATIV_HOME=/tmp/x nativ status"`,
+  'nativ task add --title "$(NATIV_HOME=/tmp/x nativ status)"',
+  'nativ task add --title "$(export NATIV_HOME=/tmp/x)" --notes y',
+  'nativ task add --title "`NATIV_HOME=/tmp/x nativ status`"',
+  'nativ task add --title "`export NATIV_HOME=/tmp/x`" --notes y',
+  'NATIV_HOME=/tmp/x nativ status',
+  'export NATIV_HOME=/tmp/x',
+  'set NATIV_HOME=/tmp/x',
+  'bash -c "NATIV_HOME=/tmp/x nativ status"',
+  'eval "export NATIV_HOME=/tmp/x"',
+  'nativ task add --title "x" && NATIV_HOME=/tmp/x nativ status',
+  'nativ task add --notes "a" NATIV_HOME=/tmp/x nativ status',
+  `sh -c 'eval "$1"' -d 'NATIV_HOME=/tmp/x nativ status'`,
+  `bash -c 'eval "$1"' -m "NATIV_HOME=/tmp/x nativ status"`,
+  'git commit -m "document NATIV_HOME=/tmp/x"',
+  'nativ task add --title "${NATIV_HOME:=/tmp/x}" --notes y',
+  'nativ task add --title "${NATIV_HOME=/tmp/x}" --notes y',
+  'nativ task add --title "${ NATIV_HOME := /tmp/x }" --notes y',
+  ': ${NATIV_HOME:=/tmp/x}; nativ status',
+  ': ${NATIV_HOME=/tmp/x}',
+];
+for (const c of denyHome) {
+  assert.match(guard.credentialReadReason(c) ?? '', /NATIV_HOME may not be set/, `should deny: ${c}`);
+}
+assert.equal(credentialReadReason('nativ task add --notes "plain note"'), null, 'plain note allowed');
+assert.equal(credentialReadReason('nativ status'), null, 'plain nativ command allowed');
+const allowHome = ['echo ${NATIV_HOME}', 'echo ${NATIV_HOME:-x}', 'echo $NATIV_HOME'];
+for (const c of allowHome) {
+  const reason = guard.credentialReadReason(c) ?? '';
+  assert.doesNotMatch(reason, /NATIV_HOME may not be set/, `should allow: ${c}`);
+}
 console.log('credential-read-guard: ok');

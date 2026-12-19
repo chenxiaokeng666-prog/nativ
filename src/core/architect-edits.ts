@@ -1,5 +1,6 @@
 import { planStore } from '../modules/plan/index.js';
 import * as escalationStore from '../modules/governance/escalation-store.js';
+import { resolveRole } from '../modules/settings/index.js';
 import { humanOnlyRelease } from './attempts.js';
 import { editPlanDirect, isRefusal, ownerHeld } from './plan-changes.js';
 import { ownerHoldsTask } from './review/hard-rules.js';
@@ -20,9 +21,10 @@ export interface ResolveRefusal { ok: false; message: string }
 export interface ResolveDone { ok: true; escalation: EscalationRecord; released: boolean }
 
 // Claimed: the architect role is self-declared, so the digest says so.
-const ARCHITECT_DECIDER = {
-  kind: 'agent', role: 'architect', provider: 'cli', model: 'unknown', claimed: true,
-} as Decider;
+function roleDecider(root: string, role: 'architect' | 'pm'): Decider {
+  const model = resolveRole(root, role).model ?? 'unknown';
+  return { kind: 'agent', role, provider: 'cli', model, claimed: true } as Decider;
+}
 
 const refuse = (message: string): ResolveRefusal => ({ ok: false, message });
 
@@ -80,10 +82,6 @@ function markResolved(root: string, input: ResolveEscalationInput): [ResolveDone
 
 export interface SettleInput { escalationId: string; notes?: string; to?: 'architect'; release?: boolean }
 
-const PM_DECIDER = {
-  kind: 'agent', role: 'pm', provider: 'cli', model: 'unknown', claimed: true,
-} as Decider;
-
 const SETTLE_HUMAN_ONLY = 'only a person or an active delegation may release it';
 
 function settleGuard(root: string, input: SettleInput, rec?: EscalationRecord): string | null {
@@ -121,7 +119,7 @@ export function settleEscalation(root: string, input: SettleInput): ResolveDone 
     if (refused) return refuse(refused);
   }
   appendDigest(root, {
-    kind: 'escalation', ref: rec.id, taskId: rec.taskId, decision: 'applied', decider: PM_DECIDER,
+    kind: 'escalation', ref: rec.id, taskId: rec.taskId, decision: 'applied', decider: roleDecider(root, 'pm'),
     summary: `PM settled ${rec.id}${input.release ? ' and released ' + rec.taskId : ''}: ${rec.resolutionNotes}`,
     undo: { before },
   });
@@ -153,7 +151,7 @@ export function resolveEscalation(root: string, input: ResolveEscalationInput): 
     out.released = true;
   }
   appendDigest(root, {
-    kind: 'escalation', ref: rec.id, taskId: rec.taskId, decision: 'applied', decider: ARCHITECT_DECIDER,
+    kind: 'escalation', ref: rec.id, taskId: rec.taskId, decision: 'applied', decider: roleDecider(root, 'architect'),
     summary: `Architect resolved ${rec.id}${out.released ? ' and released ' + rec.taskId : ''}: ${rec.resolutionNotes}`,
     undo: { before: saved.before },
   });

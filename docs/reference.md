@@ -66,7 +66,7 @@ Seven roles. Each one has a single job and hands a concrete result to the next.
 
 ## Command reference
 
-Every command takes an optional `[targetDir]` (default: the current directory) and most accept `--json` for scripting. Run `nativ <command> --help` for the full option list. `--help` works for every command, including the ones an agent may not run.
+Every command takes an optional `[targetDir]` (default: the current directory) and most accept `--json` for scripting. Run `nativ <command> --help` for the full option list. `--help` works for every command, including the ones an agent may not run. In Claude Code an agent cannot run `--help` after an owner-only command, because the deny rules match it. It reads that help with `nativ <group> help <verb>`, for example `nativ plan help agree`.
 
 ### Command map
 

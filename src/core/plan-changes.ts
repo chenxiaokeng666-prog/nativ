@@ -338,6 +338,7 @@ export function decidePlanChange(
       if (refusal) return [refusal, false];
     }
     stamp(root, r, decision, opts);
+    if (decision === 'approved') supersedeOlder(records, r);
     shadowActual(root, r);
     return [r, true];
   });
@@ -401,6 +402,18 @@ function stamp(root: string, r: PlanChange, decision: PlanChangeDecision, opts: 
   if (opts.via || opts.decider) r.decidedVia = deciderVia(who);
   const note = clean(opts.note, MAX_REASON);
   if (note) r.decisionNote = note;
+}
+
+/** Closes the task's older proposed changes: the applied one replaces them. */
+export function supersedeOlder(records: unknown[], applied: PlanChange): void {
+  const at = records.indexOf(applied);
+  const decidedAt = new Date().toISOString();
+  records.slice(0, at < 0 ? records.length : at).filter(isPlanChange).forEach((old) => {
+    if (old.taskId !== applied.taskId || old.status !== 'proposed') return;
+    old.status = 'rejected';
+    old.decidedAt = decidedAt;
+    old.decisionNote = `superseded by ${applied.id}`;
+  });
 }
 
 const delegated = (r: PlanChange): boolean =>
