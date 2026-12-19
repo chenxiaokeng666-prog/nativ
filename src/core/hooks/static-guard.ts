@@ -143,6 +143,7 @@ function shellTokens(command: string): Tok[][] {
     else if (/\s/.test(ch) && !/[\n\r]/.test(ch)) flush();
     else if (ch === '<') flush(); // `cat < .env` still reads the file
     else if (OPERATORS.test(ch)) {
+      if (ch === '>' && !quoted && /^\d+$/.test(token)) token = ''; // the 2 of `2>&1`
       flush();
       segments.push([]);
     } else token += ch;
