@@ -116,9 +116,16 @@ try {
   assert.ok(digest.find((e) => e.ref === 'learn-03'));
   assert.equal(digest.some((e) => e.ref === 'learn-02'), false);
 
-  // A second run finds nothing new to review.
+  // A second run reviews only the retry holds again, and the same reply ends the same way.
+  const retryHolds = out.filter((o) => o.result === 'held'
+    && ['unclear-answer', 'reviewer-failed'].includes(o.reason)).map((o) => o.ref);
   const again = await runReviews(a.root, { deps: { complete: f.complete } });
-  assert.equal(again.filter((o) => o.result !== 'skipped').length, 0);
+  const reviewed = again.filter((o) => o.result !== 'skipped');
+  assert.deepEqual(reviewed.map((o) => o.ref).sort(), retryHolds.sort());
+  for (const o of reviewed) {
+    assert.equal(o.result, 'held');
+    assert.equal(o.reason, 'unclear-answer');
+  }
 
   // Escalation without a recorded triage result: skipped by H8, nothing filed or held.
   const b = setup();
