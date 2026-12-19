@@ -223,12 +223,13 @@ export function proposeLearning(root: string, input: ProposeInput): Learning {
   });
 }
 
-// An unreadable reviewer reply is no verdict, so these holds do not bar an agent decision.
+// An unreadable reviewer reply is no verdict, so only a re-review may settle these holds.
 const RETRY_HOLDS = new Set<string>(['unclear-answer', 'reviewer-failed']);
 
-function heldForOwner(review: ReviewState | undefined): boolean {
+function heldForOwner(review: ReviewState | undefined, decider: Decider): boolean {
   if (!review?.held) return false;
-  return !RETRY_HOLDS.has(review.reason);
+  const reReview = decider.kind === 'agent' && Boolean(decider.reviewId);
+  return !(reReview && RETRY_HOLDS.has(review.reason));
 }
 
 /** What a worker receives from a lesson; a decision applies only if this is what the human saw. */
@@ -260,7 +261,8 @@ export function decideLearning(
     if (item.status === decision) return `${id} is already ${decision}.`;
     const who = decider ?? personFromBy(clean(by, 64));
     const delegated = who?.kind === 'agent' && Boolean(who.delegationId);
-    if (who && who.kind !== 'person' && !delegated && heldForOwner(item.review)) return `${id} is held for the owner.`;
+    const barred = who && who.kind !== 'person' && !delegated && heldForOwner(item.review, who);
+    if (barred) return `${id} is held for the owner.`;
     item.status = decision;
     item.decidedAt = new Date().toISOString();
     if (decision === 'approved') item.effect = newEffect(baseline, item.decidedAt);
