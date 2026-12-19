@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 836" role="img" aria-labelledby="title desc">
+  <title id="title">acme-api</title>
+  <desc id="desc">nativ blocks an out-of-scope edit. The agent edits the target files and passes verification.</desc>
+  <g font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="0" y="0" width="1200" height="836" rx="0" fill="#ffffff"/>
+    <g id="window">
+      <rect x="13" y="13" width="1174" height="810" rx="22" fill="#f5f8fc" stroke="#d6dfeb" stroke-width="1.5"/>
+      <rect x="14" y="80" width="1172" height="720" rx="0" fill="#ffffff"/>
+      <rect x="14" y="775" width="1172" height="47" rx="21" fill="#ffffff"/>
+      <path d="M14 80H1186" stroke="#d6dfeb" stroke-width="1.5" fill="none"/>
+      <circle cx="52" cy="47" r="9" fill="#f47769"/>
+      <circle cx="82" cy="47" r="9" fill="#efb549"/>
+      <circle cx="112" cy="47" r="9" fill="#47bc87"/>
+      <g transform="translate(508 33) scale(1.1)">
+        <path d="M3 5l7 7-7 7m10 0h8" stroke="#465972" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="616" y="55" font-size="23" fill="#162338" font-weight="bold"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">acme-api</text>
+    </g>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+      <g id="next">
+        <text x="56" y="138" font-size="26" fill="#2455ba" font-weight="bold">$ nativ task next</text>
+        <text x="56" y="186" font-size="24" fill="#162338" font-weight="bold">
+          ⚡ Next Executable Task in [m1 - First milestone]:</text>
+        <text x="56" y="230" fill="#162338" font-size="24" xml:space="preserve"
+          ><tspan fill="#465972">  Task ID:            </tspan>task-01</text>
+        <text x="56" y="268" fill="#162338" font-size="24" xml:space="preserve"
+          ><tspan fill="#465972">  Title:              </tspan>Rate-limit the login route</text>
+        <text x="56" y="306" fill="#162338" font-size="24" xml:space="preserve"
+          ><tspan fill="#465972">  Target Files:       </tspan>src/api/login.js, tests/login.test.js</text>
+        <text x="56" y="344" fill="#162338" font-size="24" xml:space="preserve"
+          ><tspan fill="#465972">  Verification Cmd:   </tspan>`npm test`</text>
+      </g>
+      <g id="scope">
+        <rect x="56" y="390" width="122" height="38" rx="11" fill="#ebf8f6"/>
+        <g transform="translate(70 398) scale(0.93)">
+          <path d="M4 16l12-12a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1zM14 6l4 4"
+            stroke="#176c69" stroke-width="1.85" fill="none"/>
+        </g>
+        <text x="102" y="417" font-size="19" fill="#176c69" font-weight="bold">agent</text>
+        <text x="195" y="417" font-size="21" fill="#465972">tries to edit src/db/users.js</text>
+        <rect x="36" y="448" width="1128" height="137" rx="14" fill="#fff1ec"/>
+        <text x="56" y="487" font-size="24" fill="#ab391d">
+          ✖ nativ role enforcement: src/db/users.js is outside the target files</text>
+        <text x="86" y="525" font-size="24" fill="#ab391d">
+          of task task-01 (src/api/login.js, tests/login.test.js).</text>
+        <text x="86" y="563" font-size="24" fill="#ab391d">Stay inside the task scope.</text>
+        <rect x="56" y="610" width="122" height="38" rx="11" fill="#ebf8f6"/>
+        <g transform="translate(70 618) scale(0.93)">
+          <path d="M4 16l12-12a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1zM14 6l4 4"
+            stroke="#176c69" stroke-width="1.85" fill="none"/>
+        </g>
+        <text x="102" y="637" font-size="19" fill="#176c69" font-weight="bold">agent</text>
+        <text x="195" y="637" font-size="21" fill="#465972">edits src/api/login.js and tests/login.test.js</text>
+      </g>
+      <g id="complete">
+        <text x="56" y="698" font-size="26" fill="#2455ba" font-weight="bold">$ nativ task complete task-01</text>
+        <text x="56" y="743" font-size="24" fill="#127341">
+          ✔ Verification passed (0.50s, isolation: clean): `npm test`</text>
+        <text x="56" y="781" font-size="24" fill="#127341">✔ Task [task-01] successfully marked as ✔ completed</text>
+      </g>
+    </g>
+  </g>
+</svg>

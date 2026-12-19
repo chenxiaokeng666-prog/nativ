@@ -1,0 +1,251 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1512" role="img" aria-labelledby="title desc">
+  <title id="title">How nativ works</title>
+  <desc id="desc">The owner and AI tools use entry points and hooks to reach nativ core.
+    Its task and governance loops share a state folder outside the repository.</desc>
+  <g font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="0" y="0" width="1200" height="1512" rx="0" fill="#0d1117"/>
+    <g id="drivers">
+      <rect x="14" y="12" width="246" height="74" rx="18" fill="#192b48" stroke="#3f6193" stroke-width="1.5"/>
+      <g transform="translate(30 34) scale(1.2)">
+        <path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0"
+          stroke="#91baff" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="70" y="56" font-size="19" fill="#edf3fb" font-weight="bold">You (the owner)</text>
+      <rect x="276" y="12" width="910" height="74" rx="18" fill="#192332" stroke="#334155" stroke-width="1.5"/>
+      <g transform="translate(299 34) scale(1.2)">
+        <path d="M12 2q0 10 10 10-10 0-10 10 0-10-10-10 10 0 10-10M20 2v5m-2.5-2.5h5"
+          stroke="#91baff" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="412" y="56" font-size="19" fill="#edf3fb" text-anchor="middle">Claude Code</text>
+      <circle cx="491" cy="50" r="2.4" fill="#79a9fa"/>
+      <text x="559" y="56" font-size="19" fill="#edf3fb" text-anchor="middle">Codex CLI</text>
+      <circle cx="627" cy="50" r="2.4" fill="#79a9fa"/>
+      <text x="696.5" y="56" font-size="19" fill="#edf3fb" text-anchor="middle">Gemini CLI</text>
+      <circle cx="766" cy="50" r="2.4" fill="#79a9fa"/>
+      <text x="820.5" y="56" font-size="19" fill="#edf3fb" text-anchor="middle">Cursor</text>
+      <circle cx="875" cy="50" r="2.4" fill="#79a9fa"/>
+      <text x="946.5" y="56" font-size="19" fill="#edf3fb" text-anchor="middle">OpenCode</text>
+      <circle cx="1018" cy="50" r="2.4" fill="#79a9fa"/>
+      <text x="1094.5" y="56" font-size="19" fill="#edf3fb" text-anchor="middle">Antigravity</text>
+      <path d="M137 87v7q0 12 12 12h570q12 0 12-12v-7" stroke="#79a9fa" stroke-width="2.5" fill="none"/>
+      <path d="M600 106v17m-6 -6 6 6 6 -6" stroke="#79a9fa" stroke-width="2.6" fill="none"/>
+    </g>
+    <g id="entry-points">
+      <rect x="14" y="130" width="1172" height="453" rx="20" fill="#141b25" stroke="#334155" stroke-width="1.5"/>
+      <text x="42" y="169" font-size="25" fill="#edf3fb" font-weight="bold">Entry points</text>
+      <g transform="translate(116 187) scale(1.25)">
+        <path d="M3 3h18v18H3zM7 8l4 4-4 4m6 0h4" stroke="#91baff" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="131" y="246" font-size="20" fill="#edf3fb" font-weight="bold" text-anchor="middle">CLI</text>
+      <text x="131" y="274" font-size="18" fill="#91baff"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">nativ</text>
+      <path d="M231 191v85" stroke="#334155" stroke-width="1.5" fill="none"/>
+      <g transform="translate(327 187) scale(1.25)">
+        <path d="M9 3H3v6h6zM21 3h-6v6h6zM9 15H3v6h6zM18 14v8m-4-4h8" stroke="#91baff" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="342" y="246" font-size="20" fill="#edf3fb" font-weight="bold" text-anchor="middle">MCP server</text>
+      <text x="342" y="274" font-size="18" fill="#91baff"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">nativ_* tools</text>
+      <path d="M453 191v85" stroke="#334155" stroke-width="1.5" fill="none"/>
+      <g transform="translate(585 187) scale(1.25)">
+        <path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4" stroke="#91baff" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="600" y="246" font-size="20" fill="#edf3fb" font-weight="bold" text-anchor="middle">
+        Claude Code plugin</text>
+      <text x="600" y="274" font-size="18" fill="#b8c7da" text-anchor="middle">Agents, hooks, skills</text>
+      <path d="M747 191v85" stroke="#334155" stroke-width="1.5" fill="none"/>
+      <g transform="translate(846 187) scale(1.25)">
+        <path d="M2 4h20v16H2zM2 9h20m-13 0v11M5 6.5h.2m3 0h.2" stroke="#91baff" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="861" y="246" font-size="20" fill="#edf3fb" font-weight="bold" text-anchor="middle">Studio</text>
+      <text x="861" y="274" font-size="18" fill="#b8c7da" text-anchor="middle">Local web UI</text>
+      <path d="M966 191v85" stroke="#334155" stroke-width="1.5" fill="none"/>
+      <g transform="translate(1055 187) scale(1.25)">
+        <path d="M2 5h17M2 12h9M2 19h7M15 10l7 5-7 5z" stroke="#91baff" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="1070" y="246" font-size="20" fill="#edf3fb" font-weight="bold" text-anchor="middle">Queue runner</text>
+      <text x="1070" y="274" font-size="18" fill="#b8c7da" text-anchor="middle">Hands-free runs</text>
+      <rect x="30" y="296" width="1140" height="271" rx="13" fill="#192332"/>
+      <text x="52" y="332" font-size="22" fill="#edf3fb" font-weight="bold">Hooks</text>
+      <text x="333" y="332" font-size="18" fill="#b8c7da" font-weight="bold">Command</text>
+      <text x="610" y="332" font-size="18" fill="#b8c7da" font-weight="bold">Effect</text>
+      <path d="M52 348H1148" stroke="#334155" stroke-width="1.5" fill="none"/>
+      <text x="52" y="376" font-size="18" fill="#edf3fb"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">SessionStart</text>
+      <path d="M279 370h24m-6-6 6 6-6 6" stroke="#79a9fa" stroke-width="2.1" fill="none"/>
+      <text x="333" y="376" font-size="18" fill="#91baff" font-weight="bold"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">nativ hook context</text>
+      <text x="610" y="376" font-size="18" fill="#edf3fb">Role and rules</text>
+      <path d="M52 391H1148" stroke="#334155" stroke-width="1.5" fill="none"/>
+      <text x="52" y="419" font-size="18" fill="#edf3fb"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">UserPromptSubmit</text>
+      <path d="M279 413h24m-6-6 6 6-6 6" stroke="#79a9fa" stroke-width="2.1" fill="none"/>
+      <text x="333" y="419" font-size="18" fill="#91baff" font-weight="bold"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">nativ hook inbox</text>
+      <text x="610" y="419" font-size="18" fill="#edf3fb">Owner messages</text>
+      <path d="M52 434H1148" stroke="#334155" stroke-width="1.5" fill="none"/>
+      <text x="52" y="462" font-size="18" fill="#edf3fb"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">PreToolUse</text>
+      <path d="M279 456h24m-6-6 6 6-6 6" stroke="#79a9fa" stroke-width="2.1" fill="none"/>
+      <text x="333" y="462" font-size="18" fill="#91baff" font-weight="bold"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">nativ hook check</text>
+      <text x="610" y="462" font-size="18" fill="#edf3fb">Scope, secret files, owner-only commands</text>
+      <rect x="999" y="440" width="150" height="31" rx="9" fill="#392422"/>
+      <text x="1074" y="462" font-size="17" fill="#ffab94" font-weight="bold" text-anchor="middle">Block or warn</text>
+      <path d="M52 477H1148" stroke="#334155" stroke-width="1.5" fill="none"/>
+      <text x="52" y="505" font-size="18" fill="#edf3fb"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">PostToolUse</text>
+      <path d="M279 499h24m-6-6 6 6-6 6" stroke="#79a9fa" stroke-width="2.1" fill="none"/>
+      <text x="333" y="505" font-size="18" fill="#91baff" font-weight="bold"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">nativ hook event</text>
+      <text x="610" y="505" font-size="18" fill="#edf3fb">Event log and automatic review</text>
+      <path d="M52 520H1148" stroke="#334155" stroke-width="1.5" fill="none"/>
+      <text x="52" y="548" font-size="18" fill="#edf3fb"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">Stop / SubagentStop</text>
+      <path d="M279 542h24m-6-6 6 6-6 6" stroke="#79a9fa" stroke-width="2.1" fill="none"/>
+      <text x="333" y="548" font-size="18" fill="#91baff" font-weight="bold"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">nativ hook stop</text>
+      <text x="610" y="548" font-size="18" fill="#edf3fb">Unfinished-work nudges</text>
+    </g>
+    <path d="M600 584v26m-6 -6 6 6 6 -6" stroke="#79a9fa" stroke-width="2.6" fill="none"/>
+    <g id="core">
+      <rect x="14" y="617" width="1172" height="650" rx="20" fill="#141b25" stroke="#3f6193" stroke-width="1.5"/>
+      <g transform="translate(42 639) scale(1.25)">
+        <path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" stroke="#91baff" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="86" y="664" font-size="27" fill="#edf3fb" font-weight="bold">nativ core</text>
+      <text x="43" y="705" font-size="19" fill="#b8c7da" font-weight="bold">Roles</text>
+      <text x="177.5" y="705" font-size="18" fill="#edf3fb" text-anchor="middle">Explorer</text>
+      <circle cx="240" cy="699" r="2.4" fill="#79a9fa"/>
+      <text x="308.5" y="705" font-size="18" fill="#edf3fb" text-anchor="middle">Architect</text>
+      <circle cx="377" cy="699" r="2.4" fill="#79a9fa"/>
+      <text x="480.5" y="705" font-size="18" fill="#edf3fb" text-anchor="middle">Project manager</text>
+      <circle cx="584" cy="699" r="2.4" fill="#79a9fa"/>
+      <text x="649.5" y="705" font-size="18" fill="#edf3fb" text-anchor="middle">Workers</text>
+      <circle cx="715" cy="699" r="2.4" fill="#79a9fa"/>
+      <text x="772.5" y="705" font-size="18" fill="#edf3fb" text-anchor="middle">Verifier</text>
+      <circle cx="830" cy="699" r="2.4" fill="#79a9fa"/>
+      <text x="908.5" y="705" font-size="18" fill="#edf3fb" text-anchor="middle">Researcher</text>
+      <circle cx="987" cy="699" r="2.4" fill="#79a9fa"/>
+      <text x="1076.5" y="705" font-size="18" fill="#edf3fb" text-anchor="middle">Documenter</text>
+      <g id="task-loop">
+        <rect x="32" y="732" width="561" height="425" rx="16" fill="#192b48"/>
+        <g transform="translate(54 750) scale(1.12)">
+          <path d="M21 9a9 9 0 0 0-15-4L3 8m0-6v6h6m-6 7a9 9 0 0 0 15 4l3-3m0 6v-6h-6"
+            stroke="#91baff" stroke-width="1.85" fill="none"/>
+        </g>
+        <text x="95" y="772" font-size="23" fill="#91baff" font-weight="bold">Task loop</text>
+        <circle cx="69" cy="813" r="16" fill="#91baff"/>
+        <text x="69" y="819" font-size="17" fill="#0d1117" font-weight="bold" text-anchor="middle">1</text>
+        <text x="101" y="819" font-size="19" fill="#edf3fb" font-weight="bold"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">task next</text>
+        <text x="101" y="845" font-size="18" fill="#b8c7da">One task with only its context</text>
+        <path d="M69 830v20m-6 -6 6 6 6 -6" stroke="#91baff" stroke-width="2.6" fill="none"/>
+        <circle cx="69" cy="873" r="16" fill="#91baff"/>
+        <text x="69" y="879" font-size="17" fill="#0d1117" font-weight="bold" text-anchor="middle">2</text>
+        <text x="101" y="879" font-size="19" fill="#edf3fb" font-weight="bold">
+          A Worker edits in its own git worktree</text>
+        <path d="M69 890v21m-6 -6 6 6 6 -6" stroke="#91baff" stroke-width="2.6" fill="none"/>
+        <circle cx="69" cy="934" r="16" fill="#91baff"/>
+        <text x="69" y="940" font-size="17" fill="#0d1117" font-weight="bold" text-anchor="middle">3</text>
+        <text x="101" y="940" font-size="19" fill="#edf3fb" font-weight="bold"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">task complete</text>
+        <text x="101" y="966" font-size="18" fill="#b8c7da">The task’s check in a clean copy, project checks</text>
+        <text x="101" y="992" font-size="18" fill="#b8c7da">and a scope check. Blocked after 3 failed attempts.</text>
+        <path d="M69 951v49m-6 -6 6 6 6 -6" stroke="#91baff" stroke-width="2.6" fill="none"/>
+        <circle cx="69" cy="1023" r="16" fill="#91baff"/>
+        <text x="69" y="1029" font-size="17" fill="#0d1117" font-weight="bold" text-anchor="middle">4</text>
+        <text x="101" y="1029" font-size="19" fill="#edf3fb" font-weight="bold"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">worktree merge</text>
+        <path d="M69 1040v13m-6 -6 6 6 6 -6" stroke="#91baff" stroke-width="2.6" fill="none"/>
+        <circle cx="69" cy="1076" r="16" fill="#91baff"/>
+        <text x="69" y="1082" font-size="17" fill="#0d1117" font-weight="bold" text-anchor="middle">5</text>
+        <text x="101" y="1082" font-size="19" fill="#edf3fb" font-weight="bold">Verifier checks the milestone</text>
+        <path d="M69 1093v13m-6 -6 6 6 6 -6" stroke="#91baff" stroke-width="2.6" fill="none"/>
+        <circle cx="69" cy="1129" r="16" fill="#91baff"/>
+        <text x="69" y="1135" font-size="17" fill="#0d1117" font-weight="bold" text-anchor="middle">6</text>
+        <text x="101" y="1135" font-size="19" fill="#edf3fb" font-weight="bold"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">milestone archive</text>
+        <rect x="269" y="918" width="114" height="30" rx="9" fill="#141b25"/>
+        <text x="326" y="940" font-size="17" fill="#91baff" font-weight="bold" text-anchor="middle">The gate</text>
+      </g>
+      <g id="governance-loop">
+        <rect x="607" y="732" width="561" height="425" rx="16" fill="#123332"/>
+        <g transform="translate(629 750) scale(1.12)">
+          <path d="M21 9a9 9 0 0 0-15-4L3 8m0-6v6h6m-6 7a9 9 0 0 0 15 4l3-3m0 6v-6h-6"
+            stroke="#81d8ce" stroke-width="1.85" fill="none"/>
+        </g>
+        <text x="670" y="772" font-size="23" fill="#81d8ce" font-weight="bold">Governance loop</text>
+        <circle cx="644" cy="813" r="16" fill="#81d8ce"/>
+        <text x="644" y="819" font-size="17" fill="#0d1117" font-weight="bold" text-anchor="middle">1</text>
+        <text x="676" y="819" font-size="19" fill="#edf3fb" font-weight="bold">An agent proposes a plan change</text>
+        <path d="M644 830v20m-6 -6 6 6 6 -6" stroke="#81d8ce" stroke-width="2.6" fill="none"/>
+        <circle cx="644" cy="873" r="16" fill="#81d8ce"/>
+        <text x="644" y="879" font-size="17" fill="#0d1117" font-weight="bold" text-anchor="middle">2</text>
+        <text x="676" y="879" font-size="19" fill="#edf3fb" font-weight="bold">
+          An agent in another role reviews it</text>
+        <path d="M644 890v21m-6 -6 6 6 6 -6" stroke="#81d8ce" stroke-width="2.6" fill="none"/>
+        <circle cx="644" cy="934" r="16" fill="#81d8ce"/>
+        <text x="644" y="940" font-size="17" fill="#0d1117" font-weight="bold" text-anchor="middle">3</text>
+        <text x="676" y="940" font-size="19" fill="#edf3fb" font-weight="bold">
+          Hard rules hold some changes for you</text>
+        <path d="M644 951v21m-6 -6 6 6 6 -6" stroke="#81d8ce" stroke-width="2.6" fill="none"/>
+        <circle cx="644" cy="995" r="16" fill="#81d8ce"/>
+        <text x="644" y="1001" font-size="17" fill="#0d1117" font-weight="bold" text-anchor="middle">4</text>
+        <text x="676" y="1001" font-size="19" fill="#edf3fb" font-weight="bold">
+          You approve in Studio or a terminal</text>
+        <text x="676" y="1027" font-size="18" fill="#b8c7da">You can also delegate for a set time with</text>
+        <text x="676" y="1053" font-size="18" fill="#81d8ce" font-weight="bold"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">nativ delegate grant</text>
+        <path d="M644 1012v65m-6 -6 6 6 6 -6" stroke="#81d8ce" stroke-width="2.6" fill="none"/>
+        <circle cx="644" cy="1100" r="16" fill="#81d8ce"/>
+        <text x="644" y="1106" font-size="17" fill="#0d1117" font-weight="bold" text-anchor="middle">5</text>
+        <text x="676" y="1106" font-size="19" fill="#edf3fb" font-weight="bold">
+          Every decision goes to the review digest</text>
+        <text x="676" y="1132" font-size="18" fill="#b8c7da">You can undo it there.</text>
+      </g>
+      <path d="M600 1180v66" stroke="#334155" stroke-width="1.5" fill="none"/>
+      <g transform="translate(45 1195) scale(1.3)">
+        <path d="M5 6h14v14H5zM9 10h6v6H9zM9 2v4m6-4v4m-6 14v3m6-3v3M1 10h4m-4 6h4m14-6h4m-4 6h4"
+          stroke="#b8c7da" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="95" y="1201" font-size="19" fill="#edf3fb" font-weight="bold">Models</text>
+      <text x="95" y="1232" font-size="18" fill="#b8c7da">Each role has its own provider, model and effort.</text>
+      <g transform="translate(636 1195) scale(1.3)">
+        <path d="M4 10h16v12H4zM7 10V7a5 5 0 1 1 10 0v3M12 15v3" stroke="#b8c7da" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="685" y="1201" font-size="19" fill="#edf3fb" font-weight="bold">Air-gap</text>
+      <text x="685" y="1232" font-size="18" fill="#b8c7da">Credentials stay on your machine.</text>
+    </g>
+    <path d="M600 1268v26m-6 -6 6 6 6 -6" stroke="#79a9fa" stroke-width="2.6" fill="none"/>
+    <g id="state">
+      <rect x="14" y="1301" width="1172" height="197" rx="20" fill="#192332" stroke="#334155" stroke-width="1.5"/>
+      <g transform="translate(42 1321) scale(1.3)">
+        <path d="M2 6a2 2 0 0 1 2-2h6l3 3h7a2 2 0 0 1 2 2v2H6L2 20zm0 14h17l3-9"
+          stroke="#91baff" stroke-width="1.85" fill="none"/>
+      </g>
+      <text x="89" y="1345" font-size="23" fill="#edf3fb" font-weight="bold">State outside the repository</text>
+      <text x="1154" y="1345" font-size="19" fill="#91baff"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">
+          ~/.local/share/nativ/projects/&lt;project-id&gt;/</text>
+      <path d="M43 1366H1157M264 1386v88M555 1386v88M996 1386v88" stroke="#334155" stroke-width="1.5" fill="none"/>
+      <text x="43" y="1407" font-size="19" fill="#edf3fb" font-weight="bold">Plan</text>
+      <text x="43" y="1440" font-size="18" fill="#b8c7da"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">master_plan.json</text>
+      <text x="290" y="1407" font-size="19" fill="#edf3fb" font-weight="bold">Contracts</text>
+      <text x="290" y="1435" font-size="17" fill="#b8c7da"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">db_schema.json</text>
+      <text x="290" y="1458" font-size="17" fill="#b8c7da"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">api_contracts.json</text>
+      <text x="290" y="1481" font-size="17" fill="#b8c7da"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">ui_specs.md</text>
+      <text x="583" y="1407" font-size="19" fill="#edf3fb" font-weight="bold">Records</text>
+      <text x="583" y="1439" font-size="18" fill="#b8c7da">Plan changes, escalations, lessons,</text>
+      <text x="583" y="1466" font-size="18" fill="#b8c7da">review digest and event log</text>
+      <text x="1025" y="1407" font-size="19" fill="#edf3fb" font-weight="bold">Archives</text>
+      <g transform="translate(1026 1430) scale(1.25)">
+        <path d="M2 4h20v5H2zM4 9v12h16V9m-11 4h6" stroke="#b8c7da" stroke-width="1.85" fill="none"/>
+      </g>
+    </g>
+  </g>
+</svg>

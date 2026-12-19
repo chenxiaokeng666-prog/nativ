@@ -32,7 +32,7 @@ The package is `@njeybe/nativ`; the command is `nativ`. To remove it: `npm unins
 
 ### From a clone (maintainers)
 
-The source repository is private. With access to it, clone it and run:
+The source repository is public at https://github.com/njeybe/nativ. Clone it and run:
 
 ```bash
 npm install
@@ -72,6 +72,16 @@ Then:
 2. Restart Claude Code (or run `/hooks`) if it was already open, so it loads the hooks.
 3. Run `nativ doctor`.
 
+If you use Codex, run /hooks in Codex once and choose Trust. Codex also loads nativ's MCP server only once the project is trusted.
+
+### What `init` does
+
+`init` creates the project's plan and contracts. They are kept outside your repository, so your code folder stays clean. Before `init`, nativ keeps nothing in the folder; `nativ where` says the folder is not set up yet. It also adds nativ's checks to the AI tools it finds on your computer, and it only ever adds its own entries: your settings and files are never overwritten.
+
+For Claude Code, `init` prints a one-time command that installs the nativ plugin. Run it inside Claude Code. The plugin brings the checks, the role agents, the MCP tools and the project manager's playbook.
+
+Want to start small? `nativ init --lite` sets up an empty plan with no contracts. You can turn more on later.
+
 ### About the plugin
 
 `nativ setup` is the complete route: it writes the agents, the hooks, the MCP entry and the permission rules. A Claude Code plugin cannot ship permission rules, so there is nothing you need to add from it.
@@ -102,6 +112,8 @@ cd your-project
 nativ update
 nativ doctor
 ```
+
+Read the [CHANGELOG](../CHANGELOG.md) before you upgrade across a major version.
 
 `nativ update` refreshes what nativ wrote and you have not touched: the directives, the role guides, the agents, the hooks and the MCP entry. Files you edited are kept and listed; add `--force` to replace them. Your contracts and plan in `.ai/` are never modified. If the tools list in Claude Code looks stale after an update, restart the session, then run `nativ doctor`.
 
