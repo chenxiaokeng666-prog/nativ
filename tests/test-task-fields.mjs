@@ -112,6 +112,12 @@ try {
   assert.equal(warn(['a.ts'], 'npx tsc --noEmit && node tests/x.ts').length, 1, 'loader missing only');
   assert.equal(warn(['a.js'], 'node tests/x.mjs').length, 0);
   assert.equal(warn(['a.ts'], '').length, 0, 'no check, no warning');
+  const quoted = 'grep -Fq "| `/app run` |" README.md';
+  assert.equal(warn(['a.md'], quoted).length, 1, 'backtick inside double quotes');
+  assert.equal(warn(['a.md'], 'test "$(date)" = x').length, 1, '$( inside double quotes');
+  assert.equal(warn(['a.md'], "grep -Fq '| `/app run` |' README.md").length, 0, 'single quotes');
+  assert.equal(warn(['a.md'], 'test "\\$(date)" = x').length, 0, 'escaped');
+  assert.equal(warn(['a.md'], 'echo `date` && test -f a').length, 0, 'unquoted substitution');
   const tsArgs = [cliPath, 'task', 'add', 'Ts', createProject(), '--files', 'a.ts', '--verify', 'node t.test.ts'];
   const tsAdd = await execFileAsync(process.execPath, tsArgs, { timeout: 60000 });
   assert.match(tsAdd.stderr, /plain node/);

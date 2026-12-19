@@ -240,6 +240,29 @@ const NODE_RUNS_TS = /(?:^|\s)node\s+(?:\S+\s+)*?\S+\.(?:ts|tsx|mts|cts)(?:\s|$)
 const TS_LOADER = /--import[= ]\S*(?:tsx|ts-node)|--loader|--experimental-strip-types|-r\s+\S*ts-node/;
 const BUILDS_OR_TYPECHECKS = /\btsc\b|\bbuild\b|type-?check|vue-tsc|svelte-check|\bnext lint\b/i;
 
+/** True when a backtick or $( sits inside double quotes, where the shell runs it as a command. */
+function substitutesInDoubleQuotes(check: string): boolean {
+  let quote = '';
+  for (let i = 0; i < check.length; i++) {
+    const char = check[i];
+    if (quote === "'") {
+      if (char === "'") quote = '';
+      continue;
+    }
+    if (char === '\\') {
+      i++;
+      continue;
+    }
+    if (quote === '"') {
+      if (char === '"') quote = '';
+      else if (char === '`' || (char === '$' && check[i + 1] === '(')) return true;
+      continue;
+    }
+    if (char === "'" || char === '"') quote = char;
+  }
+  return false;
+}
+
 /** Warnings for a check that cannot work, or cannot catch what the task changes. Advisory only. */
 export function checkCannotCatchWarnings(targetFiles: string[], verify: string): string[] {
   const check = verify.trim();
@@ -253,6 +276,9 @@ export function checkCannotCatchWarnings(targetFiles: string[], verify: string):
   const changesTs = targetFiles.some((file) => TS_FILE.test(file));
   if (changesTs && !BUILDS_OR_TYPECHECKS.test(check)) {
     warnings.push('Task changes TypeScript but the check neither builds nor type-checks, so a type error would pass.');
+  }
+  if (substitutesInDoubleQuotes(check)) {
+    warnings.push('Check has a backtick or $( inside double quotes, so the shell runs it as a command; use single quotes for literal text.');
   }
   return warnings;
 }
