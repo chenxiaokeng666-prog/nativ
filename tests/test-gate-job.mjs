@@ -35,7 +35,9 @@ const reopen = (id) => {
   const t = p.milestones[0].tasks.find((x) => x.id === id);
   t.status = 'in_progress';
   delete t.completedAt;
-  fs.writeFileSync(planFile, JSON.stringify(p));
+  // Write then rename, so a reader never sees half a plan.
+  fs.writeFileSync(`${planFile}.tmp`, JSON.stringify(p));
+  fs.renameSync(`${planFile}.tmp`, planFile);
 };
 const runsFile = path.join(dir, 'runs.txt');
 const runs = () => (fs.existsSync(runsFile) ? fs.readFileSync(runsFile, 'utf8').length : 0);
@@ -78,8 +80,9 @@ assert.equal(runs(), 1);
 // Same commit, different uncommitted change: reruns.
 fs.writeFileSync(path.join(dir, 'a.txt'), 'two');
 reopen('conc');
-assert.equal((await complete('conc')).ok, true);
-assert.equal(starts, 2);
+const rerun = await complete('conc');
+assert.equal(rerun.ok, true, JSON.stringify(rerun));
+assert.equal(starts, 2, 'a changed file starts a new job');
 assert.equal(runs(), 2);
 
 // waitMs reached: pending, task stays in progress; the next complete joins the same job.
