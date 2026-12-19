@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createCleanTree, sweepStaleCleanTrees, disposeTree } from '../dist/core/verifier/clean-tree.js';
+import { createCleanTree, sweepStaleCleanTrees, disposeTree, markIntentToAdd } from '../dist/core/verifier/clean-tree.js';
 
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' });
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-ct-'));
@@ -92,6 +92,30 @@ try {
   fs.unlinkSync(alias);
 }
 assert.ok(fs.existsSync(path.join(root, 'tracked.txt')));
+
+// A new target file is listed by git ls-files; other untracked files are left alone.
+fs.writeFileSync(path.join(root, 'new-target.txt'), 'n\n');
+await markIntentToAdd(root, ['new-target.txt', 'tracked.txt']);
+const listed = g(root, 'ls-files').split('\n');
+assert.ok(listed.includes('new-target.txt'));
+assert.ok(!listed.includes('untracked.txt'));
+assert.ok(g(root, 'diff', '--name-only', 'HEAD').split('\n').includes('new-target.txt'));
+
+// The clean copy lists it too, and keeps the tracked edit, though stash create refuses the entry.
+const ita = await createCleanTree(root);
+assert.ok(ita.ok, ita.reason);
+const inCopy = g(ita.dir, 'ls-files').split('\n');
+assert.ok(inCopy.includes('new-target.txt'));
+assert.ok(!inCopy.includes('untracked.txt'));
+assert.equal(fs.readFileSync(path.join(ita.dir, 'tracked.txt'), 'utf8'), 'two\n');
+assert.equal(fs.readFileSync(path.join(ita.dir, 'new-target.txt'), 'utf8'), 'n\n');
+await ita.dispose();
+assert.ok(g(root, 'ls-files').split('\n').includes('new-target.txt'));
+
+// What a merge commits does not change: add -A still takes the new file and the untracked one.
+g(root, 'add', '-A');
+const staged = g(root, 'diff', '--cached', '--name-only').split('\n');
+assert.ok(staged.includes('new-target.txt') && staged.includes('untracked.txt'));
 
 // Not a git repository.
 const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-ct-plain-'));
