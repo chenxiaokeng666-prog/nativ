@@ -158,10 +158,43 @@ try {
   assert.equal(dry.calls.length, 0);
   assert.equal(plan.find((o) => o.ref === 'learn-01').role, 'architect');
   assert.equal(d.read('learnings.json').learnings[0].status, 'proposed');
-  fs.mkdirSync(path.join(d.root, '.nativ', 'review.lock'), { recursive: true });
-  const locked = [];
-  assert.deepEqual(await runReviews(d.root, { deps: { complete: dry.complete, log: (m) => locked.push(m) } }), []);
-  assert.match(locked[0], /already running/);
+  // A running review is waited out with an injected sleep, then the waiting records are reviewed.
+  const lock = path.join(d.root, '.nativ', 'review.lock');
+  fs.mkdirSync(lock, { recursive: true });
+  const waited = [];
+  const sleeps = [];
+  const free = fake({ default: answer({ verdict: 'approve' }) });
+  const sleep = async (ms) => { sleeps.push(ms); fs.rmSync(lock, { recursive: true, force: true }); };
+  const after = await runReviews(d.root, {
+    ids: ['learn-01'], deps: { complete: free.complete, log: (m) => waited.push(m), sleep },
+  });
+  assert.match(waited[0], /Waiting/);
+  assert.equal(sleeps.length, 1);
+  assert.equal(after.length, 1);
+  assert.equal(d.read('learnings.json').learnings[0].status, 'approved');
+
+  // A lock past the stale limit does not make it wait.
+  fs.mkdirSync(lock, { recursive: true });
+  const old = new Date(Date.now() - 11 * 60 * 1000);
+  fs.utimesSync(lock, old, old);
+  const stale = await runReviews(d.root, {
+    ids: ['learn-02'], deps: { complete: free.complete, sleep: async () => assert.fail('waited') },
+  });
+  assert.equal(stale.length, 1);
+
+  // A lock that never frees gives up at the stale limit and reviews nothing.
+  fs.rmSync(lock, { recursive: true, force: true });
+  fs.mkdirSync(lock, { recursive: true });
+  let clock = Date.now();
+  const stuck = [];
+  const never = await runReviews(d.root, {
+    deps: {
+      complete: free.complete, log: (m) => stuck.push(m), now: () => clock,
+      sleep: async (ms) => { clock += ms * 100; },
+    },
+  });
+  assert.deepEqual(never, []);
+  assert.match(stuck.at(-1), /still running/);
   console.log('test-review-run: ok');
 } finally {
   for (const r of roots) fs.rmSync(r, { recursive: true, force: true });
