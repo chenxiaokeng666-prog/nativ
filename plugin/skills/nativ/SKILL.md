@@ -22,7 +22,7 @@ This project uses the **nativ** workflow. State lives in `.ai/`; change it only 
 | **Researcher** | `researcher` subagent | Read code, docs and the web with generic queries; report | Write files; put project details in queries |
 | **Documenter** | `documenter` subagent | Edit root `*.md` and `docs/` after a milestone check passes | Touch code, agent directive files or `.ai/` |
 
-`nativ hook check` flags or blocks writes outside `targetFiles`, to `.ai/`, and to secret files.
+`nativ hook check` flags or blocks writes outside `targetFiles`, to `.ai/` and to secret files.
 
 For an owner-only command, read its help with `nativ <group> help <verb>`, e.g. `nativ plan help agree`.
 
@@ -41,7 +41,7 @@ For an owner-only command, read its help with `nativ <group> help <verb>`, e.g. 
 
 1. `nativ task start <taskId>`. Never edit `.ai/master_plan.json` by hand.
 2. Change only the task's `targetFiles`. Follow contracts exactly: table and column names, routes, schemas, design tokens.
-3. `nativ task complete <taskId>`. The gatekeeper runs the `verificationCommand`, completing the task only if it passes; do not run it first. Do not use `--no-verify`. You have **three** fix attempts.
+3. `nativ task complete <taskId>`. The gate runs the `verificationCommand`, completing the task only on a pass; do not run it first. Do not use `--no-verify`. You have **three** fix attempts.
 4. After the third failure the gate blocks the task: `git checkout -- <targetFiles>`, then stop and tell the human.
 5. The verifier checks whole milestones. A passed one: `nativ milestone archive <id> --summary "<one line>"`, tell the human, suggest `/clear`.
 6. Between steps, check `nativ_inbox` for owner messages.
@@ -49,7 +49,7 @@ For an owner-only command, read its help with `nativ <group> help <verb>`, e.g. 
 
 The project manager passes the task's `recommendedModel` as the worker's `model` parameter. Subagents cannot spawn, so it runs the **explorer** (Read, Grep, Glob only; give it `git rev-parse --short HEAD`) when `.ai/codebase_map.md` is missing or behind `HEAD`, then hands the report to the architect.
 
-Parallel tasks run in worktrees (`nativ worktree create|merge <taskId>`; merge once verified). Each parallel agent needs its own `NATIV_AGENT_ID`.
+Parallel tasks run in worktrees (`nativ worktree create|merge <taskId>`; merge once verified). Each parallel agent and extra session needs its own `NATIV_AGENT_ID`.
 
 ## Code style
 
@@ -76,7 +76,7 @@ Verifier: file one finding per defect (`nativ finding add`), not style.
 
 1. **Verification fails:** fix the cause and retry, up to three attempts.
 2. **A contract lacks a small additive detail** (nullable column, optional field, new route): `nativ task propose-patch`. The Contract Governor applies safe additions.
-3. **Anything else about the contract:** `nativ task escalate`, then stop on that task. The project manager runs `nativ_triage` (CLI: `nativ triage --all --apply --json`): `AUTO_RESOLVE` items unblock the task themselves.
+3. **Anything else about the contract:** `nativ task escalate`, then stop on that task. The project manager runs `nativ_triage` (CLI: `nativ triage --all --apply --json`): `AUTO_RESOLVE` items unblock themselves.
 4. **A task stuck `in_progress` after an agent stopped:** `nativ task reclaim` returns stale claims to pending; review partial changes first.
 5. **Only `REQUIRE_HUMAN_DECISION` items, destructive changes, credentials and repeated failures reach the human**, as one decision card.
 6. When blocked or escalated, leave a `--reason` or `--details` a fresh session can act on.
@@ -94,7 +94,7 @@ Types: `contract_drift`, `schema_flaw`, `missing_credential`, `dependency_confli
 
 ## Talking to the human
 
-The human is the product owner. When blocked, use four short parts: what the user would see, why in plain words, what is affected and what is safe, then two or three options with the best marked `(Recommended)`, and one direct question. No stack traces in the message; put raw output in a collapsed `<details>` block.
+The human is the product owner. When blocked, use four parts: what the user would see, why in plain words, what is affected and safe, then two or three options with the best marked `(Recommended)`, plus one line on when another is better, and one direct question. No stack traces; put raw output in a collapsed `<details>` block.
 
 ## Air-gap (critical)
 
