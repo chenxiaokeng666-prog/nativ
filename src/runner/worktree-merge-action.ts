@@ -1,7 +1,10 @@
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import pc from 'picocolors';
 import type { MasterPlanTask } from '../modules/state/index.js';
-import { resolveProjectRoot, resolveState, worktreeDirFor } from '../modules/state/index.js';
+import { resolveProjectRoot, resolveState, statePath, worktreeDirFor } from '../modules/state/index.js';
+import { listJobs, treeFingerprint } from '../modules/gate/index.js';
 import { CircuitBreaker } from '../modules/contracts/index.js';
 import { mergeAgentWorktree, WorktreeMergeError } from '../core/worktree-merge.js';
 import { formatDriftGate, mergeDriftGate, type DriftGate, type DriftIssue } from '../modules/guards/index.js';
@@ -22,6 +25,20 @@ export interface WorktreeMergeResult {
   message: string;
   /** Contract drift that warns but does not block, in the files the branch changed. */
   contractDrift?: DriftIssue[];
+}
+
+/** A reason when the worktree changed after the task's passing check; null when it did not. */
+function changedAfterCheck(rootDir: string, task: MasterPlanTask): string | null {
+  const jobsDir = statePath(resolveState(rootDir), 'jobsDir');
+  const passed = listJobs(jobsDir).filter((j) => j.taskId === task.id && j.status === 'passed');
+  const verified = passed.at(-1);
+  const dir = worktreeDirFor(resolveState(rootDir), task.id);
+  if (!verified || !fs.existsSync(dir)) return null;
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+  const fingerprint = treeFingerprint(dir, task.targetFiles);
+  if (commit === verified.commit && fingerprint === verified.fingerprint) return null;
+  return `[GATEKEEPER REJECTED] The worktree of '${task.id}' changed after the task's check passed. `
+    + 'Open a reopened or follow-up task so a check covers the change. (Use --force to override)';
 }
 
 function driftGateFor(rootDir: string, taskId: string, targetFiles?: string[]): DriftGate | null {
@@ -84,6 +101,17 @@ export async function worktreeMerge(
         o.failed = true;
         return o.done(null);
       }
+    }
+
+    const changed = foundTask ? changedAfterCheck(rootDir, foundTask) : null;
+    if (changed) {
+      if (options.json) {
+        o.log(JSON.stringify({ success: false, error: changed }, null, 2));
+      } else {
+        o.err(pc.red(`\n✖ ${changed}\n`));
+      }
+      o.failed = true;
+      return o.done(null);
     }
 
     // Check 2: Verify Governor Circuit Breaker is not tripped

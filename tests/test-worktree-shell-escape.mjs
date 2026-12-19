@@ -109,6 +109,10 @@ try {
   assert.ok(!closedReason.includes('t1'), 'never names another task');
   assert.ok(denied('python3 edit.py').includes(`cd ${wt}`), 'other folders keep the usual message');
 
+  const fromDone = denied('python3 edit.py', doneWt);
+  assert.ok(fromDone.includes('t2') && fromDone.includes('new or reopened task'), 'closed own worktree');
+  allowed('cat a.txt', doneWt);
+
   fs.rmSync(path.join(root, '.worktrees'), { recursive: true });
   allowed('python3 edit.py');
   console.log('worktree shell escape: ok');
