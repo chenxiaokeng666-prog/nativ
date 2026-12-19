@@ -102,9 +102,67 @@ function isDestructiveColumnChange(change: ColumnChange, isCollection: boolean):
 }
 
 const indexSignature = (idx: IndexSchema) => `${idx.unique ? 'U' : 'N'}:${idx.columns.map(key).join(',')}`;
+const fkColumns = (fk: ForeignKeySchema) => fk.columns ?? [fk.column];
+const fkRefColumns = (fk: ForeignKeySchema) => fk.referencedColumns ?? [fk.referencedColumn];
+
 // FK names are engine-specific (SQLite synthesizes them), so match on structure instead.
-const fkSignature = (fk: ForeignKeySchema) =>
-  `${key(fk.column)}->${key(fk.referencedTable)}.${key(fk.referencedColumn)}:${(fk.onDelete ?? 'NO ACTION').toUpperCase()}`;
+const fkSignature = (fk: ForeignKeySchema) => {
+  if (fk.unsupported) return `unsupported:${key(fk.name)}`;
+  const local = fkColumns(fk).map(key).join(',');
+  const remote = fkRefColumns(fk).map(key).join(',');
+  return `${local}->${key(fk.referencedTable)}.${remote}:${(fk.onDelete ?? 'NO ACTION').toUpperCase()}`;
+};
+
+/** Live databases report a composite key as one row per column under one constraint name. */
+function groupForeignKeys(fks: ForeignKeySchema[]): ForeignKeySchema[] {
+  const groups = new Map<string, ForeignKeySchema[]>();
+  const result: ForeignKeySchema[] = [];
+  for (const fk of fks) {
+    const shared = !fk.unsupported && !fk.columns && fk.name ? groups.get(key(fk.name)) : undefined;
+    if (shared) {
+      shared.push(fk);
+      continue;
+    }
+    result.push(fk);
+    if (!fk.unsupported && !fk.columns && fk.name) groups.set(key(fk.name), [fk]);
+  }
+  return result.map((fk) => {
+    const rows = groups.get(key(fk.name));
+    if (!rows || rows.length < 2 || rows[0] !== fk) return fk;
+    return {
+      ...fk,
+      column: rows.map((r) => r.column).join(', '),
+      referencedColumn: rows.map((r) => r.referencedColumn).join(', '),
+      columns: rows.map((r) => r.column),
+      referencedColumns: rows.map((r) => r.referencedColumn),
+    };
+  });
+}
+
+/** Contract FK entry: single-column shape, composite shape, or flagged unsupported. */
+export function normalizeContractForeignKey(raw: unknown, tableName: string, index: number): ForeignKeySchema {
+  const fk = (raw ?? {}) as Record<string, unknown>;
+  const name = typeof fk.name === 'string' ? fk.name : `fk_${tableName}_${index}`;
+  const onDelete = typeof fk.onDelete === 'string' ? { onDelete: fk.onDelete } : {};
+  const isText = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+  if (isText(fk.column) && isText(fk.referencedTable) && isText(fk.referencedColumn)) {
+    return {
+      name, column: fk.column, referencedTable: fk.referencedTable,
+      referencedColumn: fk.referencedColumn, ...onDelete,
+    };
+  }
+  const match = typeof fk.references === 'string' ? /^\s*([^\s(]+)\s*\(([^)]+)\)\s*$/.exec(fk.references) : null;
+  const cols = Array.isArray(fk.columns) ? fk.columns : [];
+  const refs = match ? match[2].split(',').map((c) => c.trim()) : [];
+  const valid = match && cols.length > 0 && cols.every(isText) && refs.length === cols.length && refs.every(Boolean);
+  if (!valid) {
+    return { name: `${tableName}#${index}`, column: '', referencedTable: '', referencedColumn: '', unsupported: true };
+  }
+  return {
+    name, column: cols.join(', '), referencedTable: match[1], referencedColumn: refs.join(', '),
+    columns: cols as string[], referencedColumns: refs, ...onDelete,
+  };
+}
 
 export function diffTable(source: TableSchema, target: TableSchema): TableDiff {
   const sourceCols = indexBy(source.columns, (c) => key(c.name));
@@ -131,10 +189,12 @@ export function diffTable(source: TableSchema, target: TableSchema): TableDiff {
     return !s || indexSignature(s) !== indexSignature(i);
   });
 
-  const sourceFks = new Set((source.foreignKeys ?? []).map(fkSignature));
-  const targetFks = new Set((target.foreignKeys ?? []).map(fkSignature));
-  const addedForeignKeys = (source.foreignKeys ?? []).filter((fk) => !targetFks.has(fkSignature(fk)));
-  const droppedForeignKeys = (target.foreignKeys ?? []).filter((fk) => !sourceFks.has(fkSignature(fk)));
+  const sourceFkList = groupForeignKeys(source.foreignKeys ?? []);
+  const targetFkList = groupForeignKeys(target.foreignKeys ?? []);
+  const sourceFks = new Set(sourceFkList.map(fkSignature));
+  const targetFks = new Set(targetFkList.map(fkSignature));
+  const addedForeignKeys = sourceFkList.filter((fk) => !targetFks.has(fkSignature(fk)));
+  const droppedForeignKeys = targetFkList.filter((fk) => !sourceFks.has(fkSignature(fk)));
 
   const isCollection = source.entityType === 'collection' || target.entityType === 'collection';
   // Adding a NOT NULL column without a default fails on populated SQL tables; schemaless stores don't care.
@@ -265,7 +325,7 @@ function generateSql(d: SchemaDiff, dialect: 'postgresql' | 'mysql' | 'sqlite', 
   const q = (name: string) => (dialect === 'mysql' ? `\`${name.split('`').join('``')}\`` : `"${name.split('"').join('""')}"`);
   const colDef = (c: ColumnSchema) => `${q(c.name)} ${c.type}${c.nullable ? '' : ' NOT NULL'}${c.default != null ? ` DEFAULT ${c.default}` : ''}`;
   const fkDef = (f: ForeignKeySchema) =>
-    `CONSTRAINT ${q(f.name)} FOREIGN KEY (${q(f.column)}) REFERENCES ${q(f.referencedTable)} (${q(f.referencedColumn)})${f.onDelete ? ` ON DELETE ${f.onDelete}` : ''}`;
+    `CONSTRAINT ${q(f.name)} FOREIGN KEY (${fkColumns(f).map(q).join(', ')}) REFERENCES ${q(f.referencedTable)} (${fkRefColumns(f).map(q).join(', ')})${f.onDelete ? ` ON DELETE ${f.onDelete}` : ''}`;
   const idxDef = (t: string, i: IndexSchema) => `CREATE ${i.unique ? 'UNIQUE ' : ''}INDEX ${q(i.name)} ON ${q(t)} (${i.columns.map(q).join(', ')});`;
   const dropIdx = (t: string, i: IndexSchema) => (dialect === 'mysql' ? `DROP INDEX ${q(i.name)} ON ${q(t)};` : `DROP INDEX ${q(i.name)};`);
   const label = dialect === 'postgresql' ? 'PostgreSQL' : dialect === 'mysql' ? 'MySQL' : 'SQLite';
@@ -279,7 +339,7 @@ function generateSql(d: SchemaDiff, dialect: 'postgresql' | 'mysql' | 'sqlite', 
     const lines = t.columns.map((c) => `  ${colDef(c)}`);
     const pks = t.columns.filter((c) => c.primaryKey).map((c) => q(c.name));
     if (pks.length) lines.push(`  PRIMARY KEY (${pks.join(', ')})`);
-    for (const f of t.foreignKeys ?? []) lines.push(`  ${fkDef(f)}`);
+    for (const f of (t.foreignKeys ?? []).filter((k) => !k.unsupported)) lines.push(`  ${fkDef(f)}`);
     out.push(`-- [NEW TABLE] ${t.name}`, `CREATE TABLE ${q(t.name)} (\n${lines.join(',\n')}\n);`);
     for (const i of t.indexes ?? []) out.push(idxDef(t.name, i));
     out.push('');
@@ -313,6 +373,10 @@ function generateSql(d: SchemaDiff, dialect: 'postgresql' | 'mysql' | 'sqlite', 
     for (const c of t.droppedColumns) out.push('-- ⚠ DESTRUCTIVE: drops column data', `${T}DROP COLUMN ${q(c.name)};`);
     for (const i of t.addedIndexes) out.push(idxDef(t.name, i));
     for (const f of t.addedForeignKeys) {
+      if (f.unsupported) {
+        out.push(`-- unsupported foreign key entry in the contract for ${t.name}; fix it in db_schema.json`);
+        continue;
+      }
       out.push(dialect === 'sqlite' ? `-- SQLite cannot add constraints in place; rebuild ${t.name} to add FK ${f.column} → ${f.referencedTable}` : `${T}ADD ${fkDef(f)};`);
     }
     out.push('');
@@ -476,6 +540,6 @@ export function loadContractTables(cwd: string = process.cwd()): TableSchema[] {
         ...(c.isSubcollection ? { isSubcollection: true } : {}),
       })),
       indexes: t.indexes ?? [],
-      foreignKeys: t.foreignKeys ?? [],
+      foreignKeys: (t.foreignKeys ?? []).map((fk, i) => normalizeContractForeignKey(fk, t.name, i)),
     }));
 }

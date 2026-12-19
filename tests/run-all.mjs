@@ -119,7 +119,7 @@ const TSX_SUITES = [
   'routing-shadow', 'settings-set', 'task-next-root', 'task-size',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
   'migrate-append-only', 'migrate-remove-atomic', 'migrate-trash-posix','migrate-exclude', 'doctor-external',
-  'external-no-intree',
+  'external-no-intree', 'db-diff-fk',
   'plan-store', 'plan-store-complete', 'escalation-store', 'settings-write', 'parts', 'part-gate',
   'part-gate-all', 'parts-command', 'pm-scaffold', 'pm-score', 'canaries',
   'parts-templates', 'init-lite', 'caller', 'parallel-picks', 'models-suggest', 'check-quick',
