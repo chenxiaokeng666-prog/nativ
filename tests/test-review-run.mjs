@@ -187,14 +187,17 @@ try {
   fs.mkdirSync(lock, { recursive: true });
   let clock = Date.now();
   const stuck = [];
+  let busy;
   const never = await runReviews(d.root, {
     deps: {
-      complete: free.complete, log: (m) => stuck.push(m), now: () => clock,
+      complete: free.complete, log: (m) => stuck.push(m), now: () => clock, onBusy: (w) => { busy = w; },
       sleep: async (ms) => { clock += ms * 100; },
     },
   });
   assert.deepEqual(never, []);
   assert.match(stuck.at(-1), /still running/);
+  // The give-up names the records that still wait, so the command can say so.
+  assert.ok(busy.some((w) => w.kind === 'lesson' && w.ref === 'learn-03'));
   console.log('test-review-run: ok');
 } finally {
   for (const r of roots) fs.rmSync(r, { recursive: true, force: true });

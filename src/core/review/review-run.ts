@@ -45,6 +45,8 @@ export interface ReviewDeps {
   log?: (message: string) => void;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** Called when the wait gave up with the lock still held, with the records that still wait. */
+  onBusy?: (waiting: { kind: ReviewKind; ref: string }[]) => void;
 }
 
 export interface ReviewOptions {
@@ -256,7 +258,8 @@ async function waitForLock(root: string, deps: Required<ReviewDeps>): Promise<vo
 /** Reviews waiting proposals; the caller chooses which records, never a verdict or a decider. */
 export async function runReviews(root: string, opts: ReviewOptions = {}): Promise<ReviewOutcome[]> {
   const deps: Required<ReviewDeps> = {
-    complete: completeWithChain, log: () => {}, sleep: realSleep, now: Date.now, ...opts.deps,
+    complete: completeWithChain, log: () => {}, sleep: realSleep, now: Date.now, onBusy: () => {},
+    ...opts.deps,
   };
   const plan = planStore.readPlan(root);
   if (!plan) {
@@ -273,6 +276,7 @@ export async function runReviews(root: string, opts: ReviewOptions = {}): Promis
   await waitForLock(root, deps);
   if (!takeLock(root)) {
     deps.log('A review is still running. Nothing was reviewed.');
+    deps.onBusy(pick(root, opts).map((r) => ({ kind: r.kind, ref: refOf(r) })));
     return [];
   }
   const records = pick(root, opts);

@@ -31,14 +31,29 @@ export function outcomeLine(o: ReviewOutcome): string {
   return `  ${o.result.padEnd(9)} ${o.kind} ${o.ref}${why}`;
 }
 
+/** The wait gave up: say the run was skipped, and which records still wait. */
+function printBusy(waiting: { kind: string; ref: string }[]): void {
+  console.log(pc.yellow('  Skipped: another review is still running.'));
+  if (!waiting.length) {
+    console.log(pc.dim('  Nothing to review.'));
+    return;
+  }
+  console.log('  Still waiting for review:');
+  for (const w of waiting) console.log(`    ${w.kind} ${w.ref}`);
+}
+
 export interface ReviewCliOptions { kind?: string; max?: string; dryRun?: boolean; json?: boolean }
 
 /** Runs agent reviews of pending proposals; the verdict comes only from the reviewer. */
 export async function runReview(ids: string[], dir?: string, options: ReviewCliOptions = {}) {
   const log = (m: string) => console.error(pc.dim(`  ${m}`));
+  let busy: { kind: string; ref: string }[] | undefined;
+  const run: Parameters<typeof reviewProposals<ReviewOutcome>>[1] = (r, o) => runReviews(r, {
+    ...o, deps: { ...o.deps, onBusy: (waiting) => { busy = waiting; } },
+  });
   const res = await reviewProposals({
     root: root(dir), ids, kind: options.kind, max: options.max, dryRun: options.dryRun, log,
-  }, runReviews);
+  }, run);
   if (!res.ok) {
     fail(res.reason);
     return;
@@ -46,6 +61,10 @@ export async function runReview(ids: string[], dir?: string, options: ReviewCliO
   const outcomes = res.outcomes;
   if (options.json) {
     console.log(JSON.stringify(outcomes, null, 2));
+    return;
+  }
+  if (busy) {
+    printBusy(busy);
     return;
   }
   if (!outcomes.length) console.log(pc.dim('  Nothing to review.'));
