@@ -21,6 +21,7 @@
     "build": "tsc",
     "sync-plugin": "node scripts/sync-plugin.mjs",
     "bundle-plugin": "node scripts/bundle-plugin.mjs",
+    "release-check": "node scripts/release-check.mjs",
     "watch": "tsc -w",
     "prepare": "npm run build",
     "prepublishOnly": "npm run build && node scripts/sync-plugin.mjs --check && npm run bundle-plugin && node scripts/check-plugin-paths.mjs --bundled",
