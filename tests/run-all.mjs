@@ -104,7 +104,7 @@ const NODE_SUITES = [
   'suite-registry', 'task-next-by-id', 'task-next-empty',
   'task-show-brief', 'test-integrity-merge', 'timing-events', 'user-deny-mirror',
   'verify-event-codes', 'worker-brief', 'suite-registry', 'suite-timing', 'run-all-state-guard',
-  'starter-plan', 'init-stray-settings', 'codex-mcp', 'codex-mcp-setup', 'init-template-values',
+  'init-stray-settings', 'codex-mcp', 'codex-mcp-setup', 'init-template-values',
   'update-template-values', 'held-proposals-list',
   'asset-dir-single-builder', 'finding-answer', 'gate-main-checkout', 'override-lifted',
   'project-checks', 'triage-pending-stage', 'verify-skips-dropped', 'worker-brief-worktree',
@@ -115,11 +115,11 @@ const NODE_SUITES = [
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [
-  'scorecard-agreement', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
+  'scorecard-agreement', 'starter-plan', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
   'routing-shadow', 'settings-set', 'task-next-root', 'task-size',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
   'migrate-append-only', 'migrate-remove-atomic', 'migrate-trash-posix','migrate-exclude', 'doctor-external',
-  'external-no-intree',
+  'external-no-intree', 'db-diff-fk',
   'plan-store', 'plan-store-complete', 'escalation-store', 'settings-write', 'parts', 'part-gate',
   'part-gate-all', 'parts-command', 'pm-scaffold', 'pm-score', 'canaries',
   'parts-templates', 'init-lite', 'caller', 'parallel-picks', 'models-suggest', 'check-quick',

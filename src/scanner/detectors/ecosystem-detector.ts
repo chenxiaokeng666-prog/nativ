@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+export const NO_ECOSYSTEM_CHECK = 'git diff --check';
+
 export interface EcosystemProfile {
   projectName?: string;
   projectGoal?: string;
@@ -305,6 +307,9 @@ export function detectEcosystems(
       verificationCommand = 'flutter test';
     }
   }
+
+  // No ecosystem means no npm test to run; this check passes in any git repository.
+  if (ecosystemManifests.length === 0) verificationCommand = NO_ECOSYSTEM_CHECK;
 
   return {
     projectName,

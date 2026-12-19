@@ -9,7 +9,8 @@ import { resolveAgentId } from '../modules/plan/index.js';
 import {
   CircuitBreaker, TestIntegrityGuard, runTaskVerification, evaluateSkip, digestFailure,
   resolveVerifyTimeout, formatDuration, isTimeout, extractCodes, runsFullSuite,
-  submitJob, startDetached, finishVerification, readJob, effectiveStatus, jobLogPath, treeFingerprint, pidAlive,
+  submitJob, startDetached, markIntentToAdd, finishVerification, readJob, effectiveStatus, jobLogPath,
+  treeFingerprint, pidAlive,
 } from '../modules/gate/index.js';
 import type { VerificationResult } from '../modules/gate/index.js';
 import { recordGateResult } from '../modules/governance/index.js';
@@ -167,6 +168,7 @@ export async function runGate(
   const profile = resolveActiveProfileSettings(resolveMainRoot(path.resolve(input.root)));
   const limit = resolveVerifyTimeout(targetDir, task, input.timeout);
   emitAttempt(targetDir, taskId, 'start');
+  await markIntentToAdd(workDir, task.targetFiles ?? []);
   const ran = await runCheck(input, task, workDir, targetDir, limit);
   if ('stop' in ran) return ran;
   const vResult = ran.vResult;

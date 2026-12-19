@@ -6,6 +6,10 @@ import path from 'node:path';
 import { proposeLearning, decideLearning, loadLearnings } from '../dist/core/learnings.js';
 import { proposePlanChange, decidePlanChange } from '../dist/core/plan-changes.js';
 import { deciderLabel, proposerFromEnv } from '../dist/core/decider.js';
+import { editPlanDirect } from '../dist/core/plan-edit.js';
+import { resolveEscalation, settleEscalation } from '../dist/core/architect-edits.js';
+import { listDigest } from '../dist/core/review-digest.js';
+import { writeSettings } from '../dist/core/settings/load.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-decider-'));
 fs.mkdirSync(path.join(root, '.ai'));
@@ -53,6 +57,27 @@ try {
   const old = decidePlanChange(root, pc2.id, 'rejected', { by: 'Bob', via: 'studio' });
   assert.equal(old.decidedBy, 'Bob');
   assert.equal(old.decidedVia, 'studio');
+  // CLI plan edits and escalation resolves record the role's configured model.
+  delete process.env.NATIV_RUN_ID;
+  delete process.env.NATIV_AGENT_ID;
+  const lastDecider = (kind) => listDigest(root, {}).value.entries.find((e) => e.kind === kind).decider;
+  const esc = (id, stage) => ({ id, taskId: 't1', type: 'schema_flaw', summary: 's', status: 'pending_review', stage });
+  fs.writeFileSync(path.join(root, '.ai', 'escalation.json'), JSON.stringify({ version: '1', projectName: 'd',
+    escalations: [esc('esc-1', 'architect'), esc('esc-2', 'pm'), esc('esc-3', 'architect'), esc('esc-4', 'pm')] }));
+  editPlanDirect(root, { taskId: 't1', notes: 'a', reason: 'r' });
+  resolveEscalation(root, { escalationId: 'esc-1', notes: 'n' });
+  assert.equal(lastDecider('plan_change').model, 'unknown');
+  assert.equal(lastDecider('escalation').model, 'unknown');
+  settleEscalation(root, { escalationId: 'esc-2', notes: 'n' });
+  assert.equal(lastDecider('escalation').model, 'unknown');
+
+  writeSettings(root, { roles: { architect: { model: 'arch-model' }, pm: { model: 'pm-model' } } });
+  editPlanDirect(root, { taskId: 't1', notes: 'b', reason: 'r' });
+  assert.equal(lastDecider('plan_change').model, 'arch-model');
+  resolveEscalation(root, { escalationId: 'esc-3', notes: 'n' });
+  assert.equal(lastDecider('escalation').model, 'arch-model');
+  settleEscalation(root, { escalationId: 'esc-4', notes: 'n' });
+  assert.equal(lastDecider('escalation').model, 'pm-model');
   console.log('test-decider-records: ok');
 } finally {
   fs.rmSync(root, { recursive: true, force: true });

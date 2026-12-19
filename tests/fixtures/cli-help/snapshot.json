@@ -4171,7 +4171,7 @@
     "options": [
       {
         "flags": "--goal <text>",
-        "description": "The goal this decision serves",
+        "description": "Goal id from the plan agreement, e.g. G1",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -4184,7 +4184,7 @@
       },
       {
         "flags": "--serves <text>",
-        "description": "What it serves",
+        "description": "Task the decision serves, in an agreed milestone, e.g. task-12",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -4197,7 +4197,7 @@
       },
       {
         "flags": "--source <text>",
-        "description": "Where the proposal came from",
+        "description": "Where the proposal came from: plan:<path>, contract:<name>, lesson:<id>, answer:<id> or finding:<id>, e.g. finding:f-3",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -4235,7 +4235,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ decide [options] <kind> <id> <decision> [targetDir]\n\nPM only: approve or reject a lesson, plan-change, style or escalation proposal\n\nOptions:\n  --goal <text>    The goal this decision serves\n  --serves <text>  What it serves\n  --source <text>  Where the proposal came from\n  --risk <text>    The risk of this decision\n  --reason <text>  Why (at most 300 characters)\n  -h, --help       display help for command\n"
+    "help": "Usage: nativ decide [options] <kind> <id> <decision> [targetDir]\n\nPM only: approve or reject a lesson, plan-change, style or escalation proposal\n\nOptions:\n  --goal <text>    Goal id from the plan agreement, e.g. G1\n  --serves <text>  Task the decision serves, in an agreed milestone, e.g.\n                   task-12\n  --source <text>  Where the proposal came from: plan:<path>, contract:<name>,\n                   lesson:<id>, answer:<id> or finding:<id>, e.g. finding:f-3\n  --risk <text>    The risk of this decision\n  --reason <text>  Why (at most 300 characters)\n  -h, --help       display help for command\n"
   },
   {
     "name": "nativ stop",

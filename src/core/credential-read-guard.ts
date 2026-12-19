@@ -274,6 +274,7 @@ function readsKey(simple: string): boolean {
 
 // An agent shell may not point nativ at another state folder.
 const HOME_ASSIGN = /NATIV_HOME\b["']?\s*[=,]/i;
+const HOME_PARAM_ASSIGN = /\$\{\s*NATIV_HOME\s*:?=/i;
 const SETTERS = 'export|setx?|set-item|new-item|setenvironmentvariable|env|declare|typeset';
 const HOME_SETTER = new RegExp(`\\b(${SETTERS})\\b[^;|&]*NATIV_HOME\\b`, 'i');
 const HOME_DRIVE = /\benv:\\?NATIV_HOME\b[^;|&]*=/i;
@@ -281,7 +282,8 @@ const HOME_DRIVE = /\benv:\\?NATIV_HOME\b[^;|&]*=/i;
 function setsStateHome(command: string): boolean {
   const flat = command.replace(/\s+/g, ' ');
   const bare = flat.replace(/[`'"^]/g, '');
-  return [flat, bare].some((t) => HOME_ASSIGN.test(t) || HOME_SETTER.test(t) || HOME_DRIVE.test(t));
+  const tests = [HOME_ASSIGN, HOME_PARAM_ASSIGN, HOME_SETTER, HOME_DRIVE];
+  return [flat, bare].some((t) => tests.some((re) => re.test(t)));
 }
 
 // Local settings and key files are never read or copied by an agent shell.

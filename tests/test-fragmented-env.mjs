@@ -54,13 +54,35 @@ function postConnect(baseUrl, body) {
   return requestJson(`${baseUrl}/api/connect`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
 }
 
-/** A loopback port with nothing listening, so connections are refused quickly. */
-async function closedPort() {
+/** True when a connect to the loopback port is refused at once. */
+function isRefused(port) {
+  return new Promise((resolve) => {
+    const sock = net.connect({ host: '127.0.0.1', port });
+    sock.setTimeout(1000, () => { sock.destroy(); resolve(false); });
+    sock.on('connect', () => { sock.destroy(); resolve(false); });
+    sock.on('error', (err) => resolve(err.code === 'ECONNREFUSED'));
+  });
+}
+
+/** A free loopback port from the OS, released again. */
+async function freedPort() {
   const srv = net.createServer();
   await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
   const { port } = srv.address();
   await new Promise((resolve) => srv.close(resolve));
   return port;
+}
+
+/**
+ * A loopback port with nothing listening. A freed port can be taken again by a parallel suite
+ * (a hang, ETIMEDOUT), so each candidate is probed and only one that refuses is used.
+ */
+async function closedPort() {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const port = await freedPort();
+    if (await isRefused(port)) return port;
+  }
+  throw new Error('No freed loopback port refused a connection.');
 }
 
 // ─── 1. Pure synthesis (no filesystem) ──────────────────────────────────────

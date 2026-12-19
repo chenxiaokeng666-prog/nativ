@@ -70,9 +70,9 @@ export async function disposeTree(
   }
 }
 
-async function copyUntracked(root: string, dir: string): Promise<void> {
+async function copyUntracked(root: string, dir: string, ita: string[]): Promise<void> {
   const r = await git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
-  for (const rel of r.out.split('\0').filter(Boolean)) {
+  for (const rel of [...splitPaths(r.out), ...ita]) {
     const from = path.join(root, rel);
     const to = path.join(dir, rel);
     try {
@@ -85,6 +85,33 @@ async function copyUntracked(root: string, dir: string): Promise<void> {
   }
 }
 
+function splitPaths(out: string): string[] {
+  return out.split('\0').filter(Boolean);
+}
+
+/** Marks the task's new, untracked target files as intent-to-add so git ls-files lists them. */
+export async function markIntentToAdd(dir: string, targets: string[]): Promise<void> {
+  if (targets.length === 0) return;
+  const args = ['ls-files', '--others', '--exclude-standard', '-z', '--', ...targets];
+  const fresh = splitPaths((await git(dir, args)).out);
+  if (fresh.length === 0) return;
+  await git(dir, ['add', '-N', '--', ...fresh]);
+}
+
+// Intent-to-add files in the index.
+async function intentToAddPaths(root: string): Promise<string[]> {
+  const r = await git(root, ['diff', '--name-only', '--diff-filter=A', '-z']);
+  return splitPaths(r.out);
+}
+
+// git stash create refuses intent-to-add entries, so they are lifted for it and put back.
+async function stashCommit(root: string, head: string, ita: string[]): Promise<string> {
+  if (ita.length > 0) await git(root, ['reset', '-q', '--', ...ita]);
+  const stash = await git(root, ['stash', 'create']);
+  if (ita.length > 0) await git(root, ['add', '-N', '--', ...ita]);
+  return stash.code === 0 && stash.out.trim() ? stash.out.trim() : head;
+}
+
 export async function createCleanTree(
   root: string,
   opts: { links?: string[] } = {},
@@ -93,8 +120,8 @@ export async function createCleanTree(
   if (inRepo.code !== 0) return { ok: false, reason: 'clean isolation needs a git repository' };
   const head = await git(root, ['rev-parse', '--verify', 'HEAD']);
   if (head.code !== 0) return { ok: false, reason: 'clean isolation needs at least one commit' };
-  const stash = await git(root, ['stash', 'create']);
-  const commit = stash.code === 0 && stash.out.trim() ? stash.out.trim() : head.out.trim();
+  const ita = await intentToAddPaths(root);
+  const commit = await stashCommit(root, head.out.trim(), ita);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), CLEAN_TREE_PREFIX));
   fs.rmdirSync(dir);
   const args = ['-c', 'core.autocrlf=false', 'worktree', 'add', '--detach', dir, commit];
@@ -103,7 +130,8 @@ export async function createCleanTree(
     await removeDir(dir);
     return { ok: false, reason: 'could not create the clean tree' };
   }
-  await copyUntracked(root, dir);
+  await copyUntracked(root, dir, ita);
+  if (ita.length > 0) await git(dir, ['add', '-N', '--', ...ita]);
   const linked = (opts.links ?? []).filter((n) => linkWorktreeDir(dir, root, n));
   return { ok: true, dir, dispose: () => disposeTree(root, dir, linked) };
 }
