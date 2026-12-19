@@ -159,6 +159,8 @@ export async function runGate(
 ): Promise<Gate> {
   const taskId = task.id;
   if (input.skipVerify) {
+    const bypassed = { commit: headCommit(workDir), fingerprint: treeFingerprint(workDir, task.targetFiles) };
+    recordVerifiedJob(targetDir, task, bypassed);
     const vResult: VerificationResult = {
       command: task.verificationCommand || 'none', durationMs: 0, exitCode: 0,
       stdout: '', stderr: '', skipped: true, success: true,
@@ -191,16 +193,17 @@ export async function runGate(
     return { stop: { ok: false, code: 'timeout', taskId, reason, took, source: limit.source, blocked } };
   }
   if (!vResult.success) return { stop: await verifyFailed(task, vResult, targetDir, attempt?.exhausted) };
-  if (!vResult.skipped) recordVerifiedJob(targetDir, task, checked);
   if (vResult.skipped) {
     const skip = evaluateSkip(task, profile.skippedCheck);
     if (skip.action === 'block') {
       const reason = `Task [${taskId}] cannot complete: ${skip.message}`;
       return { stop: { ok: false, code: 'skip_blocked', reason, status: task.status } };
     }
+    recordVerifiedJob(targetDir, task, checked);
     const warn = skip.action === 'warn' ? skip.message : undefined;
     return { vResult, note: { kind: 'skipped', warn, taskId } };
   }
+  recordVerifiedJob(targetDir, task, checked);
   const elapsed = (vResult.durationMs / 1000).toFixed(2);
   const note: VerificationNote = {
     kind: 'passed', elapsed, isolation: vResult.isolation ?? 'none',

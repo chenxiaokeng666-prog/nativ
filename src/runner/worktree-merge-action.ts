@@ -27,13 +27,18 @@ export interface WorktreeMergeResult {
   contractDrift?: DriftIssue[];
 }
 
-/** A reason when the worktree changed after the task's passing check; null when it did not. */
+/** A reason when the worktree changed after the task's passing check or has no record of one. */
 function changedAfterCheck(rootDir: string, task: MasterPlanTask): string | null {
   const jobsDir = statePath(resolveState(rootDir), 'jobsDir');
   const passed = listJobs(jobsDir).filter((j) => j.taskId === task.id && j.status === 'passed');
   const verified = passed.at(-1);
   const dir = worktreeDirFor(resolveState(rootDir), task.id);
-  if (!verified || !fs.existsSync(dir)) return null;
+  if (!fs.existsSync(dir)) return null;
+  if (!verified) {
+    return `[GATEKEEPER REJECTED] nativ has no record of what the check of '${task.id}' verified, `
+      + 'for example a task completed before 3.8.3. Review the worktree\'s diff, then merge with '
+      + '--force or add a follow-up task. (Use --force to override)';
+  }
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
   const fingerprint = treeFingerprint(dir, task.targetFiles);
   if (commit === verified.commit && fingerprint === verified.fingerprint) return null;
