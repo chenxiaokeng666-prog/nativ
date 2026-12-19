@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execSync, execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
 console.log('--- Starting Worktree Lifecycle & MCP Hardening Verification ---');
@@ -86,6 +86,28 @@ function createGitFixture() {
             dependencies: [],
             targetFiles: [],
             status: 'in_progress',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-wt-5',
+            title: 'Checked Feature 5',
+            description: 'Passed its check, then the worktree may change',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-wt-6',
+            title: 'Checked Feature 6',
+            description: 'Passed its check, then the worktree may change',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
             verificationCommand: '',
             notes: '',
           },
@@ -276,6 +298,32 @@ try {
   assert.equal(fs.readFileSync(path.join(dir, 'uncommitted.txt'), 'utf8').replace(/\r\n/g, '\n'), 'kept\n', 'uncommitted work must reach the base branch');
   assert.ok(!fs.existsSync(wt3Dir), 'worktree is removed only after the merge succeeded');
   console.log('✔ Uncommitted agent work was committed, merged and kept.');
+
+  // Test 4d: A change after the task's passing check is refused; an unchanged worktree merges
+  console.log('4d. Testing merge refuses a worktree changed after the check passed...');
+  const jobs = await import(pathToFileURL(path.join(repoRoot, 'src', 'modules', 'gate', 'index.ts')).href);
+  const state = await import(pathToFileURL(path.join(repoRoot, 'src', 'modules', 'state', 'index.ts')).href);
+  const jobsDir = state.statePath(state.resolveState(dir), 'jobsDir');
+  for (const id of ['task-wt-5', 'task-wt-6']) {
+    await cli(['worktree', 'create', id, dir, '--json']);
+    const wtDir = path.join(dir, '.worktrees', `task-${id}`);
+    fs.writeFileSync(path.join(wtDir, 'checked.txt'), `${id}\n`, 'utf8');
+    const commit = execSync('git rev-parse HEAD', { cwd: wtDir, encoding: 'utf8' }).trim();
+    const fingerprint = jobs.treeFingerprint(wtDir, ['checked.txt']);
+    const job = jobs.createJob(jobsDir, { root: wtDir, taskId: id, command: 'check', timeoutMs: 0, commit, fingerprint });
+    jobs.updateJob(jobsDir, job.id, { status: 'passed', exitCode: 0, finishedAt: Date.now() });
+  }
+  const wt5Dir = path.join(dir, '.worktrees', 'task-task-wt-5');
+  fs.writeFileSync(path.join(wt5Dir, 'checked.txt'), 'edited after the check\n', 'utf8');
+  const mergeChanged = await cli(['worktree', 'merge', 'task-wt-5', dir, '--json']);
+  assert.notEqual(mergeChanged.code, 0, 'a change after the check must be refused');
+  const changedData = JSON.parse(mergeChanged.stdout);
+  assert.ok(changedData.error.includes('changed after the task'), 'reason says it changed after the check');
+  assert.ok(changedData.error.includes('follow-up task'), 'reason asks for a reopened or follow-up task');
+  assert.ok(fs.existsSync(wt5Dir), 'a refused merge keeps the worktree');
+  const mergeSame = await cli(['worktree', 'merge', 'task-wt-6', dir, '--json']);
+  assert.equal(mergeSame.code, 0, `unchanged merge failed: ${mergeSame.stdout}${mergeSame.stderr}`);
+  console.log('✔ Change after the check refused; unchanged worktree merged.');
 
   // Test 4c: A worktree folder deleted by hand can be recreated, keeping the branch's commits
   console.log('4c. Testing recovery after a worktree folder is deleted manually...');

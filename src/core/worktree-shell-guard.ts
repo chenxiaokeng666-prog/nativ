@@ -93,8 +93,11 @@ function ownWorktrees(mainRoot: string, cwd: string): { dirs: string[]; taskIds:
   if (process.env.NATIV_TASK_ID && process.env.NATIV_WORKTREE) {
     return { dirs: [process.env.NATIV_WORKTREE], taskIds: [process.env.NATIV_TASK_ID] };
   }
-  const here = worktreeTaskFromPath(cwd, mainRoot);
-  const ids = here ? [here] : loadOpenTasks(mainRoot).map((t) => t.id).filter((id) => holdsWorktree(mainRoot, id));
+  const found = worktreeTaskFromPath(cwd, mainRoot);
+  // A worktree whose task is not in progress takes no edits, so it is not the agent's own.
+  const here = found && taskStatus(mainRoot, found) === 'in_progress' ? found : null;
+  const held = loadOpenTasks(mainRoot).map((t) => t.id).filter((id) => holdsWorktree(mainRoot, id));
+  const ids = here ? [here] : held;
   return { dirs: ids.map((id) => worktreeDirFor(loc, id)), taskIds: ids };
 }
 
@@ -134,7 +137,7 @@ export function checkWorktreeShell(
   if (!isTaskWriter) return null;
   const mainRoot = resolveMainRoot(cwd);
   const { dirs, taskIds } = ownWorktrees(mainRoot, cwd);
-  if (!dirs.length) return null;
+  if (!dirs.length && !closedWorktreeReason(mainRoot, path.resolve(cwd))) return null;
 
   // Best-effort nudge only: it does not parse python3 -c or bash -c; the gate's main-checkout
   // check (task-68) is the backstop.

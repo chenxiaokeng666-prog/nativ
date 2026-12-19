@@ -10,7 +10,7 @@ import {
   CircuitBreaker, TestIntegrityGuard, runTaskVerification, evaluateSkip, digestFailure,
   resolveVerifyTimeout, formatDuration, isTimeout, extractCodes, runsFullSuite,
   submitJob, startDetached, markIntentToAdd, finishVerification, readJob, effectiveStatus, jobLogPath,
-  treeFingerprint, pidAlive,
+  treeFingerprint, pidAlive, createJob, updateJob,
 } from '../modules/gate/index.js';
 import type { VerificationResult } from '../modules/gate/index.js';
 import { recordGateResult } from '../modules/governance/index.js';
@@ -169,6 +169,7 @@ export async function runGate(
   const limit = resolveVerifyTimeout(targetDir, task, input.timeout);
   emitAttempt(targetDir, taskId, 'start');
   await markIntentToAdd(workDir, task.targetFiles ?? []);
+  const checked = { commit: headCommit(workDir), fingerprint: treeFingerprint(workDir, task.targetFiles) };
   const ran = await runCheck(input, task, workDir, targetDir, limit);
   if ('stop' in ran) return ran;
   const vResult = ran.vResult;
@@ -190,6 +191,7 @@ export async function runGate(
     return { stop: { ok: false, code: 'timeout', taskId, reason, took, source: limit.source, blocked } };
   }
   if (!vResult.success) return { stop: await verifyFailed(task, vResult, targetDir, attempt?.exhausted) };
+  if (!vResult.skipped) recordVerifiedJob(targetDir, task, checked);
   if (vResult.skipped) {
     const skip = evaluateSkip(task, profile.skippedCheck);
     if (skip.action === 'block') {
@@ -219,6 +221,19 @@ function startWorker(job: JobRecord, jobsDir: string): void {
 
 function headCommit(dir: string): string {
   return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+}
+
+// Records what a passing check ran against as a finished job, for the merge gate. The changed
+// command text keeps a later check from reusing it as a result.
+function recordVerifiedJob(
+  targetDir: string, task: MasterPlanTask, state: { commit: string; fingerprint: string },
+): void {
+  const jobsDir = statePath(resolveState(targetDir), 'jobsDir');
+  const job = createJob(jobsDir, {
+    root: targetDir, taskId: task.id, command: `verified: ${task.verificationCommand}`,
+    timeoutMs: 0, ...state,
+  });
+  updateJob(jobsDir, job.id, { status: 'passed', exitCode: 0, finishedAt: Date.now() });
 }
 
 function jobResult(command: string, jobsDir: string, id: string): VerificationResult {
