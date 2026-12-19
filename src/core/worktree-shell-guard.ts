@@ -6,8 +6,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveMainRoot, resolveState, worktreeDirFor } from '../modules/state/index.js';
-import { loadOpenTasks, worktreeTaskFromPath, type WriteCheckResult } from './enforcement.js';
+import { resolveMainRoot, resolveState, statePath, worktreeDirFor } from '../modules/state/index.js';
+import { loadOpenTasks, parseJsonLoose, worktreeTaskFromPath, type WriteCheckResult } from './enforcement.js';
 
 const READ_ONLY_PROGRAMS = new Set(['cat', 'ls', 'head', 'tail', 'grep', 'rg', 'wc']);
 const READ_ONLY_GIT = new Set(['status', 'diff', 'log', 'show']);
@@ -98,6 +98,33 @@ function ownWorktrees(mainRoot: string, cwd: string): { dirs: string[]; taskIds:
   return { dirs: ids.map((id) => worktreeDirFor(loc, id)), taskIds: ids };
 }
 
+/** The plan status of a task, or null when the plan or the task cannot be read. */
+function taskStatus(mainRoot: string, taskId: string): string | null {
+  let text: string;
+  try {
+    text = fs.readFileSync(statePath(resolveState(mainRoot), 'plan'), 'utf8');
+  } catch {
+    return null;
+  }
+  const plan = parseJsonLoose<{ milestones?: Array<{ tasks?: Array<{ id?: unknown; status?: unknown }> }> }>(text);
+  for (const milestone of plan.milestones ?? []) {
+    const task = (milestone.tasks ?? []).find((t) => t.id === taskId);
+    if (task && typeof task.status === 'string') return task.status;
+  }
+  return null;
+}
+
+/** Explains a folder that is the worktree of a task no longer in progress; null for other folders. */
+function closedWorktreeReason(mainRoot: string, dir: string | null): string | null {
+  if (!dir) return null;
+  const taskId = worktreeTaskFromPath(dir, mainRoot);
+  if (!taskId) return null;
+  const status = taskStatus(mainRoot, taskId);
+  if (!status || status === 'in_progress') return null;
+  return `nativ role enforcement: this command would run in the worktree of ${taskId}, which is ` +
+    `${status}. That worktree takes no more edits; a follow-up needs a new or reopened task.`;
+}
+
 /** Denies, in every mode, a task agent's shell command that works outside its worktree. */
 export function checkWorktreeShell(
   command: string,
@@ -149,9 +176,10 @@ export function checkWorktreeShell(
   }
   if (!escaped) return null;
 
+  const closed = closedWorktreeReason(mainRoot, escapedDir);
   const cds = dirs.map((dir) => `cd ${dir}`).join(' or ');
   const where = escapedDir ?? 'an unknown folder';
-  const reason = `nativ role enforcement: this command would run in ${where}, outside the ` +
+  const reason = closed ?? `nativ role enforcement: this command would run in ${where}, outside the ` +
     `worktree of ${taskIds.join(', ')}. Start it with ${cds}.`;
   return { decision: 'deny', mode: 'block', rule: 'worktree_escape', reason, root: mainRoot, relPath: null, taskIds };
 }

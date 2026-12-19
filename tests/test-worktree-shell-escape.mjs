@@ -98,6 +98,17 @@ try {
   allowed('python3 edit.py', root, null);
   allowed('python3 edit.py', root, 'architect');
 
+  const doneTasks = [...tasks, { id: 't2', status: 'completed', targetFiles: [] }];
+  fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), JSON.stringify({ milestones: [{ tasks: doneTasks }] }));
+  const doneWt = path.join(root, '.worktrees', 'task-t2');
+  fs.mkdirSync(doneWt, { recursive: true });
+  const closedReason = denied(`cd ${doneWt} && python3 edit.py`);
+  assert.ok(closedReason.includes('t2') && closedReason.includes('completed'), 'names task and status');
+  assert.ok(closedReason.includes('new or reopened task'), 'says a follow-up needs a new task');
+  assert.ok(!closedReason.includes(wt), 'never names another task worktree');
+  assert.ok(!closedReason.includes('t1'), 'never names another task');
+  assert.ok(denied('python3 edit.py').includes(`cd ${wt}`), 'other folders keep the usual message');
+
   fs.rmSync(path.join(root, '.worktrees'), { recursive: true });
   allowed('python3 edit.py');
   console.log('worktree shell escape: ok');
