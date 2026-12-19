@@ -17,6 +17,8 @@ const template = read('templates', 'AGENTS.md');
 const body = template.replace(/^# .*\n+/, '').trimEnd();
 assert.ok(renderDirective().trim().startsWith(body));
 assert.ok(renderDirective().includes('## Roles'));
+assert.ok(renderDirective().includes('nativ <group> help <verb>'));
+assert.ok(renderDirective().includes('nativ plan help agree'));
 assert.ok(!read('src', 'core', 'setup', 'directive.ts').includes('## Roles'));
 
 // The source holds the role table, task loop and air-gap.

@@ -16,6 +16,8 @@ This project uses the **nativ** workflow. State lives in `.ai/`; change it only 
 
 `nativ hook check` flags or blocks writes outside `targetFiles`, to `.ai/`, and to secret files.
 
+Some commands are reserved for a person, such as `nativ plan agree`. An agent reads such a command's help with `nativ <group> help <verb>`, for example `nativ plan help agree`, because `--help` after the command is blocked in Claude Code.
+
 ## Orientation (load nothing else up front)
 
 1. Run `nativ task next --json` (MCP: `nativ_task_next`).

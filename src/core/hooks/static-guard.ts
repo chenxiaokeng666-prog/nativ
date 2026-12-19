@@ -31,6 +31,14 @@ const ASK_PATHS = [/(^|[\\/])\.git[\\/]config$/, /(^|[\\/])\.git[\\/]hooks[\\/]/
 const denyReason = (what: string): string =>
   `${what} is reserved for a person; an agent may not run it.`;
 
+// Where an agent can read a blocked verb's help; empty for option hits such as --remove-old.
+function helpPointer(hit: string): string {
+  if (hit.includes(' -')) return '';
+  const [group, ...rest] = hit.replace(/^nativ /, '').split(' ');
+  if (rest.length === 0) return '';
+  return ` To read its help, run nativ ${group} help ${rest.join(' ')}.`;
+}
+
 function words(segment: string): string[] {
   return segment
     .split(/\s+/)
@@ -241,7 +249,7 @@ function scanSegment(tokens: Tok[], pm: boolean, depth: number): string | null {
   const flat = live.flatMap((t) => (t.quoted && hasNativ ? words(t.text) : [t.text]));
   const args = nativArgs(hasNativ ? flat : []);
   const humanHit = args && humanOnlyHit(args);
-  if (humanHit) return denyReason(humanHit);
+  if (humanHit) return `${denyReason(humanHit)}${helpPointer(humanHit)}`;
   const pmHit = !pm && args && pmOnlyHit(args);
   if (pmHit) return `${pmHit} is reserved for the project manager; ask the PM to run it.`;
   if (gitNativConfig(texts)) return 'Changing nativ settings in git config is reserved for a person.';
