@@ -55,19 +55,34 @@ export function runFindingAnswer(
 function readArchivedTasks(root: string, milestoneId: string): MasterPlanTask[] {
   const file = path.join(statePath(resolveState(root), 'archiveDir'), `${milestoneId}.json`);
   const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-  return saved.tasks ?? [];
+  if (!Array.isArray(saved?.tasks)) throw new Error('it has no tasks list');
+  return saved.tasks;
 }
 
 // Completed tasks, live and archived, with the text that may name a finding.
-function completedTasks(root: string): MasterPlanTask[] {
-  const plan = planStore.readPlan(root);
-  if (!plan) return [];
+// A bad archive only costs its own milestone's fixed-by marks, so it becomes a warning.
+function completedTasks(root: string): { done: MasterPlanTask[]; warnings: string[] } {
   const done: MasterPlanTask[] = [];
+  const warnings: string[] = [];
+  const plan = planStore.readPlan(root);
+  if (!plan) return { done, warnings };
   for (const milestone of plan.milestones) {
-    const tasks = milestone.archived ? readArchivedTasks(root, milestone.id) : milestone.tasks;
+    let tasks = milestone.tasks;
+    if (milestone.archived) {
+      try {
+        tasks = readArchivedTasks(root, milestone.id);
+      } catch (err: any) {
+        const file = `${milestone.id}.json`;
+        warnings.push(
+          `Archive ${file} of milestone ${milestone.id} cannot be used (${err.message}); ` +
+            'its fix tasks were not checked.',
+        );
+        continue;
+      }
+    }
     done.push(...tasks.filter((t) => t.status === 'completed'));
   }
-  return done;
+  return { done, warnings };
 }
 
 function fixTaskOf(findingId: string, tasks: MasterPlanTask[]): string | undefined {
@@ -87,9 +102,11 @@ export function runFindingList(targetDirArg?: string, options: FindingListOption
   const root = rootOf(targetDirArg);
   let done: MasterPlanTask[] = [];
   try {
-    done = completedTasks(root);
+    const checked = completedTasks(root);
+    done = checked.done;
+    for (const warning of checked.warnings) console.error(pc.yellow(`⚠ ${warning}`));
   } catch (err: any) {
-    return fail(`The plan or an archive cannot be read: ${err.message}`);
+    return fail(`The plan cannot be read: ${err.message}`);
   }
   const stated = found.map((e) => {
     const answer = answers.get(e.data.id);

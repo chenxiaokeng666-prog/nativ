@@ -99,4 +99,24 @@ const none = capture(() => runFindingList(root));
 assert.equal(none.out.some((l) => /fixed-by|nativ finding answer/.test(l)), false);
 console.log('  ok no count line without a fixed finding');
 
+// A missing, malformed or list-less archive warns and spares other milestones.
+fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), JSON.stringify({
+  milestones: [
+    { id: 'm0', tasks: [], archived: { taskIds: ['task-0'], file: 'm0.json' } },
+    { id: 'm1', tasks: live },
+  ],
+}));
+for (const [label, content] of [['missing', null], ['not json', '{oops'], ['no tasks', '{}']]) {
+  if (content === null) fs.rmSync(archiveFile, { force: true });
+  else fs.writeFileSync(archiveFile, content);
+  const bad = capture(() => runFindingList(root, { json: true }));
+  assert.equal(bad.failed, false, label);
+  const rows = JSON.parse(bad.out.join('\n'));
+  assert.equal(rows.length, 4, label);
+  assert.equal(rows.find((e) => e.data.id === ok.out[0]).fixedBy, 'task-1', label);
+  assert.equal(bad.err.length, 1, label);
+  assert.match(bad.err[0], /m0\.json.*milestone m0.*not checked/, label);
+}
+console.log('  ok a bad archive warns and keeps the list and other marks');
+
 fs.rmSync(root, { recursive: true, force: true });
