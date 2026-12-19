@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Fixes
+
+- `nativ db diff --target contract` accepts a composite foreign key (`columns` plus a `references` string such as `quests(id, mode)`) and compares it as one key. A foreign key in neither shape is reported as unsupported by table name instead of crashing (#24)
+- `nativ init` gives the starter task the check `git diff --check` when no ecosystem is detected, instead of `npm test`, which cannot pass there (#39)
+- A plan change that is applied closes the task's older pending changes as rejected, with the reason `superseded by <id>`. This covers an approved proposal and an architect plan edit. Changes to other tasks and later changes are not touched (#40)
+- The task gate marks a task's new, untracked target files as intent-to-add before it runs the check, in the worktree and in the isolated clean copy, so checks that list tracked files see them. Other untracked files are not added, and `worktree merge` commits the same files as before (#41)
+- The archive-integration, fragmented-env and gate-job suites are hardened against the likely causes of their full-suite load failures: a shared nativ home, a freed port another suite could reuse, and a plan file read while it was being written. The failures now print what happened. These causes were not reproduced (#42)
+- The static guard denies an agent's `git push` of a version tag (`v<digit>`, `refs/tags/...`), of `--tags` and of `--follow-tags`, alone or in a chain. The reason names `nativ release publish`. Branch pushes and local tags stay allowed (#43)
+- Plan edits record the model set for the architect or PM role in settings as the decider, instead of `unknown`. `unknown` stays when no model is set for the role (#44)
+- `nativ task add` warns when a check has a backtick or `$(` inside double quotes, and suggests single quotes (#45)
+- `nativ plan agree --help 2>&1` is read as help, like `--help` alone. A redirect never turns an owner-only command into help (#46)
+- `nativ decide --help` names the format of `--goal`, `--serves` and `--source`, with examples and the five source forms (#47)
+- The state-folder guard denies a `${NATIV_HOME=...}` or `${NATIV_HOME:=...}` assignment. Issue #48 stays open: a command whose text names a `NATIV_HOME` assignment, including in a note, is still denied, as in 3.8.1
+- `npm run release-check` runs the installed `nativ.cmd` from the prefix folder on Windows. Linux and macOS are unchanged (#49)
+- Every rendered agent directive says to read an owner-only command's help with `nativ <group> help <verb>`, and the static guard's deny reason gives the same route. The deny rules in Claude Code are unchanged (#51)
+
 ### Docs
 
 - The README's terminal demo and architecture diagram are redrawn in one style: flat colors, outlined containers and one icon set, in light and dark. The architecture diagram shows the state folder for Linux, macOS and Windows, and its text is at least 12 px at GitHub's README width
