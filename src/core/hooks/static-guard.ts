@@ -122,21 +122,36 @@ const READ_VERBS = new Set([
 ]);
 const SHELL_FLAGS = new Set(['-c', '-command', '-lc']);
 
-interface Tok { text: string; quoted: boolean }
+export interface Tok {
+  text: string;
+  quoted: boolean;
+  // Offsets of the token in the raw command, quotes included.
+  start: number;
+  end: number;
+  // True when no part of the token can expand: no $, backtick or backslash outside single quotes.
+  literal: boolean;
+}
 
 // Splits on operators and whitespace outside quotes, so quoted text stays one token.
-function shellTokens(command: string): Tok[][] {
+export function shellTokens(command: string): Tok[][] {
   const segments: Tok[][] = [[]];
   let token = '';
   let quote = '';
   let quoted = false;
-  const flush = (): void => {
-    if (token) segments[segments.length - 1].push({ text: token, quoted });
+  let start = -1;
+  let unsafe = false;
+  const flush = (end: number): void => {
+    if (token) segments[segments.length - 1].push({ text: token, quoted, start, end, literal: !unsafe });
     token = '';
     quoted = false;
+    start = -1;
+    unsafe = false;
   };
   let escaped = false;
-  for (const ch of command) {
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i];
+    if (start < 0) start = i;
+    if (quote !== "'" && /[$`\\]/.test(ch)) unsafe = true;
     if (escaped) {
       escaped = false;
       token += ch === '"' || ch === '\\' ? ch : `\\${ch}`;
@@ -148,15 +163,16 @@ function shellTokens(command: string): Tok[][] {
       quote = ch;
       quoted = true;
     }
-    else if (/\s/.test(ch) && !/[\n\r]/.test(ch)) flush();
-    else if (ch === '<') flush(); // `cat < .env` still reads the file
+    else if (/\s/.test(ch) && !/[\n\r]/.test(ch)) flush(i);
+    else if (ch === '<') flush(i); // `cat < .env` still reads the file
     else if (OPERATORS.test(ch)) {
       if (ch === '>' && !quoted && /^\d+$/.test(token)) token = ''; // the 2 of `2>&1`
-      flush();
+      if (!/[;&|\n\r]/.test(ch)) unsafe = true;
+      flush(i);
       segments.push([]);
     } else token += ch;
   }
-  flush();
+  flush(command.length);
   return segments;
 }
 
@@ -206,6 +222,33 @@ const SUBSHELL = /\$\(|`/;
 const HEREDOC = /<<-?\s*(['"]?)([A-Za-z_][\w-]*)\1/;
 
 const exeName = (w: string): string => baseName(w).toLowerCase().replace(/\.exe$/, '');
+
+function isNativSegment(tokens: Tok[]): boolean {
+  const first = tokens[0]?.text ?? '';
+  if (exeName(first) === 'nativ' || baseName(first).toLowerCase() === 'nativ.cmd') return true;
+  return exeName(first) === 'node' && /(^|[\\/])cli\.js$/.test(tokens[1]?.text ?? '');
+}
+
+function textFlagEq(token: Tok, command: string): number {
+  const prefix = TEXT_FLAG_EQ.exec(token.text)?.[0];
+  if (!prefix) return -1;
+  return command.startsWith(prefix, token.start) ? token.start + prefix.length : -1;
+}
+
+// Raw-text spans of literal note values in nativ commands; no other text is left out.
+export function literalNoteSpans(command: string): Array<[number, number]> {
+  const spans: Array<[number, number]> = [];
+  for (const tokens of shellTokens(command)) {
+    if (!isNativSegment(tokens)) continue;
+    tokens.forEach((t, i) => {
+      if (!t.literal) return;
+      const from = textFlagEq(t, command);
+      if (from >= 0) spans.push([from, t.end]);
+      else if (i > 0 && TEXT_FLAGS.has(tokens[i - 1].text)) spans.push([t.start, t.end]);
+    });
+  }
+  return spans;
+}
 
 function runsText(texts: string[]): boolean {
   return texts.some((t) => EXECUTORS.has(exeName(t)) || NATIV_BIN.test(baseName(t)));

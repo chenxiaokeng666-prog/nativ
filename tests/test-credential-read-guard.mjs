@@ -168,12 +168,26 @@ for (const c of heavy) {
   credentialReadReason(c);
   assert.ok(performance.now() - t0 < 100, `too slow on ${c.slice(0, 20)}`);
 }
-// The whole command text is checked: a note cannot hide a state-home assignment (issue #48).
-const denyHome = [
+// Literal note text in a nativ command is data; all other text is checked whole (issue #48).
+const allowNotes = [
   'nativ task add --title "x" --notes "tests set NATIV_HOME=/tmp/x first"',
   "nativ task add --notes 'export NATIV_HOME=/tmp/x'",
   'nativ task add --details="NATIV_HOME=/tmp/x" --title y',
   'nativ task block t --reason "set NATIV_HOME=/tmp/x"',
+  'nativ task add --notes NATIV_HOME=/tmp/x',
+  'node dist/cli.js task add --notes "export NATIV_HOME=/tmp/x"',
+];
+for (const c of allowNotes) {
+  const reason = guard.credentialReadReason(c) ?? '';
+  assert.doesNotMatch(reason, /NATIV_HOME may not be set/, `should allow: ${c}`);
+}
+const denyHome = [
+  'nativ task add --notes "a\\" NATIV_HOME=/tmp/x"',
+  'nativ task add --notes "$X NATIV_HOME=/tmp/x"',
+  'nativ task add --notes NATIV_HOME=/tmp/x$(id)',
+  'git commit -m "NATIV_HOME=/tmp/x"',
+  'nativ status;NATIV_HOME=/tmp/x nativ status',
+  `nativ task add --notes 'a'\nNATIV_HOME=/tmp/x nativ status`,
   `nativ status\nbash -c 'eval "$1"' -m "NATIV_HOME=/tmp/x nativ status"`,
   `nativ status & bash -c 'eval "$1"' -m "NATIV_HOME=/tmp/x nativ status"`,
   'nativ task add --title "$(NATIV_HOME=/tmp/x nativ status)"',
