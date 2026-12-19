@@ -278,8 +278,15 @@ const SETTERS = 'export|setx?|set-item|new-item|setenvironmentvariable|env|decla
 const HOME_SETTER = new RegExp(`\\b(${SETTERS})\\b[^;|&]*NATIV_HOME\\b`, 'i');
 const HOME_DRIVE = /\benv:\\?NATIV_HOME\b[^;|&]*=/i;
 
+// Quoted or bare values of text flags are notes, not shell code.
+const TEXT_FLAG_VALUE = new RegExp(
+  '(^|\\s)(--(?:title|description|notes|details|reason|message|accept)(?:=|\\s+)|-[md]\\s+)'
+  + '("(?:\\\\.|[^"\\\\])*"|\'[^\']*\'|[^\\s;|&]+)',
+  'g',
+);
+
 function setsStateHome(command: string): boolean {
-  const flat = command.replace(/\s+/g, ' ');
+  const flat = command.replace(TEXT_FLAG_VALUE, '$1$2').replace(/\s+/g, ' ');
   const bare = flat.replace(/[`'"^]/g, '');
   return [flat, bare].some((t) => HOME_ASSIGN.test(t) || HOME_SETTER.test(t) || HOME_DRIVE.test(t));
 }
