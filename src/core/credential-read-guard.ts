@@ -1,4 +1,6 @@
 // Classifies shell commands that would read the OS credential store or nativ API keys.
+import { literalNoteSpans } from '../modules/state/index.js';
+
 const REASON = "Reading the system credential store or nativ's API keys is reserved for nativ.";
 const because = (rule: string): string => `${REASON} Rule matched: ${rule}.`;
 
@@ -279,7 +281,14 @@ const SETTERS = 'export|setx?|set-item|new-item|setenvironmentvariable|env|decla
 const HOME_SETTER = new RegExp(`\\b(${SETTERS})\\b[^;|&]*NATIV_HOME\\b`, 'i');
 const HOME_DRIVE = /\benv:\\?NATIV_HOME\b[^;|&]*=/i;
 
-function setsStateHome(command: string): boolean {
+// Literal note text in a nativ command is data, so it is emptied before the check.
+function withoutLiteralNotes(command: string): string {
+  const spans = literalNoteSpans(command).sort((a, b) => b[0] - a[0]);
+  return spans.reduce((text, [from, to]) => `${text.slice(0, from)}''${text.slice(to)}`, command);
+}
+
+function setsStateHome(original: string): boolean {
+  const command = withoutLiteralNotes(original);
   const flat = command.replace(/\s+/g, ' ');
   const bare = flat.replace(/[`'"^]/g, '');
   const tests = [HOME_ASSIGN, HOME_PARAM_ASSIGN, HOME_SETTER, HOME_DRIVE];
