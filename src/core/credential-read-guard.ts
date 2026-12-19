@@ -285,8 +285,19 @@ const TEXT_FLAG_VALUE = new RegExp(
   'g',
 );
 
+const SEGMENT_SPLIT = /&&|\|\||;|\|/;
+const NATIV_SEGMENT = /^(?:nativ|node\s+\S*cli\.js)\s/;
+
+// Only a segment that runs nativ itself treats a text flag value as plain text.
+function stripNativText(command: string): string {
+  return command
+    .split(SEGMENT_SPLIT)
+    .map((part) => (NATIV_SEGMENT.test(part.trim()) ? part.replace(TEXT_FLAG_VALUE, '$1$2') : part))
+    .join(';');
+}
+
 function setsStateHome(command: string): boolean {
-  const flat = command.replace(TEXT_FLAG_VALUE, '$1$2').replace(/\s+/g, ' ');
+  const flat = stripNativText(command).replace(/\s+/g, ' ');
   const bare = flat.replace(/[`'"^]/g, '');
   return [flat, bare].some((t) => HOME_ASSIGN.test(t) || HOME_SETTER.test(t) || HOME_DRIVE.test(t));
 }

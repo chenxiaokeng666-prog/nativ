@@ -173,7 +173,6 @@ const allowHomeNote = [
   'nativ task add --title "x" --notes "tests set NATIV_HOME=/tmp/x first"',
   "nativ task add --notes 'export NATIV_HOME=/tmp/x'",
   'nativ task add --details="NATIV_HOME=/tmp/x" --title y',
-  'git commit -m "document NATIV_HOME=/tmp/x"',
   'nativ task block t --reason "set NATIV_HOME=/tmp/x"',
 ];
 for (const c of allowHomeNote) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
@@ -185,6 +184,9 @@ const denyHome = [
   'eval "export NATIV_HOME=/tmp/x"',
   'nativ task add --title "x" && NATIV_HOME=/tmp/x nativ status',
   'nativ task add --notes "a" NATIV_HOME=/tmp/x nativ status',
+  `sh -c 'eval "$1"' -d 'NATIV_HOME=/tmp/x nativ status'`,
+  `bash -c 'eval "$1"' -m "NATIV_HOME=/tmp/x nativ status"`,
+  'git commit -m "document NATIV_HOME=/tmp/x"',
 ];
 for (const c of denyHome) {
   assert.match(guard.credentialReadReason(c) ?? '', /NATIV_HOME may not be set/, `should deny: ${c}`);
