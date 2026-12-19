@@ -1,4 +1,6 @@
 // Status, Studio, verify, validate, task start and task show on archived milestones (temp fixtures).
+// Own nativ home first: the CLI runs below must not share registry or state files with other suites.
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -58,6 +60,11 @@ const cliRun = (dir, ...args) => spawnSync(process.execPath, [cli, ...args, dir]
   encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpBase },
 });
 const out = (r) => `${r.stdout}${r.stderr}`;
+// Parses a --json run; a CLI that died names its exit status and stderr, not a JSON syntax error.
+const jsonOf = (r) => {
+  assert.equal(r.status, 0, `CLI exited ${r.status} (${r.signal}): ${out(r)}`);
+  return JSON.parse(r.stdout);
+};
 
 try {
   // Status keeps overall counts the same.
@@ -67,7 +74,7 @@ try {
   assert.equal(text(before), '2/3');
   assert.equal(text(after), '2/3', 'status text counts archived tasks');
   assert.match(out(cliRun(after, 'status')), /archived.*Did the first thing/);
-  const json = JSON.parse(cliRun(after, 'status', '--json').stdout);
+  const json = jsonOf(cliRun(after, 'status', '--json'));
   const stub = json.milestones.find((m) => m.id === 'm1');
   assert.equal(stub.taskCount, 2);
   assert.equal(stub.completedCount, 2);
@@ -89,10 +96,10 @@ try {
   console.log('✔ validate accepts stubs and rejects missing or mismatched archives');
 
   // task show reads from the archive; start explains.
-  const shown = JSON.parse(cliRun(after, 'task', 'show', 'task-01', '--json').stdout);
+  const shown = jsonOf(cliRun(after, 'task', 'show', 'task-01', '--json'));
   assert.equal(shown.title, 'Title task-01');
   assert.equal(shown.archived, true);
-  assert.equal(JSON.parse(cliRun(after, 'task', 'show', 'task-03', '--json').stdout).archived, false);
+  assert.equal(jsonOf(cliRun(after, 'task', 'show', 'task-03', '--json')).archived, false);
   assert.match(out(cliRun(after, 'task', 'show', 'task-01')), /Does task-01/);
   assert.notEqual(cliRun(after, 'task', 'show', 'nope').status, 0);
   const start = cliRun(after, 'task', 'start', 'task-01');
