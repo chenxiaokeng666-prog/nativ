@@ -324,8 +324,12 @@ function hasDrift(d: SchemaDiff): boolean {
 function generateSql(d: SchemaDiff, dialect: 'postgresql' | 'mysql' | 'sqlite', targetLabel: string): string {
   const q = (name: string) => (dialect === 'mysql' ? `\`${name.split('`').join('``')}\`` : `"${name.split('"').join('""')}"`);
   const colDef = (c: ColumnSchema) => `${q(c.name)} ${c.type}${c.nullable ? '' : ' NOT NULL'}${c.default != null ? ` DEFAULT ${c.default}` : ''}`;
-  const fkDef = (f: ForeignKeySchema) =>
-    `CONSTRAINT ${q(f.name)} FOREIGN KEY (${fkColumns(f).map(q).join(', ')}) REFERENCES ${q(f.referencedTable)} (${fkRefColumns(f).map(q).join(', ')})${f.onDelete ? ` ON DELETE ${f.onDelete}` : ''}`;
+  const fkDef = (f: ForeignKeySchema) => {
+    const cols = fkColumns(f).map(q).join(', ');
+    const refCols = fkRefColumns(f).map(q).join(', ');
+    const onDelete = f.onDelete ? ` ON DELETE ${f.onDelete}` : '';
+    return `CONSTRAINT ${q(f.name)} FOREIGN KEY (${cols}) REFERENCES ${q(f.referencedTable)} (${refCols})${onDelete}`;
+  };
   const idxDef = (t: string, i: IndexSchema) => `CREATE ${i.unique ? 'UNIQUE ' : ''}INDEX ${q(i.name)} ON ${q(t)} (${i.columns.map(q).join(', ')});`;
   const dropIdx = (t: string, i: IndexSchema) => (dialect === 'mysql' ? `DROP INDEX ${q(i.name)} ON ${q(t)};` : `DROP INDEX ${q(i.name)};`);
   const label = dialect === 'postgresql' ? 'PostgreSQL' : dialect === 'mysql' ? 'MySQL' : 'SQLite';

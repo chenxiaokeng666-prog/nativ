@@ -3,7 +3,9 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createCleanTree, sweepStaleCleanTrees, disposeTree, markIntentToAdd } from '../dist/core/verifier/clean-tree.js';
+import {
+  createCleanTree, sweepStaleCleanTrees, disposeTree, markIntentToAdd,
+} from '../dist/core/verifier/clean-tree.js';
 
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' });
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-ct-'));

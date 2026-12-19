@@ -9,7 +9,8 @@ import { resolveAgentId } from '../modules/plan/index.js';
 import {
   CircuitBreaker, TestIntegrityGuard, runTaskVerification, evaluateSkip, digestFailure,
   resolveVerifyTimeout, formatDuration, isTimeout, extractCodes, runsFullSuite,
-  submitJob, startDetached, markIntentToAdd, finishVerification, readJob, effectiveStatus, jobLogPath, treeFingerprint, pidAlive,
+  submitJob, startDetached, markIntentToAdd, finishVerification, readJob, effectiveStatus, jobLogPath,
+  treeFingerprint, pidAlive,
 } from '../modules/gate/index.js';
 import type { VerificationResult } from '../modules/gate/index.js';
 import { recordGateResult } from '../modules/governance/index.js';
