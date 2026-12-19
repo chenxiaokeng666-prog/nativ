@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.8.1 - 2026-12-19
+
+### Features
+
+- `nativ finding list` marks an open finding whose fix task is completed as `fixed-by:<task-id>` (`fixedBy` in `--json`). The fix task may be live or in an archived milestone. The list ends with a line that counts these findings and names `nativ finding answer`. Nothing is answered automatically
+- A task whose `fixes` list leads to an agreed task counts as agreed for `nativ decide`, following up to 5 links. Its files must still fall inside the goal's areas
+- `npm run release-check` is for maintainers. It runs the build, the full suite (skipped with `--quick`), the plugin sync, the bundle and path checks, then installs the packed tarball in a temporary prefix and runs a short session with it
+
+### Fixes
+
+- `nativ release prepare` keeps an existing `## Unreleased` section as written. It renames the section to the version heading, adds no release-plan lines, and says that it kept the section
+- `nativ review` waits for a review that is already running, then reviews the records that still wait. If the wait gives up, it says the run was skipped and lists the records still waiting. It prints "Nothing to review." only when no record waits
+- `nativ finding list` still lists every finding when an archive file is missing or unreadable. It prints one warning on stderr for each such archive
+
+### Docs
+
+- The README now has eight parts: header and badges, demo, features, quick start, usage and configuration, limitations and non-goals, support, and license. It shows a terminal demo and an architecture diagram, and the details moved to `docs/how-it-works.md`, `docs/configuration.md` and `docs/installation.md`
+
 ## 3.8.0 - 2026-12-19
 
 ### Features

@@ -42,6 +42,9 @@ export function runReleasePrepare(dir?: string) {
     return result;
   }
   console.log(pc.green(`✔ Prepared ${result.version} on ${result.branch} (one commit, no tag, no push).`));
+  if (result.keptUnreleased) {
+    console.log('Kept the existing Unreleased section as written. Check CHANGELOG.md before publishing.');
+  }
   console.log('A human publishes it with: nativ release publish');
   return result;
 }

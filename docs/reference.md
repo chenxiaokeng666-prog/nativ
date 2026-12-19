@@ -995,6 +995,7 @@ nativ digest seen <id|all>     # you only, interactive terminal
 - **Undo.** You can undo any entry for 30 days with `nativ digest undo <id>`. It restores the record to waiting, held for you, so no agent decides it again. An undo is refused with one sentence when the work has moved on, for example when a task is already in progress or done. Agents cannot undo or mark entries seen.
 - **Still yours.** Releasing a task blocked after three failed checks, dropping a task, a destructive database change, a credential, and anything an agent cannot classify. Also `learn approve`, `reject` and `retire`, `plan approve` and `reject`, and `style decide` as owner overrides. An active [owner delegation](#owner-delegation) lets the project manager decide held plan changes and lessons and release a blocked task after three attempts. Those decisions carry the delegation in the digest.
 - **Reviews start on their own.** A few seconds after an agent files a proposal through a hooked CLI (Claude Code, Codex, Gemini, Cursor, OpenCode or Antigravity), a background `nativ review --auto` reviews what is waiting, with or without Studio open. It waits for a review already running rather than skip, and stays out while the queue runs the loop, which reviews on its own. Studio also starts reviews when a proposal file changes. `review.auto: false` in `.nativ/config.json` turns both off; then run `nativ review` yourself.
+- **Running it yourself.** If another review holds the lock, `nativ review` says it is waiting, then reviews the records that still wait. If the wait gives up with the lock still held, it prints that the run was skipped and lists the records still waiting. It prints "Nothing to review." only when no record waits.
 - **Studio.** The Review page shows the queue and the digest.
 - **Models.** Reviews use the model set in `roles.<role>` in `.nativ/config.json`. The old `review.models` key is ignored, and `nativ doctor` names its replacement.
 
@@ -1177,7 +1178,7 @@ nativ finding answer <findingId> --as accepted|declined --reason-kind settled|mi
 
 `finding answer` settles a finding the verifier filed, as `accepted` or `declined`. The reason kind says why: `settled`, `mistaken`, `fixture-change` or `other`. There is no free text. It is recorded as its own event, so an answered finding no longer counts as a finding in the risk ranking, evidence pack or scorecard. The project manager and the owner can run it. A verifier or worker agent is denied by the hook. An unknown finding id, outcome or reason kind is refused, and the message lists the allowed values.
 
-`finding list` shows each finding's state (open, accepted or declined) and its reason kind, and `--json` returns the same fields. Verdict summaries and the milestone check count only open findings, and a `fail` verdict is still refused when no open finding was filed since the task last completed.
+`finding list` shows each finding's state (open, accepted or declined) and its reason kind, and `--json` returns the same fields. An open finding whose fix task is completed is marked `fixed-by:<task-id>` (`fixedBy` in `--json`). The fix task may be live or in an archived milestone. The list then ends with a line that counts these findings and names `nativ finding answer`. Nothing is answered automatically. If an archive file is missing or unreadable, the list still shows every finding and prints one warning on stderr for that archive. Verdict summaries and the milestone check count only open findings, and a `fail` verdict is still refused when no open finding was filed since the task last completed.
 
 #### `nativ risk`
 
@@ -1874,7 +1875,10 @@ nativ/
 npm install && npm run build
 npm test
 npm run sync-plugin      # after changing a template or the setup generator; a test fails if plugin/ is stale
+npm run release-check    # the pre-release pass; add --quick to skip the full suite
 ```
+
+`npm run release-check` (`scripts/release-check.mjs`) runs the build, the full suite (skipped with `--quick`), the plugin sync check, the bundle and the path check, then packs the package and installs the tarball into a temporary prefix. It runs a short session with that installed copy in a fresh git repository, with only `PATH` and a temporary `HOME`. It prints one ok or FAILED line per step, and the last 15 lines of output for a failed step, then exits 1. It removes its temporary folders and the bundle outputs when it ends.
 
 #### `nativ dev`
 
