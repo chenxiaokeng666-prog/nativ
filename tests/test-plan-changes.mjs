@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  proposePlanChange, decidePlanChange, changeContent, loadPlanChanges, listPlanChanges, planChangesPath,
+  proposePlanChange, decidePlanChange, editPlanDirect, changeContent, loadPlanChanges, listPlanChanges, planChangesPath,
 } from '../dist/core/plan-changes.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -351,6 +351,49 @@ await test('two parallel approvals of one change apply it once', async () => {
   assert.match(refused[0].message, /already approved/);
   assert.deepEqual(findTask(readPlan(dir), 'task-01').dependencies, ['task-08']);
   assert.equal(listPlanChanges(dir, { status: 'approved' }).length, 1);
+});
+
+function openFour(dir) {
+  return ['task-01', 'task-02', 'task-01', 'task-01'].map((taskId, i) =>
+    proposePlanChange(dir, { taskId, notes: `n${i}`, reason: 'r' }).id);
+}
+const recordOf = (dir, id) => loadPlanChanges(dir).changes.find((c) => c.id === id);
+
+await test('approving a change rejects older proposals for the same task as superseded', () => {
+  const dir = fixture();
+  const [older, other, applied, later] = openFour(dir);
+  assert.equal(decidePlanChange(dir, applied, 'approved', { by: 'Ann' }).status, 'approved');
+  assert.equal(recordOf(dir, older).status, 'rejected');
+  assert.equal(recordOf(dir, older).decisionNote, `superseded by ${applied}`);
+  assert.equal(recordOf(dir, other).status, 'proposed');
+  assert.equal(recordOf(dir, later).status, 'proposed');
+});
+
+await test('rejecting a change leaves the older proposals alone', () => {
+  const dir = fixture();
+  const [older, , rejected] = openFour(dir);
+  decidePlanChange(dir, rejected, 'rejected', { by: 'Ann' });
+  assert.equal(recordOf(dir, older).status, 'proposed');
+});
+
+await test('an architect plan edit supersedes the older proposals for that task', () => {
+  const dir = fixture();
+  const [older, other, , later] = openFour(dir);
+  const savedRun = process.env.NATIV_RUN_ID;
+  const savedAgent = process.env.NATIV_AGENT_ID;
+  delete process.env.NATIV_RUN_ID;
+  process.env.NATIV_AGENT_ID = 'architect-test';
+  try {
+    const edit = editPlanDirect(dir, { taskId: 'task-01', notes: 'edited', reason: 'why' });
+    assert.equal(edit.status, 'applied');
+    assert.equal(recordOf(dir, older).decisionNote, `superseded by ${edit.id}`);
+    assert.equal(recordOf(dir, later).status, 'rejected');
+    assert.equal(recordOf(dir, other).status, 'proposed');
+  } finally {
+    if (savedRun !== undefined) process.env.NATIV_RUN_ID = savedRun;
+    if (savedAgent === undefined) delete process.env.NATIV_AGENT_ID;
+    else process.env.NATIV_AGENT_ID = savedAgent;
+  }
 });
 
 for (const dir of created) fs.rmSync(dir, { recursive: true, force: true });

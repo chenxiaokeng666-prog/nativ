@@ -10,7 +10,7 @@ import { isSettled, settleMilestone } from './plan-status.js';
 import { CHANGE_KINDS, type ChangeKind, type MasterPlan, type MasterPlanTask } from '../scanner/types.js';
 import {
   checkPlanChange, clean, isRefusal, MAX_COMMAND, MAX_ID, MAX_NOTES, MAX_PATH, MAX_REASON, mutateChanges, nextId,
-  planPath, readPlan, refuse,
+  planPath, readPlan, refuse, supersedeOlder,
   unreadablePlan,
   type PlanChange, type PlanChangeBody, type PlanChangeRefusal, type ProposePlanChangeInput,
   type Rewire,
@@ -214,6 +214,7 @@ export function editPlanDirect(root: string, raw: EditPlanInput): PlanChange | P
     const out = applyEdit(root, item);
     if (isRefusal(out)) return [out, false];
     before = out;
+    supersedeOlder(records, item);
     records.push(item);
     return [item, true];
   });
