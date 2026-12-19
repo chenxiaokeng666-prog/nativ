@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { initProject } from '../src/tools/init.js';
+import { resolveState, statePath } from '../src/modules/state/state-paths.ts';
 import { nextTask, listTasks, showTask } from '../src/app/index.ts';
 
 console.log('--- task read use cases return data ---');
@@ -72,4 +75,31 @@ assert.equal((await nextTask({ root: none }, parts)).state, 'all_done');
 
 const noPlan = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-app-read-'));
 assert.equal((await nextTask({ root: noPlan }, parts)).code, 'no_plan');
+// External state: the archive file sits in the archiveDir state path, not in the repo.
+process.env.NATIV_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-app-read-home-'));
+const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-app-read-ext-'));
+const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' });
+git('init', '-q');
+git('config', 'user.email', 't@example.com');
+git('config', 'user.name', 't');
+fs.writeFileSync(path.join(repo, 'README.md'), '# demo\n');
+git('add', '.');
+git('commit', '-q', '-m', 'first');
+assert.equal(initProject(repo, {}).failed, false);
+const location = resolveState(repo);
+assert.equal(location.mode, 'external');
+const extPlan = {
+  version: '1.0.0', projectName: 'ext', lastUpdated: 'x', overallStatus: 'in_progress',
+  activeMilestoneId: 'm2',
+  milestones: [archived, { id: 'm2', name: 'Two', status: 'in_progress', tasks: [task('t1')] }],
+};
+fs.writeFileSync(statePath(location, 'plan'), JSON.stringify(extPlan));
+const archiveDir = statePath(location, 'archiveDir');
+fs.mkdirSync(archiveDir, { recursive: true });
+const savedTasks = { tasks: [task('t0', { status: 'completed' })] };
+fs.writeFileSync(path.join(archiveDir, 'm1.json'), JSON.stringify(savedTasks));
+const ext = showTask({ root: repo, taskId: 't0' });
+assert.equal(ext.ok, true);
+assert.equal(ext.archived, true);
+assert.equal(ext.milestoneId, 'm1');
 console.log('task read use cases ok');
