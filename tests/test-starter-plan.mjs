@@ -2,6 +2,7 @@
 // its targetFiles, so task-01 must list none (verify-only) or it can never complete.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { detectEcosystems, NO_ECOSYSTEM_CHECK } from '../src/scanner/detectors/ecosystem-detector.ts';
 
 const SAMPLES = {
   PROJECT_NAME: 'sample-app',
@@ -19,4 +20,10 @@ const plan = JSON.parse(filled);
 const task = plan.milestones.flatMap((m) => m.tasks).find((t) => t.id === 'task-01');
 assert.ok(task, 'the starter plan has task-01');
 assert.deepEqual(task.targetFiles, [], 'task-01 is verify-only, so its targetFiles is empty');
+
+const none = detectEcosystems('/x', 'x', () => false, () => '');
+assert.equal(none.verificationCommand, NO_ECOSYSTEM_CHECK, 'no ecosystem gets a check that can pass');
+assert.notEqual(none.verificationCommand, 'npm test');
+const node = detectEcosystems('/x', 'x', (f) => f === 'package.json', () => '{"name":"a"}');
+assert.notEqual(node.verificationCommand, NO_ECOSYSTEM_CHECK, 'a detected ecosystem keeps its check');
 console.log('starter plan ok');
