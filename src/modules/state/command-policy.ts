@@ -14,6 +14,8 @@ export const HUMAN_ONLY_COMMANDS: string[] = [
   'db sync',
   'forget',
   'unsetup',
+  'delegate grant',
+  'delegate revoke',
 ];
 
 // Options only a person may pass, on a command an agent may otherwise run.

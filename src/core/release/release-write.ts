@@ -97,11 +97,34 @@ function disagreement(root: string, rels: string[]): string | null {
   return `The version files disagree (${list}). Make them equal before preparing a release.`;
 }
 
+const UNRELEASED = /^## Unreleased[^\n]*\n?/im;
+
+// Renames an existing Unreleased section to the version and adds only the lines it lacks.
+function renameUnreleased(old: string, heading: string, markdown: string): string | null {
+  const match = UNRELEASED.exec(old);
+  if (!match) return null;
+  const start = match.index + match[0].length;
+  const next = old.slice(start).search(/^## /m);
+  const end = next === -1 ? old.length : start + next;
+  const body = old.slice(start, end).trim();
+  const known = new Set(body.split('\n').map((line) => line.trim()));
+  const fresh = markdown.split('\n').filter((line) => !line.trim() || !known.has(line.trim()));
+  const added = fresh.join('\n').trim();
+  const merged = [body, added].filter(Boolean).join('\n\n');
+  const tail = old.slice(end);
+  return `${old.slice(0, match.index)}${heading}\n\n${merged}\n${tail ? `\n${tail}` : ''}`;
+}
+
 function prependChangelog(root: string, version: string, markdown: string): void {
   const file = path.join(root, 'CHANGELOG.md');
   const date = new Date().toISOString().slice(0, 10);
   const section = `## ${version} - ${date}\n\n${markdown}\n`;
   const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const renamed = renameUnreleased(old, `## ${version} - ${date}`, markdown);
+  if (renamed !== null) {
+    fs.writeFileSync(file, renamed);
+    return;
+  }
   const header = /^# [^\n]*\n+/.exec(old)?.[0] ?? '';
   const rest = old.slice(header.length);
   const head = header || '# Changelog\n\n';

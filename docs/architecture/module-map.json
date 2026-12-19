@@ -120,6 +120,7 @@
         "src/core/attempts.ts",
         "src/core/inbox.ts",
         "src/core/attention.ts",
+        "src/core/delegation.ts",
         "src/core/plan-agreement.ts",
         "src/core/source-ref.ts",
         "src/core/approval-types.ts",

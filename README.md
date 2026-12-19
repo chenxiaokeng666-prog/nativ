@@ -196,7 +196,7 @@ nativ's own model calls, such as agent reviews and triage, can use your Claude C
 ## Safety
 
 - **Secrets stay on your machine.** Agents cannot read `.env` files, key files or nativ's saved keys. The database tools show structure only, never passwords or rows. A plugin cannot carry permission rules, so `nativ init` also offers to add the secret-file rules to your Claude Code settings, and writes them only after you type yes.
-- **You keep the big decisions.** Only you approve destructive database changes, new credentials, releases, weaker guardrails, deleting state and changes to the agreed goals. nativ brings each one to you as a short decision card with a recommended option.
+- **You keep the big decisions.** Only you approve destructive database changes, new credentials, releases, weaker guardrails, deleting state and changes to the agreed goals. nativ brings each one to you as a short decision card with a recommended option. For a set time, you can let the project manager decide held plan changes and lessons with `nativ delegate grant`; it ends by itself and `nativ delegate revoke` ends it at once.
 - **Honest limits.** nativ is a guardrail, not a sandbox. It stops honest mistakes; it cannot stop a program that sets out to get around it. Run untrusted code in a container or a virtual machine. [SECURITY.md](SECURITY.md) has the details.
 
 ## Common commands
@@ -216,6 +216,7 @@ nativ's own model calls, such as agent reviews and triage, can use your Claude C
 | `nativ studio` | Open the dashboard |
 | `nativ queue start` | Work through the plan in the background |
 | `nativ update` | Refresh nativ's files and hooks in a project after you upgrade |
+| `nativ delegate grant` | Let the project manager decide held items for a set time (24 hours by default, 14 days at most); you run it in a terminal |
 
 Every command, setting and guardrail is in the [full reference](docs/reference.md).
 

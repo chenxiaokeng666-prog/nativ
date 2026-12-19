@@ -31,7 +31,7 @@ function readPlan(root: string): MasterPlan | null {
   return plan && Array.isArray(plan.milestones) ? plan : null;
 }
 
-function releaseGuard(root: string, taskId: string): string | null {
+function releaseGuard(root: string, taskId: string, humanOnly = 'only a person may release it'): string | null {
   const plan = readPlan(root);
   const task: MasterPlanTask | undefined = plan ? indexPlan(plan).live.get(taskId) : undefined;
   if (!task) return `No task ${taskId} in the plan.`;
@@ -39,7 +39,7 @@ function releaseGuard(root: string, taskId: string): string | null {
   const me = process.env.NATIV_AGENT_ID;
   if (me && task.claimedBy === me) return `${taskId} is claimed by you, so you cannot release it.`;
   if (task.status !== 'blocked') return `${taskId} is ${task.status}, not blocked, so it cannot be released.`;
-  if (humanOnlyRelease(root, taskId)) return `${taskId} used its attempts; only a person may release it.`;
+  if (humanOnlyRelease(root, taskId)) return `${taskId} used its attempts; ${humanOnly}.`;
   return null;
 }
 
@@ -78,18 +78,21 @@ function markResolved(root: string, input: ResolveEscalationInput): [ResolveDone
   return [{ ok: true, escalation: out.value!, released: false }, { before, raw: out.saved! }];
 }
 
-export interface SettleInput { escalationId: string; notes?: string; to?: 'architect' }
+export interface SettleInput { escalationId: string; notes?: string; to?: 'architect'; release?: boolean }
 
 const PM_DECIDER = {
   kind: 'agent', role: 'pm', provider: 'cli', model: 'unknown', claimed: true,
 } as Decider;
 
-function settleGuard(input: SettleInput, rec?: EscalationRecord): string | null {
+const SETTLE_HUMAN_ONLY = 'only a person or an active delegation may release it';
+
+function settleGuard(root: string, input: SettleInput, rec?: EscalationRecord): string | null {
   if (!input.notes?.trim()) return 'Settling an escalation needs --notes.';
   if (!rec) return `No escalation ${input.escalationId}.`;
   if (rec.status !== 'pending_review') return `${rec.id} is ${rec.status}, not pending review.`;
   if ((rec.stage ?? 'architect') !== 'pm') return `${rec.id} is for the architect, not the PM.`;
   if (rec.type === 'missing_credential') return `${rec.id} needs the owner; the PM cannot settle it.`;
+  if (input.release && input.to !== 'architect') return releaseGuard(root, rec.taskId, SETTLE_HUMAN_ONLY);
   return null;
 }
 
@@ -98,13 +101,13 @@ export function settleEscalation(root: string, input: SettleInput): ResolveDone 
   let before: object = {};
   const out = escalationStore.resolveRecord<EscalationRecord>(root, input.escalationId, (found) => {
     const rec = found as EscalationRecord | undefined;
-    const blocked = settleGuard(input, rec);
+    const blocked = settleGuard(root, input, rec);
     if (blocked || !rec) return { refusal: blocked ?? 'No escalation.' };
     if (input.to === 'architect') {
       rec.stage = 'architect';
       return { value: rec };
     }
-    before = { status: rec.status };
+    before = { status: rec.status, ...(input.release ? { taskStatus: taskStatus(root, rec.taskId) } : {}) };
     rec.status = 'resolved';
     rec.resolutionNotes = input.notes!.trim();
     rec.resolvedAt = new Date().toISOString();
@@ -113,12 +116,24 @@ export function settleEscalation(root: string, input: SettleInput): ResolveDone 
   if (out.refusal !== undefined) return refuse(out.refusal);
   const rec = out.value!;
   if (input.to === 'architect') return { ok: true, escalation: rec, released: false };
+  if (input.release) {
+    const refused = releaseSettled(root, rec, out.saved!);
+    if (refused) return refuse(refused);
+  }
   appendDigest(root, {
     kind: 'escalation', ref: rec.id, taskId: rec.taskId, decision: 'applied', decider: PM_DECIDER,
-    summary: `PM settled ${rec.id}: ${rec.resolutionNotes}`,
+    summary: `PM settled ${rec.id}${input.release ? ' and released ' + rec.taskId : ''}: ${rec.resolutionNotes}`,
     undo: { before },
   });
-  return { ok: true, escalation: rec, released: false };
+  return { ok: true, escalation: rec, released: input.release === true };
+}
+
+/** Returns a refusal message and puts the escalation back when the plan edit fails. */
+function releaseSettled(root: string, rec: EscalationRecord, raw: string): string | null {
+  const edit = editPlanDirect(root, { taskId: rec.taskId, release: true, reason: rec.resolutionNotes });
+  if (!isRefusal(edit)) return null;
+  escalationStore.restoreEscalationText(root, raw);
+  return `Not settled: the release was refused. ${edit.message}`;
 }
 
 export function resolveEscalation(root: string, input: ResolveEscalationInput): ResolveDone | ResolveRefusal {

@@ -109,7 +109,9 @@ export type ShowResult =
 function readFromArchive(root: string, plan: MasterPlan, taskId: string) {
   const milestone = plan.milestones.find((m) => m.archived?.taskIds.includes(taskId));
   if (!milestone?.archived) return null;
-  const saved = JSON.parse(fs.readFileSync(path.join(root, milestone.archived.file), 'utf8'));
+  const archiveDir = statePath(resolveState(root), 'archiveDir');
+  const file = path.join(archiveDir, `${milestone.id}.json`);
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
   const task = (saved.tasks as MasterPlanTask[]).find((t) => t.id === taskId);
   if (!task) throw new Error(`${milestone.archived.file} has no task ${taskId}`);
   return { task, milestoneId: milestone.id };

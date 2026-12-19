@@ -67,7 +67,12 @@ const person = { kind: 'person', name: 'owner', via: 'cli' };
 function run(dir) {
   const out = [];
   for (let i = 0; i < 6; i++) {
-    const c = proposePlanChange(dir, { taskId: 'task-01', notes: `n${i}`, reason: 'r', proposer: { role: 'architect' } });
+    const c = proposePlanChange(dir, {
+      taskId: 'task-01',
+      notes: `n${i}`,
+      reason: 'r',
+      proposer: { role: 'architect' },
+    });
     assert.ok(!isRefusal(c), JSON.stringify(c));
     const d = decidePlanChange(dir, c.id, i === 5 ? 'rejected' : 'approved', { decider: person });
     assert.ok(!isRefusal(d), JSON.stringify(d));

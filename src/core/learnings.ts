@@ -76,10 +76,7 @@ function isLearning(l: unknown): l is Learning {
   return item.role === undefined || item.role === null || typeof item.role === 'string';
 }
 
-/**
- * The file as stored. Records a hand edit left malformed stay in `records` untouched, so writing
- * never deletes them; only valid ones are served.
- */
+/** The file as stored. Malformed hand-edited records stay in `records`, so a write never deletes them. */
 interface RawFile {
   doc: Record<string, unknown>;
   records: unknown[];
@@ -226,6 +223,15 @@ export function proposeLearning(root: string, input: ProposeInput): Learning {
   });
 }
 
+// An unreadable reviewer reply is no verdict, so only a re-review may settle these holds.
+const RETRY_HOLDS = new Set<string>(['unclear-answer', 'reviewer-failed']);
+
+function heldForOwner(review: ReviewState | undefined, decider: Decider): boolean {
+  if (!review?.held) return false;
+  const reReview = decider.kind === 'agent' && Boolean(decider.reviewId);
+  return !(reReview && RETRY_HOLDS.has(review.reason));
+}
+
 /** What a worker receives from a lesson; a decision applies only if this is what the human saw. */
 export function lessonContent(l: Pick<Learning, 'insight' | 'details' | 'role' | 'files'>): string {
   return JSON.stringify([l.insight, l.details ?? '', l.role ?? '', l.files ?? []]);
@@ -254,7 +260,9 @@ export function decideLearning(
     }
     if (item.status === decision) return `${id} is already ${decision}.`;
     const who = decider ?? personFromBy(clean(by, 64));
-    if (who && who.kind !== 'person' && item.review?.held) return `${id} is held for the owner.`;
+    const delegated = who?.kind === 'agent' && Boolean(who.delegationId);
+    const barred = who && who.kind !== 'person' && !delegated && heldForOwner(item.review, who);
+    if (barred) return `${id} is held for the owner.`;
     item.status = decision;
     item.decidedAt = new Date().toISOString();
     if (decision === 'approved') item.effect = newEffect(baseline, item.decidedAt);

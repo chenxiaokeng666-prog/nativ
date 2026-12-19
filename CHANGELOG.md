@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.8.0 - 2026-12-19
+
+### Features
+
+- `nativ delegate grant [--until <time>] [--scope <list>] [-y] [--json]` is for the owner only, in a terminal. It lets the project manager decide held items for a set time. `--until` takes a duration (`90m`, `24h`, `3d`) or a date; the default is 24 hours and the maximum is 14 days. Scopes are `plan-change`, `lesson` and `release-blocked-task`, all by default. Agents and runs without a terminal are refused
+- `nativ delegate revoke [-y]` ends the delegation now, and `nativ delegate status [--json]` shows whether one is active and until when
+- While a delegation is active, the project manager may use `nativ decide` on a held plan change or a held lesson, and may release a task blocked after 3 attempts. Each such decision names the delegation in the review digest and can be undone like any other. Publishing a release, destructive database changes, credentials, forgetting state and restoring project manager rights never use the delegation
+- `nativ status` and the project manager's session context show an active delegation and when it ends. Neither shows one after it expires or is revoked
+- `nativ escalation settle <escId> --release` also moves the escalated task from blocked back to pending
+- `nativ review` reviews again an item held with reason `unclear-answer` or `reviewer-failed`, and a readable answer settles it. Without a delegation the project manager still cannot decide any held item
+
+### Fixes
+
+- `nativ release prepare` renames an existing `## Unreleased` section to the version heading instead of adding a second section above it
+- `nativ unsetup` also removes the nativ hook entries for Codex, Cursor, OpenCode, Gemini and Antigravity, and keeps your own hook entries
+- `nativ dev link` keeps an existing bundle backup (`nativ.mjs.release`). `nativ dev status` reports a link to the clone even when the file has no nativ mark
+- The hook reads a quoted value after `--accept` and `-d` in `nativ task add` as prose, as it already did for `--title` and `--description`
+- `nativ task show` reads an archived task when the project's state is kept outside the repository
+- Studio → Models: the provider action buttons line up across each row, also when a subtitle or an access message wraps
+
 ## 3.7.0 - 2026-12-17
 
 ### Features

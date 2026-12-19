@@ -196,6 +196,45 @@
       ]
     },
     {
+      "name": "delegate",
+      "aliases": [],
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "delegate grant",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "--scope <list>",
+        "--until <time>",
+        "-y, --yes"
+      ]
+    },
+    {
+      "name": "delegate revoke",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "-y, --yes"
+      ]
+    },
+    {
+      "name": "delegate status",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
       "name": "design",
       "aliases": [],
       "arguments": [],
@@ -316,6 +355,7 @@
       "options": [
         "--json",
         "--notes <text>",
+        "--release",
         "--to <stage>"
       ]
     },
@@ -2654,6 +2694,7 @@
     "context": "state:context.md",
     "conversations": "settings:conversations.json",
     "dbSchema": "state:db_schema.json",
+    "delegation": "settings:delegation.json",
     "designDir": "state:design",
     "escalations": "state:escalation.json",
     "eventsDir": "settings:events",

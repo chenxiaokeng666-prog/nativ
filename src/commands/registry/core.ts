@@ -43,6 +43,7 @@ export const CORE_GROUPS: GroupSpec[] = [
   { name: 'hook', description: 'Claude Code hook entry points for role enforcement' },
   { name: 'checks', description: 'Suggest verification checks from detected check packs' },
   { name: 'settings', description: 'Owner only: change project settings' },
+  { name: 'delegate', description: 'Owner only: let the PM decide for a limited time' },
   { name: 'eval', description: 'Human ratings that check how far the judge can be trusted' },
   { name: 'skills', description: 'Skills found for this project and which files they match' },
   { name: 'job', description: 'Background check jobs: run, status, wait and list' },
@@ -218,6 +219,29 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
         key as string, value as string, dir as string, o as Opts,
       );
     },
+  }),
+  record({
+    id: 'delegate.grant', path: ['delegate', 'grant'], usage: 'grant [targetDir]',
+    description: 'Owner only: let the PM decide on your behalf until a time (max 14 days)',
+    options: [
+      { flags: '--until <time>', help: 'End time as a duration (90m, 24h, 3d) or a date; default 24 hours from now' },
+      { flags: '--scope <list>', help: 'Comma list of plan-change, lesson, release-blocked-task' },
+      { flags: '-y, --yes', help: 'Skip the confirmation question' },
+      JSON_RESULT,
+    ],
+    load: async () => (await import('../delegate.js')).runDelegateGrant as Fn,
+  }),
+  record({
+    id: 'delegate.revoke', path: ['delegate', 'revoke'], usage: 'revoke [targetDir]',
+    description: 'Owner only: end the delegation now',
+    options: [{ flags: '-y, --yes', help: 'Skip the confirmation question' }],
+    load: async () => (await import('../delegate.js')).runDelegateRevoke as Fn,
+  }),
+  record({
+    id: 'delegate.status', path: ['delegate', 'status'], usage: 'status [targetDir]',
+    description: 'Show whether a delegation is active and until when',
+    options: [JSON_RESULT],
+    load: async () => (await import('../delegate.js')).runDelegateStatus as Fn,
   }),
   record({
     id: 'update', path: ['update'], usage: 'update [targetDir]',
