@@ -130,6 +130,34 @@ try {
   }
   allowed(`cd ${root} && cat a.txt`, doneWt);
 
+  // A worker's environment names its task: a closed task owns no worktree anywhere.
+  const savedEnv = { id: process.env.NATIV_TASK_ID, wt: process.env.NATIV_WORKTREE };
+  const restoreEnv = () => {
+    for (const [key, value] of [['NATIV_TASK_ID', savedEnv.id], ['NATIV_WORKTREE', savedEnv.wt]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+  try {
+    process.env.NATIV_TASK_ID = 't2';
+    process.env.NATIV_WORKTREE = doneWt;
+    for (const cwd of [doneWt, root]) {
+      const why = denied('python3 edit.py', cwd);
+      assert.ok(why.includes('t2') && why.includes('new or reopened task'), `env closed: ${cwd}`);
+      assert.ok(!why.includes('t1') && !why.includes('Start it with') && !why.includes('cd '), why);
+    }
+    allowed('cat a.txt', root);
+    process.env.NATIV_TASK_ID = 't1';
+    process.env.NATIV_WORKTREE = wt;
+    allowed('python3 edit.py', wt);
+    assert.ok(denied('python3 edit.py', root).includes(`cd ${wt}`), 'in progress keeps usual message');
+    fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), '{ not json');
+    allowed('python3 edit.py', wt);
+    denied('python3 edit.py', root);
+  } finally {
+    restoreEnv();
+  }
+
   fs.rmSync(path.join(root, '.worktrees'), { recursive: true });
   allowed('python3 edit.py');
   console.log('worktree shell escape: ok');
