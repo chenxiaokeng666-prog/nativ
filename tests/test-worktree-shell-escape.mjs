@@ -118,11 +118,13 @@ try {
   assert.ok(denied('python3 edit.py').includes(`cd ${wt}`), 'other folders keep the usual message');
 
   const fromDone = denied('python3 edit.py', doneWt);
-  assert.ok(fromDone.includes('t2') && fromDone.includes('new or reopened task'), 'closed own worktree');
+  assert.ok(fromDone.includes('this command would run in the worktree of t2'), 'inside keeps command sentence');
+  assert.ok(fromDone.includes('new or reopened task'), 'closed own worktree');
   allowed('cat a.txt', doneWt);
-  fs.mkdirSync(path.join(doneWt, 'sub'), { recursive: true });
   for (const command of [`cd ${root} && python3 edit.py`, `cd ${wt} && python3 edit.py`]) {
     const why = denied(command, doneWt);
+    assert.ok(why.includes('this agent works in the worktree of t2'), `agent sentence: ${command}`);
+    assert.ok(!why.includes('this command would run'), `no command sentence: ${command}`);
     assert.ok(why.includes('t2') && why.includes('new or reopened task'), command);
     assert.ok(!why.includes('t1') && !why.includes(wt), 'names no other task or worktree');
   }

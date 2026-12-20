@@ -120,15 +120,31 @@ function taskStatus(mainRoot: string, taskId: string): string | null {
   return null;
 }
 
-/** Explains a folder that is the worktree of a task no longer in progress; null for other folders. */
-function closedWorktreeReason(mainRoot: string, dir: string | null): string | null {
+/** The task and status of a folder that is the worktree of a task no longer in progress. */
+function closedWorktree(mainRoot: string, dir: string | null): { taskId: string; status: string } | null {
   if (!dir) return null;
   const taskId = worktreeTaskFromPath(dir, mainRoot);
   if (!taskId) return null;
   const status = taskStatus(mainRoot, taskId);
   if (!status || status === 'in_progress') return null;
-  return `nativ role enforcement: this command would run in the worktree of ${taskId}, which is ` +
-    `${status}. That worktree takes no more edits; a follow-up needs a new or reopened task.`;
+  return { taskId, status };
+}
+
+/** Explains a folder that is the worktree of a task no longer in progress; null for other folders. */
+function closedWorktreeReason(mainRoot: string, dir: string | null): string | null {
+  const closed = closedWorktree(mainRoot, dir);
+  if (!closed) return null;
+  return `nativ role enforcement: this command would run in the worktree of ${closed.taskId}, which is ` +
+    `${closed.status}. That worktree takes no more edits; a follow-up needs a new or reopened task.`;
+}
+
+/** Explains an agent whose cwd is a closed worktree, for a command that runs elsewhere. */
+function closedAgentReason(mainRoot: string, cwd: string): string | null {
+  const closed = closedWorktree(mainRoot, cwd);
+  if (!closed) return null;
+  return `nativ role enforcement: this agent works in the worktree of ${closed.taskId}, which is ` +
+    `${closed.status}. It takes no more edits there or anywhere else; a follow-up needs a new or ` +
+    'reopened task.';
 }
 
 /** Denies, in every mode, a task agent's shell command that works outside its worktree. */
@@ -184,7 +200,7 @@ export function checkWorktreeShell(
 
   // An agent in a closed worktree owns none, so its reason names only that task.
   const closed = closedWorktreeReason(mainRoot, escapedDir) ??
-    (dirs.length ? null : closedWorktreeReason(mainRoot, path.resolve(cwd)));
+    (dirs.length ? null : closedAgentReason(mainRoot, path.resolve(cwd)));
   const cds = dirs.map((dir) => `cd ${dir}`).join(' or ');
   const where = escapedDir ?? 'an unknown folder';
   const reason = closed ?? `nativ role enforcement: this command would run in ${where}, outside the ` +
