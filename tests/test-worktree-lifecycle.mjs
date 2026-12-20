@@ -156,6 +156,17 @@ function createGitFixture() {
             notes: '',
           },
           {
+            id: 'task-wt-11',
+            title: 'Checked Feature 11',
+            description: 'Its check writes an untracked file of its own',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: 'node -e "require(\'fs\').writeFileSync(\'check-output.log\',\'x\')"',
+            notes: '',
+          },
+          {
             id: 'task-zombie',
             title: 'Fixture task-zombie',
             description: 'Worktree test',
@@ -412,6 +423,19 @@ try {
   assert.notEqual(mergeUntracked.code, 0, 'an untracked file after the check must be refused');
   assert.ok(JSON.parse(mergeUntracked.stdout).error.includes('changed after the task'));
   assert.ok(fs.existsSync(wt10Dir), 'a refused merge keeps the worktree');
+
+  // Files the check writes itself are part of the recorded state, so they never block the merge.
+  await cli(['worktree', 'create', 'task-wt-11', dir, '--json']);
+  const wt11Dir = path.join(dir, '.worktrees', 'task-task-wt-11');
+  fs.writeFileSync(path.join(wt11Dir, 'checked.txt'), 'task-wt-11\n', 'utf8');
+  // Run in place: a clean-copy check would write its file in a temp folder, not here.
+  const selfWriting = planTasks.find((t) => t.id === 'task-wt-11');
+  const ran11 = await gate.runGate(
+    { taskId: 'task-wt-11', root: wt11Dir, isolation: 'none' }, selfWriting, dir, wt11Dir);
+  assert.ok(!('stop' in ran11), `the gate must pass for task-wt-11: ${JSON.stringify(ran11)}`);
+  assert.ok(fs.existsSync(path.join(wt11Dir, 'check-output.log')), 'the check must have written its file');
+  const mergeCheckFile = await cli(['worktree', 'merge', 'task-wt-11', dir, '--json']);
+  assert.equal(mergeCheckFile.code, 0, `merge after a self-writing check failed: ${mergeCheckFile.stdout}${mergeCheckFile.stderr}`);
 
   await cli(['worktree', 'create', 'task-wt-7', dir, '--json']);
   const wt7Dir = path.join(dir, '.worktrees', 'task-task-wt-7');
