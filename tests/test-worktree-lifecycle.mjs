@@ -134,6 +134,17 @@ function createGitFixture() {
             notes: '',
           },
           {
+            id: 'task-wt-9',
+            title: 'Bypassed Feature 9',
+            description: 'Completed with --no-verify',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
             id: 'task-zombie',
             title: 'Fixture task-zombie',
             description: 'Worktree test',
@@ -368,6 +379,17 @@ try {
   assert.notEqual(mergeCommitted.code, 0, 'a commit after the check must be refused');
   assert.ok(JSON.parse(mergeCommitted.stdout).error.includes('changed after the task'));
   assert.ok(fs.existsSync(wt8Dir), 'a refused merge keeps the worktree');
+
+  // The skipVerify path (`task complete --no-verify`) writes the record too, so no --force.
+  await cli(['worktree', 'create', 'task-wt-9', dir, '--json']);
+  const wt9Dir = path.join(dir, '.worktrees', 'task-task-wt-9');
+  fs.writeFileSync(path.join(wt9Dir, 'checked.txt'), 'task-wt-9\n', 'utf8');
+  const bypassTask = planTasks.find((t) => t.id === 'task-wt-9');
+  const bypassed = await gate.runGate({ taskId: 'task-wt-9', root: wt9Dir, skipVerify: true }, bypassTask, dir, wt9Dir);
+  assert.ok(!('stop' in bypassed), `the bypass must pass: ${JSON.stringify(bypassed)}`);
+  assert.equal(bypassed.note.kind, 'bypassed');
+  const mergeBypassed = await cli(['worktree', 'merge', 'task-wt-9', dir, '--json']);
+  assert.equal(mergeBypassed.code, 0, `bypassed merge failed: ${mergeBypassed.stdout}${mergeBypassed.stderr}`);
 
   await cli(['worktree', 'create', 'task-wt-7', dir, '--json']);
   const wt7Dir = path.join(dir, '.worktrees', 'task-task-wt-7');

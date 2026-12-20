@@ -133,4 +133,21 @@ const inline = await complete('inline');
 assert.equal(inline.ok, true, JSON.stringify(inline));
 assert.equal(starts, before);
 
+// No git: a full-suite check still runs as a job, and its key is never reused.
+const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-gate-job-nogit-'));
+fs.mkdirSync(path.join(bare, '.ai'), { recursive: true });
+fs.writeFileSync(path.join(bare, 'a.txt'), 'one');
+const barePlan = path.join(bare, '.ai', 'master_plan.json');
+const bareTask = (id) => task(id, cmd(`${bump}`));
+fs.writeFileSync(barePlan, JSON.stringify({
+  version: '1.0.0', projectName: 'gj', lastUpdated: new Date().toISOString(),
+  overallStatus: 'in_progress', activeMilestoneId: 'm1',
+  milestones: [{ id: 'm1', name: 'One', status: 'in_progress', tasks: [bareTask('ng')] }],
+}));
+const startsBeforeBare = starts;
+const noGit = await completeTask({ taskId: 'ng', root: bare, jobDeps: deps, isolation: 'none' });
+assert.equal(noGit.ok, true, JSON.stringify(noGit));
+assert.equal(starts, startsBeforeBare + 1, 'the check ran as a job');
+fs.rmSync(bare, { recursive: true, force: true });
+
 console.log('Gate full-suite job OK');

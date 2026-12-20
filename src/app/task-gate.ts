@@ -1,8 +1,7 @@
 // The completion gate: test integrity, verification and their events.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { resolveCliEntry, resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
+import { resolveCliEntry, resolveGitHead, resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
 import type { MasterPlanTask } from '../modules/state/index.js';
 import { resolveActiveProfileSettings } from '../modules/settings/index.js';
 import { resolveAgentId } from '../modules/plan/index.js';
@@ -159,8 +158,8 @@ export async function runGate(
 ): Promise<Gate> {
   const taskId = task.id;
   if (input.skipVerify) {
-    const bypassed = { commit: headCommit(workDir), fingerprint: treeFingerprint(workDir, task.targetFiles) };
-    recordVerifiedJob(targetDir, task, bypassed);
+    const bypassed = gitState(workDir, task);
+    if (bypassed) recordVerifiedJob(targetDir, task, bypassed);
     const vResult: VerificationResult = {
       command: task.verificationCommand || 'none', durationMs: 0, exitCode: 0,
       stdout: '', stderr: '', skipped: true, success: true,
@@ -171,7 +170,7 @@ export async function runGate(
   const limit = resolveVerifyTimeout(targetDir, task, input.timeout);
   emitAttempt(targetDir, taskId, 'start');
   await markIntentToAdd(workDir, task.targetFiles ?? []);
-  const checked = { commit: headCommit(workDir), fingerprint: treeFingerprint(workDir, task.targetFiles) };
+  const checked = gitState(workDir, task);
   const ran = await runCheck(input, task, workDir, targetDir, limit);
   if ('stop' in ran) return ran;
   const vResult = ran.vResult;
@@ -199,11 +198,11 @@ export async function runGate(
       const reason = `Task [${taskId}] cannot complete: ${skip.message}`;
       return { stop: { ok: false, code: 'skip_blocked', reason, status: task.status } };
     }
-    recordVerifiedJob(targetDir, task, checked);
+    if (checked) recordVerifiedJob(targetDir, task, checked);
     const warn = skip.action === 'warn' ? skip.message : undefined;
     return { vResult, note: { kind: 'skipped', warn, taskId } };
   }
-  recordVerifiedJob(targetDir, task, checked);
+  if (checked) recordVerifiedJob(targetDir, task, checked);
   const elapsed = (vResult.durationMs / 1000).toFixed(2);
   const note: VerificationNote = {
     kind: 'passed', elapsed, isolation: vResult.isolation ?? 'none',
@@ -222,14 +221,19 @@ function startWorker(job: JobRecord, jobsDir: string): void {
   startDetached(job, { entry: CLI_ENTRY, jobsDir });
 }
 
-function headCommit(dir: string): string {
-  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+type GitState = { commit: string; fingerprint: string };
+
+// Null outside git or before the first commit: no verified record can be made there.
+function gitState(dir: string, task: MasterPlanTask): GitState | null {
+  const commit = resolveGitHead(dir);
+  if (!commit) return null;
+  return { commit, fingerprint: treeFingerprint(dir, task.targetFiles) };
 }
 
 // Records what a passing check ran against as a finished job, for the merge gate. The changed
 // command text keeps a later check from reusing it as a result.
 function recordVerifiedJob(
-  targetDir: string, task: MasterPlanTask, state: { commit: string; fingerprint: string },
+  targetDir: string, task: MasterPlanTask, state: GitState,
 ): void {
   const jobsDir = statePath(resolveState(targetDir), 'jobsDir');
   const job = createJob(jobsDir, {
@@ -273,10 +277,12 @@ async function runJobCheck(
   const jobsDir = statePath(resolveState(targetDir), 'jobsDir');
   const settings = resolveActiveProfileSettings(resolveMainRoot(workDir));
   const isolation = input.isolation ?? settings.verifyIsolation;
+  const git = gitState(workDir, task);
+  // Without git nothing proves the tree is unchanged, so the key is never reused.
   const submitted = submitJob({
     root: workDir, taskId: task.id, command, jobsDir, timeoutMs: limit.ms, isolation,
-    commit: headCommit(workDir),
-    fingerprint: treeFingerprint(workDir, task.targetFiles),
+    commit: git?.commit ?? 'no-git',
+    fingerprint: git?.fingerprint ?? `no-git-${Date.now()}`,
     isAlive: deps.isAlive,
   });
   const job = submitted.job;

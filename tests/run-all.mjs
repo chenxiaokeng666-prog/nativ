@@ -25,7 +25,7 @@ const NODE_SUITES = [
   'profiles', 'task-router', 'task-fields','design-templates', 'spec-slices', 'learnings',
   'contract-generator', 'test-timings', 'suite-plan', 'suite-pool',
   'verify-gatekeeper', 'mcp-server', 'data-studio', 'fragmented-env', 'env-example-detection', 'contract-governor',
-  'worktree-lifecycle', 'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',
+  'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',
   'task-claims', 'grants', 'grant-key-fallback', 'task-questions', 'task-next-answers',
   'answer-source', 'decide-pm', 'decide-fields', 'decide-gates','doctor-enforcement',
   'delegation-guard', 'hook-model-inject', 'contract-drift', 'evidence-pack', 'verifier-verdict', 'file-claims',
@@ -115,6 +115,7 @@ const NODE_SUITES = [
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [
+  'worktree-lifecycle',
   'scorecard-agreement', 'starter-plan', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
   'routing-shadow', 'settings-set', 'task-next-root', 'task-size',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
