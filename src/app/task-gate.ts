@@ -158,7 +158,7 @@ export async function runGate(
 ): Promise<Gate> {
   const taskId = task.id;
   if (input.skipVerify) {
-    const bypassed = wholeTreeState(workDir);
+    const bypassed = gitState(workDir);
     if (bypassed) recordVerifiedJob(targetDir, task, bypassed);
     const vResult: VerificationResult = {
       command: task.verificationCommand || 'none', durationMs: 0, exitCode: 0,
@@ -222,23 +222,18 @@ function startWorker(job: JobRecord, jobsDir: string): void {
 
 type GitState = { commit: string; fingerprint: string };
 
-// Null outside git or before the first commit: no verified record can be made there.
-function gitState(dir: string, task: MasterPlanTask): GitState | null {
+// Null outside git or before the first commit: no verified record can be made there. With
+// paths the fingerprint covers only them; without, the whole worktree, so the merge gate sees
+// an edit anywhere after the check.
+function gitState(dir: string, paths?: string[]): GitState | null {
   const commit = resolveGitHead(dir);
   if (!commit) return null;
-  return { commit, fingerprint: treeFingerprint(dir, task.targetFiles) };
-}
-
-// The whole worktree, so the merge gate sees an edit anywhere after the check.
-function wholeTreeState(dir: string): GitState | null {
-  const commit = resolveGitHead(dir);
-  if (!commit) return null;
-  return { commit, fingerprint: treeFingerprint(dir) };
+  return { commit, fingerprint: treeFingerprint(dir, paths) };
 }
 
 // Read after the check passed: files the check itself wrote belong to the record.
 function recordPassedState(targetDir: string, task: MasterPlanTask, workDir: string): void {
-  const state = wholeTreeState(workDir);
+  const state = gitState(workDir);
   if (state) recordVerifiedJob(targetDir, task, state);
 }
 
@@ -289,7 +284,7 @@ async function runJobCheck(
   const jobsDir = statePath(resolveState(targetDir), 'jobsDir');
   const settings = resolveActiveProfileSettings(resolveMainRoot(workDir));
   const isolation = input.isolation ?? settings.verifyIsolation;
-  const git = gitState(workDir, task);
+  const git = gitState(workDir, task.targetFiles);
   // Without git nothing proves the tree is unchanged, so the key is never reused.
   const submitted = submitJob({
     root: workDir, taskId: task.id, command, jobsDir, timeoutMs: limit.ms, isolation,

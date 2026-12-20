@@ -178,6 +178,17 @@ function createGitFixture() {
             notes: '',
           },
           {
+            id: 'task-wt-13',
+            title: 'Checked Feature 13',
+            description: 'Merged while its worktree commit is unreadable',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: 'node -e "process.exit(0)"',
+            notes: '',
+          },
+          {
             id: 'task-zombie',
             title: 'Fixture task-zombie',
             description: 'Worktree test',
@@ -482,6 +493,25 @@ try {
     fs.renameSync(planAside, planFile);
   }
   console.log('✔ Merge without a readable plan is refused and keeps the worktree.');
+
+  // A worktree whose commit cannot be read is refused without --force, before any fingerprint.
+  await cli(['worktree', 'create', 'task-wt-13', dir, '--json']);
+  const wt13Dir = path.join(dir, '.worktrees', 'task-task-wt-13');
+  fs.writeFileSync(path.join(wt13Dir, 'checked.txt'), 'task-wt-13\n', 'utf8');
+  await gateWorktree('task-wt-13', wt13Dir);
+  const gitFile = path.join(wt13Dir, '.git');
+  const gitFileText = fs.readFileSync(gitFile, 'utf8');
+  fs.writeFileSync(gitFile, 'not a git file\n', 'utf8');
+  try {
+    const mergeNoHead = await cli(['worktree', 'merge', 'task-wt-13', dir, '--json']);
+    assert.notEqual(mergeNoHead.code, 0, 'a worktree with an unreadable commit must be refused');
+    const noHeadData = JSON.parse(mergeNoHead.stdout);
+    assert.ok(noHeadData.error.includes('cannot read the commit'), 'reason says the commit is unreadable');
+    assert.ok(noHeadData.error.includes('--force'), 'reason names --force');
+  } finally {
+    fs.writeFileSync(gitFile, gitFileText, 'utf8');
+  }
+  console.log('✔ Merge with an unreadable worktree commit is refused.');
 
   // Test 4c: A worktree folder deleted by hand can be recreated, keeping the branch's commits
   console.log('4c. Testing recovery after a worktree folder is deleted manually...');

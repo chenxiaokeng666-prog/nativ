@@ -1,9 +1,8 @@
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import pc from 'picocolors';
 import type { MasterPlanTask } from '../modules/state/index.js';
-import { resolveProjectRoot, resolveState, statePath, worktreeDirFor } from '../modules/state/index.js';
+import { resolveGitHead, resolveProjectRoot, resolveState, statePath, worktreeDirFor } from '../modules/state/index.js';
 import { listJobs, treeFingerprint } from '../modules/gate/index.js';
 import { CircuitBreaker } from '../modules/contracts/index.js';
 import { mergeAgentWorktree, WorktreeMergeError } from '../core/worktree-merge.js';
@@ -39,7 +38,11 @@ function changedAfterCheck(rootDir: string, task: MasterPlanTask): string | null
       + 'for example a task completed before 3.8.3. Review the worktree\'s diff, then merge with '
       + '--force or add a follow-up task. (Use --force to override)';
   }
-  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+  const commit = resolveGitHead(dir);
+  if (!commit) {
+    return `[GATEKEEPER REJECTED] nativ cannot read the commit of the worktree of '${task.id}'. `
+      + 'Check the worktree, or merge with --force. (Use --force to override)';
+  }
   const fingerprint = treeFingerprint(dir);
   if (commit === verified.commit && fingerprint === verified.fingerprint) return null;
   return `[GATEKEEPER REJECTED] The worktree of '${task.id}' changed after the task's check passed. `
@@ -96,27 +99,25 @@ export async function worktreeMerge(
       o.failed = true;
       return o.done(null);
     }
-    {
-      for (const m of plan.milestones) {
-        const t = m.tasks.find((task) => task.id === taskId);
-        if (t) {
-          foundTask = t;
-          break;
-        }
+    for (const m of plan.milestones) {
+      const t = m.tasks.find((task) => task.id === taskId);
+      if (t) {
+        foundTask = t;
+        break;
       }
+    }
 
-      if (foundTask && foundTask.status !== 'completed') {
-        const msg = `[GATEKEEPER REJECTED] Task '${taskId}' has status '${foundTask.status}'. `
-          + "Only tasks verified and marked 'completed' may be merged. (Use --force to override)";
-        if (options.json) {
-          o.log(JSON.stringify({ success: false, error: msg, status: foundTask.status }, null, 2));
-        } else {
-          o.err(pc.red(`\n✖ ${msg}`));
-          o.log(pc.yellow(`Complete task verification first with:\n  nativ task complete ${taskId}\n`));
-        }
-        o.failed = true;
-        return o.done(null);
+    if (foundTask && foundTask.status !== 'completed') {
+      const msg = `[GATEKEEPER REJECTED] Task '${taskId}' has status '${foundTask.status}'. `
+        + "Only tasks verified and marked 'completed' may be merged. (Use --force to override)";
+      if (options.json) {
+        o.log(JSON.stringify({ success: false, error: msg, status: foundTask.status }, null, 2));
+      } else {
+        o.err(pc.red(`\n✖ ${msg}`));
+        o.log(pc.yellow(`Complete task verification first with:\n  nativ task complete ${taskId}\n`));
       }
+      o.failed = true;
+      return o.done(null);
     }
 
     const changed = foundTask ? changedAfterCheck(rootDir, foundTask) : null;

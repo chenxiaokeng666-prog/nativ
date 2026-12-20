@@ -134,13 +134,10 @@ function taskStatus(mainRoot: string, taskId: string): string | null {
 }
 
 /** The task and status of a folder that is the worktree of a task no longer in progress. */
-function closedWorktree(mainRoot: string, dir: string | null): { taskId: string; status: string } | null {
+function closedWorktree(mainRoot: string, dir: string | null): ClosedTask | null {
   if (!dir) return null;
   const taskId = worktreeTaskFromPath(dir, mainRoot);
-  if (!taskId) return null;
-  const status = taskStatus(mainRoot, taskId);
-  if (!status || status === 'in_progress') return null;
-  return { taskId, status };
+  return taskId ? closedTask(mainRoot, taskId) : null;
 }
 
 /** Explains a folder that is the worktree of a task no longer in progress; null for other folders. */
@@ -210,11 +207,11 @@ export function checkWorktreeShell(
   if (!escaped) return null;
 
   // An agent in a closed worktree owns none, so its reason names only that task.
-  const closed = closedWorktreeReason(mainRoot, escapedDir) ??
+  const closedReason = closedWorktreeReason(mainRoot, escapedDir) ??
     (closedOwner ? closedAgentReason(closedOwner) : null);
   const cds = dirs.map((dir) => `cd ${dir}`).join(' or ');
   const where = escapedDir ?? 'an unknown folder';
-  const reason = closed ?? `nativ role enforcement: this command would run in ${where}, outside the ` +
+  const reason = closedReason ?? `nativ role enforcement: this command would run in ${where}, outside the ` +
     `worktree of ${taskIds.join(', ')}. Start it with ${cds}.`;
   return { decision: 'deny', mode: 'block', rule: 'worktree_escape', reason, root: mainRoot, relPath: null, taskIds };
 }
