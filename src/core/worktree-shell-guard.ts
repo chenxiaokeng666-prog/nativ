@@ -94,10 +94,11 @@ function ownWorktrees(mainRoot: string, cwd: string): { dirs: string[]; taskIds:
     return { dirs: [process.env.NATIV_WORKTREE], taskIds: [process.env.NATIV_TASK_ID] };
   }
   const found = worktreeTaskFromPath(cwd, mainRoot);
-  // A worktree of a known, not in progress task takes no edits, so it is not the agent's own.
+  // A worktree of a known, not in progress task takes no edits and the agent owns none.
   // An unreadable plan (null status) keeps the cwd worktree, so the agent stays confined.
   const status = found ? taskStatus(mainRoot, found) : null;
-  const here = found && (status === null || status === 'in_progress') ? found : null;
+  if (found && status !== null && status !== 'in_progress') return { dirs: [], taskIds: [] };
+  const here = found;
   const held = loadOpenTasks(mainRoot).map((t) => t.id).filter((id) => holdsWorktree(mainRoot, id));
   const ids = here ? [here] : held;
   return { dirs: ids.map((id) => worktreeDirFor(loc, id)), taskIds: ids };
@@ -181,7 +182,9 @@ export function checkWorktreeShell(
   }
   if (!escaped) return null;
 
-  const closed = closedWorktreeReason(mainRoot, escapedDir);
+  // An agent in a closed worktree owns none, so its reason names only that task.
+  const closed = closedWorktreeReason(mainRoot, escapedDir) ??
+    (dirs.length ? null : closedWorktreeReason(mainRoot, path.resolve(cwd)));
   const cds = dirs.map((dir) => `cd ${dir}`).join(' or ');
   const where = escapedDir ?? 'an unknown folder';
   const reason = closed ?? `nativ role enforcement: this command would run in ${where}, outside the ` +

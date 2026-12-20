@@ -120,6 +120,13 @@ try {
   const fromDone = denied('python3 edit.py', doneWt);
   assert.ok(fromDone.includes('t2') && fromDone.includes('new or reopened task'), 'closed own worktree');
   allowed('cat a.txt', doneWt);
+  fs.mkdirSync(path.join(doneWt, 'sub'), { recursive: true });
+  for (const command of [`cd ${root} && python3 edit.py`, `cd ${wt} && python3 edit.py`]) {
+    const why = denied(command, doneWt);
+    assert.ok(why.includes('t2') && why.includes('new or reopened task'), command);
+    assert.ok(!why.includes('t1') && !why.includes(wt), 'names no other task or worktree');
+  }
+  allowed(`cd ${root} && cat a.txt`, doneWt);
 
   fs.rmSync(path.join(root, '.worktrees'), { recursive: true });
   allowed('python3 edit.py');
