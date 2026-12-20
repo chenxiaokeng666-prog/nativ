@@ -137,10 +137,26 @@ export function effectiveStatus(
   return now - last > HEARTBEAT_STALE_MS ? 'lost' : job.status;
 }
 
-// Keeps the newest finished jobs; running and queued ones are never removed.
+const VERIFIED_PREFIX = 'verified: ';
+
+// The newest verified record of each task: a worktree merge needs it, so pruning spares it.
+function newestVerifiedIds(finished: JobRecord[]): Set<string> {
+  const newest = new Map<string, JobRecord>();
+  for (const job of finished) {
+    if (job.taskId === null || !job.command.startsWith(VERIFIED_PREFIX)) continue;
+    const current = newest.get(job.taskId);
+    if (!current || job.createdAt >= current.createdAt) newest.set(job.taskId, job);
+  }
+  return new Set([...newest.values()].map((j) => j.id));
+}
+
+// Keeps the newest finished jobs and each task's newest verified record; running and queued
+// ones are never removed.
 export function pruneJobs(dir: string, keep = KEEP_FINISHED_JOBS): void {
   const finished = listJobs(dir).filter((j) => FINISHED.includes(j.status));
-  for (const job of finished.slice(0, Math.max(0, finished.length - keep))) {
+  const spared = newestVerifiedIds(finished);
+  const stale = finished.slice(0, Math.max(0, finished.length - keep));
+  for (const job of stale.filter((j) => !spared.has(j.id))) {
     withFileLockSync(jobFile(dir, job.id), () => {
       fs.rmSync(jobFile(dir, job.id), { force: true });
       fs.rmSync(jobLogPath(dir, job.id), { force: true });
