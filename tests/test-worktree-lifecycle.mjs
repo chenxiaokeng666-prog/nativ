@@ -435,7 +435,11 @@ try {
   assert.ok(!('stop' in ran11), `the gate must pass for task-wt-11: ${JSON.stringify(ran11)}`);
   assert.ok(fs.existsSync(path.join(wt11Dir, 'check-output.log')), 'the check must have written its file');
   const mergeCheckFile = await cli(['worktree', 'merge', 'task-wt-11', dir, '--json']);
-  assert.equal(mergeCheckFile.code, 0, `merge after a self-writing check failed: ${mergeCheckFile.stdout}${mergeCheckFile.stderr}`);
+  assert.equal(
+    mergeCheckFile.code,
+    0,
+    `merge after a self-writing check failed: ${mergeCheckFile.stdout}${mergeCheckFile.stderr}`,
+  );
 
   await cli(['worktree', 'create', 'task-wt-7', dir, '--json']);
   const wt7Dir = path.join(dir, '.worktrees', 'task-task-wt-7');
