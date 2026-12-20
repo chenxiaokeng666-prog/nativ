@@ -159,6 +159,8 @@ export async function runGate(
   const taskId = task.id;
   if (input.skipVerify) {
     const bypassed = gitState(workDir);
+    // A bypass still records the accepted state: the merge then catches later
+    // edits, where --force would skip every merge check.
     if (bypassed) recordVerifiedJob(targetDir, task, bypassed);
     const vResult: VerificationResult = {
       command: task.verificationCommand || 'none', durationMs: 0, exitCode: 0,
@@ -197,6 +199,8 @@ export async function runGate(
       const reason = `Task [${taskId}] cannot complete: ${skip.message}`;
       return { stop: { ok: false, code: 'skip_blocked', reason, status: task.status } };
     }
+    // A skip the gate accepts still records the accepted state: the merge then
+    // catches later edits, where --force would skip every merge check.
     recordPassedState(targetDir, task, workDir);
     const warn = skip.action === 'warn' ? skip.message : undefined;
     return { vResult, note: { kind: 'skipped', warn, taskId } };
