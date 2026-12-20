@@ -9,6 +9,7 @@ import { looseningText } from './review/hard-rules.js';
 import { resolveSourceRef, SOURCE_HELP } from './source-ref.js';
 
 export const DECIDE_FIELDS = ['goal', 'serves', 'source', 'risk', 'reason'] as const;
+export const LESSON_DECIDE_FIELDS = ['source', 'risk', 'reason'] as const;
 
 export interface DecideCheckInput {
   root: string;
@@ -26,8 +27,9 @@ export interface DecideCheckInput {
 export type DecideGate = (input: DecideCheckInput) => string | null;
 
 function missingField(input: DecideCheckInput): string | null {
-  const absent = DECIDE_FIELDS.find((f) => !input[f]?.trim());
-  return absent ? `decide needs --${absent} (all of: ${DECIDE_FIELDS.map((f) => `--${f}`).join(' ')}).` : null;
+  const fields = input.kind === 'lesson' ? LESSON_DECIDE_FIELDS : DECIDE_FIELDS;
+  const absent = fields.find((f) => !input[f]?.trim());
+  return absent ? `decide needs --${absent} (all of: ${fields.map((f) => `--${f}`).join(' ')}).` : null;
 }
 
 function riskRefusal(risk: string): string | null {
@@ -42,6 +44,7 @@ function servesFiles(root: string, taskId: string): string[] {
 }
 
 function goalRefusal(input: DecideCheckInput): string | null {
+  if (input.kind === 'lesson') return null;
   const { root, goal, serves } = input;
   if (!readAgreement(root)?.goals.some((g) => g.id === goal)) return `Goal ${goal} is not in the agreement.`;
   if (!isInsideAgreement(root, serves!)) return `Task ${serves} is not in an agreed milestone.`;

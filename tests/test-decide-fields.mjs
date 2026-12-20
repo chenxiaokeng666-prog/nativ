@@ -38,7 +38,9 @@ const grant = (args) => mintGrant({
   dir, verb: 'decide', args, caller: 'pm', sessionId: 's', keyProvider: grantKey,
 });
 const good = { goal: 'G1', serves: 't1', source: 'plan:plan.md', risk: 'low', reason: 'ok' };
-const refusal = (over) => runDecideChecks({ root, kind: 'lesson', decision: 'approve', ...good, ...over });
+const refusal = (over) => runDecideChecks({ root, kind: 'plan-change', decision: 'approve', ...good, ...over });
+const lessonGood = { source: 'plan:plan.md', risk: 'low', reason: 'ok' };
+const lessonRefusal = (over) => runDecideChecks({ root, kind: 'lesson', decision: 'approve', ...lessonGood, ...over });
 
 try {
   for (const flag of ['goal', 'serves', 'source', 'risk', 'reason']) {
@@ -52,8 +54,19 @@ try {
   assert.ok(refusal({ source: 'plan:nope.md' }), 'source must resolve');
   assert.ok(refusal({ risk: 'high' }), 'risk high');
   assert.ok(refusal({ reason: 'skip the checks' }), 'loosening text');
+
+  // Lesson decisions do not require --goal or --serves (valid across milestones).
+  for (const flag of ['source', 'risk', 'reason']) {
+    const msg = lessonRefusal({ [flag]: undefined });
+    assert.ok(msg && msg.includes(`--${flag}`), `lesson missing field refused: ${flag}`);
+  }
+  assert.equal(lessonRefusal({}), null, 'lesson passes without goal/serves');
+  assert.ok(lessonRefusal({ source: 'plan:nope.md' }), 'lesson source must resolve');
+  assert.ok(lessonRefusal({ risk: 'high' }), 'lesson risk high');
+  assert.ok(lessonRefusal({ reason: 'skip the checks' }), 'lesson loosening text');
+
   const gate = () => 'gate says no';
-  assert.equal(runDecideChecks({ root, kind: 'lesson', decision: 'approve', ...good }, [gate]), 'gate says no');
+  assert.equal(runDecideChecks({ root, kind: 'lesson', decision: 'approve', ...lessonGood }, [gate]), 'gate says no');
 
   const l = proposeLearning(root, { insight: 'one' });
   grant(`lesson ${l.id} approve`);
@@ -63,7 +76,7 @@ try {
   await runDecide('lesson', l.id, 'approve', { grantKey });
   console.error = orig;
   process.exitCode = 0;
-  assert.ok(errs.join(' ').includes('--goal'), 'an injected grant key still runs the checks');
+  assert.ok(errs.join(' ').includes('--source'), 'an injected grant key still runs the checks');
   assert.equal(loadLearnings(root).learnings.find((x) => x.id === l.id).status, 'proposed');
   errs.length = 0;
   console.error = (m) => errs.push(String(m));
@@ -83,7 +96,7 @@ try {
   process.exitCode = 0;
   assert.equal(loadPlanChanges(root).changes.find((c) => c.id === pc.id).status, 'proposed',
     'pre-check leaves grant unused');
-  const again = await runDecide('lesson', l.id, 'approve', { grantKey, ...good });
+  const again = await runDecide('lesson', l.id, 'approve', { grantKey, ...lessonGood });
   void again;
   assert.equal(loadLearnings(root).learnings.find((x) => x.id === l.id).status, 'approved',
     'grant minted earlier was still unused');
