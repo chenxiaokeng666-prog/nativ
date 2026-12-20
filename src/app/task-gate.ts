@@ -222,9 +222,8 @@ function startWorker(job: JobRecord, jobsDir: string): void {
 
 type GitState = { commit: string; fingerprint: string };
 
-// Null outside git or before the first commit: no verified record can be made there. With
-// paths the fingerprint covers only them; without, the whole worktree, so the merge gate sees
-// an edit anywhere after the check.
+// Null without a commit, so no record. With paths the fingerprint covers only them;
+// without paths it covers the whole worktree.
 function gitState(dir: string, paths?: string[]): GitState | null {
   const commit = resolveGitHead(dir);
   if (!commit) return null;
