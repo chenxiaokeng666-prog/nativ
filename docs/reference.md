@@ -1236,6 +1236,15 @@ nativ worktree remove <taskId> [-f] [--json]     # alias: cleanup; discards the 
 
 Agent branches (`agent/task-*`) are local. `worktree merge` merges into the branch you have checked out and deletes the agent branch; then push your own branch. nativ never pushes. Give each parallel agent its own `NATIV_AGENT_ID`.
 
+Without `--force`, `worktree merge` refuses when:
+
+- the plan cannot be read, so the task's status and check record cannot be checked;
+- nativ has no record of a passing check for the task, for example a task completed before 3.8.3;
+- the worktree's commit or any file in it changed after the last passing check. Files the check itself wrote do not count as a change;
+- nativ cannot read the worktree's commit.
+
+The refusal names what to do. `--force` skips these checks. A follow-up change to a completed task needs a new or reopened task, which is checked again.
+
 Parallel agents share your Claude usage limit; two or three at a time is a sensible default on a subscription.
 
 [Back to contents](#contents)
@@ -1572,7 +1581,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `protected_path` | Everyone, architect included | Anything under `.nativ/`: the settings decide what the gate runs and how strict the hook is |
 | `secret_path` | Everyone, architect included | `.env`, `.env.*` (not `.env.example`), `.nativ/*.local.json`, `*.pem`, `*.key` |
 | `claimed_file` | Workers and the project manager | The file belongs to an in-progress task another session started. See [File claims](#file-claims) |
-| `worktree_escape` | An agent whose task holds a worktree | A Bash command runs outside that worktree. The reason names the `cd <worktree path>` to use. Best-effort, see below |
+| `worktree_escape` | An agent whose task holds a worktree | A Bash command runs outside that worktree. The reason names the `cd <worktree path>` to use. When the task is completed, the agent owns no worktree: a command that is not read-only or a nativ call is denied, wherever it runs, and the reason says a follow-up needs a new or reopened task. Best-effort, see below |
 
 The hook sees one tool call at a time. When the task holds a worktree, `task complete` also refuses (`main_checkout_edits`) if the main checkout has uncommitted changes to the task's target files, and names the worktree path to move them to. `task complete` also checks the task's own changes: since the task started, the files it changed outside its `targetFiles`. In `block` mode it refuses, names the files, and suggests `nativ plan edit <id> --add-files`; in `warn` mode it prints the list and completes. Files under nativ's state folders and files a check command left behind (logs, coverage output) are not counted. A file already dirty before the task started counts only if the task changed it.
 
