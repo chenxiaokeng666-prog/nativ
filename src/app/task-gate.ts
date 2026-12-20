@@ -158,7 +158,7 @@ export async function runGate(
 ): Promise<Gate> {
   const taskId = task.id;
   if (input.skipVerify) {
-    const bypassed = gitState(workDir, task);
+    const bypassed = wholeTreeState(workDir);
     if (bypassed) recordVerifiedJob(targetDir, task, bypassed);
     const vResult: VerificationResult = {
       command: task.verificationCommand || 'none', durationMs: 0, exitCode: 0,
@@ -170,7 +170,6 @@ export async function runGate(
   const limit = resolveVerifyTimeout(targetDir, task, input.timeout);
   emitAttempt(targetDir, taskId, 'start');
   await markIntentToAdd(workDir, task.targetFiles ?? []);
-  const checked = gitState(workDir, task);
   const ran = await runCheck(input, task, workDir, targetDir, limit);
   if ('stop' in ran) return ran;
   const vResult = ran.vResult;
@@ -198,11 +197,11 @@ export async function runGate(
       const reason = `Task [${taskId}] cannot complete: ${skip.message}`;
       return { stop: { ok: false, code: 'skip_blocked', reason, status: task.status } };
     }
-    if (checked) recordVerifiedJob(targetDir, task, checked);
+    recordPassedState(targetDir, task, workDir);
     const warn = skip.action === 'warn' ? skip.message : undefined;
     return { vResult, note: { kind: 'skipped', warn, taskId } };
   }
-  if (checked) recordVerifiedJob(targetDir, task, checked);
+  recordPassedState(targetDir, task, workDir);
   const elapsed = (vResult.durationMs / 1000).toFixed(2);
   const note: VerificationNote = {
     kind: 'passed', elapsed, isolation: vResult.isolation ?? 'none',
@@ -228,6 +227,19 @@ function gitState(dir: string, task: MasterPlanTask): GitState | null {
   const commit = resolveGitHead(dir);
   if (!commit) return null;
   return { commit, fingerprint: treeFingerprint(dir, task.targetFiles) };
+}
+
+// The whole worktree, so the merge gate sees an edit anywhere after the check.
+function wholeTreeState(dir: string): GitState | null {
+  const commit = resolveGitHead(dir);
+  if (!commit) return null;
+  return { commit, fingerprint: treeFingerprint(dir) };
+}
+
+// Read after the check passed: files the check itself wrote belong to the record.
+function recordPassedState(targetDir: string, task: MasterPlanTask, workDir: string): void {
+  const state = wholeTreeState(workDir);
+  if (state) recordVerifiedJob(targetDir, task, state);
 }
 
 // Records what a passing check ran against as a finished job, for the merge gate. The changed

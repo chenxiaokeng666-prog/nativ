@@ -145,6 +145,17 @@ function createGitFixture() {
             notes: '',
           },
           {
+            id: 'task-wt-10',
+            title: 'Checked Feature 10',
+            description: 'Passed its check, then an untracked file outside targetFiles',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
             id: 'task-zombie',
             title: 'Fixture task-zombie',
             description: 'Worktree test',
@@ -390,6 +401,17 @@ try {
   assert.equal(bypassed.note.kind, 'bypassed');
   const mergeBypassed = await cli(['worktree', 'merge', 'task-wt-9', dir, '--json']);
   assert.equal(mergeBypassed.code, 0, `bypassed merge failed: ${mergeBypassed.stdout}${mergeBypassed.stderr}`);
+
+  // An uncommitted file outside targetFiles, written after the check, is refused too.
+  await cli(['worktree', 'create', 'task-wt-10', dir, '--json']);
+  const wt10Dir = path.join(dir, '.worktrees', 'task-task-wt-10');
+  fs.writeFileSync(path.join(wt10Dir, 'checked.txt'), 'task-wt-10\n', 'utf8');
+  await gateWorktree('task-wt-10', wt10Dir);
+  fs.writeFileSync(path.join(wt10Dir, 'untracked-outside.txt'), 'later\n', 'utf8');
+  const mergeUntracked = await cli(['worktree', 'merge', 'task-wt-10', dir, '--json']);
+  assert.notEqual(mergeUntracked.code, 0, 'an untracked file after the check must be refused');
+  assert.ok(JSON.parse(mergeUntracked.stdout).error.includes('changed after the task'));
+  assert.ok(fs.existsSync(wt10Dir), 'a refused merge keeps the worktree');
 
   await cli(['worktree', 'create', 'task-wt-7', dir, '--json']);
   const wt7Dir = path.join(dir, '.worktrees', 'task-task-wt-7');

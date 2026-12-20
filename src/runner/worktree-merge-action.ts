@@ -40,7 +40,7 @@ function changedAfterCheck(rootDir: string, task: MasterPlanTask): string | null
       + '--force or add a follow-up task. (Use --force to override)';
   }
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
-  const fingerprint = treeFingerprint(dir, task.targetFiles);
+  const fingerprint = treeFingerprint(dir);
   if (commit === verified.commit && fingerprint === verified.fingerprint) return null;
   return `[GATEKEEPER REJECTED] The worktree of '${task.id}' changed after the task's check passed. `
     + 'Open a reopened or follow-up task so a check covers the change. (Use --force to override)';
