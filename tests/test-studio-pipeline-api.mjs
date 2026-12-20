@@ -1430,14 +1430,14 @@ try {
         synthetic('esc-01', '2026-02-01T00:00:02.000Z'),
         synthetic('esc-02', '2026-02-01T00:00:03.000Z'),
         synthetic('esc-03', '2026-02-01T00:00:01.000Z'),
-        synthetic('esc-09', '2026-02-01T00:00:04.000Z'),
-        synthetic('esc-10', '2026-02-01T00:00:04.000Z'),
+        synthetic('esc-99', '2026-02-01T00:00:04.000Z'),
+        synthetic('esc-100', '2026-02-01T00:00:04.000Z'),
       ],
     };
     fs.writeFileSync(escPinPath, JSON.stringify(syntheticFile, null, 2) + '\n', 'utf8');
     assert.deepEqual(
       (await listEscalations()).escalations.map((e) => e.id),
-      ['esc-10', 'esc-09', 'esc-02', 'esc-01', 'esc-03'],
+      ['esc-100', 'esc-99', 'esc-02', 'esc-01', 'esc-03'],
       'newest timestamp first, then id descending (numeric-aware) on a tie',
     );
     fs.writeFileSync(escPinPath, escOriginal);
