@@ -85,7 +85,18 @@ export async function worktreeMerge(
     // Check 1: Verify task status in master_plan.json
     const plan = loadPlan(rootDir);
     let foundTask: MasterPlanTask | null = null;
-    if (plan) {
+    if (!plan) {
+      const msg = '[GATEKEEPER REJECTED] nativ cannot read the plan, so it cannot check the status '
+        + `of '${taskId}' or its check record. Fix the plan, or merge with --force. (Use --force to override)`;
+      if (options.json) {
+        o.log(JSON.stringify({ success: false, error: msg }, null, 2));
+      } else {
+        o.err(pc.red(`\n✖ ${msg}\n`));
+      }
+      o.failed = true;
+      return o.done(null);
+    }
+    {
       for (const m of plan.milestones) {
         const t = m.tasks.find((task) => task.id === taskId);
         if (t) {

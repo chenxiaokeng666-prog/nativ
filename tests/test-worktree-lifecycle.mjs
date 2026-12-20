@@ -156,6 +156,17 @@ function createGitFixture() {
             notes: '',
           },
           {
+            id: 'task-wt-12',
+            title: 'Checked Feature 12',
+            description: 'Merged while the plan file is unreadable',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: 'node -e "process.exit(0)"',
+            notes: '',
+          },
+          {
             id: 'task-wt-11',
             title: 'Checked Feature 11',
             description: 'Its check writes an untracked file of its own',
@@ -453,6 +464,24 @@ try {
   const mergeForced = await cli(['worktree', 'merge', 'task-wt-7', dir, '--force', '--json']);
   assert.equal(mergeForced.code, 0, `forced merge failed: ${mergeForced.stdout}${mergeForced.stderr}`);
   console.log('✔ Gate run recorded; edit refused, unchanged merged, missing record needs --force.');
+
+  // An unreadable plan cannot show the task's status or check record, so the merge is refused.
+  await cli(['worktree', 'create', 'task-wt-12', dir, '--json']);
+  const wt12Dir = path.join(dir, '.worktrees', 'task-task-wt-12');
+  const planFile = path.join(dir, '.ai', 'master_plan.json');
+  const planAside = `${planFile}.aside`;
+  fs.renameSync(planFile, planAside);
+  try {
+    const mergeNoPlan = await cli(['worktree', 'merge', 'task-wt-12', dir, '--json']);
+    assert.notEqual(mergeNoPlan.code, 0, 'a merge with no readable plan must be refused');
+    const noPlanData = JSON.parse(mergeNoPlan.stdout);
+    assert.ok(noPlanData.error.includes('cannot read the plan'), 'reason says the plan cannot be read');
+    assert.ok(noPlanData.error.includes('--force'), 'reason names --force');
+    assert.ok(fs.existsSync(wt12Dir), 'a refused merge keeps the worktree');
+  } finally {
+    fs.renameSync(planAside, planFile);
+  }
+  console.log('✔ Merge without a readable plan is refused and keeps the worktree.');
 
   // Test 4c: A worktree folder deleted by hand can be recreated, keeping the branch's commits
   console.log('4c. Testing recovery after a worktree folder is deleted manually...');
