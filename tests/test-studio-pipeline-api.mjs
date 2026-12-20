@@ -1406,6 +1406,15 @@ try {
     await trip('task-h', 'legacy_flag');
     assert.equal(readPlanTask(fullDir, 'task-h').status, 'blocked', 'the third strike blocks the task');
 
+    // Pin the timestamps and put the older record first in the file, so the order proves the sort
+    // and not the wall clock or the file order.
+    const escPinPath = path.join(fullDir, '.ai', 'escalation.json');
+    const escPin = JSON.parse(fs.readFileSync(escPinPath, 'utf8'));
+    const stamps = { 'task-f': '2026-01-01T00:00:00.000Z', 'task-h': '2026-01-01T00:00:01.000Z' };
+    for (const e of escPin.escalations) e.timestamp = stamps[e.taskId];
+    escPin.escalations.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    fs.writeFileSync(escPinPath, JSON.stringify(escPin, null, 2) + '\n', 'utf8');
+
     const { escalations } = await listEscalations();
     assert.equal(escalations.length, 2);
     const escF = escalations.find((e) => e.taskId === 'task-f');
