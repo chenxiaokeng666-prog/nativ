@@ -1,4 +1,4 @@
-import { proposeLearning, type Learning } from '../learnings.js';
+import { listLearnings, proposeLearning, type Learning } from '../learnings.js';
 import { redactSecrets } from '../../modules/state/index.js';
 import { overThreshold, type Candidate, type CandidateStore } from './candidates.js';
 import { routeCandidate, type FilesOf } from './route.js';
@@ -40,8 +40,18 @@ async function draftOne(c: Candidate, deps: DraftDeps): Promise<Learning> {
 /** Drafts one learning per lesson-routed candidate over the threshold; marks them drafted. */
 export async function draftLessons(store: CandidateStore, deps: DraftDeps): Promise<CandidateStore> {
   const ids = new Map<string, string>();
+  const existing = new Map<string, string>();
+  for (const l of listLearnings(deps.root)) {
+    const live = l.status === 'proposed' || l.status === 'approved';
+    if (live && l.candidateId) existing.set(l.candidateId, l.id);
+  }
   for (const c of overThreshold(store)) {
     if (routeCandidate(c, deps.filesOf).route !== 'lesson') continue;
+    const known = existing.get(c.id);
+    if (known) {
+      ids.set(c.id, known);
+      continue;
+    }
     ids.set(c.id, (await draftOne(c, deps)).id);
   }
   const candidates = store.candidates.map((c) =>
