@@ -501,6 +501,8 @@ try {
   await gateWorktree('task-wt-13', wt13Dir);
   const gitFile = path.join(wt13Dir, '.git');
   const gitFileText = fs.readFileSync(gitFile, 'utf8');
+  // Git for Windows hides .git, and a hidden file cannot be opened for writing.
+  fs.rmSync(gitFile);
   fs.writeFileSync(gitFile, 'not a git file\n', 'utf8');
   try {
     const mergeNoHead = await cli(['worktree', 'merge', 'task-wt-13', dir, '--json']);
@@ -509,6 +511,7 @@ try {
     assert.ok(noHeadData.error.includes('cannot read the commit'), 'reason says the commit is unreadable');
     assert.ok(noHeadData.error.includes('--force'), 'reason names --force');
   } finally {
+    fs.rmSync(gitFile, { force: true });
     fs.writeFileSync(gitFile, gitFileText, 'utf8');
   }
   console.log('✔ Merge with an unreadable worktree commit is refused.');
