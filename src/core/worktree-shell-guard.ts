@@ -94,8 +94,10 @@ function ownWorktrees(mainRoot: string, cwd: string): { dirs: string[]; taskIds:
     return { dirs: [process.env.NATIV_WORKTREE], taskIds: [process.env.NATIV_TASK_ID] };
   }
   const found = worktreeTaskFromPath(cwd, mainRoot);
-  // A worktree whose task is not in progress takes no edits, so it is not the agent's own.
-  const here = found && taskStatus(mainRoot, found) === 'in_progress' ? found : null;
+  // A worktree of a known, not in progress task takes no edits, so it is not the agent's own.
+  // An unreadable plan (null status) keeps the cwd worktree, so the agent stays confined.
+  const status = found ? taskStatus(mainRoot, found) : null;
+  const here = found && (status === null || status === 'in_progress') ? found : null;
   const held = loadOpenTasks(mainRoot).map((t) => t.id).filter((id) => holdsWorktree(mainRoot, id));
   const ids = here ? [here] : held;
   return { dirs: ids.map((id) => worktreeDirFor(loc, id)), taskIds: ids };

@@ -98,6 +98,14 @@ try {
   allowed('python3 edit.py', root, null);
   allowed('python3 edit.py', root, 'architect');
 
+  // An unreadable plan keeps the agent confined to the worktree its cwd is in.
+  const planFile = path.join(root, '.ai', 'master_plan.json');
+  const planText = fs.readFileSync(planFile, 'utf8');
+  fs.rmSync(planFile);
+  denied(`cd ${root} && python3 edit.py`, wt);
+  allowed(`cd ${root} && cat a.txt`, wt);
+  fs.writeFileSync(planFile, planText);
+
   const doneTasks = [...tasks, { id: 't2', status: 'completed', targetFiles: [] }];
   fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), JSON.stringify({ milestones: [{ tasks: doneTasks }] }));
   const doneWt = path.join(root, '.worktrees', 'task-t2');
