@@ -14,6 +14,7 @@
 - Job pruning keeps each task's newest verified record, so a merge still finds it after more than 50 later finished jobs
 - Lesson mining keeps one candidate per fingerprint. New evidence for a candidate that is already drafted joins that candidate, and a candidate that already has a proposed or approved lesson is not drafted again, so no model call is made for it. A store written by 3.8.2 that holds duplicate candidates collapses to one per id on the next load. Existing duplicate lessons are not changed; approve or reject them as before (#61)
 - Studio's escalation list sorts newest first by timestamp, then by id with numbers compared as numbers, so `esc-10` comes before `esc-9` when both were filed in the same millisecond. The order no longer depends on which command wrote the escalation (#60)
+- `nativ decide` on a lesson needs only `--source`, `--risk` and `--reason`. `--goal` and `--serves` are optional for a lesson, and when given they are still checked. A lesson approved under an active lesson delegation no longer fails after a release, when the plan agreement covers only archived milestones. Plan changes, style decisions and escalations still need all five fields (#62)
 
 ## 3.8.2 - 2026-12-19
 
