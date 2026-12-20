@@ -73,6 +73,13 @@ export function taskWorkspace(root: string, taskId: string): string {
   return fs.existsSync(path.join(worktree, '.git')) ? worktree : root;
 }
 
+/** Newest timestamp first; equal timestamps fall back to the id, numeric-aware, so esc-10 precedes esc-9. */
+function compareNewestFirst(a: { id: string; timestamp: string }, b: { id: string; timestamp: string }): number {
+  const byTime = (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0);
+  if (byTime !== 0) return byTime;
+  return b.id.localeCompare(a.id, 'en', { numeric: true });
+}
+
 /**
  * GET /api/pipeline/escalations?status=pending_review|resolved|all: escalations newest first, each
  * with its optional self-healing `proposedPatch`. `resolved` covers every closed record (approved or rejected).
@@ -86,7 +93,7 @@ export function handleEscalations(root: string, searchParams: URLSearchParams) {
   const escalations = (readEscalationFile(root)?.escalations ?? [])
     .filter((e) => e && typeof e.id === 'string')
     .filter((e) => filter === 'all' || (filter === 'pending_review' ? e.status === 'pending_review' : e.status !== 'pending_review'))
-    .sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
+    .sort(compareNewestFirst);
   return { ok: true, escalations };
 }
 
