@@ -96,10 +96,8 @@ function closedTask(mainRoot: string, taskId: string): ClosedTask | null {
   return { taskId, status };
 }
 
-/**
- * Worktrees this agent may run in: env task, then cwd worktree, then held ones.
- * A known closed task owns none; an unreadable plan keeps the agent confined.
- */
+// Worktrees this agent may run in: env task, then cwd worktree, then held ones.
+// A known closed task owns none; an unreadable plan keeps the agent confined.
 function ownWorktrees(
   mainRoot: string,
   cwd: string,
